@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, extname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, extname, join, relative } from 'node:path';
 import { flag, oneOf, readCommand } from './cli.mjs';
+import { PROJECT } from '../config.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const GPT = join(ROOT, 'design', 'gpt');
+const ROOT = PROJECT.root;
+const GPT = join(PROJECT.content, 'gpt');
 const LOG = join(GPT, 'log.json');
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 const RATIOS = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'];
@@ -12,10 +12,10 @@ const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
 
 const PICTURE = {
   name: 'picture',
-  usage: `usage: pnpm picture -- <name> "<prompt>" [flags]
-  makes one picture through OpenRouter into design/gpt/<folder>/<name>.<png|jpg|webp>, and logs prompt, cost and answer in design/gpt/log.json`,
+  usage: `usage: studio picture <name> "<prompt>" [flags]
+  makes one picture through OpenRouter into <content>/gpt/<folder>/<name>.<png|jpg|webp>, and logs prompt, cost and answer in <content>/gpt/log.json`,
   flags: [
-    flag('--folder <name>', 'the folder under design/gpt/', { default: 'look' }),
+    flag('--folder <name>', 'the folder under <content>/gpt/', { default: 'look' }),
     flag('--ratio <w:h>', 'the shape of the picture', { default: '16:9', as: oneOf(...RATIOS) }),
     flag('--ref <file>', 'a picture to show the model (style, layout, a character); repeat for several', { many: true, as: resolve }),
     flag('--model <id>', 'an OpenRouter model that draws', { default: 'openai/gpt-5.4-image-2' }),

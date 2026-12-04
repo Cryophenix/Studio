@@ -2,12 +2,11 @@ import { AnimationMixer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assemble } from '../models/kit.js';
 import bench from 'virtual:studio-bench';
+import ENTRIES from 'virtual:studio-files/{bench}/entries/*/*.json';
+import RIGGED from 'virtual:studio-urls/{bench}/rigged/*.glb';
+import RECIPES from 'virtual:studio-files/{content}/kit/fighters/*.json';
+import MOTIONS from 'virtual:studio-urls/{content}/kit/motions/*.glb';
 import { motionSource } from './retarget.js';
-
-const ENTRIES = import.meta.glob('../../design/labs/rig-bench/entries/*/*.json', { eager: true, import: 'default' });
-const RIGGED = import.meta.glob('../../design/labs/rig-bench/rigged/*.glb', { eager: true, query: '?url', import: 'default' });
-const RECIPES = import.meta.glob('../../design/kit/fighters/*.json', { eager: true, import: 'default' });
-const MOTIONS = import.meta.glob('../../design/kit/motions/*.glb', { eager: true, query: '?url', import: 'default' });
 
 export const stem = (path) => path.split('/').pop().replace(/\.(json|glb|mp4)$/, '');
 export const entries = Object.fromEntries(Object.entries(ENTRIES).map(([path, entry]) => [`${path.split('/').at(-2)}/${stem(path)}`, entry]));
@@ -32,7 +31,7 @@ export async function targetFor(entry) {
     return { root: kit.root, body: recipe.body };
   }
   const url = rigged[stem(entry.rigged ?? '')];
-  if (!url) throw new Error(`no rigged model "${entry.rigged}" in design/labs/rig-bench/rigged/`);
+  if (!url) throw new Error(`no rigged model "${entry.rigged}" in the bench folder's rigged/`);
   const gltf = await new GLTFLoader().loadAsync(url);
   gltf.scene.traverse((node) => {
     if (!node.isMesh) return;

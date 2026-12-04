@@ -2,12 +2,15 @@ import { BoxGeometry, Color, ConeGeometry, CylinderGeometry, Group, Mesh, MeshSt
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 
-const PARTS = import.meta.glob('../../design/kit/parts/*.glb', { eager: true, query: '?url', import: 'default' });
-const MOTION_CLIPS = import.meta.glob('../../design/kit/motions/*.glb', { eager: true, query: '?url', import: 'default' });
-const MOTION_SPECS = import.meta.glob('../../design/kit/motions/*.json', { eager: true, import: 'default' });
-const STAND_IN_FILES = import.meta.glob('./stand-in/*.glb', { eager: true, query: '?url', import: 'default' });
+import PART_FILES from 'virtual:studio-urls/{content}/kit/parts/*.glb';
+import CLIP_FILES from 'virtual:studio-urls/{content}/kit/motions/*.glb';
+import SPEC_FILES from 'virtual:studio-files/{content}/kit/motions/*.json';
 
-const KIT = '../../design/kit';
+const STAND_IN_FILES = import.meta.glob('./stand-in/*.glb', { eager: true, query: '?url', import: 'default' });
+const byName = (files) => Object.fromEntries(Object.entries(files).map(([path, value]) => [path.split('/').pop().replace(/\.(glb|json)$/, ''), value]));
+const PARTS = byName(PART_FILES);
+const MOTION_CLIPS = byName(CLIP_FILES);
+const MOTION_SPECS = byName(SPEC_FILES);
 const STAND_IN = './stand-in/Xbot.glb';
 const HANGS_ON = { head: 'Head', right: 'RightHand', left: 'LeftHand' };
 const STAND_IN_HEIGHT = { player: 1.62, enemy: 1.75 };
@@ -30,7 +33,7 @@ function gltfAt(url) {
 
 export async function preloadRecipe(recipe) {
   const names = [recipe.body, recipe.head, recipe.armour, recipe.tail, ...Object.values(recipe.weapon ?? {})].filter((name) => name && !name.startsWith('stand-in:'));
-  const motions = MOTION_CLIPS[`${KIT}/motions/${recipe.body}.glb`];
+  const motions = MOTION_CLIPS[recipe.body];
   await Promise.all([...names.map((name) => gltfAt(partUrl(name))), ...(motions ? [gltfAt(motions)] : [])]);
 }
 
@@ -42,8 +45,8 @@ function partUrl(name) {
     if (!url) throw new Error('the stand-in fighter needs studio/models/stand-in/Xbot.glb (three.js r170 examples/models/gltf/Xbot.glb, kept out of git)');
     return url;
   }
-  const url = PARTS[`${KIT}/parts/${name}.glb`];
-  if (!url) throw new Error(`no kit part "${name}" in design/kit/parts/`);
+  const url = PARTS[name];
+  if (!url) throw new Error(`no kit part "${name}" in the content's kit/parts/`);
   return url;
 }
 
@@ -163,8 +166,8 @@ function keptInPlace(clip, hips) {
 
 async function clipsFor(recipe, gltf, hips) {
   if (recipe.standIn) return { clips: gltf.animations, states: recipe.states ?? {} };
-  const url = MOTION_CLIPS[`${KIT}/motions/${recipe.body}.glb`];
-  const spec = MOTION_SPECS[`${KIT}/motions/${recipe.body}.json`];
+  const url = MOTION_CLIPS[recipe.body];
+  const spec = MOTION_SPECS[recipe.body];
   if (!url || !spec) return { clips: [], states: {} };
   const clips = (await gltfAt(url)).animations;
   for (const clip of clips) keptInPlace(clip, hips);

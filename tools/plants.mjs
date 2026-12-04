@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SOURCES } from './checkout.mjs';
+import { PROJECT, inProject } from '../config.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { checkoutFile, readJson } from './files.mjs';
 import { BARKS, growPlant } from '../plants/grow.js';
@@ -11,7 +11,7 @@ import { PLANTS } from '../plants/species.js';
 
 const PLANTS_COMMAND = {
   name: 'plants',
-  usage: `usage: pnpm plants -- [<id>...] [flags]
+  usage: `usage: studio plants [<id>...] [flags]
   <id>  a plant of plants/species.js (default every plant); grows it, writes its model to the main checkout and runs the intake`,
   flags: [flag('--out <folder>', 'writes the grown models into that folder instead, and takes none in', { as: resolve })],
   check: (options) => {
@@ -21,11 +21,11 @@ const PLANTS_COMMAND = {
   },
 };
 
-const pictureFile = (file) => checkoutFile(join('design', 'plants', file));
+const pictureFile = (file) => checkoutFile(join(inProject(PROJECT, PROJECT.content), 'plants', file));
 const picture = (file) => ({ bytes: readFileSync(pictureFile(file)), kind: file.split('.').pop() });
 
 const { ids, out } = readCommand(PLANTS_COMMAND);
-const folder = out ?? SOURCES;
+const folder = out ?? PROJECT.sources;
 mkdirSync(folder, { recursive: true });
 for (const id of ids) {
   const plant = PLANTS[id];

@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeAtomic, writeJsonAtomic } from '../tools/atomic.mjs';
-import { MAIN } from '../tools/checkout.mjs';
+import { PROJECT } from '../config.mjs';
 
-export const INBOX = join(MAIN, 'inbox');
+export const INBOX = PROJECT.inbox;
 const PICTURE = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/;
 
 const noteFiles = () => (existsSync(INBOX) ? readdirSync(INBOX).filter((name) => name.endsWith('.json')).sort() : []);

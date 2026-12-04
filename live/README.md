@@ -1,13 +1,13 @@
 # The scene page
 
-A scene of `design/scenes/` on foot (`/live/?scene=<id>`, the showroom by default): its props drawn at their levels of detail, walked in first person at eye height.
+A scene of the content's `scenes/` on foot (`/studio/live/?scene=<id>`, the showroom by default, else the first scene by name): its props drawn at their levels of detail, walked in first person at eye height.
 
 - `live.js`, `index.html`: the page. `#x,y,level,heading,pitch` (plan metres, degrees) keeps where you stand.
 - `terrain.js`, `body.js`, `walker.js`: the ground as a grid, the walker's body and rules, moving it (F flies through anything, F again lands); `onfoot.js`: the keys, mouse look and the address of where you stand, shared with the props page.
 - `cameramode.js`, `cameramap.js`: the named cameras and their panel.
 - `fxpanel.js`: the Effects panel (profile, features, effects, params). `notes.js`: N takes a note for the inbox.
 - `guard.js`: watches frame times and graphics memory.
-- `perf.js`: what `pnpm perf` measures, loaded only with `?perf`.
+- `perf.js`: what `studio perf` measures, loaded only with `?perf`.
 
 ## What the code does not tell
 

@@ -237,7 +237,7 @@ export function noteTaker({ page, snapshot, seen, onOpen = () => {} }) {
         picture: board.toDataURL('image/jpeg', JPEG_QUALITY),
       };
       const response = await fetch(ROUTE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(note) });
-      const body = await response.json().catch(() => ({ error: `HTTP ${response.status}: the dev server (pnpm dev) takes the notes` }));
+      const body = await response.json().catch(() => ({ error: `HTTP ${response.status}: the dev server (studio dev) takes the notes` }));
       if (!response.ok || body.error) throw new Error(body.error);
       dialog.close();
       say(`Note sent. ${body.waiting} waiting in the inbox.`);

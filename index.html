@@ -29,12 +29,14 @@ small{display:block;color:var(--soft)}
 <h2>Rigging</h2>
 <ul><li><a href="rig-bench/live/">Rig study, every technique<small>Every rigging technique on one model, moving side by side on one clock, the least stretched first</small></a></li><li><a href="rig-bench/#play&amp;move=slash">Rig study, one technique<small>The default bench entry playing the slash, with how much of its surface stretches</small></a></li><li><a href="rig-bench/">Rig bench<small>One technique on one model, posed in the kit's moves from each side, with its measures</small></a></li></ul>
 <h2>Motion</h2>
-<ul><li><a href="motion-bench/?key=study/keys/target.glb&amp;try=study/lines/4/combo24/c-floor.glb&amp;try=study/lines/4/combo/c3e.glb&amp;try=study/lines/1/clip.glb&amp;try=study/lines/3/clips/tri-raw.glb&amp;try=design/labs/motion-bench/quaternius/ual2-sword-dash.glb&amp;try=study/lines/2/seedance-whole.glb&amp;try=study/lines/4/r3-arcs.glb&amp;try=design/kit/motions/body-female.glb%23slash-sword-2">Motion study, every method<small>The answer key, then each method's best clip, closest first, down to the kit's slash (home machine: needs the study folder)</small></a></li><li><a href="motion-bench/?key=study/keys/target.glb&amp;try=study/lines/4/combo24/c-floor.glb&amp;try=study/lines/4/combo/c3e.glb">Motion study, the best method<small>The answer key beside the combination given 24 pictures, then 7 (home machine: needs the study folder)</small></a></li><li><a href="posing/">Posing<small>A move's video: mark its key frames, see each lifted to a pose over the frame, fix the wrong bones</small></a></li><li><a href="motion-bench/?key=design/kit/motions/body-female.glb%23chop-axe-downward&amp;try=design/kit/motions/axe-heavy-chop.glb#side=side">Heavy axe chop<small>The chop made from eight drawn key poses, beside Mixamo's chop</small></a></li></ul>
+<ul><li><a href="posing/">Posing<small>A move's video: mark its key frames, see each lifted to a pose over the frame, fix the wrong bones</small></a></li></ul>
 <h2>Scenes</h2>
 <ul id="scenes"></ul>
 </main>
 <script type="module">
 import pages from 'virtual:studio-pages';
+import scenes from 'virtual:studio-files/{content}/scenes/*.json';
+import { projectUrl } from './shared/project.js';
 const link = (href, title, note) => {
   const item = document.createElement('li');
   const anchor = Object.assign(document.createElement('a'), { href, textContent: title });
@@ -44,10 +46,9 @@ const link = (href, title, note) => {
 };
 for (const group of new Set(pages.map((page) => page.group))) {
   const list = document.createElement('ul');
-  list.append(...pages.filter((page) => page.group === group).map((page) => link(`${page.name}/`, page.title, page.note)));
+  list.append(...pages.filter((page) => page.group === group).map((page) => link(projectUrl(page.link ?? `${page.folder}/`), page.title, page.note)));
   document.getElementById('project').append(Object.assign(document.createElement('h2'), { textContent: group }), list);
 }
-const scenes = import.meta.glob('../design/scenes/*.json', { eager: true, import: 'default' });
 document.getElementById('scenes').append(...Object.entries(scenes).map(([file, scene]) => {
   const id = file.split('/').pop().slice(0, -'.json'.length);
   const link = Object.assign(document.createElement('a'), { href: `live/?scene=${encodeURIComponent(id)}`, textContent: scene.name ?? id });

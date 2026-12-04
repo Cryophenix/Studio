@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeJsonAtomic } from '../atomic.mjs';
-import { DESIGN } from '../checkout.mjs';
+import { PROJECT } from '../../config.mjs';
 import { assetFile } from '../../catalogue/files.mjs';
 import { waitingNotes } from '../../inbox/entries.mjs';
 
-export const PASS = join(DESIGN, 'labs', 'props-pass');
+const DESIGN = PROJECT.content;
+export const PASS = join(DESIGN, 'props-pass');
 export const BATCHES = join(PASS, 'batches.json');
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -16,7 +17,7 @@ const writeBatches = (record) => writeJsonAtomic(BATCHES, { batches: [...record.
 
 function readEntry(id) {
   const file = assetFile(DESIGN, id);
-  if (!existsSync(file)) throw new Error(`no design/catalogue/${id}.json`);
+  if (!existsSync(file)) throw new Error(`no catalogue/${id}.json in the content folder`);
   return { file, note: JSON.parse(readFileSync(file, 'utf8')) };
 }
 

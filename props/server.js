@@ -1,18 +1,15 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, openSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { MAIN_DESIGN } from '../tools/checkout.mjs';
+import { PROJECT, STUDIO } from '../config.mjs';
 import { answerProps, reply } from './routes.mjs';
-import { picturesFolder, picturesManifest } from './pictures.mjs';
+import { picturesManifest } from './pictures.mjs';
 
-const DESIGN = resolve(fileURLToPath(new URL('../../design/', import.meta.url)));
-const GENERATORS = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const ASSETS = join(DESIGN, 'assets');
-const CATALOGUE = join(DESIGN, 'catalogue');
-const REGIONS = join(DESIGN, 'regions');
-const PICTURES = picturesFolder(DESIGN);
-const PICTURES_LOG = join(GENERATORS, 'shots', 'prop-pictures.log');
+const ASSETS = join(PROJECT.content, 'assets');
+const CATALOGUE = join(PROJECT.content, 'catalogue');
+const REGIONS = join(PROJECT.content, 'regions');
+const PICTURES = PROJECT.pictures;
+const PICTURES_LOG = join(PROJECT.shots, 'prop-pictures.log');
 const ROUTE = '/api/props/';
 const CHANGED_EVENT = 'studio:props';
 const PICTURES_EVENT = 'studio:pictures';
@@ -23,14 +20,14 @@ let makingPictures = null;
 function makePictures(req, res, server) {
   if (req.method !== 'POST') return reply(res, 405, { error: 'POST only' });
   if (makingPictures) return reply(res, 200, { started: 'The pictures are already being made.' });
-  mkdirSync(join(GENERATORS, 'shots'), { recursive: true });
+  mkdirSync(PROJECT.shots, { recursive: true });
   const log = openSync(PICTURES_LOG, 'w');
-  makingPictures = spawn(process.execPath, ['tools/propPictures.mjs'], { cwd: GENERATORS, stdio: ['ignore', log, log] });
+  makingPictures = spawn(process.execPath, [join(STUDIO, 'tools', 'propPictures.mjs')], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, stdio: ['ignore', log, log] });
   makingPictures.on('exit', (code) => {
     makingPictures = null;
     server.ws.send({ type: 'custom', event: PICTURES_EVENT, data: { code } });
   });
-  reply(res, 200, { started: 'Making the missing pictures; they appear as they are done (log: studio/shots/prop-pictures.log).' });
+  reply(res, 200, { started: `Making the missing pictures; they appear as they are done (log: ${PICTURES_LOG}).` });
 }
 
 function settled(server, event) {
@@ -50,14 +47,14 @@ export const propsDesk = () => ({
     server.middlewares.use((req, res, next) => {
       const at = req.url.indexOf(ROUTE);
       if (at < 0) return next();
-      answerProps(req, res, req.url.slice(at + ROUTE.length - 1), { design: DESIGN, mainDesign: resolve(MAIN_DESIGN), more, listed });
+      answerProps(req, res, req.url.slice(at + ROUTE.length - 1), { paths: PROJECT, more, listed });
     });
     for (const dir of [ASSETS, CATALOGUE, PICTURES, REGIONS]) mkdirSync(dir, { recursive: true });
     server.watcher.add([ASSETS, CATALOGUE, PICTURES, REGIONS]);
     const catalogueChanged = settled(server, CHANGED_EVENT), picturesChanged = settled(server, PICTURES_EVENT);
     const changed = (file) => {
       const path = resolve(file);
-      if (path === resolve(picturesManifest(DESIGN))) return picturesChanged();
+      if (path === resolve(picturesManifest(PROJECT))) return picturesChanged();
       if (((path.startsWith(CATALOGUE + sep) || path.startsWith(REGIONS + sep)) && path.endsWith('.json')) || (path.startsWith(ASSETS + sep) && path.toLowerCase().endsWith('.glb'))) catalogueChanged();
     };
     for (const event of ['add', 'change', 'unlink']) server.watcher.on(event, changed);

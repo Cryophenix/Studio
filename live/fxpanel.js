@@ -2,9 +2,9 @@ import { currentParams, features, isFeatureOn, isShown, onFeaturesChange, paramV
 import { addressWithProfile, currentProfile, profiles } from '../render/switches.js';
 import { GROUPS, ON_TRIAL } from '../render/features.js';
 import { drawnPerSecond, frameCap, frameCaps, onFrameCap, setFrameCap, steadyMs } from '../render/pace.js';
+import { outUrl } from '../shared/project.js';
 
-const HERE = import.meta.url;
-const COSTS = new URL('../shots/costs.json', HERE);
+const COSTS = outUrl('shots/costs.json');
 
 function make(tag, props = {}, children = []) {
   const node = Object.assign(document.createElement(tag), props);

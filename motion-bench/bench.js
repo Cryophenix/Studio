@@ -5,19 +5,20 @@ import { defaultEntry, entries, targetFor } from '../rig-bench/load.js';
 import { motionSource } from '../rig-bench/retarget.js';
 import { FOV, MARGIN, SIDES, dress, frameOn, stage } from '../rig-bench/stage.js';
 import { stand } from '../rig-bench/stand.js';
+import { PLACES, outUrl } from '../shared/project.js';
+import KIT_CLIPS from 'virtual:studio-urls/{content}/kit/motions/*.glb';
+import BENCH_CLIPS from 'virtual:studio-urls/{clips}';
+import PART_FILES from 'virtual:studio-urls/{content}/kit/parts/*.glb';
+import PART_NOTES from 'virtual:studio-files/{content}/kit/parts/*.json';
 
-const HERE = import.meta.url;
-const FILES = import.meta.glob(['../../design/kit/motions/*.glb', '../../design/labs/motion-bench/**/*.glb', '../../design/labs/moves/*/*.glb'], { eager: true, query: '?url', import: 'default' });
-const repoFiles = Object.fromEntries(Object.entries(FILES).map(([path, url]) => [path.replace(/^(\.\.\/)+/, ''), url]));
-const PART_FILES = import.meta.glob('../../design/kit/parts/*.glb', { eager: true, query: '?url', import: 'default' });
-const PART_NOTES = import.meta.glob('../../design/kit/parts/*.json', { eager: true, import: 'default' });
+const repoFiles = { ...KIT_CLIPS, ...BENCH_CLIPS };
 const partName = (path) => path.split('/').pop().replace(/\.(glb|json)$/, '');
 const parts = Object.fromEntries(Object.entries(PART_FILES).map(([path, url]) => [partName(path), url]));
 const notes = Object.fromEntries(Object.entries(PART_NOTES).map(([path, note]) => [partName(path), note]));
 const WEAPONS = Object.keys(parts).filter((name) => /^weapon\./.test(notes[name]?.slot ?? '') || notes[name]?.bone).sort();
 const SLOT_BONES = { 'weapon.right': 'RightHand', 'weapon.left': 'LeftHand' };
 const STUDY = 'study/';
-const BODY = 'design/kit/motions/body-female.glb';
+const BODY = `${PLACES.content}/kit/motions/body-female.glb`;
 const SPEEDS = { '1': 1, '1/2': 0.5, '1/4': 0.25, '1/8': 0.125 };
 const VIEWS = { front: 'front', side: 'side', back: 'back', three: 'three-quarter' };
 const SHADOW = 1024;
@@ -78,7 +79,7 @@ function writeAddress() {
 }
 
 function urlOf(path) {
-  if (path.startsWith(STUDY)) return new URL(`../shots/motion-study/${path.slice(STUDY.length)}`, HERE).href;
+  if (path.startsWith(STUDY)) return outUrl(`shots/motion-study/${path.slice(STUDY.length)}`);
   const url = repoFiles[path];
   if (!url) throw new Error(`no clip file "${path}": give study/<path in the study folder> or one of ${Object.keys(repoFiles).join(', ')}`);
   return url;
@@ -90,7 +91,7 @@ async function load(path) {
   const url = urlOf(path);
   const response = await fetch(url);
   const missing = !response.ok || response.headers.get('content-type')?.includes('text/html');
-  if (missing && path.startsWith(STUDY)) throw new Error(`no study folder on this machine: link it with node design/tools/motion/link-study.mjs [folder] (${path})`);
+  if (missing && path.startsWith(STUDY)) throw new Error(`no study folder on this machine: link it as ${PLACES.out}/shots/motion-study (${path})`);
   if (missing) throw new Error(`no file at ${url}`);
   return loader.parseAsync(await response.arrayBuffer(), new URL('.', new URL(url, location.href)).href);
 }

@@ -5,8 +5,9 @@ const API = new URL('../api/props/', HERE);
 
 export const designFile = (path) => new URL(`file/${path}`, API).href;
 export const deskUrl = (path) => new URL(path, API).href;
+export const bakedUrl = (name) => new URL(`baked/${name}`, API).href;
 
-const REGIONS = new URL('../baked/regions.json', HERE);
+const REGIONS = bakedUrl('regions.json');
 
 export async function readListing({ cuts = 'baked' } = {}) {
   const [response, regions] = await Promise.all([fetch(deskUrl('listing')), fetch(REGIONS, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))]);

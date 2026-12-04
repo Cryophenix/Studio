@@ -171,7 +171,7 @@ async function show({ camera = 'fit' } = {}) {
   const factsOfModel = (m) => {
     const info = state.models[asset.id];
     const fit = stand.valid && m.valid ? modelFit(stand, m) : { warnings: ['The model or the stand-in has no measurable size.'], facts: [] };
-    return { file: `design/${info.file}`, bytes: info.bytes, size: rounded(m), triangles: m.triangles, drawCalls: m.drawCalls, foot: m.foot, ...fit };
+    return { file: info.file, bytes: info.bytes, size: rounded(m), triangles: m.triangles, drawCalls: m.drawCalls, foot: m.foot, ...fit };
   };
   if ((PICTURE || state.alone) && hasModel) {
     model = await shownModel(asset.id).catch((error) => { $('status').textContent = `The model did not load: ${error.message}`; return null; });
@@ -309,7 +309,7 @@ async function showConcept(asset) {
   try {
     await image.decode();
   } catch {
-    if (ticket === conceptTicket) { box.hidden = true; $('status').textContent = `Concept image not found: design/${concept.image}`; }
+    if (ticket === conceptTicket) { box.hidden = true; $('status').textContent = `Concept image not found: ${concept.image}`; }
     return;
   }
   if (ticket !== conceptTicket) return;
@@ -448,7 +448,7 @@ async function refreshDesk() {
   picturesBusy = Boolean(listing.picturesBusy);
   state.catalogue = listing.catalogue;
   const { unreadable } = listing.catalogue;
-  $('status').textContent = unreadable.length ? `Left out, does not read: ${unreadable.map((u) => `design/${u.file} (${u.error})`).join('; ')}` : '';
+  $('status').textContent = unreadable.length ? `Left out, does not read: ${unreadable.map((u) => `${u.file} (${u.error})`).join('; ')}` : '';
   return listing;
 }
 

@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { readPng } from './png.mjs';
 import { compare } from './same.mjs';
 import { WORKTREE_VIEWS } from './service.mjs';
-import { DESIGN, REPO, WORKTREE } from './checkout.mjs';
+import { PROJECT, isNever } from '../config.mjs';
 import { askService, serviceStatus } from './browser.mjs';
 import { flag, listOf, millisecondsOf, need, numberAs, oneOf, readCommand } from './cli.mjs';
 import { LIVE, shootSheets, shotAspect } from './sheets.mjs';
-import { ASSET_VIEW, GAME_VIEW, PAGE_VIEW, cameraLines, liveViews, pageView, saveView, sceneNamed } from './views.mjs';
+import { ASSET_VIEW, PAGE_VIEW, cameraLines, liveViews, pageView, saveView, sceneNamed } from './views.mjs';
 import { whereLines } from './inPlace.mjs';
 import { assetNoteLines } from '../inbox/lines.mjs';
 import { assetAt } from '../catalogue/files.mjs';
@@ -44,26 +44,27 @@ export function viewsOfScene(options) {
 
 const LOOK = {
   name: 'look',
-  usage: `usage: pnpm look -- <view>... [flags]
-       pnpm look -- --save "<path>/<name>" x,y,level,heading,pitch [--note "<words>"] [--replace]
-       pnpm look -- --tree [<path>]
-       pnpm look -- --queue | --cancel <sheet name>|mine
+  usage: `usage: studio look <view>... [flags]
+       studio look --save "<path>/<name>" x,y,level,heading,pitch [--note "<words>"] [--replace]
+       studio look --tree [<path>]
+       studio look --queue | --cancel <sheet name>|mine
   <view>  a camera by its path in the tree of cameras (scene/area/camera, such as showroom/furniture/from-the-south),
           the end of a path, or any part of a camera's name, case ignored; a place's path takes its own cameras, <path>/* every camera under it
           x,y,level,heading,pitch as the live page's address takes it (plan metres, degrees, 0 = north, negative pitch looks down), in --scene or the showroom
-          page:<path under studio>[?query][#hash] any page as it opens, its interface hidden (page: alone is the start page)
-          game:<query> the game page (game/) with its address, interface shown, such as game:screen=battle&save=none&play=cell:5,8;wait:600
+          page:<path>[?query][#hash] any page as it opens, its interface hidden unless the project's pages entry says interface: true;
+          <path> starts with a project page's name (pages in studio.config.mjs), a Studio page's folder, or is a path from the project's root;
+          page: alone is the start page; a page listed in never is refused
           asset:<ID> as --asset <ID>`,
   flags: [
     flag('--size <WxH>', 'pixels of one view (default: the width of one column of a 1600 px sheet, 8 by 5)', { as: (text) => text.split('x').map(Number) }),
     flag('--columns <n>', 'views per row (default 3)', { as: Number }),
     flag('--per <views>', 'views per sheet: more views than that are written as <name>-1.png, <name>-2.png ... (default: all on one sheet in the main checkout, 12 in a worktree, which the shot service holds to)', { as: numberAs('takes a whole number of views', (n) => Number.isInteger(n) && n > 0) }),
-    flag('--name <name>', 'the sheet written, studio/shots/<name>.png (default from the first view)'),
+    flag('--name <name>', 'the sheet written, <out>/shots/<name>.png (default from the first view)'),
     flag('--timeout <seconds>', 'seconds one sheet may take before the look gives up and names the step it was at (default 90, or LOOK_TIMEOUT_MS; a first failure is tried once more by itself; the shot service never gives a job more than 240 s from a worktree, 600 s from the main checkout)', { key: 'timeoutMs', as: millisecondsOf }),
     flag('--asset <ID>', 'an asset of the catalogue where the scenes place it: says how many copies stand where, prints the notes about it that wait in the inbox, then shoots copies close and in their setting'),
     flag('--sites <n>', 'with --asset, how many copies are shot', { default: '2', as: numberAs('takes a whole number of groups', (n) => Number.isInteger(n) && n > 0) }),
     flag('--near <x,y>', 'with --asset, the copies nearest that plan point', { as: (text) => need(text.split(',').map(Number), (at) => at.length === 2 && at.every(Number.isFinite), 'takes x,y in plan metres') }),
-    flag('--scene <id>', 'the scene of design/scenes the raw views and --asset look in; alone, its cameras'),
+    flag('--scene <id>', 'the scene of the content\'s scenes the raw views and --asset look in; alone, its cameras'),
     flag('--profile <name>', 'a named set of drawing switches from studio/render/profiles (?profile=<name>); the flags given beside it win over it; without it, a --fx that adds effects of one group only (stone, frost, light) takes that group\'s profile with only the effects asked'),
     flag('--fx <list>', 'the features drawn, words applied to those drawn by default (render/features and scene/fx): a,-b | all,-b | none,a | default'),
     flag('--show <id>', "draws one surface effect's mask"),
@@ -79,7 +80,7 @@ const LOOK = {
     flag('--queue', 'prints what the shot service is running and what waits, with seconds'),
     flag('--cancel <sheet|mine>', 'drops one sheet (by the name it is written under) or every sheet of this checkout (mine)'),
   ],
-  notes: 'writes one contact sheet to studio/shots/<name>.png',
+  notes: 'writes one contact sheet to <out>/shots/<name>.png',
   check: checkLook,
 };
 
@@ -93,7 +94,7 @@ function checkLook(options) {
   else if (options.fx && !options.fxAlone && !options.fxMissing && !options.fxSteps && !options.show) Object.assign(options, lightestOf(options.fx));
   switchOptions(options);
   if (options.fx !== undefined || options.show !== undefined) checkWords(options);
-  if (options.asset !== undefined && !assetAt(DESIGN, options.asset)) throw new Error(`--asset: no design/catalogue/${options.asset}.json`);
+  if (options.asset !== undefined && !assetAt(PROJECT.content, options.asset)) throw new Error(`--asset: no catalogue/${options.asset}.json in the content folder`);
   options.views = options.asset !== undefined ? [...options.args, `${ASSET_VIEW}${options.asset}`] : viewsOfScene(options);
   if (!options.views.length) throw new Error('give a view');
   if ([options.fxAlone, options.fxMissing, options.fxSteps].filter(Boolean).length > 1) throw new Error('--fx-alone, --fx-missing and --fx-steps make different sheets: take one');
@@ -184,8 +185,9 @@ const variantName = (name, label) => (label ? `${label} - ${name}` : name);
 function shotViews(specs, aspect, options, variants = [{ label: '', fx: options.fx, show: options.show }]) {
   const { scene, profile, sites, near } = options;
   return specs.flatMap((spec) => {
-    if (spec.startsWith(PAGE_VIEW) || spec.startsWith(GAME_VIEW)) {
+    if (spec.startsWith(PAGE_VIEW)) {
       const page = pageView(spec);
+      if (isNever(PROJECT, page.path)) throw new Error(`${page.path} is a page no tool opens (never in studio.config.mjs)`);
       return variants.map((variant) => ({ ...page, name: variantName(page.name, variant.label), query: withFlags(withFlags(page.query, profile && `profile=${profile}`), addressOfVariant(options, variant).hash) }));
     }
     return liveViews([spec], { aspect, scene, sites, near }).flatMap((view) => variants.map((variant) => {
@@ -206,7 +208,7 @@ export async function look(options, log = console.log) {
 }
 
 async function shootTwice(options, views, query, log) {
-  const per = options.per ?? (WORKTREE ? WORKTREE_VIEWS : views.length);
+  const per = options.per ?? (PROJECT.worktree ? WORKTREE_VIEWS : views.length);
   const name = options.name ?? views[0].name;
   const switched = liveQuery({ ...options, profile: options.profile ? undefined : 'full' });
   const sheets = [], unsteady = [];
@@ -234,7 +236,7 @@ async function serviceQueue(options) {
     process.exit(0);
   }
   if (options.cancel !== undefined) {
-    const reply = await askService('/cancel', options.cancel === 'mine' ? { root: REPO } : { sheet: options.cancel }, 10000);
+    const reply = await askService('/cancel', options.cancel === 'mine' ? { root: PROJECT.root } : { sheet: options.cancel }, 10000);
     console.log(reply.errors ? `look: ${reply.errors.join(' | ')}` : `cancelled: ${reply.cancelled.join(', ') || 'nothing matched'}`);
     process.exit(reply.errors ? 1 : 0);
   }

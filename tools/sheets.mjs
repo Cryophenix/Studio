@@ -1,13 +1,14 @@
 import { rmSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { REPO, WORKTREE } from './checkout.mjs';
+import { PROJECT, studioUrl } from '../config.mjs';
 import { fileName } from './files.mjs';
 import { crop, readPng, relabel, writePng } from './png.mjs';
 import { GAP, PAGE_TIMEOUT_MS, contactSheet, shoot } from './shoot.mjs';
 import { WORKTREE_VIEWS } from './service.mjs';
-import { ASPECT, ASSET_VIEW, GAME_PATH } from './views.mjs';
+import { ASPECT, ASSET_VIEW } from './views.mjs';
 
-export const LIVE = 'studio/live/';
+const WORKTREE = PROJECT.worktree;
+export const LIVE = `${studioUrl(PROJECT)}live/`;
 export const LIVE_HIDDEN_UI = '.bar,.note,#map,#status,#fx,#guard{display:none!important}';
 const READY = 'drawnFrames';
 const PAGE_HIDDEN_UI = '.app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}.app>aside,#panelToggle,.bar,.tools,.note,#status,#view .tags{display:none!important}.stage{height:100vh!important}';
@@ -48,7 +49,7 @@ function sheetRequests(options, { views, sheet }, query) {
     const live = path === LIVE;
     const at = views.flatMap((view, i) => (view.path === path ? [i] : []));
     const request = {
-      root: REPO,
+      root: PROJECT.root,
       path,
       views: at.map((i) => ({ name: views[i].name, hash: views[i].hash, ...(views[i].query && { query: views[i].query }) })),
       size: grid.shot,
@@ -56,7 +57,7 @@ function sheetRequests(options, { views, sheet }, query) {
       columns: parted ? 1 : grid.columns,
       ready: READY,
       facts: 'shotFacts',
-      hide: live ? LIVE_HIDDEN_UI : path === GAME_PATH ? '' : PAGE_HIDDEN_UI,
+      hide: live ? LIVE_HIDDEN_UI : views[at[0]].interface ? '' : PAGE_HIDDEN_UI,
       sheet: parted ? `${sheet}--part-${p + 1}` : sheet,
       timeoutMs: options.timeoutMs ?? PAGE_TIMEOUT_MS,
       ...(live && query && { query }),

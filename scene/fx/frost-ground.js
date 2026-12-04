@@ -1,6 +1,7 @@
 import { CanvasTexture, Color, DataTexture, LinearFilter, Vector4 } from 'three';
 import note from './frost-ground.json';
 import { insertAfter } from '../../render/kit.js';
+import SCENE_FILES from 'virtual:studio-lazy/{content}/scenes/*.json';
 
 const ID = 'fx_frost_ground_';
 const NUMS = ['amount', 'veil', 'macroScale', 'macroVar', 'grain', 'cavity', 'cavityLow', 'joints', 'jointFrom', 'jointTo', 'pathClear', 'pathSoft', 'glaze', 'pathGlaze', 'glazeDarken', 'snowRoughness', 'farLift', 'farStart', 'farEnd'];
@@ -10,7 +11,6 @@ const DIM = 'gl_FragColor = vec4(0.06, 0.06, 0.06, 1.0);';
 const skipped = ({ layer, roles = [] }) => roles.some((role) => SKIPPED_ROLES.includes(role)) || BARE_LAYERS.includes(layer) || Boolean(layer?.startsWith('fx:'));
 const roofSlots = ({ surfaces = {} }) => Object.entries(surfaces).filter(([name]) => /roof/.test(name) && !/glass/.test(name)).map(([, { slot }]) => slot);
 const slotTest = (slots) => (slots.length ? slots.map((slot) => `abs(vSurfaceSlot - ${slot.toFixed(1)}) < 0.5`).join(' || ') : 'false');
-const SCENE_FILES = import.meta.glob('../../../design/scenes/*.json', { import: 'default' });
 let SCENES = {};
 const METRES_PER_PIXEL = 0.5;
 const MARGIN = 10;

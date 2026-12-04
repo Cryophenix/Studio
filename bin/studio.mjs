@@ -34,13 +34,9 @@ async function wikiArgs(root, rest) {
   return ['--wiki', resolve(root, wiki), '--root', root, ...rest];
 }
 
-function claudeSyncArgs(root, rest) {
-  return rest.includes('--project') || root === STUDIO ? rest : ['--project', root, ...rest];
-}
-
 const VERBS = [
-  { verb: 'dev', tool: node('node_modules/vite/bin/vite.js'), cwd: STUDIO, args: (root, rest) => ['--open', ...rest], help: 'the start page and every page with live reload, for people; tools never use it' },
-  { verb: 'bake', tool: node('bake/bake.mjs'), help: "every model's levels of detail and compressed textures into baked/" },
+  { verb: 'dev', tool: node('vite.mjs'), help: 'the start page and every page with live reload, for people; tools never use it' },
+  { verb: 'bake', tool: node('bake/bake.mjs'), help: "every model's levels of detail and compressed textures into <out>/baked/" },
   { verb: 'verify', tool: node('tools/verify.mjs'), help: "checks imports, bakes, runs the project's own checks; last line verify: ok" },
   { verb: 'look', tool: node('tools/look.mjs'), help: 'a labelled contact sheet of named views; --tree lists them' },
   { verb: 'shots serve', tool: node('tools/service.mjs'), help: 'the shot service; --stop stops it' },
@@ -67,7 +63,7 @@ const VERBS = [
   { verb: 'card', tool: python('tools/card.py'), args: cardArgs, help: 'new "<title>" --status <s> | log <n> "<text>" | status <n> <s>' },
   { verb: 'wiki', tool: python('tools/wiki.py'), args: wikiArgs, help: "writes the wiki's gathered pages and checks every page" },
   { verb: 'stats', tool: node('tools/stats.mjs'), help: 'hours and tokens per project and kind of work' },
-  { verb: 'claude sync', tool: node('tools/claudeSync.mjs'), args: claudeSyncArgs, help: "copies the Studio's agents and skills into the project; --check reports drift" },
+  { verb: 'claude sync', tool: node('tools/claudeSync.mjs'), help: "copies the Studio's agents and skills into the project; --check reports drift" },
   { verb: 'update', tool: node('tools/update.mjs'), help: 'moves studio/ to the newest Studio main, verifies, commits it in the project' },
   { verb: 'export code', tool: node('tools/exportCode.mjs'), help: 'copies Studio code and what it imports into the game; --check reports drift' },
   { verb: 'probe', tool: null, help: 'geometric probes of a scene' },

@@ -1,7 +1,9 @@
 import { BODY } from '../live/body.js';
 import { assetAt } from '../catalogue/files.mjs';
-import { DESIGN } from './checkout.mjs';
+import { PROJECT } from '../config.mjs';
 import { scenesOnDisk } from './views.mjs';
+
+const DESIGN = PROJECT.content;
 
 const FOV = 65;
 const RAD = Math.PI / 180;
@@ -35,7 +37,7 @@ function copyViews(id, copy, aspect) {
 
 export function assetViews(id, { aspect, scene, sites = 2, near } = {}) {
   const copies = copiesOf(id, scene);
-  if (!copies.length) throw new Error(`no copy of ${id} in ${scene ? `the scene ${scene}` : 'any scene of design/scenes'}`);
+  if (!copies.length) throw new Error(`no copy of ${id} in ${scene ? `the scene ${scene}` : 'any scene of the content'}`);
   const gap = (copy) => (near ? Math.hypot(copy.at[0] - near[0], copy.at[1] - near[1]) : 0);
   return [...copies].sort((a, b) => gap(a) - gap(b)).slice(0, sites).flatMap((copy) => copyViews(id, copy, aspect));
 }

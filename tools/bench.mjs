@@ -1,13 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REPO } from './checkout.mjs';
+import { PROJECT, inProject, studioUrl } from '../config.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { blank, crop, fit, paste, readPng, text, writePng } from './png.mjs';
 import { GAP, shoot } from './shoot.mjs';
-import { why } from './why.mjs';
+import { LAB, NO_LAB, why } from './why.mjs';
 
-const LAB = join(REPO, 'design/labs/rig-bench');
 const MOVES = ['rest', 'run', 'slash', 'kneel', 'hit'];
 const OWN = 'own';
 const SIDES = ['front', 'side', 'back'];
@@ -19,8 +18,8 @@ const INK = [16, 20, 28];
 
 const BENCH = {
   name: 'bench',
-  usage: `usage: pnpm bench -- <technique>/<model>... | --all | --table | --compare <model> | --why <technique>/<model>...
-  shoots one entry of the rig bench (design/labs/rig-bench/entries/<technique>/<model>.json): five moves from three sides (and the model's own clip when the entry has "own")
+  usage: `usage: studio bench <technique>/<model>... | --all | --table | --compare <model> | --why <technique>/<model>...
+  shoots one entry of the rig bench (<bench folder>/entries/<technique>/<model>.json, the folder named by bench in studio.config.mjs): five moves from three sides (and the model's own clip when the entry has "own")
   into sheets/<technique>--<model>.png, the measures of every view into results/<technique>--<model>.json, then rewrites RESULTS.md`,
   flags: [
     flag('--all', 'every entry'),
@@ -56,8 +55,8 @@ async function benchOne(id) {
   const measured = [];
   for (const side of SIDES) {
     const reply = await shoot({
-      root: REPO,
-      path: 'studio/rig-bench/',
+      root: PROJECT.root,
+      path: `${studioUrl(PROJECT)}rig-bench/`,
       query: `entry=${id}`,
       views: moves.map((move) => ({ name: `${move} ${side}`, hash: `move=${move}&side=${side}` })),
       size: CELL,
@@ -84,7 +83,7 @@ async function benchOne(id) {
   writeFileSync(join(LAB, 'results', `${flat(id)}.json`), `${JSON.stringify(result, null, 1)}\n`);
   const s = result.summary;
   console.log(s.error ? `${id}: ${s.error}` : s.restOnly ? `${id}: rest only` : `${id}: stretched ${(s.stretchedShare * 100).toFixed(2)} % at worst, worst edge x${s.worstStretch}${s.sinks.length ? `, sinks in ${s.sinks.join(' ')}` : ''}${s.unmapped.length ? `, unmapped ${s.unmapped.join(' ')}` : ''}`);
-  console.log(`sheet ${sheet.slice(REPO.length + 1)}`);
+  console.log(`sheet ${inProject(PROJECT, sheet)}`);
 }
 
 function table() {
@@ -96,7 +95,7 @@ function table() {
     const [technique, model] = id.split('/');
     return `| ${technique} | ${model} | ${entry.score ?? ''} | ${measured} | ${entry.minutes ?? ''} | ${entry.cost ?? ''} | ${entry.alone === true ? 'yes' : entry.alone === false ? 'no' : ''} | [sheet](sheets/${flat(id)}.png) | ${(entry.notes ?? '').replace(/\|/g, '/')} |`;
   });
-  const text = ['# Rig bench results', '', 'Written by `pnpm bench` from `entries/` and `results/`; do not edit by hand. Score: the user\'s, 1 to 5, set in the entry. Measured: the worst share of stretched triangles over the posed views / the worst edge stretch.', '', '| Technique | Model | Score | Measured | Minutes by hand | Cost | Agent alone | Sheet | Notes |', '|---|---|---|---|---|---|---|---|---|', ...rows, ''].join('\n');
+  const text = ['# Rig bench results', '', 'Written by `studio bench` from `entries/` and `results/`; do not edit by hand. Score: the user\'s, 1 to 5, set in the entry. Measured: the worst share of stretched triangles over the posed views / the worst edge stretch.', '', '| Technique | Model | Score | Measured | Minutes by hand | Cost | Agent alone | Sheet | Notes |', '|---|---|---|---|---|---|---|---|---|', ...rows, ''].join('\n');
   writeFileSync(join(LAB, 'RESULTS.md'), text);
   console.log(`RESULTS.md: ${rows.length} entries`);
 }
@@ -124,11 +123,12 @@ function compare(model) {
   });
   const out = join(LAB, 'sheets', `compare--${model}.png`);
   writePng(out, whole);
-  console.log(`${out.slice(REPO.length + 1)}: ${lines.map((line) => line.id.split('/')[0]).join(', ')}`);
+  console.log(`${inProject(PROJECT, out)}: ${lines.map((line) => line.id.split('/')[0]).join(', ')}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const options = readCommand(BENCH);
+  if (!LAB) throw new Error(NO_LAB);
   if (options.compare) {
     compare(options.compare);
     process.exit(0);

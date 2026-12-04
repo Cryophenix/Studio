@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { writeAtomic } from '../tools/atomic.mjs';
+import { PROJECT } from '../config.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
-const OUT = resolve(dirname(SELF), '..', 'baked');
+const OUT = PROJECT.baked;
 const MODELS = join(OUT, 'models.json');
 const LISTING = join(OUT, 'textures.json');
 const MOST = 1024;

@@ -175,7 +175,7 @@
       "label": "Strengthening full"
     }
   },
-  "input": "walked paths from every design/scenes/*.json: each entry of its paths ({ line: [[x, y, h?]...], width?, level? }) at its width or laneWidth, drawn into a 0.5 m mask over the plan; joints come from the shaded normal (normal maps and the stone effects' bevels)",
+  "input": "walked paths from every scene of the content: each entry of its paths ({ line: [[x, y, h?]...], width?, level? }) at its width or laneWidth, drawn into a 0.5 m mask over the plan; joints come from the shaded normal (normal maps and the stone effects' bevels)",
   "cost": "3.9 ms (quality 0 with pathSegments 0: 2.3 ms; each path segment about 0.1 ms)",
   "color": "#f3f7ff"
 }

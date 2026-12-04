@@ -21,7 +21,7 @@ One registry of everything the pages draw, the drawing switches that pick from i
 - A feature marked `"live": false` is fixed when the page opens: `look` puts it in the query and a change on the live page reloads it; the other switches ride in the hash, so a kept page changes them without reloading.
 - A feature asked for by name without what it `needs` is refused (a profile errors, a tool refuses, the live page warns); a default feature that loses what it needs is quietly not drawn.
 - Off, a default feature still leaves a readable picture: flat colours, a flat blue sheet of water, stand-in boxes for the props.
-- To see what each default feature brings: `pnpm look -- <view> --fx-missing`; each effect alone: `--fx-alone`.
+- To see what each default feature brings: `look <view> --fx-missing`; each effect alone: `--fx-alone`.
 - The sky and the shadows are timed as their own steps but drawn inside the scene's draw: the sky after the opaque things and before the see-through ones, so glass, halos and crystals lie over it.
 - Step times come from the graphics card's own timers when the browser has them, else from the CPU; `perf`'s first line says which, and which card drew. Chrome here draws on the integrated Intel card: compare times only between runs on the same machine.
 - A profile may carry `budgetMs`; `perf` says when the moving frame is over it. `--profile a,b` measures each profile on a page of its own, with its bytes fetched and its time to a first picture.
@@ -29,9 +29,9 @@ One registry of everything the pages draw, the drawing switches that pick from i
 - A feature that is off is not fetched: an effect's code and data load when it is first switched on, and models and crystals only when drawn at load.
 - A group's name in `fx` stands for its effects (`frost`, `-stone`); a profile naming a `group` is that group's profile.
 - Without `--profile`, `look` and `perf` take the profile of the one group whose effects `--fx` adds, keeping only the effects asked; anything else keeps `plain`.
-- `perf` keeps each feature's latest measured cost in `shots/costs.json`, which the Effects panel shows; a feature never measured shows none.
+- `perf` keeps each feature's latest measured cost in `<out>/shots/costs.json`, which the Effects panel shows; a feature never measured shows none.
 - A feature's gain in `perf` is the frame with it, measured just before and just after, minus the frame with it alone off; features fixed when the page opens are not switched off there.
-- Proof of a pipeline change: `pnpm same` at 0 pixels on a few saved cameras with no effects and with `--fx all`, baked files by hash, `pnpm verify`.
+- Proof of a pipeline change: `same` at 0 pixels on a few saved cameras with no effects and with `--fx all`, baked files by hash, `verify`.
 - The steps `copy` and `see-through` sit inside the scene's draw: one copy of the picture drawn so far is taken before the first see-through thing that reads it (the grown crystals), never a second drawing of the scene. In the plain picture the copy is the screen itself and is turned back into light in the crystal's shader, so highlights brighter than the screen are clipped there.
 - Crystal pools lie on the floor height the bake gives each crystal (`floor`) and multiply the floor's light by the crystal's colour; a crystal without a floor gets no pool.
 - A page names its own profile in `<meta name="profile">`; `?profile=` overrides it (props: `studio`). A feature noted `"page": true` is a page's own light: never on by default, left out of `all` and of group words.

@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, relative } from 'node:path';
 import { flag, readCommand } from './cli.mjs';
+import { PROJECT } from '../config.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const SOUND = join(ROOT, 'design', 'sound');
+const ROOT = PROJECT.root;
+const SOUND = join(PROJECT.content, 'sound');
 const CUES = join(SOUND, 'cues.json');
 const LOG = join(SOUND, 'log.json');
 const API = 'https://api.elevenlabs.io/v1';
@@ -13,9 +13,9 @@ const CREDITS_PER_SECOND = 40;
 
 const SOUND_TOOL = {
   name: 'sound',
-  usage: `usage: pnpm sound -- [<id>...] [flags]
-  makes the cues of design/sound/cues.json that have no file yet (or only those named) through ElevenLabs, into design/sound/<id>.mp3,
-  and logs prompt, seconds and credits in design/sound/log.json`,
+  usage: `usage: studio sound [<id>...] [flags]
+  makes the cues of <content>/sound/cues.json that have no file yet (or only those named) through ElevenLabs, into <content>/sound/<id>.mp3,
+  and logs prompt, seconds and credits in <content>/sound/log.json`,
   flags: [
     flag('--list', 'prints every cue, its seconds and whether its file exists, and makes nothing'),
     flag('--again', 'remakes the named cues even when their file exists'),
