@@ -11,7 +11,7 @@ const KEYS = [...Object.keys(DEFAULTS), 'terrain'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
 const POSING_KEYS = ['sam', 'python', 'lock', 'threads', 'moves', 'tools'];
-const PAGE_KEYS = ['folder', 'link', 'group', 'title', 'note', 'interface'];
+const PAGE_KEYS = ['folder', 'link', 'group', 'title', 'note', 'interface', 'notes'];
 const TRIPO_KEYS = ['pbr', 'maxCredits', 'floor'];
 const VIRTUAL = 'virtual:studio-';
 const VIRTUAL_ID = `\0${VIRTUAL}`;
@@ -237,7 +237,9 @@ function projectPages() {
         const folder = PROJECT.pageFolders[name];
         if (!folder || !path.startsWith(`/${name}/`)) return next();
         const rest = path.slice(name.length + 2);
-        req.url = `${FS}${join(folder, rest === '' || rest.endsWith('/') ? `${rest}index.html` : rest)}${query ? `?${query}` : ''}`;
+        const file = join(folder, rest === '' || rest.endsWith('/') ? `${rest}index.html` : rest);
+        const served = file.endsWith('.html') && withinFolder(PROJECT.root, file) ? `/${fromRoot(PROJECT.root, file)}` : `${FS}${file}`;
+        req.url = `${served}${query ? `?${query}` : ''}`;
         return next();
       });
     },
