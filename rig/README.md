@@ -11,7 +11,7 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - `maps/unreal.json`: the Unreal mannequin names (`pelvis`, `spine_01`, `upperarm_l`).
 - `maps/rigify.json`: Blender Rigify deform bones (`DEF-...`).
 - `maps/quaternius.json`: Quaternius' own Blender rig (`Root`, `Body`, `UpperArm.L`, pole targets `PT.L`), the sample character's.
-- `gltf.js` (read and write a glb), `contract.js` (the skeleton, the maps, deciding each bone), `source.js` (a source rig in metres, Y up, facing +Z), `build.js` (pose to T, bone frames), `intake.js`, `apart.js` (a file's other rigs as parts, rigid parts' bones), `clips.js`, `check.js`, `chains/chains.js`: the code of the four tools (commands in `tools/README.md`).
+- `gltf.js` (a read glb as a model of nodes, meshes, skins and clips, and that model written; the file itself is read and written by `export/glb.mjs`), `contract.js` (the skeleton, the maps, deciding each bone), `source.js` (a source rig in metres, Y up, facing +Z), `build.js` (pose to T, bone frames), `intake.js`, `apart.js` (a file's other rigs as parts, rigid parts' bones), `clips.js`, `check.js`, `chains/chains.js`: the code of the four tools (commands in `tools/README.md`).
 
 ## The skeleton
 

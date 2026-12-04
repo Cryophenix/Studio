@@ -1,25 +1,12 @@
-import { readGlb } from '../../tools/files.mjs';
+import { openGlb } from '../../export/glb.mjs';
 import { compose, multiply, origin, slerp } from './maths.js';
 
 export const FPS = 30;
 const PREFIX = /^mixamorig\d*:?/;
-const COMPONENTS = { 5120: [Int8Array, 127], 5121: [Uint8Array, 255], 5122: [Int16Array, 32767], 5123: [Uint16Array, 65535], 5125: [Uint32Array, 0], 5126: [Float32Array, 0] };
-const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 
 export const boneName = (name = '') => name.replace(PREFIX, '');
 
-function reader(gltf, bin) {
-  return (index) => {
-    const accessor = gltf.accessors[index], view = gltf.bufferViews[accessor.bufferView];
-    const [Kind, top] = COMPONENTS[accessor.componentType], size = SIZES[accessor.type];
-    const step = view.byteStride ? view.byteStride / Kind.BYTES_PER_ELEMENT : size;
-    const raw = new Kind(bin.buffer, bin.byteOffset + (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0), (accessor.count - 1) * step + size);
-    return Array.from({ length: accessor.count }, (_, k) => Array.from({ length: size }, (_, c) => {
-      const value = raw[k * step + c];
-      return accessor.normalized && top ? Math.max(value / top, -1) : value;
-    }));
-  };
-}
+const tuples = ({ values, size, count }) => Array.from({ length: count }, (_, k) => Array.from(values.subarray(k * size, k * size + size)));
 
 function sampler(times, values, interpolation, path) {
   const cubic = interpolation === 'CUBICSPLINE';
@@ -68,8 +55,8 @@ function addTips(nodes, roots) {
 }
 
 export function readClips(file) {
-  const { gltf, bin } = readGlb(file);
-  const read = reader(gltf, bin);
+  const glb = openGlb(file), gltf = glb.json;
+  const read = (index) => tuples(glb.read(index));
   const nodes = gltf.nodes.map((node, index) => ({
     index,
     name: boneName(node.name),

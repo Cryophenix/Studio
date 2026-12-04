@@ -1,5 +1,5 @@
 import { flag, readCommand } from './cli.mjs';
-import { readGlb } from '../rig/gltf.js';
+import { openGlb } from '../export/glb.mjs';
 import { checkRig } from '../rig/check.js';
 
 const RIG_CHECK = {
@@ -17,7 +17,7 @@ const options = readCommand(RIG_CHECK);
 const results = [];
 for (const file of options.args) {
   try {
-    results.push({ file, ...checkRig(await readGlb(file)) });
+    results.push({ file, ...checkRig(openGlb(file)) });
   } catch (error) {
     results.push({ file, faults: [error.message], facts: {} });
   }

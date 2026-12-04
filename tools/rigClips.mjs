@@ -1,5 +1,6 @@
 import { FAMILIES } from '../rig/contract.js';
-import { readGlb, writeGlb } from '../rig/gltf.js';
+import { openGlb } from '../export/glb.mjs';
+import { writeModel } from '../rig/gltf.js';
 import { clipsFor } from '../rig/clips.js';
 import { checkRig } from '../rig/check.js';
 import { sourceRig } from '../rig/source.js';
@@ -24,7 +25,7 @@ const RIG_CLIPS = {
 
 const options = readCommand(RIG_CLIPS);
 const source = options.args[0];
-const rig = sourceRig(await readGlb(source), { family: options.family });
+const rig = sourceRig(openGlb(source), { family: options.family });
 if (rig.faults.length) {
   for (const fault of rig.faults) console.log(`${source}: ${fault}`);
   process.exit(1);
@@ -33,13 +34,13 @@ if (!(rig.json.animations ?? []).length) {
   console.log(`${source}: has no clips`);
   process.exit(1);
 }
-const character = await readGlb(options.on);
+const character = openGlb(options.on);
 const { model, scale, added, grounded } = clipsFor(rig, character, { ground: options.ground });
-writeGlb(options.out, model);
+writeModel(options.out, model);
 console.log(`family ${rig.family}; ${model.animations.length} clips at 30 a second; hips travel scaled by ${scale.toFixed(3)} (leg length of the character over the source's)`);
 if (added.length) console.log(`sockets of the source added to the character's skeleton: ${added.join(', ')}`);
 if (options.ground) console.log(grounded.length ? `ground fix: ${grounded.map(({ clip, frames, most }) => `${clip} (${frames} frames, hips moved up to ${(most * 100).toFixed(1)} cm)`).join(', ')}` : 'ground fix: no clip rests on the ground other than by its feet');
-const checked = checkRig(await readGlb(options.out));
+const checked = checkRig(openGlb(options.out));
 for (const fault of checked.faults) console.log(`${options.out}: ${fault}`);
 console.log(checked.faults.length ? `rig check: ${checked.faults.length} faults` : `rig check: ok, written ${options.out}`);
 process.exit(checked.faults.length ? 1 : 0);

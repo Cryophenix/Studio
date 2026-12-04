@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { modelOf, readGlb, writeGlb } from '../rig/gltf.js';
+import { openGlb } from '../export/glb.mjs';
+import { modelOf, writeModel } from '../rig/gltf.js';
 import { addChains, labelsFromMeshes, labelsFromSegments, segmentsOf } from '../rig/chains/chains.js';
 import { checkRig } from '../rig/check.js';
 import { flag, readCommand } from './cli.mjs';
@@ -22,15 +23,15 @@ const RIG_CHAINS = {
 
 const options = readCommand(RIG_CHAINS);
 const character = options.args[0];
-const before = checkRig(await readGlb(character));
+const before = checkRig(openGlb(character));
 if (before.faults.length) {
   for (const fault of before.faults) console.log(`${character}: ${fault}`);
   console.log('rig chains: the character must pass rig check first (run rig intake)');
   process.exit(1);
 }
 const spec = JSON.parse(readFileSync(options.spec, 'utf8'));
-const model = modelOf(await readGlb(character));
-const labels = spec.segments ? labelsFromSegments(segmentsOf(await readGlb(resolve(dirname(options.spec), spec.segments)))) : labelsFromMeshes;
+const model = modelOf(openGlb(character));
+const labels = spec.segments ? labelsFromSegments(segmentsOf(openGlb(resolve(dirname(options.spec), spec.segments)))) : labelsFromMeshes;
 let report;
 try {
   report = addChains(model, spec, labels);
@@ -39,10 +40,10 @@ try {
   process.exit(1);
 }
 model.generator = 'studio rig chains';
-writeGlb(options.out, model);
+writeModel(options.out, model);
 for (const [part, said] of Object.entries(report)) if (part !== 'bones') console.log(`${part}: ${JSON.stringify(said)}`);
 console.log(`bones added: ${report.bones.join(' ')}`);
-const checked = checkRig(await readGlb(options.out));
+const checked = checkRig(openGlb(options.out));
 for (const fault of checked.faults) console.log(`${options.out}: ${fault}`);
 console.log(checked.faults.length ? `rig check: ${checked.faults.length} faults` : `rig check: ok, written ${options.out}`);
 process.exit(checked.faults.length ? 1 : 0);

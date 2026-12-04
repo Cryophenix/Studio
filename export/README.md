@@ -1,6 +1,6 @@
 # Export
 
-`glb.mjs` reads any still GLB into parts placed in world space (materials with their textures carried along) and writes one: plain floats, or packed with `EXT_meshopt_compression` like the bake. `object.mjs` reads a three.js object the same way. `ue/` holds the Unreal rules. Commands in `tools/README.md`.
+`glb.mjs` reads any still GLB into parts placed in world space (materials with their textures carried along) and writes one: plain floats, or packed with `EXT_meshopt_compression` like the bake; its `openGlb` reads any accessor of any GLB, skinned and animated ones too, meshopt and sparse ones decoded, for the rig and motion tools. `object.mjs` reads a three.js object the same way. `ue/` holds the Unreal rules. Commands in `tools/README.md`.
 
 ## What a GLB for Unreal follows (`export ue`)
 

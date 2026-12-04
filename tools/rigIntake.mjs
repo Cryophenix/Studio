@@ -1,5 +1,6 @@
 import { FAMILIES } from '../rig/contract.js';
-import { readGlb, writeGlb } from '../rig/gltf.js';
+import { openGlb } from '../export/glb.mjs';
+import { writeModel } from '../rig/gltf.js';
 import { intake } from '../rig/intake.js';
 import { checkRig } from '../rig/check.js';
 import { flag, numberAs, oneOf, readCommand } from './cli.mjs';
@@ -24,14 +25,14 @@ const RIG_INTAKE = {
 
 const options = readCommand(RIG_INTAKE);
 const source = options.args[0];
-const { faults, report, model, parts } = await intake(await readGlb(source), { family: options.family, height: options.height, keepClips: options.keepClips, withParts: !options.noParts });
+const { faults, report, model, parts } = await intake(openGlb(source), { family: options.family, height: options.height, keepClips: options.keepClips, withParts: !options.noParts });
 if (faults.length) {
   for (const fault of faults) console.log(`${source}: ${fault}`);
   process.exit(1);
 }
-writeGlb(options.out, model);
+writeModel(options.out, model);
 const partFile = (name) => options.out.replace(/(\.glb)?$/i, `.${name}.glb`);
-for (const part of parts) writeGlb(partFile(part.name), part.model);
+for (const part of parts) writeModel(partFile(part.name), part.model);
 const { bones } = report;
 console.log(`family ${report.family}; bones: ${bones.body} body, ${bones.folded} folded, ${bones.dropped} dropped, ${bones.extra} extra, ${bones.sockets} sockets${bones.apart ? `, ${bones.apart} of another rig left out` : ''}`);
 console.log(`inserted: ${report.inserted.join(', ') || 'nothing'}; turned to the T-pose: ${report.turned.map(({ bone, degrees }) => `${bone} ${degrees}`).join(', ') || 'nothing'}`);
@@ -42,7 +43,7 @@ const notWritten = report.leftOut.filter((name) => !written.has(name));
 if (notWritten.length) console.log(`left out (skinned to another rig${options.noParts ? ', --no-parts' : ''}): ${notWritten.join(', ')}`);
 if (report.stray.length) console.log(`stray weights under 10% removed from: ${report.stray.join(', ')}`);
 if (report.rigidParts.length) console.log(`rigid parts: ${report.rigidParts.join(', ')}`);
-const checked = checkRig(await readGlb(options.out));
+const checked = checkRig(openGlb(options.out));
 for (const fault of checked.faults) console.log(`${options.out}: ${fault}`);
 console.log(checked.faults.length ? `rig check: ${checked.faults.length} faults` : `rig check: ok, written ${options.out}`);
 process.exit(checked.faults.length ? 1 : 0);

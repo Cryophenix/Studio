@@ -7,7 +7,8 @@ import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { replaceWith, temporaryName, writeAtomic, writeJsonAtomic } from './atomic.mjs';
 import { PROJECT } from '../config.mjs';
 import { flag, numberAs, readCommand } from './cli.mjs';
-import { checkoutFile, readGlb, readJson } from './files.mjs';
+import { checkoutFile, readJson } from './files.mjs';
+import { readGlb, writeGlb } from '../export/glb.mjs';
 import { buildCatalogue } from '../catalogue/index.js';
 import { scenesOnDisk } from './views.mjs';
 import { Asset } from '../catalogue/asset.js';
@@ -20,9 +21,6 @@ const SOURCES = PROJECT.sources;
 const WORKTREE = PROJECT.worktree;
 const CATALOGUE = join(DESIGN, 'catalogue');
 const MATERIALS = join(DESIGN, 'materials');
-const GLB = 0x46546c67;
-const JSON_CHUNK = 0x4e4f534a;
-const BIN_CHUNK = 0x004e4942;
 const ROOT_NAME = 'intake';
 const FRONT_TURN = 90;
 const SIDEWAYS_GAIN = 1.15;
@@ -34,22 +32,6 @@ const UP = new Vector3(0, 1, 0);
 function fail(message) {
   console.error(`intake: ${message}`);
   process.exit(1);
-}
-
-function writeGlb(path, gltf, bin) {
-  const text = Buffer.from(JSON.stringify(gltf), 'utf8');
-  const json = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
-  const binHead = Buffer.alloc(8);
-  binHead.writeUInt32LE(bin.length, 0);
-  binHead.writeUInt32LE(BIN_CHUNK, 4);
-  const rest = bin.length ? Buffer.concat([binHead, bin]) : bin;
-  const head = Buffer.alloc(20);
-  head.writeUInt32LE(GLB, 0);
-  head.writeUInt32LE(2, 4);
-  head.writeUInt32LE(20 + json.length + rest.length, 8);
-  head.writeUInt32LE(json.length, 12);
-  head.writeUInt32LE(JSON_CHUNK, 16);
-  writeAtomic(path, Buffer.concat([head, json, rest]));
 }
 
 function localMatrix(node) {
@@ -169,7 +151,7 @@ function existingModel(id, target) {
 }
 
 async function lightFrom(heavy, id, budget) {
-  const { gltf } = readGlb(heavy);
+  const gltf = readGlb(readFileSync(heavy)).json;
   const { triangles } = measure(gltf, contentRoots(gltf).roots, new Matrix4());
   const over = budget && triangles > budget * OVER_BUDGET;
   const cutModel = over ? join(tmpdir(), `intake-${process.pid}-${id}.glb`) : null;
@@ -205,7 +187,7 @@ async function intake(id, incoming, { concept: picture, tripo, anyName, triangle
   if (picture) await keepConcept(id, picture, note);
 
   mkdirSync(dirname(target), { recursive: true });
-  const { gltf, bin } = readGlb(delivered);
+  const { json: gltf, bin } = readGlb(readFileSync(delivered));
   if (light) unlinkSync(light);
   const { wrapper, roots } = contentRoots(gltf);
   const fitted = (degrees) => {
@@ -233,7 +215,7 @@ async function intake(id, incoming, { concept: picture, tripo, anyName, triangle
   wrapper.translation = foot.sub(centre.multiplyScalar(scale)).toArray();
   wrapper.rotation = turn.toArray();
   wrapper.scale = [scale, scale, scale];
-  writeGlb(target, gltf, bin);
+  writeAtomic(target, writeGlb(gltf, [bin]));
 
   note.status = 'model';
   if (tripo) wanted.tripo = tripo;

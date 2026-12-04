@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
-import { MeshoptEncoder } from 'meshoptimizer';
+import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
+await MeshoptDecoder.ready;
+
 const GLB = { magic: 0x46546c67, json: 0x4e4f534a, bin: 0x004e4942 };
+const LFS_POINTER = 'version https://git-lfs.github.com/spec/v1';
+const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+const TYPED = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 const TRIANGLES = 4;
 const COMPONENTS = { 5120: [1, 'getInt8', 127], 5121: [1, 'getUint8', 255], 5122: [2, 'getInt16', 32767], 5123: [2, 'getUint16', 65535], 5125: [4, 'getUint32', 0], 5126: [4, 'getFloat32', 0] };
-const WIDTHS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 const ARRAY_BUFFER = 34962, ELEMENT_ARRAY_BUFFER = 34963;
 const FLOAT = 5126, UINT = 5125, USHORT = 5123, BYTE = 5120;
 const TYPE = { 1: 'SCALAR', 2: 'VEC2', 3: 'VEC3', 4: 'VEC4' };
@@ -21,7 +25,8 @@ const BITS = JSON.parse(readFileSync(new URL('../bake/lod.json', import.meta.url
 const align = (n) => (n + 3) & ~3;
 
 export function readGlb(bytes) {
-  if (bytes.readUInt32LE(0) !== GLB.magic) throw new Error('not a binary glTF');
+  if (bytes.subarray(0, LFS_POINTER.length).toString('latin1') === LFS_POINTER) throw new Error('only a git LFS pointer: the model itself has not been fetched here');
+  if (bytes.length < 20 || bytes.readUInt32LE(0) !== GLB.magic) throw new Error('not a binary glTF');
   let json = null, bin = null;
   for (let at = 12; at < bytes.length;) {
     const length = bytes.readUInt32LE(at), type = bytes.readUInt32LE(at + 4), body = bytes.subarray(at + 8, at + 8 + length);
@@ -29,7 +34,63 @@ export function readGlb(bytes) {
     if (type === GLB.bin) bin = body;
     at += 8 + length;
   }
-  return { json, bin };
+  if (!json) throw new Error('no JSON chunk');
+  if ((json.buffers ?? []).some((buffer) => buffer.uri)) throw new Error('buffers outside the GLB are not read');
+  return { json, bin: bin ?? Buffer.alloc(0) };
+}
+
+export function openGlb(file) {
+  let gltf;
+  try {
+    gltf = readGlb(readFileSync(file));
+  } catch (error) {
+    throw new Error(`${file}: ${error.message}`);
+  }
+  const { json, bin } = gltf;
+  const views = new Map();
+  const decoded = (index) => {
+    if (views.has(index)) return views.get(index);
+    const meshopt = json.bufferViews[index].extensions?.[MESHOPT];
+    let out;
+    if (meshopt) {
+      const source = bin.subarray(meshopt.byteOffset ?? 0, (meshopt.byteOffset ?? 0) + meshopt.byteLength);
+      const target = new Uint8Array(meshopt.count * meshopt.byteStride);
+      MeshoptDecoder.decodeGltfBuffer(target, meshopt.count, meshopt.byteStride, source, meshopt.mode, meshopt.filter ?? 'NONE');
+      out = Buffer.from(target.buffer);
+    } else out = viewBytes(gltf, index);
+    views.set(index, out);
+    return out;
+  };
+  const raw = (view, offset, componentType, count) => {
+    const [size] = COMPONENTS[componentType], Type = TYPED[componentType];
+    const copy = Buffer.from(decoded(view).subarray(offset, offset + count * size));
+    return new Type(copy.buffer, copy.byteOffset, count);
+  };
+  const accessors = new Map();
+  const read = (index) => {
+    if (accessors.has(index)) return accessors.get(index);
+    const accessor = json.accessors[index], size = SIZES[accessor.type];
+    const [width, getter, most] = COMPONENTS[accessor.componentType];
+    const scale = accessor.normalized && most ? most : 0;
+    const value = (v) => (scale ? Math.max(v / scale, -1) : v);
+    const values = accessor.componentType === FLOAT || accessor.normalized ? new Float32Array(accessor.count * size) : new Uint32Array(accessor.count * size);
+    if (accessor.bufferView !== undefined) {
+      const bytes = decoded(accessor.bufferView), view = json.bufferViews[accessor.bufferView];
+      const stride = view.extensions?.[MESHOPT]?.byteStride ?? view.byteStride ?? size * width;
+      const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      for (let i = 0; i < accessor.count; i++) for (let c = 0; c < size; c++) values[i * size + c] = value(data[getter](i * stride + (accessor.byteOffset ?? 0) + c * width, true));
+    }
+    if (accessor.sparse) {
+      const { count, indices, values: given } = accessor.sparse;
+      const at = raw(indices.bufferView, indices.byteOffset ?? 0, indices.componentType, count);
+      const set = raw(given.bufferView, given.byteOffset ?? 0, accessor.componentType, count * size);
+      for (let k = 0; k < count; k++) for (let c = 0; c < size; c++) values[at[k] * size + c] = value(set[k * size + c]);
+    }
+    const out = { values, size, count: accessor.count, type: accessor.type };
+    accessors.set(index, out);
+    return out;
+  };
+  return { json, bin, read, viewBytes: decoded, file };
 }
 
 export function writeGlb(json, chunks) {
@@ -39,12 +100,13 @@ export function writeGlb(json, chunks) {
   const header = Buffer.alloc(12), jsonHead = Buffer.alloc(8), binHead = Buffer.alloc(8);
   header.writeUInt32LE(GLB.magic, 0);
   header.writeUInt32LE(2, 4);
-  header.writeUInt32LE(12 + 8 + jsonChunk.length + 8 + binChunk.length, 8);
+  const binary = binChunk.length ? [binHead, binChunk] : [];
+  header.writeUInt32LE(12 + 8 + jsonChunk.length + (binChunk.length ? 8 + binChunk.length : 0), 8);
   jsonHead.writeUInt32LE(jsonChunk.length, 0);
   jsonHead.writeUInt32LE(GLB.json, 4);
   binHead.writeUInt32LE(binChunk.length, 0);
   binHead.writeUInt32LE(GLB.bin, 4);
-  return Buffer.concat([header, jsonHead, jsonChunk, binHead, binChunk]);
+  return Buffer.concat([header, jsonHead, jsonChunk, ...binary]);
 }
 
 export function viewBytes({ json, bin }, index) {
@@ -54,7 +116,7 @@ export function viewBytes({ json, bin }, index) {
 }
 
 function readAccessor(gltf, index, Out = Float32Array) {
-  const accessor = gltf.json.accessors[index], width = WIDTHS[accessor.type];
+  const accessor = gltf.json.accessors[index], width = SIZES[accessor.type];
   const values = new Out(accessor.count * width);
   if (accessor.sparse) throw new Error('sparse accessors are not read');
   if (accessor.bufferView === undefined || !accessor.count) return { values, width };
