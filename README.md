@@ -27,7 +27,7 @@ The game's art pipeline and its viewers, in the browser on three.js: the catalog
 - `tools/wiki.py`: the wiki's gathered pages and checks (see `tools/README.md`).
 - `vscode/`: the board and wiki panels for VS Code (see `vscode/README.md`).
 - `tools/stats.mjs`: hours and tokens per project and kind of work, read from Claude Code transcripts (details in `tools/README.md`).
-- `motion/`, `tools/marks.mjs`: `node tools/marks.mjs <clips.glb> [--clip <name>] [--out <folder>] [--json]` measures each clip on the Studio skeleton (blows, wind-up, feet planted, travel, loop, holds, twos) into `<clip>.marks.json` beside the glb; format and measures in `motion/README.md`.
+- `motion/`: what the Studio measures on clips (formats and measures in `motion/README.md`): `studio marks <clips.glb>` each clip's blows, wind-up, feet planted, travel, loop, holds and twos into `<clip>.marks.json`; `studio clips list|distance|merge|teardown` an index of clips, which clip can follow which, clips merged onto one character, the timing figures of one clip; `studio motion audit <sequence.json>` a sequence of clips played through its blends, failing on a pop.
 - `sample/`: a small CC0 content set (one rigged character with clips, seven props, their catalogue records) laid out like a project's content folder, so the Studio runs without a game (sources in `sample/README.md`).
 - `GLOSSARY.md`: the agreed words.
 
@@ -41,7 +41,8 @@ The game's art pipeline and its viewers, in the browser on three.js: the catalog
 - Agents: `worktree-ready`, `merge-agent`, `claude sync [--check]`, `stats`.
 - `update`: in a project, moves `studio/` to the newest pushed Studio main, installs, syncs the Claude copies if the project has them, verifies, and commits the new pointer; on a failure it puts everything back.
 - `export code <Studio paths>... --to <folder>`: copies Studio code and every file it imports into the game, which then owns it; `--check` reports drift.
-- `probe`, `rig`, `marks`: names kept for tools not built yet.
+- `rig check|intake|clips|chains`, `marks`, `clips`, `motion audit`: the skeleton and motion tools (`tools/README.md`).
+- `probe`: a name kept for a tool not built yet.
 
 ## Commands (from `studio/`)
 
