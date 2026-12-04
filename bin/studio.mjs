@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const STUDIO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -12,26 +12,22 @@ const DRY_RUN = '--dry-run';
 const node = (file) => [process.execPath, join(STUDIO, file)];
 const python = (file) => [PYTHON, join(STUDIO, file)];
 
-async function configOf(root) {
-  const { projectConfig } = await import(pathToFileURL(join(STUDIO, 'config.mjs')).href);
-  return projectConfig(root);
-}
+const config = () => import(pathToFileURL(join(STUDIO, 'config.mjs')).href);
+const pathsOf = async (root) => (await config()).projectPaths(root);
 
 async function boardArgs(root, rest) {
-  const { board = 'board' } = await configOf(root);
-  const { cards, out = 'BOARD.md', later } = typeof board === 'string' ? { cards: board } : board;
-  return ['--cards', resolve(root, cards), '--out', resolve(root, out), ...(later ? ['--later', resolve(root, later)] : []), ...rest];
+  const { board } = await pathsOf(root);
+  return ['--cards', board.cards, '--out', board.out, ...(board.later ? ['--later', board.later] : []), ...rest];
 }
 
 async function cardArgs(root, rest) {
-  const { board = 'board' } = await configOf(root);
-  return ['--cards', resolve(root, typeof board === 'string' ? board : board.cards), ...rest];
+  return ['--cards', (await pathsOf(root)).board.cards, ...rest];
 }
 
 async function wikiArgs(root, rest) {
-  const { wiki } = await configOf(root);
-  if (!wiki) throw new Error(`${CONFIG} names no wiki folder (wiki: '<folder>')`);
-  return ['--wiki', resolve(root, wiki), '--root', root, ...rest];
+  const { wiki } = await pathsOf(root);
+  if (!existsSync(wiki)) throw new Error(`no wiki folder ${wiki} (wiki: '<folder>' in ${CONFIG})`);
+  return ['--wiki', wiki, '--root', root, ...rest];
 }
 
 const VERBS = [
@@ -71,14 +67,6 @@ const VERBS = [
   { verb: 'marks', tool: null, help: 'marks on clips' },
 ];
 
-function projectRoot(from) {
-  if (from === STUDIO || from.startsWith(`${STUDIO}${sep}`)) return STUDIO;
-  for (let folder = from; ; folder = dirname(folder)) {
-    if (existsSync(join(folder, CONFIG))) return folder;
-    if (dirname(folder) === folder) throw new Error(`no ${CONFIG} in ${from} or any folder above it`);
-  }
-}
-
 function helpText() {
   const width = Math.max(...VERBS.map(({ verb }) => verb.length));
   return [
@@ -107,7 +95,7 @@ async function main(argv) {
     console.error(`studio: ${entry.verb} is not built yet`);
     return 1;
   }
-  const root = projectRoot(process.cwd());
+  const root = (await config()).projectRoot();
   const rest = words.slice(entry.verb.split(' ').length);
   const [command, ...toolArgs] = entry.tool;
   const args = [...toolArgs, ...(entry.args ? await entry.args(root, rest) : rest)];
