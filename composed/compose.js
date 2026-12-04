@@ -119,14 +119,15 @@ function crystalIn(crystal, front, where) {
 
 export function composed(id, description, trianglesOf) {
   const front = FRONTS[description.front ?? '+Z'];
-  if (!front) throw new Error(`design/composed/${id}.json: front is ${JSON.stringify(description.front)}, not +Z or +X`);
-  const regions = regionsOf(description.materials, `design/composed/${id}.json`), words = Object.fromEntries(Object.entries(regions).map(([key, region]) => [key, region.material]));
+  const file = `composed/${id}.json`;
+  if (!front) throw new Error(`${file}: front is ${JSON.stringify(description.front)}, not +Z or +X`);
+  const regions = regionsOf(description.materials, file), words = Object.fromEntries(Object.entries(regions).map(([key, region]) => [key, region.material]));
   const levels = LEVELS.map((q) => {
     const mesh = new Mesh();
-    placeAll(mesh, description.parts ?? [], front, q, { materials: regions, trianglesOf, random: seeded(seedOf(id)) }, `design/composed/${id}.json`);
+    placeAll(mesh, description.parts ?? [], front, q, { materials: regions, trianglesOf, random: seeded(seedOf(id)) }, file);
     return mesh.finish(OCCLUSION_REACH, words);
   });
-  const crystals = (description.crystals ?? []).map((crystal, n) => crystalIn(crystal, front, `design/composed/${id}.json: crystals[${n}]`));
+  const crystals = (description.crystals ?? []).map((crystal, n) => crystalIn(crystal, front, `${file}: crystals[${n}]`));
   const min = levels[0].bounds.min.slice(), max = levels[0].bounds.max.slice();
   for (const { corners } of crystals) for (const corner of corners) for (let a = 0; a < 3; a++) { min[a] = Math.min(min[a], corner[a]); max[a] = Math.max(max[a], corner[a]); }
   const diagonal = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]);

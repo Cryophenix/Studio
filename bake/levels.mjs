@@ -3,7 +3,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rea
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
-import { MAIN } from '../tools/checkout.mjs';
+import { PROJECT } from '../config.mjs';
 import { writeAtomic } from '../tools/atomic.mjs';
 import { makeRng } from '../shared/grid.js';
 import { matches, rulesFor } from './lodrules.js';
@@ -14,11 +14,9 @@ import { drawnColour, drawnGroups, FINISHES, regionLabels, REGION_WORDS } from '
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
-const REPO = resolve(here, '..', '..');
-const OUT = resolve(here, '..', 'baked');
+const OUT = PROJECT.baked;
 const SETTINGS = join(here, 'lod.json');
-const DESIGN = join(REPO, 'design');
-const ASSETS = join('design', 'assets');
+const DESIGN = PROJECT.content;
 const LISTING = join(OUT, 'models.json');
 const REGIONS_LISTING = join(OUT, 'regions.json');
 const REGIONS = join(DESIGN, 'regions');
@@ -287,7 +285,7 @@ function byRegions(id, json, parts) {
   const file = join(REGIONS, `${id}.json`);
   if (!existsSync(file)) return parts;
   const written = JSON.parse(readFileSync(file, 'utf8'));
-  if (written.model?.print !== geometryPrint(parts)) throw new Error(`design/regions/${id}.json was cut from another model: pnpm regions -- ${id} --again`);
+  if (written.model?.print !== geometryPrint(parts)) throw new Error(`regions/${id}.json was cut from another model: studio regions ${id} --again`);
   const labels = regionLabels(written.triangles), { groups, groupOf } = drawnGroups(written.regions);
   json.materials ??= [];
   const materials = groups.map((group) => {
@@ -303,9 +301,13 @@ function byRegions(id, json, parts) {
   });
 }
 
+const isRigged = (bytes) => {
+  const { json } = readGlb(bytes);
+  return Boolean(json.skins?.length || json.animations?.length);
+};
+
 function deriveAsset(id, bytes, rules, listed) {
   const make = rules.make, gltf = readGlb(bytes), json = gltf.json;
-  if (json.skins?.length || json.animations?.length) throw new Error('skins and animations are not kept');
   if ((json.extensionsRequired ?? []).length) throw new Error(`needs ${json.extensionsRequired.join(', ')}`);
   const images = (json.images ?? []).map((image) => {
     if (image.bufferView === undefined || !IMAGE_KINDS[image.mimeType]) throw new Error(`image ${image.name ?? ''} is not an embedded jpeg, png or webp`);
@@ -460,7 +462,7 @@ const partsRead = new Map();
 
 function partModel(asset) {
   const source = sourceOf(asset);
-  if (!source) throw new Error(`the part ${asset} has no model in design/assets`);
+  if (!source) throw new Error(`the part ${asset} has no model in the content's assets`);
   const gltf = readGlb(readFileSync(source)), position = [], normal = [], indices = [];
   for (const mesh of gltf.json.meshes) {
     for (const one of mesh.primitives) {
@@ -504,7 +506,7 @@ function composedProp(composed, { id, model: { size: listed } }, settings, befor
   }
   try {
     const made = composed(id, JSON.parse(text), partTriangles);
-    if (made.extent.some((v, k) => Math.abs(v - listed[k]) > SIZE_SLACK)) throw new Error(`its catalogue model.size is ${JSON.stringify(listed)}, the parts measure ${JSON.stringify(made.extent.map((v) => Number(v.toFixed(3))))}: pnpm compose -- ${id}`);
+    if (made.extent.some((v, k) => Math.abs(v - listed[k]) > SIZE_SLACK)) throw new Error(`its catalogue model.size is ${JSON.stringify(listed)}, the parts measure ${JSON.stringify(made.extent.map((v) => Number(v.toFixed(3))))}: studio compose ${id}`);
     const { glb, triangles, errors } = madeAsset(id, made, settings.make);
     writeAtomic(join(OUT, levelFile(id)), glb);
     models[id] = { file: levelFile(id), stamp, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards: false, bytes: glb.length, images: [] };
@@ -551,7 +553,7 @@ function isModel(file) {
 }
 
 function sourceOf(id) {
-  return [join(REPO, ASSETS, `${id}.glb`), join(MAIN, ASSETS, `${id}.glb`)].find(isModel) ?? null;
+  return [join(DESIGN, 'assets', `${id}.glb`), join(PROJECT.mainContent, 'assets', `${id}.glb`)].find(isModel) ?? null;
 }
 
 const settingsPrint = (settings) => createHash('sha1').update(JSON.stringify([settings.make, settings.overrides.map((o) => [o.ids, o.make])])).update(filesPrint(codeFiles(SELF))).digest('hex').slice(0, 16);
@@ -563,12 +565,16 @@ export async function bakeLevels(log = console.log, { force = false } = {}) {
   const settings = JSON.parse(readFileSync(SETTINGS, 'utf8'));
   const print = settingsPrint(settings);
   const before = existsSync(LISTING) ? JSON.parse(readFileSync(LISTING, 'utf8')) : { models: {} };
-  const models = {}, failures = [], remade = [], { composed } = await import(pathToFileURL(COMPOSE_CODE).href);
+  const models = {}, failures = [], remade = [], rigged = [], { composed } = await import(pathToFileURL(COMPOSE_CODE).href);
   for (const asset of [...catalogueAt(DESIGN)].filter((one) => one.modelled)) {
     const { id } = asset;
     if (composedProp(composed, asset, settings, before, force, models, failures, remade)) continue;
     const source = sourceOf(id);
     if (!source) continue;
+    if (isRigged(readFileSync(source))) {
+      rigged.push(id);
+      continue;
+    }
     const { size, mtimeMs } = statSync(source);
     const stamp = `${size}/${Math.round(mtimeMs)}/${print}/${JSON.stringify(asset.look)}/${asset.regions ?? ''}`;
     const kept = before.models?.[id];
@@ -592,8 +598,9 @@ export async function bakeLevels(log = console.log, { force = false } = {}) {
   writeAtomic(LISTING, JSON.stringify({ models }));
   writeAtomic(REGIONS_LISTING, JSON.stringify(regionsListing(DESIGN)));
   const seconds = ((performance.now() - began) / 1000).toFixed(1);
-  log(`levels: ${Object.keys(models).length} models, ${remade.length} remade, ${files.size - Object.keys(models).length} shared images (${seconds} s)${remade.length ? `\n  ${remade.join(', ')}` : ''}`);
-  return { failures, remade, said: remade.length ? `levels: ${remade.length} of ${Object.keys(models).length} models remade` : `levels unchanged (${Object.keys(models).length} models)` };
+  const asDelivered = rigged.length ? `; ${rigged.length} rigged, drawn as delivered (${rigged.join(', ')})` : '';
+  log(`levels: ${Object.keys(models).length} models, ${remade.length} remade, ${files.size - Object.keys(models).length} shared images (${seconds} s)${asDelivered}${remade.length ? `\n  ${remade.join(', ')}` : ''}`);
+  return { failures, remade, said: `${remade.length ? `levels: ${remade.length} of ${Object.keys(models).length} models remade` : `levels unchanged (${Object.keys(models).length} models)`}${asDelivered}` };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === SELF) {

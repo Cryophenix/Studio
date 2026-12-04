@@ -5,7 +5,7 @@ import { readPng, writePng } from './png.mjs';
 
 const SAME = {
   name: 'same',
-  usage: `usage: pnpm same -- <a.png> <b.png> [flags]
+  usage: `usage: studio same <a.png> <b.png> [flags]
   compares two pictures of one size pixel by pixel (the largest difference over red, green and blue)`,
   flags: [
     flag('--within <0..255>', 'the difference a pixel may have and still count as the same', { default: '0', as: numberAs('takes 0 to 255', (n) => n >= 0 && n <= 255) }),

@@ -2,13 +2,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Scene } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { REPO } from './checkout.mjs';
+import { PROJECT } from '../config.mjs';
 import { blamePose, measurePose } from '../rig-bench/measure.js';
 import { motionSource } from '../rig-bench/retarget.js';
 import { pose, stand } from '../rig-bench/stand.js';
 
-const LAB = join(REPO, 'design/labs/rig-bench');
-const MOTIONS = join(REPO, 'design/kit/motions');
+export const LAB = PROJECT.benchFolder;
+export const NO_LAB = 'the project config names no bench { folder }: the rig bench has no entries here';
+const MOTIONS = join(PROJECT.content, 'kit', 'motions');
 const SHOWN = 6;
 const GLB_JSON = 0x4e4f534a;
 
@@ -47,6 +48,7 @@ async function motionsFor(name) {
 const short = (bone) => bone.replace(/^mixamorig:?/, '');
 
 export async function why(id, moves) {
+  if (!LAB) throw new Error(NO_LAB);
   const entry = JSON.parse(readFileSync(join(LAB, 'entries', `${id}.json`), 'utf8'));
   if (!entry.rigged) throw new Error(`${id} has no rigged file: --why reads rigged entries only`);
   const model = await load(join(LAB, 'rigged', entry.rigged));

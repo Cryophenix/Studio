@@ -50,7 +50,7 @@ function release(load) {
 function planOf(effect, source) {
   const { parent } = sources.get(source), listing = source.effects[effect.id];
   parent.updateWorldMatrix(true, false);
-  if (!listing.cells) console.warn(`no cells listed for ${effect.id} in ${source.id}: run "pnpm bake".`);
+  if (!listing.cells) console.warn(`no cells listed for ${effect.id} in ${source.id}: run "studio bake".`);
   const load = { effect, source, listing, within: Infinity, drawnWithin: Infinity, head: null, whole: null, cancelled: false, cells: new Map() };
   for (const { cell, sphere: [x, y, z, r] } of listing.cells ?? []) {
     const sphere = new Sphere(new Vector3(x, y, z), r).applyMatrix4(parent.matrixWorld);
@@ -151,7 +151,7 @@ function pump() {
     fetching++;
     timed(`fx ${load.effect.id}`, () => fetchCells(load, cells, job))
       .then(() => false, (error) => {
-        console.warn(`no geometry for ${load.effect.id} in ${load.source.id}: run "pnpm bake"; the flat layer stays.`, error);
+        console.warn(`no geometry for ${load.effect.id} in ${load.source.id}: run "studio bake"; the flat layer stays.`, error);
         return true;
       })
       .then((failed) => {

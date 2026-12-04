@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { DESIGN, REPO, WORKTREE } from './checkout.mjs';
+import { PROJECT, studioUrl } from '../config.mjs';
 import { flag, numberAs, readCommand } from './cli.mjs';
 import { crop, encodePng, readPng } from './png.mjs';
 import { GAP, shoot } from './shoot.mjs';
@@ -8,25 +8,25 @@ import { scenesOnDisk } from './views.mjs';
 import { catalogueAt } from '../catalogue/files.mjs';
 import { pictureKey, picturesListing, savePictures } from '../props/pictures.mjs';
 
-const PAGE = 'studio/props/';
+const PAGE = `${studioUrl(PROJECT)}props/`;
 const SIZE = 96;
 const COLUMNS = 10;
-const PER_SHEET = WORKTREE ? 12 : 40;
+const PER_SHEET = PROJECT.worktree ? 12 : 40;
 const PER_VIEW_MS = 20000;
 
 const PROP_PICTURES = {
   name: 'prop-pictures',
-  usage: `usage: pnpm prop-pictures -- [<id>...] [flags]
+  usage: `usage: studio prop-pictures [<id>...] [flags]
   <id>  only these assets (default: every asset of the props page that has no picture or has changed since)`,
   flags: [
     flag('--all', 'every asset again, made or not'),
     flag('--size <pixels>', 'pixels per side', { default: String(SIZE), as: numberAs('takes whole pixels, at least 32', (n) => Number.isInteger(n) && n >= 32) }),
   ],
-  notes: 'writes studio/props/pictures/<id>.png, the small pictures of the props page, and pictures.json, the state of each asset they were made from',
+  notes: 'writes <out>/pictures/<id>.png, the small pictures of the props page, and pictures.json, the state of each asset they were made from',
 };
 
 function pageIds() {
-  return buildCatalogue(scenesOnDisk(), catalogueAt(DESIGN)).map((asset) => asset.id);
+  return buildCatalogue(scenesOnDisk(), catalogueAt(PROJECT.content)).map((asset) => asset.id);
 }
 
 function wanted(options) {
@@ -37,14 +37,14 @@ function wanted(options) {
     return options.args;
   }
   if (options.all) return known;
-  const made = picturesListing(DESIGN);
+  const made = picturesListing(PROJECT);
   return known.filter((id) => !made[id]?.current);
 }
 
 async function shootSheetOf(ids, size, n) {
   const query = new URLSearchParams({ shot: '1', picture: '1', sheet: String(n) }).toString();
   const reply = await shoot({
-    root: REPO, path: PAGE, query,
+    root: PROJECT.root, path: PAGE, query,
     views: ids.map((id) => ({ name: id, hash: encodeURIComponent(id) })),
     size: { width: size, height: size }, columns: COLUMNS, labels: false,
     ready: 'propsReady', facts: 'propsFacts', sheet: `prop-pictures-${n}`, timeoutMs: PER_VIEW_MS * ids.length,
@@ -56,7 +56,7 @@ async function shootSheetOf(ids, size, n) {
     const facts = reply.views[i]?.facts;
     if (facts?.id !== id) return missed.push(`${id} (the page showed ${facts?.id ?? 'nothing'})`);
     const x = (i % COLUMNS) * (size + GAP), y = Math.floor(i / COLUMNS) * (size + GAP);
-    pictures.push({ id, key: pictureKey(DESIGN, id), png: encodePng(crop(sheet, x, y, size, size)) });
+    pictures.push({ id, key: pictureKey(PROJECT, id), png: encodePng(crop(sheet, x, y, size, size)) });
   });
   return { pictures, missed, errors: [] };
 }
@@ -80,12 +80,12 @@ export async function propPictures(options, log = console.log) {
   for (let at = 0; at < ids.length; at += PER_SHEET) {
     const part = ids.slice(at, at + PER_SHEET);
     const result = await shootSplitting(part, options.size, at / PER_SHEET + 1);
-    savePictures(DESIGN, result.pictures);
+    savePictures(PROJECT, result.pictures);
     made += result.pictures.length;
     missed.push(...result.missed);
     log(`  ${made} of ${ids.length} made`);
   }
-  log(`prop-pictures: ${made} pictures in studio/props/pictures/ (${((Date.now() - began) / 1000).toFixed(0)} s)${missed.length ? `; not made:\n  ${missed.join('\n  ')}` : ''}`);
+  log(`prop-pictures: ${made} pictures in ${PROJECT.pictures} (${((Date.now() - began) / 1000).toFixed(0)} s)${missed.length ? `; not made:\n  ${missed.join('\n  ')}` : ''}`);
   if (missed.length) process.exitCode = 1;
 }
 

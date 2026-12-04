@@ -5,7 +5,9 @@ import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { chromium } from 'playwright-core';
-import { ROOT, WORKTREE } from './checkout.mjs';
+import { PROJECT, STUDIO } from '../config.mjs';
+
+const WORKTREE = PROJECT.worktree;
 
 export const HOST = '127.0.0.1';
 const DEFAULT_PORT = 5190;
@@ -32,7 +34,7 @@ export async function ensureService() {
   if (WORKTREE) throw new Error(`no shot service on :${SERVICE_PORT}; a worktree never starts one: ask the orchestrator to run any look in the main checkout, which starts it`);
   mkdirSync(dirname(SERVICE_LOG), { recursive: true });
   const log = openSync(SERVICE_LOG, 'a');
-  spawn(process.execPath, [join(ROOT, 'tools', 'service.mjs')], { cwd: ROOT, detached: true, windowsHide: true, stdio: ['ignore', log, log] }).unref();
+  spawn(process.execPath, [join(STUDIO, 'tools', 'service.mjs')], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, detached: true, windowsHide: true, stdio: ['ignore', log, log] }).unref();
   const began = Date.now();
   while (Date.now() - began < SERVICE_START_MS) {
     if (await listening(SERVICE_PORT)) return;
@@ -42,7 +44,7 @@ export async function ensureService() {
 }
 
 export async function launchBrowser() {
-  if (WORKTREE && !PRIVATE_SERVICE) throw new Error('a worktree never starts Chrome: ask the orchestrator to start the shot service (pnpm shots:serve)');
+  if (WORKTREE && !PRIVATE_SERVICE) throw new Error('a worktree never starts Chrome: ask the orchestrator to start the shot service (studio shots serve)');
   const options = { headless: true, args: [...GL_ARGS, ...(GL_MODES[process.env.SHOT_GL] ?? []), ...(process.env.SHOT_VSYNC === 'off' ? UNPACED_ARGS : [])] };
   if (process.env.CHROME_PATH) return chromium.launch({ ...options, executablePath: process.env.CHROME_PATH });
   try {
@@ -74,7 +76,7 @@ export function askService(route, request, timeoutMs, heard = () => {}) {
     const body = JSON.stringify(request);
     const silent = setTimeout(() => {
       ask.destroy();
-      done({ errors: [`gave up after ${(timeoutMs / 1000).toFixed(0)} s without an answer from the shot service on :${SERVICE_PORT}; pnpm look -- --queue shows what it is doing`], views: [], ms: 0 });
+      done({ errors: [`gave up after ${(timeoutMs / 1000).toFixed(0)} s without an answer from the shot service on :${SERVICE_PORT}; studio look --queue shows what it is doing`], views: [], ms: 0 });
     }, timeoutMs);
     const ask = httpRequest({ host: HOST, port: SERVICE_PORT, path: route, method: 'POST', timeout: 0, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (reply) => {
       let text = '';

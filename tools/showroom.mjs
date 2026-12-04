@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { writeJsonAtomic } from './atomic.mjs';
-import { DESIGN } from './checkout.mjs';
+import { PROJECT, inProject } from '../config.mjs';
 import { readCommand } from './cli.mjs';
 import { catalogueAt } from '../catalogue/files.mjs';
 import { SCENE_FORMAT } from '../catalogue/index.js';
@@ -48,14 +48,15 @@ export function showroom(catalogue) {
   return {
     format: SCENE_FORMAT,
     name: 'Showroom',
-    note: 'Every modelled prop of the catalogue, by family; remade by pnpm showroom, never by hand',
+    note: 'Every modelled prop of the catalogue, by family; remade by studio showroom, never by hand',
     ground: { box: [-MARGIN, -MARGIN, round(east + MARGIN), round(top - BETWEEN_AREAS + MARGIN)] },
     areas,
     props,
   };
 }
 
-readCommand({ name: 'showroom', usage: 'usage: pnpm showroom\n  lays every modelled prop of the catalogue out by family into design/scenes/showroom.json' });
-const scene = showroom(catalogueAt(DESIGN));
-writeJsonAtomic(join(DESIGN, 'scenes', `${ID}.json`), scene);
-console.log(`showroom: ${scene.props.length} props in ${scene.areas.length} areas -> design/scenes/${ID}.json`);
+readCommand({ name: 'showroom', usage: 'usage: studio showroom\n  lays every modelled prop of the catalogue out by family into <content>/scenes/showroom.json' });
+const scene = showroom(catalogueAt(PROJECT.content));
+const file = join(PROJECT.content, 'scenes', `${ID}.json`);
+writeJsonAtomic(file, scene);
+console.log(`showroom: ${scene.props.length} props in ${scene.areas.length} areas -> ${inProject(PROJECT, file)}`);

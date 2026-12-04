@@ -1,28 +1,30 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { DESIGN, SHOTS } from './checkout.mjs';
+import { PROJECT, studioUrl } from '../config.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { fileName, readJson } from './files.mjs';
 import { writeAtomic } from './atomic.mjs';
 import { propShot } from './propShot.mjs';
 import { assetAt } from '../catalogue/files.mjs';
 
+const DESIGN = PROJECT.content;
+const SHOTS = PROJECT.shots;
 const VIEWS = ['front', 'back', 'side'];
 const SIZE = 448;
-const PROPS_PAGE = 'http://127.0.0.1:5173/props/';
+const PROPS_PAGE = `http://127.0.0.1:5173/${studioUrl(PROJECT)}props/`;
 
 const BEFORE_AFTER = {
   name: 'before-after',
-  usage: `usage: pnpm before-after -- <pass> --before <id>...            shoots each model as it stands now, once (never again over it)
-       pnpm before-after -- <pass> --after <id> --note "<words>"  shoots it as it stands after the work, with what to tell the user
-       pnpm before-after -- <pass>                                writes the page again
+  usage: `usage: studio before-after <pass> --before <id>...            shoots each model as it stands now, once (never again over it)
+       studio before-after <pass> --after <id> --note "<words>"  shoots it as it stands after the work, with what to tell the user
+       studio before-after <pass>                                writes the page again
   <pass>  a name for one round of work on many models, such as recut`,
   flags: [
     flag('--before', 'the ids are shot as they stand before the work; an id already shot keeps its picture'),
     flag('--after', 'the id is shot as it stands after the work, over an earlier after picture'),
     flag('--note <words>', 'with --after: two or three plain sentences for the user: what was wrong, what changed, what is still wrong or lost'),
   ],
-  notes: 'writes studio/shots/before-after-<pass>.html: per model the concept, before and after from the front, the back and the side, and the note',
+  notes: 'writes <out>/shots/before-after-<pass>.html: per model the concept, before and after from the front, the back and the side, and the note',
   check: (options) => {
     const [pass, ...ids] = options.args;
     if (!pass || fileName(pass, '') !== pass) throw new Error('give the pass first, in lower-case letters, digits and dashes');

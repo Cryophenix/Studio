@@ -30,7 +30,7 @@ export function writeInventory({ props, unused, unlisted }, proposed) {
   const lines = [
     '# Props pass: the inventory',
     '',
-    `Written by \`pnpm props-pass -- inventory\` on ${new Date().toISOString().slice(0, 10)} from the scenes, the bake and the catalogue. ${props.length} catalogue ids are placed, ${count(props.reduce((s, p) => s + p.copies, 0))} copies in all; most seen first. A copy's area is the scene area whose box holds it; "outside" is every copy in no area.`,
+    `Written by \`studio props-pass inventory\` on ${new Date().toISOString().slice(0, 10)} from the scenes, the bake and the catalogue. ${props.length} catalogue ids are placed, ${count(props.reduce((s, p) => s + p.copies, 0))} copies in all; most seen first. A copy's area is the scene area whose box holds it; "outside" is every copy in no area.`,
     '',
     '## By source',
     '',
@@ -46,7 +46,7 @@ export function writeInventory({ props, unused, unlisted }, proposed) {
     '',
     '## Proposed batches',
     '',
-    'Not opened. Open one with `pnpm props-pass -- open <number> <ids...>`.',
+    'Not opened. Open one with `studio props-pass open <number> <ids...>`.',
     '',
     '| batch | families | props | copies | ids |',
     '|---|---|---|---|---|',

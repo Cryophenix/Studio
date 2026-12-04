@@ -1,9 +1,10 @@
 import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAIN, REPO } from './checkout.mjs';
+import { PROJECT } from '../config.mjs';
 
 const LFS_POINTER = 'version https://git-lfs.github.com/spec/v1';
 const GLB = 0x46546c67;
+const MAIN = PROJECT.main;
 const LFS_OBJECTS = join(MAIN, '.git', 'lfs', 'objects');
 
 export const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
@@ -29,7 +30,7 @@ export function storedObject(pointer) {
   return stored && existsSync(stored) ? stored : null;
 }
 
-export function checkoutFile(inside, root = REPO) {
+export function checkoutFile(inside, root = PROJECT.root) {
   const own = join(root, inside), fromMain = join(MAIN, inside);
   const found = [own, fromMain].find(wholeFile) ?? storedObject(own) ?? storedObject(fromMain);
   if (!found) throw new Error(`${inside} is neither in ${root} nor in the main checkout ${MAIN} (an LFS pointer whose object git has not fetched does not count)`);

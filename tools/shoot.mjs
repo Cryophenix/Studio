@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { askService, ensureService } from './browser.mjs';
-import { WORKTREE } from './checkout.mjs';
+import { PROJECT } from '../config.mjs';
 import { checkoutFile, fileName } from './files.mjs';
 import { decodePicture } from './lighten.mjs';
 import { blank, crop, decodePng, fit, label, paste, writePng } from './png.mjs';
@@ -11,7 +11,7 @@ export const GAP = 4;
 const WORKTREE_GIVES_UP_S = 530;
 const MAIN_GIVES_UP_S = 960;
 const ANSWER_MARGIN_S = 15;
-const GIVES_UP_S = WORKTREE ? WORKTREE_GIVES_UP_S : MAIN_GIVES_UP_S;
+const GIVES_UP_S = PROJECT.worktree ? WORKTREE_GIVES_UP_S : MAIN_GIVES_UP_S;
 const BACKGROUND = [24, 28, 36];
 
 export const sheetFile = (outDir, request) => join(outDir, `${fileName(String(request.sheet), 'shot')}.png`);
@@ -148,7 +148,7 @@ let backstop = null;
 function armBackstop() {
   if (backstop) return;
   backstop = setTimeout(() => {
-    console.error(`${process.argv[1]?.split(/[\\/]/).pop() ?? 'shot'}: gave up ${GIVES_UP_S} s after it started, so no shell waits on it longer; pnpm look -- --queue shows what the shot service is doing`);
+    console.error(`${process.argv[1]?.split(/[\\/]/).pop() ?? 'shot'}: gave up ${GIVES_UP_S} s after it started, so no shell waits on it longer; studio look --queue shows what the shot service is doing`);
     process.exit(1);
   }, Math.max(0, GIVES_UP_S * 1000 - process.uptime() * 1000));
   backstop.unref();

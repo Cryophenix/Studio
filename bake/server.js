@@ -1,11 +1,11 @@
 import { fork } from 'node:child_process';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PROJECT } from '../config.mjs';
 
 const BAKED_EVENT = 'studio:baked';
 const BAKE_SCRIPT = fileURLToPath(new URL('./bake.mjs', import.meta.url));
-const DESIGN = fileURLToPath(new URL('../../design/', import.meta.url));
-const WATCHED = ['catalogue', 'regions', 'composed', 'assets'].map((folder) => resolve(DESIGN, folder));
+const WATCHED = ['catalogue', 'regions', 'composed', 'assets'].map((folder) => resolve(PROJECT.content, folder));
 const SETTLES_MS = 3000;
 
 export const bakedModels = () => ({
@@ -20,7 +20,7 @@ export const bakedModels = () => ({
         due = true;
         return;
       }
-      const began = Date.now(), child = fork(BAKE_SCRIPT, [], { silent: true });
+      const began = Date.now(), child = fork(BAKE_SCRIPT, [], { silent: true, env: { ...process.env, STUDIO_PROJECT: PROJECT.root } });
       baking = child;
       let failed = '', said = '', remade = [];
       child.on('message', (message) => {

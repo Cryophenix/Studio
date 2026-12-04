@@ -1,7 +1,7 @@
 import { Box3, Vector3 } from 'three';
 import { createStudio } from '../props/studio.js';
 import { modelMeshes } from '../models/placing.js';
-import { EYE, cameraTree, camerasOf, nodeAt, ringOf } from '../shared/cameras.js';
+import { EYE, cameraTree, camerasOf, firstScene, nodeAt, ringOf } from '../shared/cameras.js';
 import { countDrawnFrame, drawnWaitsSettled, jumpedForShot, startDrawing } from '../shared/shot.js';
 import { addressPart, featuresReady, fromAddress as featuresFrom, onFeaturesChange, reloadWanted } from '../render/registry.js';
 import { profileInHash, reloadNeeded } from '../render/switches.js';
@@ -11,22 +11,23 @@ import { createEffectsPanel } from './fxpanel.js';
 import { guardFrames } from './guard.js';
 import { takeNotes } from './notes.js';
 import { loadDiorama, showMapLayers } from 'virtual:studio-terrain';
+import SCENE_FILES from 'virtual:studio-files/{content}/scenes/*.json';
+import VIEW_FILES from 'virtual:studio-files/{content}/views/*.json';
 import { standingFrom } from './onfoot.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = 180 / Math.PI;
-const FIRST_SCENE = 'showroom';
 const ADDRESS_SETTLES_MS = 400;
 const nameOf = (file) => file.split('/').pop().slice(0, -'.json'.length);
 const byName = (files) => Object.fromEntries(Object.entries(files).map(([file, json]) => [nameOf(file), json]));
 
-const SCENES = byName(import.meta.glob('../../design/scenes/*.json', { eager: true, import: 'default' }));
-const VIEWS = byName(import.meta.glob('../../design/views/*.json', { eager: true, import: 'default' }));
+const SCENES = byName(SCENE_FILES);
+const VIEWS = byName(VIEW_FILES);
 
 const asked = new URLSearchParams(location.search);
-const sceneId = asked.get('scene') ?? FIRST_SCENE;
+const sceneId = asked.get('scene') ?? firstScene(Object.keys(SCENES));
 const scene = SCENES[sceneId];
-if (!scene) throw new Error(`no scene "${sceneId}" in design/scenes: ${Object.keys(SCENES).join(', ')}`);
+if (!scene) throw new Error(`no scene "${sceneId}" in the content's scenes: ${Object.keys(SCENES).join(', ')}`);
 const shot = asked.has('shot');
 if (shot) document.body.classList.add('shot');
 const perf = asked.has('perf') ? await import('./perf.js') : null;

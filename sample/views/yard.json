@@ -1,0 +1,28 @@
+[
+  {
+    "name": "From the south",
+    "at": [6, 17],
+    "z": 5,
+    "yaw": 0,
+    "pitch": -18,
+    "note": "The whole yard from beyond its open south side"
+  },
+  {
+    "name": "The table",
+    "under": "yard",
+    "at": [6, 9],
+    "z": 1.7,
+    "yaw": 0,
+    "pitch": -15,
+    "note": "The table and its two chairs at eye height"
+  },
+  {
+    "name": "The lamp",
+    "under": "yard",
+    "at": [5, 10],
+    "z": 2,
+    "yaw": 315,
+    "pitch": -10,
+    "note": "The lamp post and the wall from the south-east"
+  }
+]

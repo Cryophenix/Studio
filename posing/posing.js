@@ -6,11 +6,11 @@ import { motionSource } from '../rig-bench/retarget.js';
 import { MARGIN, SIDES, dress, frameOn, stage } from '../rig-bench/stage.js';
 import { stand } from '../rig-bench/stand.js';
 import { countDrawnFrame } from '../shared/shot.js';
+import { PLACES, projectUrl } from '../shared/project.js';
+import BODY_FILES from 'virtual:studio-urls/{content}/kit/motions/body-female.glb';
 
 const API = '/api/posing';
-const HERE = import.meta.url;
-const MOVES = '../../design/labs/moves/';
-const BODY = Object.values(import.meta.glob('../../design/kit/motions/body-female.glb', { eager: true, query: '?url', import: 'default' }))[0];
+const BODY = Object.values(BODY_FILES)[0];
 const GHOST = 0.55;
 const DEGREES = 180 / Math.PI;
 
@@ -31,7 +31,7 @@ const loader = new GLTFLoader();
 const moveName = new URLSearchParams(location.search).get('move');
 const listing = await fetch(`${API}/moves`).catch(() => null);
 const live = Boolean(listing?.ok && listing.headers.get('Content-Type')?.includes('json'));
-const fileOf = (path) => (live ? `${API}/move/${moveName}/${path}` : new URL(`${MOVES}${moveName}/${path}`, HERE).href);
+const fileOf = (path) => (live ? `${API}/move/${moveName}/${path}` : projectUrl(`${PLACES.moves}/${moveName}/${path}`));
 
 async function readOnly() {
   const moveFile = await fetch(fileOf('move.json'));
@@ -45,7 +45,7 @@ async function readOnly() {
 }
 
 async function api(path, payload) {
-  if (!live) throw new Error('read only: lifting and saving need the posing API of pnpm dev');
+  if (!live) throw new Error('read only: lifting and saving need the posing API of studio dev');
   const response = await fetch(`${API}${path}`, payload ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) } : undefined);
   const answer = await response.json();
   if (!response.ok) throw new Error(answer.error ?? response.statusText);
@@ -484,6 +484,6 @@ video.addEventListener('pause', showPose);
 video.addEventListener('play', () => { holder.visible = false; for (const dot of joints.values()) dot.visible = false; handle.detach(); draw(); });
 new ResizeObserver(fit).observe(view);
 
-if (!state.take) say(`no take yet: put the videos in design/labs/moves/${moveName}/takes/`, true);
+if (!state.take) say(`no take yet: put the videos in ${PLACES.moves}/${moveName}/takes/`, true);
 else openTake(state.take);
 bar();

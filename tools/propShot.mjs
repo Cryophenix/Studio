@@ -1,13 +1,15 @@
 import { relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DESIGN, MAIN_DESIGN, REPO } from './checkout.mjs';
+import { PROJECT, inProject, studioUrl } from '../config.mjs';
 import { flag, need, numberAs, readCommand } from './cli.mjs';
 import { shoot } from './shoot.mjs';
 import { assetAt } from '../catalogue/files.mjs';
 import { assetNoteLines } from '../inbox/lines.mjs';
 import { whereLines } from './inPlace.mjs';
 
-const PAGE = 'studio/props/';
+const DESIGN = PROJECT.content;
+const CONTENT = inProject(PROJECT, DESIGN);
+const PAGE = `${studioUrl(PROJECT)}props/`;
 const READY = 'propsReady';
 const FACTS = 'propsFacts';
 const VIEWS = ['front', 'back', 'side', 'close', 'top'];
@@ -19,22 +21,22 @@ const TIMEOUT_MS = 180000;
 
 const PROP_SHOT = {
   name: 'prop-shot',
-  usage: `usage: pnpm prop-shot -- <id> [--variant <key>] [<id> [--variant <key>]]... [flags]
-  <id>  an asset of the catalogue (design/catalogue/<id>.json, with a size of three numbers)`,
+  usage: `usage: studio prop-shot <id> [--variant <key>] [<id> [--variant <key>]]... [flags]
+  <id>  an asset of the catalogue (<content>/catalogue/<id>.json, with a size of three numbers)`,
   flags: [
     flag('--variant <key>', 'the variant of the id before it', { take: (options, key) => { if (!options.args.length) throw new Error('follows an id'); (options.variants ??= {})[options.args.length - 1] = key; } }),
     flag('--view <view>', `${VIEWS.join(', ')}, repeatable (default: ${DEFAULT_VIEWS.join(', ')}; with --lods ${LEVEL_VIEWS.join(', ')})`, { key: 'views', many: true, as: (view) => need(view, (v) => VIEWS.includes(v), `takes ${VIEWS.join(', ')}`) }),
     flag('--size <pixels>', 'pixels per square cell', { default: String(SIZE), as: numberAs('takes whole pixels, at least 64', (n) => Number.isInteger(n) && n >= 64) }),
-    flag('--name <group>', 'the sheet written, studio/shots/props-<group>.png (default the first id)'),
-    flag('--compare', "stand-in and model side by side when design/assets/<id>.glb exists (the page's default)", { set: true }),
+    flag('--name <group>', 'the sheet written, <out>/shots/props-<group>.png (default the first id)'),
+    flag('--compare', "stand-in and model side by side when <content>/assets/<id>.glb exists (the page's default)", { set: true }),
     flag('--no-compare', 'the stand-in alone', { key: 'compare', set: false }),
-    flag('--model', 'the model alone, at full detail, when design/assets/<id>.glb exists'),
+    flag('--model', 'the model alone, at full detail, when <content>/assets/<id>.glb exists'),
     flag('--profile <name>', 'draws with a rendering profile of studio/render/profiles, such as full for the live Hold\'s look (default: the page\'s studio light)'),
     flag('--camera <yaw,pitch,distance,x,y,z>', 'one more view from that camera (degrees, metres, the point looked at), repeatable: close-ups of joints and materials', { key: 'cameras', many: true, as: (text) => need(text.split(',').map(Number), (n) => n.length === 6 && n.every(Number.isFinite), 'takes six numbers: yaw,pitch,distance,x,y,z') }),
     flag('--walk <x,z,feet,heading,pitch>', 'one more view at eye height, standing as the walk mode does (?walk=: metres, degrees, heading 0 looks to -z), repeatable', { key: 'walks', many: true, as: (text) => need(text, (t) => t.split(',').length === 5 && t.split(',').every((n) => Number.isFinite(Number(n))), 'takes five numbers: x,z,feet,heading,pitch') }),
-    flag('--lods', "the model's levels of detail 0 to 3 alone, side by side for each view, from baked/ (pnpm bake)"),
+    flag('--lods', "the model's levels of detail 0 to 3 alone, side by side for each view, from <out>/baked/ (studio bake)"),
   ],
-  notes: 'writes one sheet to studio/shots/<name>.png: one row per asset, its concept crop first, then the views',
+  notes: 'writes one sheet to <out>/shots/<name>.png: one row per asset, its concept crop first, then the views',
   check: (options) => {
     if (!options.args.length) throw new Error('give an asset id');
     const assets = options.args.map((id, k) => ({ id, ...(options.variants?.[k] && { variant: options.variants[k] }) }));
@@ -45,13 +47,13 @@ const PROP_SHOT = {
 
 function shotAsset(id) {
   const asset = assetAt(DESIGN, id);
-  if (!asset) throw new Error(`${id} is not in the catalogue: no design/catalogue/${id}.json in ${REPO}`);
-  if (!asset.size) throw new Error(`design/catalogue/${id}.json has no size of three positive numbers (length, depth, height in metres)`);
-  return { asset, modelSize: asset.model.size ?? assetAt(MAIN_DESIGN, id)?.model.size ?? null };
+  if (!asset) throw new Error(`${id} is not in the catalogue: no ${CONTENT}/catalogue/${id}.json in ${PROJECT.root}`);
+  if (!asset.size) throw new Error(`${CONTENT}/catalogue/${id}.json has no size of three positive numbers (length, depth, height in metres)`);
+  return { asset, modelSize: asset.model.size ?? assetAt(PROJECT.mainContent, id)?.model.size ?? null };
 }
 
 function conceptPicture({ asset }) {
-  return asset.concept ? { image: `design/${asset.concept.image}`, crop: asset.concept.crop } : {};
+  return asset.concept ? { image: `${CONTENT}/${asset.concept.image}`, crop: asset.concept.crop } : {};
 }
 
 const AXES = ['length', 'depth', 'height'];
@@ -103,7 +105,7 @@ function propRequest(options, notes) {
     ...(options.walks ?? []).map((standing, k) => ({ name: `${asset.id} walk ${k + 1}`, query: walkQuery(asset, standing, options) })),
   ]));
   return {
-    root: REPO,
+    root: PROJECT.root,
     path: PAGE,
     views,
     size: { width: options.size, height: options.size },
@@ -132,13 +134,13 @@ function assetLine(asset, facts) {
 
 function levelsLine(asset, shots) {
   const triangles = LEVELS.map((level) => shots.find((view) => view.name.startsWith(`${asset.id} level ${level} `))?.facts?.model?.triangles);
-  if (triangles.every((t) => t === undefined)) return `${asset.id}  no levels shown: run pnpm bake, or the asset has no model`;
+  if (triangles.every((t) => t === undefined)) return `${asset.id}  no levels shown: run studio bake, or the asset has no model`;
   return `${asset.id}  levels ${triangles.map((t, level) => `${level}: ${t === undefined ? 'not shown' : count(t)}`).join(', ')} triangles`;
 }
 
 function placedLine(id) {
   try {
-    return `${whereLines(id)[0].replace(/:$/, '')} (pnpm look -- --asset ${id} shoots them)`;
+    return `${whereLines(id)[0].replace(/:$/, '')} (studio look --asset ${id} shoots them)`;
   } catch (error) {
     return `${id}  copies not known: ${error.message}`;
   }

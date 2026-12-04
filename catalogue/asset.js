@@ -76,7 +76,7 @@ export class Catalogue {
   }
 
   problems() {
-    return [...this.assets.values()].flatMap((asset) => asset.problems.map((problem) => `design/catalogue/${asset.id}.json: ${problem}`));
+    return [...this.assets.values()].flatMap((asset) => asset.problems.map((problem) => `catalogue/${asset.id}.json: ${problem}`));
   }
 
   [Symbol.iterator]() {

@@ -1,4 +1,7 @@
 export const ROOT_FILE = 'world';
+const SHOWROOM = 'showroom';
+
+export const firstScene = (names) => (names.includes(SHOWROOM) ? SHOWROOM : [...names].sort()[0]);
 export const EYE = 1.7;
 
 const FOV = 65;
@@ -62,12 +65,12 @@ export function cameraTree({ scenes, files }) {
   const byPath = new Map();
   for (const [file, cameras] of Object.entries(files)) {
     const base = file === ROOT_FILE ? root : childOf(root, file);
-    if (!base) throw new Error(`design/views/${file}.json names no scene: the files are ${ROOT_FILE}.json and one per scene of design/scenes (${Object.keys(scenes).join(', ')})`);
+    if (!base) throw new Error(`views/${file}.json names no scene: the files are ${ROOT_FILE}.json and one per scene of scenes/ (${Object.keys(scenes).join(', ')})`);
     for (const camera of cameras) {
       let under = base;
       for (const slug of (camera.under ?? '').split('/').filter(Boolean)) under = childOf(under, slug) ?? node(under, slug, wordsOf(slug), 'group');
       const path = joined(under.path, slugOf(camera.name));
-      if (byPath.has(path)) throw new Error(`two cameras have the path ${path} (in design/views/${byPath.get(path).file}.json and ${file}.json)`);
+      if (byPath.has(path)) throw new Error(`two cameras have the path ${path} (in views/${byPath.get(path).file}.json and ${file}.json)`);
       const placed = { ...camera, path, node: under, file };
       byPath.set(path, placed);
       under.cameras.push(placed);

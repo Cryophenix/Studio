@@ -1,7 +1,7 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describeSurface } from '../scene/surfacechain.js';
-import { catalogue, designFile } from '../catalogue/listing.js';
+import { bakedUrl, catalogue, designFile } from '../catalogue/listing.js';
 import { Model } from './model.js';
 import { drawn } from '../render/switches.js';
 import { dress } from './looks.js';
@@ -54,8 +54,6 @@ const loading = new Map();
 export const modelFailures = [];
 
 const modelUrl = (id, version = '') => `${designFile(`assets/${encodeURIComponent(id)}.glb`)}${version ? `?modified=${encodeURIComponent(version)}` : ''}`;
-const HERE = import.meta.url;
-const bakedUrl = (name) => new URL(`../baked/${name}`, HERE).href;
 const lighterVersions = !drawn('levels') ? Promise.resolve({}) : fetch(bakedUrl('models.json')).then((r) => (r.ok ? r.json() : {})).then((listing) => listing.models ?? {}).catch(() => ({}));
 
 const assetOf = async (id, given) => given ?? (await catalogue()).get(id);
@@ -70,7 +68,7 @@ async function grownParts(asset) {
 async function regionsOf(asset) {
   if (!asset?.regions || asset.painted || !drawn('regions')) return null;
   const response = await fetch(`${designFile(`regions/${encodeURIComponent(asset.id)}.json`)}?v=${asset.regions}`);
-  if (!response.ok) throw new Error(`design/regions/${asset.id}.json: HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`regions/${asset.id}.json: HTTP ${response.status}`);
   return response.json();
 }
 
@@ -86,7 +84,7 @@ function primitiveStarts(json) {
 
 async function drawByRegions(scene, parser, file) {
   const labels = regionLabels(file.triangles), { starts, triangles } = primitiveStarts(parser.json);
-  if (triangles !== labels.length) throw new Error(`the regions were cut from a model of ${labels.length} triangles, this one has ${triangles}: pnpm regions -- <id> --again`);
+  if (triangles !== labels.length) throw new Error(`the regions were cut from a model of ${labels.length} triangles, this one has ${triangles}: studio regions <id> --again`);
   const materials = await Promise.all(file.regions.map((region) => regionMaterial(region)));
   scene.traverse((object) => {
     if (!object.isMesh) return;

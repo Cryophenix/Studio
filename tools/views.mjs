@@ -1,20 +1,19 @@
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BODY } from '../live/body.js';
-import { ROOT_FILE, allCameras, cameraTree, camerasFor, nodeAt, sceneOf, slugOf, treeLines } from '../shared/cameras.js';
+import { ROOT_FILE, allCameras, cameraTree, camerasFor, firstScene, nodeAt, sceneOf, slugOf, treeLines } from '../shared/cameras.js';
+import { PROJECT, STUDIO, inProject, studioUrl } from '../config.mjs';
 import { writeJsonAtomic } from './atomic.mjs';
-import { DESIGN } from './checkout.mjs';
 import { readJson } from './files.mjs';
 import { assetViews } from './inPlace.mjs';
 
 export const PAGE_VIEW = 'page:';
-export const GAME_VIEW = 'game:';
-export const GAME_PATH = 'game/';
 export const ASSET_VIEW = 'asset:';
 export const ASPECT = 0.625;
-export const FIRST_SCENE = 'showroom';
-const VIEWS = join(DESIGN, 'views');
-const SCENES = join(DESIGN, 'scenes');
+const VIEWS = join(PROJECT.content, 'views');
+const SCENES = join(PROJECT.content, 'scenes');
+const SCENES_SAID = inProject(PROJECT, SCENES);
+const VIEWS_SAID = inProject(PROJECT, VIEWS);
 const EVERY = '/*';
 
 const round = (v) => Math.round(v * 10) / 10;
@@ -25,7 +24,7 @@ export const scenesOnDisk = () => jsonFiles(SCENES);
 
 export function sceneNamed(name) {
   const scenes = scenesOnDisk();
-  if (!scenes[name]) throw new Error(`no scene "${name}" in design/scenes: ${Object.keys(scenes).join(', ') || 'none'}`);
+  if (!scenes[name]) throw new Error(`no scene "${name}" in ${SCENES_SAID}: ${Object.keys(scenes).join(', ') || 'none'}`);
   return scenes[name];
 }
 
@@ -48,7 +47,7 @@ function camerasOfSpec(spec, tree = worldCameras()) {
     return under;
   }
   const cameras = camerasFor(tree, spec);
-  if (!cameras.length) throw new Error(`no camera "${spec}": not a path or a name of a camera (pnpm look -- --tree lists them), not x,y,level,heading,pitch`);
+  if (!cameras.length) throw new Error(`no camera "${spec}": not a path or a name of a camera (studio look --tree lists them), not x,y,level,heading,pitch`);
   return cameras;
 }
 
@@ -65,7 +64,7 @@ export function saveView({ save, numbers, note, replace, scene }) {
   const under = parts.slice(1).map(slugOf).join('/');
   const path = [file === ROOT_FILE ? '' : file, under, slugOf(name)].filter(Boolean).join('/');
   const holder = allCameras(tree).find((camera) => camera.path === path);
-  if (holder && !replace) throw new Error(`a camera ${path} is already in design/views/${holder.file}.json: give another name, or --replace`);
+  if (holder && !replace) throw new Error(`a camera ${path} is already in ${VIEWS_SAID}/${holder.file}.json: give another name, or --replace`);
   const [x, y, level, yaw, pitch] = at;
   const view = { name, ...(under && { under }), ...(file === ROOT_FILE && { scene }), at: [x, y], z: Math.round((level + BODY.eye) * 100) / 100, yaw, pitch, ...(note && { note }) };
   mkdirSync(VIEWS, { recursive: true });
@@ -74,13 +73,13 @@ export function saveView({ save, numbers, note, replace, scene }) {
   if (slot >= 0) kept[slot] = view;
   else kept.push(view);
   writeJsonAtomic(join(VIEWS, `${file}.json`), kept);
-  return `${holder ? 'replaced' : 'saved'} ${path} in design/views/${file}.json`;
+  return `${holder ? 'replaced' : 'saved'} ${path} in ${VIEWS_SAID}/${file}.json`;
 }
 
 function rawView(spec, scene) {
   const numbers = spec.split(',');
   if (numbers.length < 2 || numbers.length > 5 || numbers.some((n) => n !== '' && !Number.isFinite(Number(n)))) return null;
-  return { name: spec, scene: scene ?? FIRST_SCENE, at: numbers.map((n) => (n === '' ? NaN : Number(n))) };
+  return { name: spec, scene: scene ?? firstScene(Object.keys(scenesOnDisk())), at: numbers.map((n) => (n === '' ? NaN : Number(n))) };
 }
 
 function resolveViews(specs, { aspect, scene, sites, near }) {
@@ -91,16 +90,20 @@ function resolveViews(specs, { aspect, scene, sites, near }) {
   });
 }
 
+function pagePath(asked) {
+  const [first, ...rest] = asked.split('/');
+  const page = rest.length ? PROJECT.config.pages[first] : null;
+  if (page) return { path: `${inProject(PROJECT, PROJECT.pageFolders[first])}/${rest.join('/')}`, interface: Boolean(page.interface) };
+  if (!asked || existsSync(join(STUDIO, first))) return { path: `${studioUrl(PROJECT)}${asked}`, interface: false };
+  return { path: asked, interface: false };
+}
+
 export function pageView(spec) {
-  if (spec.startsWith(GAME_VIEW)) {
-    const query = spec.slice(GAME_VIEW.length).replace(/^\?/, '');
-    return { name: `game${query ? `?${query}` : ''}`, path: GAME_PATH, query, hash: '' };
-  }
   const address = spec.slice(PAGE_VIEW.length);
   const [beforeHash, hash = ''] = address.split(/#(.*)/s);
   const [file, query = ''] = beforeHash.split(/\?(.*)/s);
-  const path = file.replace(/^\/+/, '').replace(/^index\.html$/, '');
-  return { name: `${path || 'start'}${query ? `?${query}` : ''}${hash ? `#${hash}` : ''}`, path: `studio/${path}`, query, hash };
+  const asked = file.replace(/^\/+/, '').replace(/^index\.html$/, '');
+  return { name: `${asked || 'start'}${query ? `?${query}` : ''}${hash ? `#${hash}` : ''}`, ...pagePath(asked), query, hash };
 }
 
 const hashOf = (view) => view.at.map((n) => (Number.isFinite(n) ? n : 'NaN')).join(',');

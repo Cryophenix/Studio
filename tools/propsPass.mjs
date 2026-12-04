@@ -1,5 +1,5 @@
 import { relative } from 'node:path';
-import { REPO, DESIGN } from './checkout.mjs';
+import { PROJECT } from '../config.mjs';
 import { readCommand } from './cli.mjs';
 import { catalogueAt } from '../catalogue/files.mjs';
 import { REVIEWS, reviewWords } from '../catalogue/review.js';
@@ -10,16 +10,17 @@ import { BATCHES, PASS, closeBatch, notedProps, openBatch, readBatches, setRevie
 
 const COMMAND = {
   name: 'props-pass',
-  usage: `props-pass: the pass over every prop, its review states and batches in design/labs/props-pass/.
-  pnpm props-pass -- inventory          every catalogue id the scenes place: copies, scenes, areas, triangles, source; proposed batches; gives every catalogue entry without a review "created"
-  pnpm props-pass -- open <n> <ids...>  opens batch n: its props become "pending review"
-  pnpm props-pass -- close <n>          closes batch n: a prop with a note waiting in the inbox goes back to "created", every other one is accepted
-  pnpm props-pass -- status             counts by review state, and each batch`,
+  usage: `props-pass: the pass over every prop, its review states and batches in <content>/props-pass/.
+  studio props-pass inventory          every catalogue id the scenes place: copies, scenes, areas, triangles, source; proposed batches; gives every catalogue entry without a review "created"
+  studio props-pass open <n> <ids...>  opens batch n: its props become "pending review"
+  studio props-pass close <n>          closes batch n: a prop with a note waiting in the inbox goes back to "created", every other one is accepted
+  studio props-pass status             counts by review state, and each batch`,
 };
 
+const DESIGN = PROJECT.content;
 const options = readCommand(COMMAND);
 const [action, ...rest] = options.args;
-const shown = (file) => relative(REPO, file).replaceAll('\\', '/');
+const shown = (file) => relative(PROJECT.root, file).replaceAll('\\', '/');
 const numberOf = (text) => {
   const number = Number(text);
   if (!Number.isInteger(number) || number < 1) throw new Error(`a batch number is a whole number from 1, not ${JSON.stringify(text)}`);

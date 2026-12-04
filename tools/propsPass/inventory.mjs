@@ -1,9 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { catalogueAt } from '../../catalogue/files.mjs';
-import { BAKED, DESIGN } from '../checkout.mjs';
+import { PROJECT } from '../../config.mjs';
 import { scenesOnDisk } from '../views.mjs';
 
+const BAKED = PROJECT.baked;
+const DESIGN = PROJECT.content;
 const OUTSIDE = 'outside';
 const GROWN = 'nature/vegetation';
 const baseId = (id) => id.split('~')[0];

@@ -32,6 +32,6 @@ export function assetAt(design, id) {
   try {
     return new Asset(id, JSON.parse(readFileSync(file, 'utf8')));
   } catch (error) {
-    throw new Error(`design/catalogue/${id}.json does not read: ${error.message}`);
+    throw new Error(`catalogue/${id}.json does not read: ${error.message}`);
   }
 }

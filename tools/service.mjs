@@ -5,8 +5,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createVite } from 'vite';
 import { HOST, PRIVATE_SERVICE, SERVICE_DIR, SERVICE_PORT, SERVICE_VITE_PORT, launchBrowser, listening, openPage } from './browser.mjs';
-import { projectModules } from '../config.mjs';
-import { MAIN, WORKTREE } from './checkout.mjs';
+import { PROJECT, forgetProjectModules, isNever, oneThree, projectModules, projectPaths, studioUrl } from '../config.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { propsApi } from './propsApi.mjs';
 import { PAGE_TIMEOUT_MS, checkRequest, sheetFile, shootSheet } from './shoot.mjs';
@@ -24,11 +23,13 @@ const PAGES_AT_ONCE = 1;
 const WARM_PAGES = 1;
 const WARM_FOR_MS = 3 * 60 * 1000;
 const CLOSE_WITHIN_MS = 5000;
-const PROPS_PAGE = 'studio/props/';
-const PAGE_DATA = ['studio/baked', 'design/assets', 'design/materials', 'design/catalogue', 'design/data', 'design/data/floors', 'design/plants', 'design/kit'];
-const FALLBACK_DATA = ['design/assets', 'design/materials'];
+const MAIN = PROJECT.main;
+const WORKTREE = PROJECT.worktree;
+const CONTENT_DATA = ['assets', 'materials', 'catalogue', 'data', 'data/floors', 'plants', 'kit'];
+const FALLBACK_DATA = ['assets', 'materials'];
 const WRITING = '.tmp';
 const EVERY_CHECKOUT = null;
+const WORKTREES = ['.claude', 'worktrees'];
 
 const within = (ms, promise) => Promise.race([promise, new Promise((done) => setTimeout(done, ms))]);
 
@@ -62,13 +63,23 @@ function scheduler(count) {
 
 const seconds = (ms) => Math.round(ms / 1000);
 
-function checkoutOf(root) {
-  if (typeof root !== 'string' || !existsSync(join(root, 'studio'))) throw new Error(`root must be the absolute path of a checkout with a studio/ folder, got ${root}`);
+const projects = new Map();
+
+function pathsOf(root) {
+  const config = join(root, 'studio.config.mjs');
+  const key = `${root} ${statSync(config, { throwIfNoEntry: false })?.mtimeMs ?? 0}`;
+  if (!projects.has(key)) projects.set(key, projectPaths(root));
+  return projects.get(key);
+}
+
+async function checkoutOf(root) {
+  if (typeof root !== 'string' || !existsSync(join(root, 'studio.config.mjs'))) throw new Error(`root must be the absolute path of a checkout with a studio.config.mjs, got ${root}`);
   const real = realpathSync(resolve(root));
   const main = realpathSync(MAIN);
   const inside = relative(main, real);
-  if (inside.startsWith('..') || resolve(main, inside) !== real) throw new Error(`${root} is not the main checkout nor a worktree inside it (${main}${sep}.claude${sep}worktrees${sep}<name>)`);
-  return { root: real, within: inside.split(sep).join('/') };
+  if (inside.startsWith('..') || resolve(main, inside) !== real) throw new Error(`${root} is not the main checkout nor a worktree inside it (${join(main, ...WORKTREES)}${sep}<name>)`);
+  const paths = await pathsOf(real);
+  return { root: real, within: inside.split(sep).join('/'), paths, studio: studioUrl(paths) };
 }
 
 function folderPrint(path) {
@@ -80,18 +91,20 @@ function folderPrint(path) {
   })].join('\n');
 }
 
-function dataPrint(root) {
+function dataPrint({ root, paths }) {
   const main = realpathSync(MAIN);
-  const folders = [...PAGE_DATA.map((folder) => join(root, folder)), ...(root === main ? [] : FALLBACK_DATA.map((folder) => join(main, folder)))];
+  const folders = [paths.baked, ...CONTENT_DATA.map((folder) => join(paths.content, folder)), ...(root === main ? [] : FALLBACK_DATA.map((folder) => join(paths.mainContent, folder)))];
   return createHash('sha1').update(folders.map(folderPrint).join('\n')).digest('hex');
 }
 
 function checkoutOfFile(file) {
   const parts = relative(realpathSync(MAIN), resolve(file)).split(sep);
   if (parts[0] === '..' || parts.includes('node_modules')) return EVERY_CHECKOUT;
-  if (parts[0] === '.claude' && parts[1] === 'worktrees' && parts.length > 3) return parts.slice(0, 3).join('/');
+  if (parts[0] === WORKTREES[0] && parts[1] === WORKTREES[1] && parts.length > 3) return parts.slice(0, 3).join('/');
   return '';
 }
+
+const rootOfFile = (file) => join(realpathSync(MAIN), checkoutOfFile(file ?? MAIN) ?? '');
 
 async function startService() {
   if (WORKTREE && !PRIVATE_SERVICE) throw new Error('the shot service runs in the main checkout only (a private one on another port, SHOT_SERVICE_PORT, may run from a worktree)');
@@ -104,7 +117,7 @@ async function startService() {
     logLevel: 'warn',
     clearScreen: false,
     optimizeDeps: { noDiscovery: true, include: [] },
-    plugins: [propsApi(MAIN, (inside) => checkoutOf(join(MAIN, inside)).root), projectModules()],
+    plugins: [oneThree(), propsApi(MAIN, (file) => pathsOf(rootOfFile(file))), projectModules(rootOfFile)],
     server: { host: HOST, port: SERVICE_VITE_PORT, strictPort: true, hmr: false, watch: null, fs: { strict: true, allow: [MAIN] }, headers: { 'Document-Policy': 'js-profiling' } },
   });
   await vite.listen();
@@ -144,6 +157,7 @@ async function startService() {
     const since = lookedAt;
     lookedAt = Date.now();
     for (const [file, modules] of vite.moduleGraph.fileToModulesMap) {
+      if (file.startsWith('\0')) continue;
       const changed = statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
       const touched = changedAt.has(file) ? changedAt.get(file) !== changed : changed > since;
       changedAt.set(file, changed);
@@ -152,6 +166,7 @@ async function startService() {
       for (const module of modules) vite.moduleGraph.invalidateModule(module);
     }
     forgetChangedFolders();
+    forgetProjectModules(vite.moduleGraph);
   }
 
   async function close(key) {
@@ -172,11 +187,11 @@ async function startService() {
     const { key } = ticket;
     forgetEditedModules();
     const code = codeOf(checkout.within);
-    const data = dataPrint(checkout.root);
+    const data = dataPrint(checkout);
     const kept = warm.get(key);
     if (kept && kept.code !== code) await close(key);
     else if (kept && kept.data !== data) {
-      if (request.path === PROPS_PAGE) Object.assign(kept, { loaded: null, data });
+      if (request.path === `${checkout.studio}props/`) Object.assign(kept, { loaded: null, data });
       else await close(key);
     }
     const reused = warm.has(key);
@@ -189,7 +204,7 @@ async function startService() {
     Object.assign(session, { busy: true, doing: 'starting', movedAt: Date.now() });
     ticket.session = session;
     try {
-      const reply = await shootSheet(session, `${origin}/${checkout.within ? `${checkout.within}/` : ''}`, request, join(checkout.root, 'studio', 'shots'));
+      const reply = await shootSheet(session, `${origin}/${checkout.within ? `${checkout.within}/` : ''}`, request, checkout.paths.shots);
       if (reply.errors.length && warm.get(key) === session) await close(key);
       return { reply, reused };
     } finally {
@@ -241,7 +256,7 @@ async function startService() {
       return { ...second.reply, retried: first.reply.errors.join(' | ') };
     };
     try {
-      rmSync(sheetFile(join(checkout.root, 'studio', 'shots'), request), { force: true });
+      rmSync(sheetFile(checkout.paths.shots, request), { force: true });
       ticket.answer(await Promise.race([tries(), ticket.stopped]));
     } catch (error) {
       ticket.answer({ errors: [String(error.message ?? error).split('\n')[0]], views: [], ms: Date.now() - ticket.started });
@@ -253,9 +268,10 @@ async function startService() {
 
   async function shoot(request, ticket) {
     checkRequest(request);
-    const checkout = checkoutOf(request.root);
+    const checkout = await checkoutOf(request.root);
     const where = checkout.within || 'main';
-    if (checkout.within && request.views.length > WORKTREE_VIEWS) throw new Error(`refused: ${request.views.length} views in one sheet, and a sheet from a worktree takes at most ${WORKTREE_VIEWS}: split it (pnpm look -- ... --per ${WORKTREE_VIEWS}) or use a specimen`);
+    if (isNever(checkout.paths, request.path)) throw new Error(`refused: ${request.path} is a page no tool opens (never in studio.config.mjs)`);
+    if (checkout.within && request.views.length > WORKTREE_VIEWS) throw new Error(`refused: ${request.views.length} views in one sheet, and a sheet from a worktree takes at most ${WORKTREE_VIEWS}: split it (studio look ... --per ${WORKTREE_VIEWS}) or use a specimen`);
     const ceilingS = checkout.within ? WORKTREE_JOB_S : MAIN_JOB_S;
     const askedS = (request.timeoutMs ?? PAGE_TIMEOUT_MS) / 1000;
     const notes = askedS > ceilingS ? [`asked for ${Math.round(askedS)} s, but a job from ${checkout.within ? 'a worktree' : 'the main checkout'} runs at most ${ceilingS} s: it gets ${ceilingS} s`] : [];
@@ -300,8 +316,8 @@ async function startService() {
     ...(job.started && { limitS: job.limitS, at: job.session?.doing ?? 'opening a page' }),
   }));
 
-  function cancelJobs({ sheet, root }) {
-    const within = root ? checkoutOf(root).within : null;
+  async function cancelJobs({ sheet, root }) {
+    const within = root ? (await checkoutOf(root)).within : null;
     if (!sheet && within === null) throw new Error('POST /cancel takes { sheet } or { root } or both');
     const chosen = [...pages.running, ...pages.waiting].filter((job) => !job.cancelled && (!sheet || job.sheet === sheet) && (within === null || job.within === within));
     for (const job of chosen) cancel(job, 'cancelled by POST /cancel');
@@ -371,7 +387,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   process.on('unhandledRejection', (error) => console.error(`shots:serve: ${error?.message ?? error}`));
   const { stop } = readCommand({
     name: 'shots:serve',
-    usage: 'usage: pnpm shots:serve [-- --stop]\n  starts the shot service in the main checkout (a private one on another port, SHOT_SERVICE_PORT, may run from a worktree)',
+    usage: 'usage: studio shots serve [--stop]\n  starts the shot service in the main checkout (a private one on another port, SHOT_SERVICE_PORT, may run from a worktree)',
     flags: [flag('--stop', 'asks the running shot service to stop')],
   });
   if (stop) askStop();

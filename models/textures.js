@@ -2,6 +2,7 @@ import { ImageBitmapLoader, LoadingManager, Texture } from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import transcoderScript from 'three/examples/jsm/libs/basis/basis_transcoder.js?url';
 import { drawn } from '../render/switches.js';
+import { bakedUrl } from '../catalogue/listing.js';
 
 const MODEL_TEXTURE_MOST = 1024;
 export const TEXTURE_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'];
@@ -22,7 +23,6 @@ export function shrink(texture) {
 const decodedImages = new Map(), imageLoader = new ImageBitmapLoader();
 const HERE = import.meta.url;
 const TRANSCODER = new URL('./', new URL(transcoderScript, location.href)).href;
-const bakedUrl = (name) => new URL(`../baked/${name}`, HERE).href;
 let compressedLoader = null;
 const compressedImages = !drawn('compressed-textures') ? Promise.resolve({}) : fetch(bakedUrl('textures.json')).then((r) => (r.ok ? r.json() : {})).then((listing) => listing.images ?? {}).catch(() => ({}));
 

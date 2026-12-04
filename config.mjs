@@ -1,65 +1,209 @@
-import { existsSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { REPO } from './tools/checkout.mjs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, globSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
+export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
-const PAGES = 'virtual:studio-pages';
-const TERRAIN = 'virtual:studio-terrain';
-const BENCH = 'virtual:studio-bench';
-const PAGES_ID = `\0${PAGES}:`;
-const BENCH_ID = `\0${BENCH}:`;
-const NO_TERRAIN = `\0${TERRAIN}:none`;
+const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], tripo: {}, bench: {}, posing: {} };
+const KEYS = [...Object.keys(DEFAULTS), 'terrain'];
+const BOARD_KEYS = ['cards', 'out', 'later'];
+const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
+const POSING_KEYS = ['sam', 'python', 'lock', 'threads', 'moves', 'tools'];
+const PAGE_KEYS = ['folder', 'link', 'group', 'title', 'note', 'interface'];
+const TRIPO_KEYS = ['pbr', 'maxCredits', 'floor'];
+const VIRTUAL = 'virtual:studio-';
+const VIRTUAL_ID = `\0${VIRTUAL}`;
+const AT = '@@';
+const NO_TERRAIN = 'none';
 const FS = '/@fs';
 
-export async function projectConfig(root = REPO) {
-  const file = join(root, FILE);
-  const config = existsSync(file) ? (await import(`${pathToFileURL(file).href}?${statSync(file).mtimeMs}`)).default : {};
-  return { pages: {}, desks: [], verify: [], ...config };
-}
+const posixPath = (path) => path.split(sep).join('/');
+const fromRoot = (root, path) => posixPath(relative(root, path));
 
-function projectRootOf(importer) {
-  let folder = dirname(importer.split('?')[0]);
-  while (!existsSync(join(folder, FILE))) {
-    if (dirname(folder) === folder) return REPO;
-    folder = dirname(folder);
+export function projectRoot(from = process.cwd()) {
+  if (process.env.STUDIO_PROJECT) return resolve(process.env.STUDIO_PROJECT);
+  for (let folder = resolve(from); ; folder = dirname(folder)) {
+    if (existsSync(join(folder, FILE))) return folder;
+    if (dirname(folder) === folder) return STUDIO;
   }
-  return folder;
 }
 
-export function projectModules() {
+async function writtenConfig(root) {
+  const file = join(root, FILE);
+  return existsSync(file) ? (await import(`${pathToFileURL(file).href}?${statSync(file).mtimeMs}`)).default : {};
+}
+
+export async function projectConfig(root = projectRoot()) {
+  return { ...DEFAULTS, ...(await writtenConfig(root)) };
+}
+
+function gitPath(root, flag) {
+  const run = spawnSync('git', ['rev-parse', '--path-format=absolute', flag], { cwd: root, encoding: 'utf8' });
+  return run.status === 0 ? resolve(root, run.stdout.trim()) : null;
+}
+
+function mainCheckout(root) {
+  const top = gitPath(root, '--show-toplevel');
+  if (!top) return { main: root, worktree: false };
+  const common = gitPath(root, '--git-common-dir');
+  const worktree = gitPath(root, '--git-dir') !== common;
+  if (!worktree) return { main: root, worktree };
+  const moduleWorktree = spawnSync('git', ['config', '--file', join(common, 'config'), 'core.worktree'], { encoding: 'utf8' }).stdout.trim();
+  return { main: join(moduleWorktree ? resolve(common, moduleWorktree) : dirname(common), relative(top, root)), worktree };
+}
+
+export async function projectPaths(root = projectRoot()) {
+  const config = await projectConfig(root);
+  const at = (path) => resolve(root, path);
+  const { main, worktree } = mainCheckout(root);
+  const board = typeof config.board === 'string' ? { cards: config.board } : config.board;
+  const content = at(config.content), out = at(config.out);
+  return {
+    root,
+    studio: STUDIO,
+    config,
+    content,
+    out,
+    baked: join(out, 'baked'),
+    shots: join(out, 'shots'),
+    pictures: join(out, 'pictures'),
+    board: { cards: at(board.cards), out: at(board.out ?? 'BOARD.md'), later: board.later ? at(board.later) : null },
+    wiki: at(config.wiki),
+    inbox: join(main, config.inbox),
+    never: config.never.map(at),
+    benchFolder: config.bench.folder ? at(config.bench.folder) : null,
+    clips: (config.bench.clips ?? []).map((pattern) => posixPath(pattern)),
+    moves: config.posing.moves ? at(config.posing.moves) : null,
+    posingTools: config.posing.tools ? at(config.posing.tools) : null,
+    terrain: config.terrain ? at(config.terrain) : null,
+    desks: config.desks.map(at),
+    pageFolders: Object.fromEntries(Object.entries(config.pages).filter(([, page]) => page.folder).map(([name, page]) => [name, at(page.folder)])),
+    main,
+    worktree,
+    mainContent: join(main, config.content),
+    sources: join(main, config.content, 'assets', 'source'),
+  };
+}
+
+export const PROJECT = await projectPaths();
+
+export const studioCommand = (verb) => `node ${posixPath(relative(process.cwd(), join(STUDIO, 'bin', 'studio.mjs')))} ${verb}`;
+export const studioUrl = (paths) => (paths.root === STUDIO ? '' : `${fromRoot(paths.root, STUDIO)}/`);
+export const inProject = (paths, file) => fromRoot(paths.root, file);
+export const pageFile = (path) => (path.endsWith('/') || path === '' ? join(path, 'index.html') : path);
+export const isNever = (paths, path) => paths.never.includes(resolve(paths.root, pageFile(path)));
+
+export async function configProblems(root = projectRoot()) {
+  const written = await writtenConfig(root);
+  const problems = Object.keys(written).filter((key) => !KEYS.includes(key)).map((key) => `${FILE}: unknown key ${key} (known: ${KEYS.join(', ')})`);
+  const unknownIn = (name, value, known) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).filter((key) => !known.includes(key)).map((key) => `${FILE}: ${name} has an unknown key ${key} (known: ${known.join(', ')})`) : []);
+  problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('posing', written.posing, POSING_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS));
+  for (const [name, page] of Object.entries(written.pages ?? {})) {
+    problems.push(...unknownIn(`pages.${name}`, page, PAGE_KEYS));
+    if (Boolean(page.folder) === Boolean(page.link)) problems.push(`${FILE}: pages.${name} names a folder or a link, one of the two`);
+  }
+  const board = typeof written.board === 'string' ? { cards: written.board } : written.board ?? {};
+  const named = [
+    ['content', written.content],
+    ['board', board.cards],
+    ['wiki', written.wiki],
+    ['terrain', written.terrain],
+    ['bench.folder', written.bench?.folder],
+    ['posing.moves', written.posing?.moves],
+    ['posing.tools', written.posing?.tools],
+    ...Object.entries(written.pages ?? {}).filter(([, page]) => page.folder).map(([name, page]) => [`pages.${name}`, page.folder]),
+    ...(written.desks ?? []).map((desk, n) => [`desks[${n}]`, desk]),
+  ];
+  for (const [name, path] of named) if (path !== undefined && !existsSync(resolve(root, path))) problems.push(`${FILE}: ${name} names ${path}, which does not exist`);
+  return problems;
+}
+
+const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, moves: paths.moves });
+
+function filesOf(paths, pattern) {
+  const patterns = pattern === '{clips}' ? paths.clips : [pattern];
+  return patterns.flatMap((one) => {
+    const place = /^\{(\w+)\}\/?/.exec(one);
+    const folder = place ? placesOf(paths)[place[1]] : paths.root;
+    if (place && !(place[1] in placesOf(paths))) throw new Error(`no place {${place[1]}}: the places are ${Object.keys(placesOf(paths)).join(', ')}`);
+    if (!folder || !existsSync(folder)) return [];
+    return globSync(place ? one.slice(place[0].length) : one, { cwd: folder }).map((file) => join(folder, file));
+  }).sort();
+}
+
+function filesModule(paths, kind, pattern) {
+  const files = filesOf(paths, pattern);
+  const key = (file) => JSON.stringify(fromRoot(paths.root, file));
+  const target = (file) => JSON.stringify(posixPath(file));
+  if (kind === 'lazy') return `export default {\n${files.map((file) => `  ${key(file)}: () => import(${target(file)}).then((module) => module.default),`).join('\n')}\n};`;
+  const query = kind === 'urls' ? '?url' : '';
+  return `${files.map((file, n) => `import f${n} from ${JSON.stringify(`${posixPath(file)}${query}`)};`).join('\n')}\nexport default {\n${files.map((file, n) => `  ${key(file)}: f${n},`).join('\n')}\n};`;
+}
+
+async function virtualModule(name, root) {
+  const paths = await projectPaths(root);
+  const { config } = paths;
+  if (name === 'pages') return `export default ${JSON.stringify(Object.entries(config.pages).filter(([, page]) => page.title).map(([page, { folder, link, group, title, note }]) => ({ name: page, folder: folder && fromRoot(root, resolve(root, folder)), link, group, title, note })))};`;
+  if (name === 'bench') return `export default ${JSON.stringify({ entry: config.bench.entry, springed: config.bench.springed })};`;
+  if (name === 'places') return `export default ${JSON.stringify({ root: fromRoot(STUDIO, root), studio: studioUrl(paths), content: fromRoot(root, paths.content), out: fromRoot(root, paths.out), bench: paths.benchFolder && fromRoot(root, paths.benchFolder), moves: paths.moves && fromRoot(root, paths.moves) })};`;
+  if (name === `terrain-${NO_TERRAIN}`) return `const none = () => { throw new Error('this project names no terrain module in ${FILE}'); };\nexport { none as loadDiorama, none as showMapLayers };`;
+  const [kind, ...pattern] = name.split('/');
+  if (['files', 'urls', 'lazy'].includes(kind)) return filesModule(paths, kind, pattern.join('/'));
+  throw new Error(`no module ${VIRTUAL}${name}`);
+}
+
+export function projectModules(rootOf = () => PROJECT.root) {
   return {
     name: 'studio-project-modules',
     async resolveId(id, importer) {
-      if (id !== PAGES && id !== TERRAIN && id !== BENCH) return null;
-      const root = importer ? projectRootOf(importer) : REPO;
-      if (id === PAGES) return `${PAGES_ID}${root}`;
-      if (id === BENCH) return `${BENCH_ID}${root}`;
-      const { terrain } = await projectConfig(root);
-      return terrain ? resolve(root, terrain) : NO_TERRAIN;
+      if (!id.startsWith(VIRTUAL)) return null;
+      const root = rootOf(importer?.split('?')[0]);
+      if (id === `${VIRTUAL}terrain`) {
+        const { terrain } = await projectPaths(root);
+        return terrain ?? `${VIRTUAL_ID}terrain-${NO_TERRAIN}${AT}${root}`;
+      }
+      return `\0${id}${AT}${root}`;
     },
-    async load(id) {
-      if (id === NO_TERRAIN) return `const none = () => { throw new Error('this project names no terrain module in ${FILE}'); };\nexport { none as loadDiorama, none as showMapLayers };`;
-      if (id.startsWith(BENCH_ID)) return `export default ${JSON.stringify((await projectConfig(id.slice(BENCH_ID.length))).bench ?? {})};`;
-      if (!id.startsWith(PAGES_ID)) return null;
-      const { pages } = await projectConfig(id.slice(PAGES_ID.length));
-      const listed = Object.entries(pages).filter(([, page]) => page.title).map(([name, { group, title, note }]) => ({ name, group, title, note }));
-      return `export default ${JSON.stringify(listed)};`;
+    load(id) {
+      if (!id.startsWith(VIRTUAL_ID)) return null;
+      const [name, root] = id.slice(VIRTUAL_ID.length).split(AT);
+      return virtualModule(name, root);
+    },
+    configureServer(server) {
+      const forget = () => forgetProjectModules(server.moduleGraph);
+      server.watcher.on('add', forget);
+      server.watcher.on('unlink', forget);
     },
   };
 }
+
+export const forgetProjectModules = (moduleGraph) => {
+  for (const module of moduleGraph.idToModuleMap.values()) if (module.id?.startsWith(VIRTUAL_ID)) moduleGraph.invalidateModule(module);
+};
+
+const STUDIO_IMPORTER = join(STUDIO, 'config.mjs');
+
+export const oneThree = () => ({
+  name: 'studio-one-three',
+  enforce: 'pre',
+  resolveId(id, importer, options) {
+    if ((id !== 'three' && !id.startsWith('three/')) || importer === STUDIO_IMPORTER) return null;
+    return this.resolve(id, STUDIO_IMPORTER, { ...options, skipSelf: true });
+  },
+});
 
 function projectPages() {
   return {
     name: 'studio-project-pages',
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
+      server.middlewares.use((req, res, next) => {
         const [path, query] = (req.url ?? '/').split(/\?(.*)/s);
         const name = path.split('/')[1];
-        const page = (await projectConfig()).pages[name];
-        if (!page || !path.startsWith(`/${name}/`)) return next();
+        const folder = PROJECT.pageFolders[name];
+        if (!folder || !path.startsWith(`/${name}/`)) return next();
         const rest = path.slice(name.length + 2);
-        req.url = `${FS}${join(REPO, page.folder, rest === '' || rest.endsWith('/') ? `${rest}index.html` : rest)}${query ? `?${query}` : ''}`;
+        req.url = `${FS}${join(folder, rest === '' || rest.endsWith('/') ? `${rest}index.html` : rest)}${query ? `?${query}` : ''}`;
         return next();
       });
     },
@@ -67,12 +211,10 @@ function projectPages() {
 }
 
 export async function projectPlugins() {
-  const { desks } = await projectConfig();
-  const plugins = await Promise.all(desks.map(async (desk) => (await import(pathToFileURL(resolve(REPO, desk)).href)).default()));
+  const plugins = await Promise.all(PROJECT.desks.map(async (desk) => (await import(pathToFileURL(desk).href)).default()));
   return [projectPages(), projectModules(), ...plugins];
 }
 
-export async function projectFolders() {
-  const { pages, desks, terrain } = await projectConfig();
-  return [...new Set([...Object.values(pages).map((page) => resolve(REPO, page.folder)), ...[terrain, ...desks].filter(Boolean).map((file) => dirname(resolve(REPO, file)))])];
+export function projectFolders(paths = PROJECT) {
+  return [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, ...paths.desks].filter(Boolean).map((file) => dirname(file))])];
 }

@@ -25,6 +25,6 @@
   "needs": [
     "glass"
   ],
-  "input": "In the earlier Frost Hold project: the gilt of the bake's glass, clear and windows layers (where glass.js finds no pane, glassPane < 1); the gilt set of design/materials (colour, normal, roughness and metal from its occlusion-roughness-metal picture) laid on the three planes by world position and normal.",
+  "input": "In the earlier Frost Hold project: the gilt of the bake's glass, clear and windows layers (where glass.js finds no pane, glassPane < 1); the gilt set of the content's materials (colour, normal, roughness and metal from its occlusion-roughness-metal picture) laid on the three planes by world position and normal.",
   "cost": ""
 }

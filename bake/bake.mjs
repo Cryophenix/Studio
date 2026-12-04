@@ -13,7 +13,7 @@ export async function bakeAll(log = console.log, { force = false } = {}) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { force = false } = readCommand({
     name: 'bake',
-    usage: 'usage: pnpm bake [-- --force]\n  every catalogue model\'s levels of detail and its textures compressed for the graphics card, into studio/baked/',
+    usage: 'usage: studio bake [--force]\n  every catalogue model\'s levels of detail and its textures compressed for the graphics card, into <out>/baked/',
     flags: [flag('--force', 'remakes every model, changed or not')],
   });
   const { failures, remade, said } = await bakeAll(console.log, { force });

@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { DESIGN, MAIN_DESIGN, SHOTS } from './checkout.mjs';
+import { PROJECT } from '../config.mjs';
 import { flag, listOf, numberAs, readCommand } from './cli.mjs';
 import { readJson, wholeFile } from './files.mjs';
 import { writeAtomic, writeJsonAtomic } from './atomic.mjs';
@@ -15,17 +15,19 @@ import { checkSheet } from './regions/sheet.mjs';
 import { REGION_WORDS, WORDS, regionLabels } from '../models/regionWords.js';
 
 const LIFT = 1.15;
+const DESIGN = PROJECT.content;
+const SHOTS = PROJECT.shots;
 
 const REGIONS = {
   name: 'regions',
-  usage: `usage: pnpm regions -- <id>... [--again]   cut each model into parts, one material each, and draw its check sheet
-       pnpm regions -- <id> --show            draw the check sheet again and print the parts
-       pnpm regions -- <id> --name <part>=<material>[,...]
-       pnpm regions -- <id> --merge <part>,<part>[,...]
-       pnpm regions -- <id> --split <part> --plane <where> [--as <material>] | --colours <material>,... | --crease <degrees> | --pieces
-       pnpm regions -- <id> --undo            takes the last cut or correction back; again for the one before
+  usage: `usage: studio regions <id>... [--again]   cut each model into parts, one material each, and draw its check sheet
+       studio regions <id> --show            draw the check sheet again and print the parts
+       studio regions <id> --name <part>=<material>[,...]
+       studio regions <id> --merge <part>,<part>[,...]
+       studio regions <id> --split <part> --plane <where> [--as <material>] | --colours <material>,... | --crease <degrees> | --pieces
+       studio regions <id> --undo            takes the last cut or correction back; again for the one before
   A Tripo model is shape only: this cuts it and gives each part a shared material. The cut follows the model's creases and seams;
-  the concept image only says which material each side of a seam is. Read the sheet studio/shots/regions-<id>.png: the concept,
+  the concept image only says which material each side of a seam is. Read the sheet <out>/shots/regions-<id>.png: the concept,
   how the model fits it (blue: model only, red: image only), the parts as the concept shows them, then the model drawn by material from
   above, front, right, back, left and under, each part numbered. Correct until no material spills onto its neighbour.
   Part numbers change after every correction: read them again from the printed list. The model's axes, 0 to 1 across it:
@@ -45,10 +47,10 @@ const REGIONS = {
     flag('--pieces', 'with --split: cuts the part into the pieces that do not touch each other'),
     flag('--undo', 'puts the regions back as they were before the last cut or correction'),
   ],
-  notes: `writes design/regions/<id>.json (corrections stay in it and survive --again) and studio/shots/regions-<id>.png
-examples: pnpm regions -- CHAIR_AUDIENCE --name 4=gilt,5=gilt          pnpm regions -- CHAIR_AUDIENCE --merge gilt
-          pnpm regions -- CHEST_STRONG --split 0 --plane "x=0.23:0.30" --as iron --band 0.01
-          pnpm regions -- COLUMN_IONIC_CAPITAL --split 0 --plane "y<0.12" --as gilt     pnpm regions -- CHEST_STRONG --split 0 --crease 35`,
+  notes: `writes <content>/regions/<id>.json (corrections stay in it and survive --again) and <out>/shots/regions-<id>.png
+examples: studio regions CHAIR_AUDIENCE --name 4=gilt,5=gilt          studio regions CHAIR_AUDIENCE --merge gilt
+          studio regions CHEST_STRONG --split 0 --plane "x=0.23:0.30" --as iron --band 0.01
+          studio regions COLUMN_IONIC_CAPITAL --split 0 --plane "y<0.12" --as gilt     studio regions CHEST_STRONG --split 0 --crease 35`,
   check: (options) => {
     if (!options.args.length) throw new Error('give an asset id');
     const edits = ['name', 'merge', 'split', 'undo'].filter((key) => options[key] !== undefined);
@@ -59,7 +61,7 @@ examples: pnpm regions -- CHAIR_AUDIENCE --name 4=gilt,5=gilt          pnpm regi
   },
 };
 
-const designPath = (inside) => [join(DESIGN, inside), join(MAIN_DESIGN, inside)].find(wholeFile) ?? null;
+const designPath = (inside) => [join(DESIGN, inside), join(PROJECT.mainContent, inside)].find(wholeFile) ?? null;
 const regionsFile = (id) => join(DESIGN, 'regions', `${id}.json`);
 const sheetFile = (id) => join(SHOTS, `regions-${id}.png`);
 const undoFolder = (id) => join(SHOTS, 'regions-undo', id);
@@ -67,9 +69,9 @@ const keyOf = ({ material, colour }) => `${material}|${REGION_WORDS[material]?.o
 
 function modelOf(id) {
   const asset = assetAt(DESIGN, id);
-  if (!asset?.modelled) throw new Error(`${id} has no model in design/catalogue/${id}.json`);
+  if (!asset?.modelled) throw new Error(`${id} has no model in catalogue/${id}.json`);
   const modelPath = designPath(join('assets', `${id}.glb`));
-  if (!modelPath) throw new Error(`design/assets/${id}.glb is neither here nor in the main checkout`);
+  if (!modelPath) throw new Error(`assets/${id}.glb is neither in this content folder nor in the main checkout's`);
   const mesh = modelMesh(readFileSync(modelPath)), face = faces(mesh.position, mesh.triangles);
   return { asset, mesh, face, links: adjacency(mesh.position, mesh.triangles, face) };
 }
@@ -143,7 +145,7 @@ function shown(id, { mesh, links }, concept, part, regions) {
     'part material colour share-of-surface box-in-the-model',
   ];
   const picture = checkSheet(sheetFile(id), mesh, part, regions, concept, { head, rows });
-  return [...head, ...rows.map((row) => row.replace(/ (\d+\.\d)/, ' $1%')), `design/regions/${id}.json, ${picture}`].join('\n');
+  return [...head, ...rows.map((row) => row.replace(/ (\d+\.\d)/, ' $1%')), `regions/${id}.json, ${picture}`].join('\n');
 }
 
 async function cut(id, { again, textured }) {
@@ -201,9 +203,9 @@ async function cut(id, { again, textured }) {
 
 async function corrected(id, options) {
   const model = modelOf(id), { asset, mesh, face, links } = model, file = regionsFile(id);
-  if (!existsSync(file)) throw new Error(`no design/regions/${id}.json: pnpm regions -- ${id}`);
+  if (!existsSync(file)) throw new Error(`no regions/${id}.json: studio regions ${id}`);
   const before = readJson(file);
-  if (before.model?.print !== mesh.print) throw new Error(`design/regions/${id}.json was cut from another model: pnpm regions -- ${id} --again`);
+  if (before.model?.print !== mesh.print) throw new Error(`regions/${id}.json was cut from another model: studio regions ${id} --again`);
   const concept = await conceptOf(asset, mesh);
   concept.image.path = before.concept?.image ?? asset.concept.image;
   let part = Uint8Array.from(regionLabels(before.triangles)), regions = before.regions, note = '';

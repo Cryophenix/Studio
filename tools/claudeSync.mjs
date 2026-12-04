@@ -1,33 +1,17 @@
 #!/usr/bin/env node
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
+import { PROJECT, STUDIO } from '../config.mjs'
 
-const studioRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const claudeDir = join(studioRoot, 'claude')
+const claudeDir = join(STUDIO, 'claude')
 
 function parseArgs(argv) {
-  const args = { check: false, project: null }
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--check') args.check = true
-    else if (argv[i] === '--project') args.project = argv[++i]
-    else throw new Error(`unknown argument: ${argv[i]}`)
+  const args = { check: false }
+  for (const arg of argv) {
+    if (arg === '--check') args.check = true
+    else throw new Error(`unknown argument: ${arg}`)
   }
   return args
-}
-
-function projectRoot(given) {
-  if (given) {
-    const root = resolve(given)
-    if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`not a folder: ${root}`)
-    return root
-  }
-  const parent = dirname(studioRoot)
-  const studioInParent = join(parent, 'studio')
-  if (!existsSync(studioInParent) || realpathSync(studioInParent) !== realpathSync(studioRoot)) {
-    throw new Error('the Studio is not at <project>/studio: pass --project <path>')
-  }
-  return parent
 }
 
 function filesUnder(dir) {
@@ -51,7 +35,8 @@ const sameText = (a, b) => a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n')
 
 function main() {
   const args = parseArgs(process.argv.slice(2))
-  const project = projectRoot(args.project)
+  const project = PROJECT.root
+  if (project === STUDIO) throw new Error('the Studio itself is not a project: run it from a project that holds the Studio')
   const differing = []
   for (const [from, to] of copies(project)) {
     const source = readFileSync(from, 'utf8')

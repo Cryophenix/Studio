@@ -4,8 +4,7 @@ import { defaultEntry, entries, motionsFor, ownClip, stem, targetFor } from './l
 import { measurePose } from './measure.js';
 import { FOV, MARGIN, SIDES, dress, frameOn, stage } from './stage.js';
 import { MOVES, pose, stand } from './stand.js';
-
-const VIDEOS = import.meta.glob('../../design/labs/rig-bench/video/*.mp4', { eager: true, query: '?url', import: 'default' });
+import VIDEOS from 'virtual:studio-urls/{bench}/video/*.mp4';
 
 const asked = new URLSearchParams(location.search);
 const hashOf = () => new URLSearchParams(location.hash.slice(1));

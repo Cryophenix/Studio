@@ -24,7 +24,7 @@ function fail(message) {
 
 const TAKE_DOWNLOAD = {
   name: 'take-download',
-  usage: 'usage: pnpm take-download -- <ID> --kind image|model [flags]\n  with none of --begin, --take, --release: takes the lock and waits at once (enough for a model, which is found by its name <ID>.glb)',
+  usage: 'usage: studio take-download <ID> --kind image|model [flags]\n  with none of --begin, --take, --release: takes the lock and waits at once (enough for a model, which is found by its name <ID>.glb)',
   flags: [
     flag('--kind <image|model>', 'what is downloaded', { as: oneOf('image', 'model') }),
     flag('--begin', 'waits for the download lock, notes the files already in the folder, and returns: click the download in Chrome next', { key: 'mode', set: 'begin' }),
@@ -174,7 +174,7 @@ try {
     console.log(`released the ${options.kind} lock of ${options.id}`);
   } else if (options.mode === 'begin') {
     await takeLock(options);
-    console.log(`lock taken for ${options.id} (${options.kind}); click the download now, then: pnpm take-download -- ${options.id} --kind ${options.kind} --take`);
+    console.log(`lock taken for ${options.id} (${options.kind}); click the download now, then: studio take-download ${options.id} --kind ${options.kind} --take`);
   } else if (options.mode === 'take') {
     const owner = readOwner(lockOf(options));
     if (!owner || owner.id !== options.id || owner.kind !== options.kind) fail(`${options.id} holds no ${options.kind} lock: run --begin before clicking the download${owner ? ` (the lock is held by ${owner.id}, ${owner.kind})` : ''}`);

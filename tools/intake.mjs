@@ -1,11 +1,11 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { replaceWith, temporaryName, writeAtomic, writeJsonAtomic } from './atomic.mjs';
-import { DESIGN, SOURCES, WORKTREE } from './checkout.mjs';
+import { PROJECT } from '../config.mjs';
 import { flag, numberAs, readCommand } from './cli.mjs';
 import { checkoutFile, readGlb, readJson } from './files.mjs';
 import { buildCatalogue } from '../catalogue/index.js';
@@ -15,6 +15,9 @@ import { cut } from './cut.mjs';
 import { lighten, pictureAsPng, readPicture } from './lighten.mjs';
 import { assetAt, assetFile, catalogueAt } from '../catalogue/files.mjs';
 
+const DESIGN = PROJECT.content;
+const SOURCES = PROJECT.sources;
+const WORKTREE = PROJECT.worktree;
 const CATALOGUE = join(DESIGN, 'catalogue');
 const MATERIALS = join(DESIGN, 'materials');
 const GLB = 0x46546c67;
@@ -94,7 +97,7 @@ function standInBox(id) {
     const box = new Box3().setFromObject(group);
     if (!box.isEmpty()) return box;
   }
-  fail(`the stand-in of "${id}" has no measurable size; give "model": { "fit": { "height": <metres> } } in design/catalogue/${id}.json`);
+  fail(`the stand-in of "${id}" has no measurable size; give "model": { "fit": { "height": <metres> } } in catalogue/${id}.json`);
 }
 
 function move(from, to) {
@@ -147,7 +150,7 @@ async function keepConcept(id, picture, note) {
 async function intakeMaterial(name, picture) {
   if (WORKTREE) fail('materials are taken in in the main checkout');
   const notePath = join(MATERIALS, `${name}.json`);
-  if (!existsSync(notePath)) fail(`no material "${name}" in design/materials`);
+  if (!existsSync(notePath)) fail(`no material "${name}" in the content's materials`);
   if (!picture) fail('give the downloaded image after the material name');
   const [width, height] = await keepPicture(picture, join(MATERIALS, `${name}.png`));
   const note = readJson(notePath);
@@ -159,7 +162,7 @@ async function intakeMaterial(name, picture) {
 
 function existingModel(id, target) {
   try {
-    return checkoutFile(join('design', 'assets', `${id}.glb`));
+    return checkoutFile(join(relative(PROJECT.root, DESIGN), 'assets', `${id}.glb`));
   } catch {
     fail(`no model at ${target} nor a heavy one at ${join(SOURCES, `${id}.glb`)}; give the downloaded file as the second argument (main checkout only)`);
   }
@@ -241,7 +244,7 @@ async function intake(id, incoming, { concept: picture, tripo, anyName, triangle
   console.log(`${id}  ${metres(size.x * scale)} x ${metres(size.z * scale)} x ${metres(size.y * scale)} m (length, depth, height)  ${triangles} triangles  ${megabytes} MB  scale ${scale.toFixed(3)}  front ${sideways ? '+Z' : '+X'}  turn ${asset.model.turn || 0}`);
   const budgetAsked = budget ?? asset.request?.triangles;
   if (light && budgetAsked && triangles > budgetAsked * OVER_BUDGET) console.log(`${id}  asked for ${budgetAsked} triangles: the cut stops before the shape drifts too far from the heavy model's`);
-  if (!asset.family) console.log(`${id}  has no family: the props page shows it under "unsorted"; write one into design/catalogue/${id}.json, such as "family": "furniture/table"`);
+  if (!asset.family) console.log(`${id}  has no family: the props page shows it under "unsorted"; write one into catalogue/${id}.json, such as "family": "furniture/table"`);
   if (!(gltf.images ?? []).length) {
     const regions = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'regions.mjs'), id, '--again'], { encoding: 'utf8' });
     console.log(`${id}  ${(regions.stdout || regions.stderr).trim()}`);
@@ -251,17 +254,17 @@ async function intake(id, incoming, { concept: picture, tripo, anyName, triangle
 
 const INTAKE = {
   name: 'intake',
-  usage: `usage: pnpm intake -- <id> [<downloaded 2k file named <id>.glb>] [flags]
-       pnpm intake -- --material <name> <downloaded image>
-  <id> alone rebuilds the light model design/assets/<id>.glb and its catalogue fields from the heavy model in the main checkout's
-  design/assets/source/, here or in a worktree (the light model and catalogue file are written where the command runs);
+  usage: `usage: studio intake <id> [<downloaded 2k file named <id>.glb>] [flags]
+       studio intake --material <name> <downloaded image>
+  <id> alone rebuilds the light model <content>/assets/<id>.glb and its catalogue fields from the heavy model in the main checkout's
+  <content>/assets/source/, here or in a worktree (the light model and catalogue file are written where the command runs);
   a downloaded model or material is taken in in the main checkout only`,
   flags: [
     flag('--concept <isolated image>', "keeps the asset's isolated image as its concept"),
     flag('--tripo <model id>', "notes the Tripo model's id in the catalogue file"),
     flag('--any-name', 'takes a model file whose name is not <id>.glb'),
     flag('--triangles <n>', "cuts the heavy model to that many triangles and keeps the number as the request's budget (default the request's triangles)", { as: numberAs('takes a whole number of triangles, at least 100', (n) => Number.isInteger(n) && n >= 100) }),
-    flag('--material <name>', 'takes in a picture for a material of design/materials instead of a model'),
+    flag('--material <name>', 'takes in a picture for a material of <content>/materials instead of a model'),
   ],
   check: (options) => {
     if (!options.material && !options.args[0]) throw new Error('give an asset id');

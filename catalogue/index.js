@@ -7,7 +7,7 @@ export { UNSORTED };
 export { scaleFigures, SCALE_FIGURES } from './figures.js';
 
 export const SCENE_FORMAT = 'scene/1';
-const FILE = 'design/catalogue';
+const FILE = 'catalogue';
 const STAND_IN = rgb('#C9CED8');
 
 function plainBox([length, depth, height], { solid }) {

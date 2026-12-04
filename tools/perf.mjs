@@ -5,7 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeJsonAtomic } from './atomic.mjs';
 import { HOST, SERVICE_PORT } from './browser.mjs';
-import { REPO, SHOTS } from './checkout.mjs';
+import { PROJECT } from '../config.mjs';
 import { flag, listOf, millisecondsOf, need, numberAs, readCommand } from './cli.mjs';
 import { fileName, readJson } from './files.mjs';
 import { SWITCH_FLAGS, fixedWords, fxWords, lightestOf, liveWords, profileOf, switchAddress, switchOptions, viewsOfScene } from './look.mjs';
@@ -21,6 +21,7 @@ const LOAD_ALLOWANCE_S = 240;
 const OVERRUN = 1.5;
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
 const CARDS = [[/nvidia|geforce|rtx|quadro/i, 'the NVIDIA card'], [/radeon|amd/i, 'the AMD card'], [/intel/i, 'the integrated Intel card']];
+const SHOTS = PROJECT.shots;
 const COSTS = join(SHOTS, 'costs.json');
 const STEP_FEATURES = { shadows: 'shadows' };
 const round = (v, k = 10) => Math.round(v * k) / k;
@@ -32,14 +33,14 @@ const CARD_EVERY_MS = 500;
 
 const PERF = {
   name: 'perf',
-  usage: `usage: pnpm perf -- <view>... [flags]
+  usage: `usage: studio perf <view>... [flags]
   <view>  views of the scene page as look takes them (a saved camera's path or name, <path>/*, x,y,level,heading,pitch in --scene); page: views are refused`,
   flags: [
-    flag('--scene <id>', 'the scene of design/scenes the raw views stand in; alone, its cameras'),
+    flag('--scene <id>', 'the scene of the content\'s scenes the raw views stand in; alone, its cameras'),
     flag('--profile <a,b>', 'the profiles measured, each on a page of its own, so each has its own bytes fetched and time to a first picture (default plain, or as look picks one for --fx)', { key: 'profiles', as: listOf }),
     flag('--fx <list>', "one more set measured on the first profile's page: its features changed by these words, as look's --fx takes them; words naming features fixed when the page opens apply to every page"),
-    flag('--name <name>', 'the run written, studio/shots/perf-<name>.json (default from the scene or the first view)'),
-    flag('--against <older perf json>', 'prints every number beside the same number of an older run (studio/shots/perf-<name>.json), as a difference and a share', { as: (text) => need(resolve(text), existsSync, `finds no older run ${resolve(text)}`) }),
+    flag('--name <name>', 'the run written, <out>/shots/perf-<name>.json (default from the scene or the first view)'),
+    flag('--against <older perf json>', 'prints every number beside the same number of an older run (<out>/shots/perf-<name>.json), as a difference and a share', { as: (text) => need(resolve(text), existsSync, `finds no older run ${resolve(text)}`) }),
     ...SWITCH_FLAGS,
     flag('--size <WxH>', 'pixels of one view (default 800x500)', { as: (text) => need(text.split('x').map(Number), (size) => size.length === 2 && size.every((n) => n > 0), 'takes WxH') }),
     flag('--budget <seconds>', 'seconds one set may take, the switching off of each feature included, before it records "over budget" and moves on (default 20)', { as: numberAs('takes seconds per set of effects', (n) => n > 0) }),
@@ -48,7 +49,7 @@ const PERF = {
     flag('--timeout <seconds>', 'seconds the whole measure may take (default the page load allowance plus the budget of every set)', { key: 'timeoutMs', as: millisecondsOf }),
   ],
   notes: `per profile: the bytes fetched and the time to a first picture; per view and per set: what each step of the frame costs, and what the frame gains when each feature drawn is switched off alone;
-a profile's budgetMs is checked against its frame time. Writes studio/shots/perf-<name>.json and prints its table, and keeps each feature's latest measured cost in studio/shots/costs.json for the Effects panel; the pictures of the views go to studio/shots/perf-<name>-<profile>.png`,
+a profile's budgetMs is checked against its frame time. Writes <out>/shots/perf-<name>.json and prints its table, and keeps each feature's latest measured cost in <out>/shots/costs.json for the Effects panel; the pictures of the views go to <out>/shots/perf-<name>-<profile>.png`,
   check: checkPerf,
 };
 
@@ -83,7 +84,7 @@ function request(options, { profile, sets }, name) {
   const budget = options.budget ?? BUDGET_S;
   const query = [address.query, `perf=${encodeURIComponent(JSON.stringify(sets))}`, `perfBudget=${budget}`, options.walk && `perfWalk=${options.walk}`, `run=${Date.now()}`].filter(Boolean).join('&');
   return {
-    root: REPO,
+    root: PROJECT.root,
     path: LIVE,
     query,
     views: views.map((view) => ({ name: view.name, hash: `${view.hash}&${flags}`, query: `scene=${view.scene}&${query}` })),
