@@ -131,7 +131,7 @@ export function teardown(file, clipName, ready) {
     holds: marks.holds,
     twos: marks.twos,
     blows,
-    ...(blows.length ? {} : { fastest, blow_floor_m_s: round(LIMITS.strikeSpeed * body.leg, 1) }),
+    ...(blows.length ? {} : { fastest, slowest_stroke_m_s: round(LIMITS.strikeSpeed * body.leg, 1) }),
   };
   if (ready) {
     const source = ready.file === file ? character : characterOf(ready.file);

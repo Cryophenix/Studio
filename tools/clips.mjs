@@ -102,7 +102,7 @@ function printTeardown(figures) {
   }
   if (!figures.blows.length) {
     const { fastest } = figures;
-    console.log(`  no blow in the marks: the fastest end is ${fastest.limb} at ${fastest.m_s} m/s (${fastest.at} s), under the blow floor of ${figures.blow_floor_m_s} m/s for this body`);
+    console.log(`  no blow in the marks: the fastest end is ${fastest.limb} at ${fastest.m_s} m/s (${fastest.at} s), under the ${figures.slowest_stroke_m_s} m/s a stroke must reach for this body`);
     return;
   }
   figures.blows.forEach((blow, k) => {
