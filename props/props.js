@@ -5,7 +5,6 @@ import { deskUrl, readListing } from '../catalogue/listing.js';
 import { Catalogue } from '../catalogue/asset.js';
 import { createStudio, VIEWS } from './studio.js';
 import { retractablePanel } from '../shared/panel.js';
-import { noteTaker } from '../shared/note.js';
 import { loadModel } from '../models/load.js';
 import { switches } from '../render/switches.js';
 import { featuresReady } from '../render/registry.js';
@@ -506,7 +505,7 @@ function noteContext() {
   const eye = studio.camera.clone(), { asset } = state;
   const pointAt = (u, v) => {
     const part = regionAt(studio.hitAt(u, v, eye));
-    return part === null ? null : { part, material: regionFile.regions[part].material };
+    return part === null ? null : { object: asset.id, part, material: regionFile.regions[part].material };
   };
   return { where: `${asset.label} (${asset.id})`, facts: { asset: asset.id, variant: state.variant.key, mode: window.propsFacts?.mode || 'single', eye: studio.walking() ? studio.eye() : { ...studio.getCamera(), lens: studio.camera.fov } }, pointAt };
 }
@@ -631,7 +630,7 @@ function wire() {
     if (FULL_LOOK) url.searchParams.delete('profile'); else url.searchParams.set('profile', FULL_PROFILE);
     location.assign(url);
   });
-  noteTaker({ page: 'props', snapshot: studio.snapshot, seen: noteContext, onOpen: studio.letGo });
+  window.studioNote = { page: 'props', snapshot: studio.snapshot, seen: noteContext, letGo: studio.letGo };
   $('fly').addEventListener('click', studio.toggleFlight);
   $('regionMenu').addEventListener('click', (e) => {
     const word = e.target.closest('button')?.dataset.word;

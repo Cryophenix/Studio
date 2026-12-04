@@ -1,7 +1,10 @@
+import { sep } from 'node:path';
 import { addNote } from './entries.mjs';
+import { PROJECT, studioUrl } from '../config.mjs';
 
 const ROUTE = '/api/inbox';
 const MOST = 16 * 1024 * 1024;
+const TOOL = `/${studioUrl(PROJECT)}feedback/note.js`;
 
 function reply(res, status, body) {
   res.statusCode = status;
@@ -28,10 +31,16 @@ function take(req, res) {
   });
 }
 
-export const inboxDesk = () => ({
-  name: 'studio-inbox',
+const keyboardTaken = Object.entries(PROJECT.config.pages).filter(([, page]) => page.notes === false && page.folder).map(([name]) => PROJECT.pageFolders[name]);
+const takesNotes = (file) => !keyboardTaken.some((folder) => file.startsWith(`${folder}${sep}`));
+
+export const feedbackDesk = () => ({
+  name: 'studio-feedback',
   apply: 'serve',
   configureServer(server) {
     server.middlewares.use(ROUTE, take);
+  },
+  transformIndexHtml(html, { filename }) {
+    return takesNotes(filename) ? [{ tag: 'script', attrs: { type: 'module', src: TOOL }, injectTo: 'head' }] : [];
   },
 });
