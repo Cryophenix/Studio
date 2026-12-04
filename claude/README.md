@@ -5,7 +5,7 @@ The rules, agents, skills and hooks every game project shares.
 - `rules.md`: the shared rules, pulled into each project CLAUDE.md by an import line.
 - `agents/builder.md`: builds one card in a worktree, proves it with before and after sheets, reports in 25 lines.
 - `agents/reviewer.md`: read-only check of one change, probes first, at most 12 named views and 5 findings.
-- `agents/tripo-operator.md`: makes one asset in Tripo through the user's Chrome; its limits come from the `tripo` key of the project config.
+- `agents/tripo-operator.md`: makes one asset in Tripo through the user's Chrome; its limits come from the `tripo` key of the project's `studio.config.mjs`.
 - `skills/orchestrate/SKILL.md`: runs the cards the user names, one builder each, merges and reports; typed by the user only.
 - `skills/concept/SKILL.md`: how concept pictures are made: plan before paint-over, no people, 1 image, at most 3 rounds.
 - `hooks/no-comments.mjs`: after each write, tells Claude to remove comments from code files.
@@ -23,4 +23,4 @@ The rules, agents, skills and hooks every game project shares.
 2. Copy the `hooks` block of `settings.example.json` into `.claude/settings.json`.
 3. Run `node studio/bin/studio.mjs claude sync` and commit `.claude/agents`, `.claude/skills` and `.claude/hooks/fill-studio.mjs`.
 4. Delete the project's old copies of these agents and hooks (`cutter`, `prop-maker`, its own `no-comments.mjs`).
-5. Set `tripo: { pbr, maxCredits, floor }` in the project config, and restart Claude so it loads the agents.
+5. Set `tripo: { pbr, maxCredits, floor }` in `studio.config.mjs`, and restart Claude so it loads the agents.

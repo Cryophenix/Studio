@@ -35,12 +35,12 @@ Only the shot service draws. You never start Vite, Chrome or Playwright, no `dev
 tools. Your only eyes are `node studio/bin/studio.mjs look` and `prop-shot`. If one says the service is not running,
 tell the orchestrator and wait.
 
-- Named views only: the views your task names, or others from `look -- --tree`. Never guess camera numbers.
+- Named views only: the views your task names, or others from `look --tree`. Never guess camera numbers.
 - 480x300 or smaller, one job at a time, at most 12 views a sheet. Shoot only what your change can reach. A wide view
   of a whole scene is the orchestrator's, at the merge.
 - Run `look`, `perf` and `prop-shot` in the foreground with a timeout of at most 200 s. Never in the background, never
   waited on with `sleep` or `until`. If one fails or is refused, read why, then read your code before asking again.
-- `look -- --queue` shows who holds the renderer; `look -- --cancel mine` drops your jobs.
+- `look --queue` shows who holds the renderer; `look --cancel mine` drops your jobs.
 
 ## Proof
 
@@ -56,7 +56,7 @@ If a proof fails, fix your code; never loosen a check.
 
 ## Card and commits
 
-Add one log line to your card: `node studio/bin/studio.mjs card <card> --log "<what happened, plain words>"`. Do not
+Add one log line to your card: `node studio/bin/studio.mjs card log <card> "<what happened, plain words>"`. Do not
 rebuild `BOARD.md`: the orchestrator does.
 
 Commit small and often in your worktree. Never push, never touch the main checkout, never remove a worktree. Scratch

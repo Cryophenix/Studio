@@ -14,7 +14,7 @@ them and stop.
 ## 1. Check the cards
 
 Read each card in `board/`. Each must be `ready`. From each card, write down: the files or folders it owns, the named
-views that prove it (`node studio/bin/studio.mjs look -- --tree` lists them), and when it is done. If a card is too
+views that prove it (`node studio/bin/studio.mjs look --tree` lists them), and when it is done. If a card is too
 vague to fill those three, say so and leave it out of the run. Two cards that own the same file or folder run one
 after the other, never together: say which. Then give the user the plan in a few lines and go on.
 
@@ -57,7 +57,7 @@ One builder at a time, as each ends:
 4. `node studio/bin/studio.mjs verify`, then shoot the same views as the after sheet and compare with `same`. Anything
    changed outside the card's part is a finding.
 5. Only then remove the worktree and delete the branch with `git branch -d`, never `-D`.
-6. Log the result on the card (`card <number> --log "..."`), set its status, add the builder's README lines, run
+6. Log the result on the card and set its status (`card status <number> <status> --log "..."`), add the builder's README lines, run
    `node studio/bin/studio.mjs board`, commit.
 
 ## 6. Report
