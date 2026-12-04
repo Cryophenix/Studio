@@ -13,6 +13,7 @@ const RIG_INTAKE = {
     flag('--family <name>', `the source family, when the names do not tell it (${FAMILIES.join(', ')})`, { as: oneOf(...FAMILIES) }),
     flag('--height <metres>', 'the true standing height, sole to the top of the mesh; required for a family that delivers none (tripo)', { as: numberAs('takes metres', (n) => n > 0.2 && n < 10) }),
     flag('--keep-clips', "converts the file's own clips onto the result"),
+    flag('--no-parts', 'does not write the separate rigs of the file (a weapon with its own bones) as <out>.<name>.glb'),
   ],
   check: (options) => {
     if (options.args.length !== 1) throw new Error('takes one source .glb');
@@ -23,17 +24,22 @@ const RIG_INTAKE = {
 
 const options = readCommand(RIG_INTAKE);
 const source = options.args[0];
-const { faults, report, model } = await intake(await readGlb(source), { family: options.family, height: options.height, keepClips: options.keepClips });
+const { faults, report, model, parts } = await intake(await readGlb(source), { family: options.family, height: options.height, keepClips: options.keepClips, withParts: !options.noParts });
 if (faults.length) {
   for (const fault of faults) console.log(`${source}: ${fault}`);
   process.exit(1);
 }
 writeGlb(options.out, model);
+const partFile = (name) => options.out.replace(/(\.glb)?$/i, `.${name}.glb`);
+for (const part of parts) writeGlb(partFile(part.name), part.model);
 const { bones } = report;
 console.log(`family ${report.family}; bones: ${bones.body} body, ${bones.folded} folded, ${bones.dropped} dropped, ${bones.extra} extra, ${bones.sockets} sockets${bones.apart ? `, ${bones.apart} of another rig left out` : ''}`);
 console.log(`inserted: ${report.inserted.join(', ') || 'nothing'}; turned to the T-pose: ${report.turned.map(({ bone, degrees }) => `${bone} ${degrees}`).join(', ') || 'nothing'}`);
 console.log(`facing ${report.facing}; source unit ${report.unit}; height ${report.height} m${report.heightGiven ? ' (given)' : ''}; leg ${report.legLength} m; clips ${report.clips}`);
-if (report.leftOut.length) console.log(`left out (skinned to another rig): ${[...new Set(report.leftOut)].join(', ')}`);
+for (const part of report.parts) console.log(`separate rig ${part.name} (${part.bones} bones, ${part.meshes} meshes, rest pose only) written to ${partFile(part.name)}, ${part.on ? `hung on ${part.on} (${part.held ?? `named in its extras, placed as at rest`})` : part.asked ? `not hung: its extras name ${part.asked}, which the character lacks` : 'not hung: no socket holds it in the clips and its extras name none, placed as in the source'}`);
+const written = new Set(report.parts.flatMap((part) => part.meshNames));
+const notWritten = report.leftOut.filter((name) => !written.has(name));
+if (notWritten.length) console.log(`left out (skinned to another rig${options.noParts ? ', --no-parts' : ''}): ${notWritten.join(', ')}`);
 if (report.stray.length) console.log(`stray weights under 10% removed from: ${report.stray.join(', ')}`);
 if (report.rigidParts.length) console.log(`rigid parts: ${report.rigidParts.join(', ')}`);
 const checked = checkRig(await readGlb(options.out));

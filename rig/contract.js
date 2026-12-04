@@ -33,6 +33,29 @@ export function mapOf(family) {
 export const normal = (name) => (name ?? '').replace(/[.:/[\]]/g, '').replace(/\s+/g, '_');
 const stripped = (map, name) => (map.test.prefix ? name.replace(map.test.prefix, '') : name);
 
+const tagOf = (text) => {
+  let hash = 0x811c9dc5;
+  for (const character of text) hash = Math.imul(hash ^ character.codePointAt(0), 0x01000193) >>> 0;
+  return hash.toString(16).padStart(8, '0').slice(0, 6);
+};
+
+export function studioName(name) {
+  const plain = normal(name).normalize('NFKD').replace(/[̀-ͯ]/g, '');
+  const kept = plain.replace(/[^A-Za-z0-9_-]+/g, '_');
+  const safe = kept === plain ? kept : [kept.replace(/_{2,}/g, '_').replace(/^_+|_+$/g, ''), tagOf(name)].filter(Boolean).join('_');
+  return /^[A-Za-z]/.test(safe) ? safe : `x${safe}`;
+}
+
+export function uniqueNames(names, taken = new Set()) {
+  const used = new Set(taken);
+  return names.map((name) => {
+    let out = name;
+    for (let k = 2; used.has(out); k++) out = `${name}_${k}`;
+    used.add(out);
+    return out;
+  });
+}
+
 export function detect(names, generator) {
   const normals = names.map(normal);
   for (const family of FAMILIES) {
@@ -57,8 +80,8 @@ export function decide(map, bones) {
     else if (map.bones[stripped(map, name)]) result = { kind: 'body', to: map.bones[stripped(map, name)] };
     else if (map.test.fold.some((pattern) => pattern.test(name))) result = { kind: 'fold' };
     else if (map.test.drop.some((pattern) => pattern.test(name))) result = { kind: 'drop' };
-    else if (!bone.joint) result = { kind: isLeaf(bone) && parentOf(bone) && kindOf(parentOf(bone)).kind === 'extra' ? 'extra' : 'drop', to: name };
-    else if (map.test.extras.some((pattern) => pattern.test(name))) result = { kind: 'extra', to: name };
+    else if (!bone.joint) result = { kind: isLeaf(bone) && parentOf(bone) && kindOf(parentOf(bone)).kind === 'extra' ? 'extra' : 'drop', to: studioName(bone.name) };
+    else if (map.test.extras.some((pattern) => pattern.test(name))) result = { kind: 'extra', to: studioName(bone.name) };
     else result = { kind: 'refused' };
     kinds.set(bone.index, result);
     return result;
@@ -77,6 +100,8 @@ export function decide(map, bones) {
       else if (!under(bone) && kinds.get(bone.index).kind !== 'drop') kinds.set(bone.index, { kind: 'apart' });
     }
   }
+  const extras = bones.filter((bone) => kinds.get(bone.index).kind === 'extra' && !body.has(kinds.get(bone.index).to));
+  uniqueNames(extras.map((bone) => kinds.get(bone.index).to)).forEach((to, k) => (kinds.get(extras[k].index).to = to));
   const present = () => new Set([...kinds.values()].filter((result) => result.kind === 'body').map((result) => result.to));
   for (let changed = true; changed; ) {
     changed = false;

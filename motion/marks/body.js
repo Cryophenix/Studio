@@ -1,3 +1,4 @@
+import { tipOf } from './clip.js';
 import { cross, distance, flat, length, sub, unit } from './maths.js';
 
 const SIDES = ['Left', 'Right'];
@@ -9,14 +10,23 @@ export function bodyOf(model, rest) {
   if (missing.length) throw new Error(`not on the Studio skeleton: no ${missing.join(', ')}`);
   const pick = (...names) => names.map(index).find((k) => k !== undefined);
   const leg = (distance(rest.at[index('LeftUpLeg')], rest.at[index('LeftFoot')]) + distance(rest.at[index('RightUpLeg')], rest.at[index('RightFoot')])) / 2;
-  const hands = SIDES.map((side) => ({
-    name: `${side}Hand`,
-    kind: 'hand',
-    side,
-    point: pick(`${side}HandMiddle1`, `${side}Hand`),
-    root: index(`${side}Arm`),
-    low: [pick(`${side}HandMiddle4`, `${side}HandMiddle1`, `${side}Hand`), index(`${side}Hand`)],
-  }));
+  const tipUnder = (hand) => model.nodes.find((node) => node.parent !== undefined && node.name === tipOf(model.nodes[node.parent].name) && holds(hand, node.parent));
+  const holds = (hand, node) => {
+    for (let k = model.nodes[node].parent; k !== undefined; k = model.nodes[k].parent) if (k === index(hand)) return true;
+    return false;
+  };
+  const hands = SIDES.map((side) => {
+    const tip = tipUnder(`${side}Hand`);
+    return {
+      name: `${side}Hand`,
+      kind: 'hand',
+      side,
+      point: tip ? tip.index : pick(`${side}HandMiddle1`, `${side}Hand`),
+      timedOn: tip ? model.nodes[tip.parent].name : `${side}Hand`,
+      root: index(`${side}Arm`),
+      low: [pick(`${side}HandMiddle4`, `${side}HandMiddle1`, `${side}Hand`), index(`${side}Hand`)],
+    };
+  });
   const feet = SIDES.map((side) => ({
     name: `${side}Foot`,
     kind: 'foot',
@@ -26,22 +36,14 @@ export function bodyOf(model, rest) {
     ankle: index(`${side}Foot`),
     toe: pick(`${side}ToeBase`, `${side}Foot`),
   }));
-  const under = (node, top) => {
-    for (let k = model.nodes[node].parent; k !== undefined; k = model.nodes[k].parent) if (k === top) return true;
-    return false;
-  };
-  const sockets = model.nodes.filter((node) => node.name.startsWith('socket_')).flatMap((node) => {
-    const hand = hands.find((each) => under(node.index, index(each.name)));
-    return hand ? [{ ...hand, name: node.name, kind: 'socket', point: node.index }] : [];
-  });
-  for (const ends of [hands, feet, sockets]) for (const end of ends) end.reach = distance(rest.at[end.root], rest.at[end.point]);
+  for (const end of [...hands, ...feet]) end.reach = distance(rest.at[end.root], rest.at[end.point]);
   return {
     index,
     leg,
     hips: index('Hips'),
     hands,
     feet,
-    ends: [...hands, ...feet, ...sockets],
+    ends: [...hands, ...feet],
     restToe: Math.min(...feet.map((foot) => rest.at[foot.toe][1])),
     restAnkle: Math.min(...feet.map((foot) => rest.at[foot.ankle][1])),
   };

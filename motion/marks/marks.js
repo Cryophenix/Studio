@@ -1,20 +1,9 @@
 import { bodyOf, reachOf } from './body.js';
 import { FPS, play, readClips, restPose } from './clip.js';
-import { LIMITS, loopOf, moment, plantsOf, round, seriesOf, stillnessOf, strikesOf, travelOf } from './measure.js';
+import { LIMITS, loopOf, moment, plantsOf, restOf, round, seriesOf, stillnessOf, strikesOf, travelOf } from './measure.js';
 
 const seconds = (frame) => round(frame / FPS, 3);
 const words = (list) => (list.length ? list.join('; ') : undefined);
-
-function restsExtended(series, blow) {
-  const { frames, last } = series;
-  const slow = (f) => blow.speed[f] < LIMITS.restAfter * blow.speed[blow.peak];
-  let from = blow.contact;
-  while (from < last && !slow(from)) from++;
-  let to = from;
-  while (to < last && slow(to + 1)) to++;
-  const extended = reachOf(blow.end, frames[from]) / blow.end.reach >= LIMITS.extended;
-  return to - from >= 4 && from - blow.contact <= 8 && extended ? [from, to] : null;
-}
 
 function strikeOf(body, series, blow, main, rivals) {
   const notes = [];
@@ -24,13 +13,14 @@ function strikeOf(body, series, blow, main, rivals) {
   if (partners.length) notes.push(`${partners.map((other) => `${other.end.name} (fastest at ${seconds(other.peak)} s)`).join(', ')} strikes with it: a two-handed or two-limbed blow, the contact is the fastest limb's`);
   if (blow.pace < LIMITS.sureSpeed) notes.push(`a slow blow (${speed(blow)} m/s): it may be a gesture rather than a strike`);
   if (blow.extension < LIMITS.extended) notes.push(`the limb is bent at its fastest (${Math.round(blow.extension * 100)} % of its length): the blow may land a little later, as it straightens`);
-  const rest = restsExtended(series, blow);
-  if (rest) notes.push(`the limb then rests extended from ${seconds(rest[0])} to ${seconds(rest[1])} s: a release or a held blow may be marked anywhere in that rest`);
+  if (blow.rest) notes.push(`the limb comes to rest extended from ${seconds(blow.rest[0])} to ${seconds(blow.rest[1])} s: the wind-up runs to the start of that rest and the contact is its middle; a release may be marked anywhere in it`);
+  else if (restOf(series, blow, blow.contact)) notes.push('the limb then holds still, extended: a held blow, the contact stays on its fastest frame');
   if (blow.start === 0 && blow.speed[0] >= LIMITS.movingAtStart * blow.speed[blow.peak]) notes.push('the wind-up starts on the first frame: the clip may begin inside it');
   if (blow.settled >= series.last) notes.push('the pose is still moving on the last frame: the recovery runs past the clip');
   return {
     ...(main ? { main: true } : {}),
     limb: blow.end.name,
+    timed_on: blow.end.timedOn ?? blow.end.name,
     anticipation: moment(blow.start),
     wind_up_top: moment(blow.top),
     strike: moment(blow.burst),
@@ -56,7 +46,7 @@ function marksOf(model, body, clip) {
   const listed = strikes.map((blow) => strikeOf(body, series, blow, blow === main, blow === main ? strikes.filter((other) => other !== blow && other.pace >= LIMITS.similar * blow.pace) : []));
   if (!strikes.length && passed.length) {
     const fastest = passed.reduce((best, blow) => (blow.pace > best.pace ? blow : best));
-    notes.strike = `no blow: the fastest move (${fastest.end.name} at ${seconds(fastest.peak)} s, ${round(fastest.speed[fastest.peak], 1)} m/s) is not aimed in front of the body`;
+    notes.strike = `no blow: the fastest move (${fastest.end.name} at ${seconds(fastest.peak)} s, ${round(fastest.speed[fastest.peak], 1)} m/s) ${fastest.why}`;
   }
   const loops = loop.seamless && !main;
   if (loop.seamless && main) notes.loop = 'the last pose is the first, so it can loop, but it holds a blow: set loop by hand if it should';

@@ -1,5 +1,5 @@
 import { Matrix4, Vector3 } from 'three';
-import { body, skeleton } from './contract.js';
+import { body, skeleton, studioName } from './contract.js';
 import { localOf, rigid, treeOf, worldsOf } from './source.js';
 
 const RATE = skeleton.clips.sample_rate;
@@ -10,6 +10,7 @@ const FACING_DEG = 20;
 const HEIGHT_M = [0.3, 5];
 const extraName = new RegExp(skeleton.extras.name);
 const socketName = new RegExp(skeleton.sockets.name);
+const RIGID_KEY = skeleton.rigid_parts.extras_key;
 
 const degrees = (a, b) => (Math.acos(Math.min(1, Math.max(-1, a.clone().normalize().dot(b.clone().normalize())))) * 180) / Math.PI;
 const isIdentity = (node) => !node.matrix && !(node.translation ?? []).some((x) => Math.abs(x) > 1e-6) && Math.abs(Math.abs(node.rotation?.[3] ?? 1) - 1) < 1e-6 && !(node.scale ?? []).some((x) => Math.abs(x - 1) > 1e-6);
@@ -52,7 +53,7 @@ export function checkRig(src) {
   }
   const named = (list) => `${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}`;
   const bad = skeletonNodes.filter((index) => kindOf.get(index) === 'bad').map((index) => nodes[index].name ?? `node ${index}`);
-  if (bad.length) faults.push(`${bad.length} nodes are neither body bones, extra bones nor sockets by name: ${named(bad)}`);
+  if (bad.length) faults.push(`${bad.length} nodes are neither body bones, extra bones nor sockets by name: ${named(bad.map((name) => (studioName(name) !== name ? `${name} (rig intake names it ${studioName(name)})` : name)))}`);
   const parentName = (index) => nodes[tree.parent.get(index)]?.name ?? null;
   for (const index of skeletonNodes) {
     const name = nodes[index].name;
@@ -118,6 +119,17 @@ export function checkRig(src) {
   const hipsAt = at('Hips');
   const tolerance = skeleton.placement.tolerance_m;
   if (Math.hypot(hipsAt.x, hipsAt.z) > tolerance) faults.push(`Hips is at x ${hipsAt.x.toFixed(3)} z ${hipsAt.z.toFixed(3)}, not over the origin`);
+
+  facts.rigidParts = [];
+  for (const index of tree.order) {
+    const node = nodes[index];
+    const asked = node.extras?.[RIGID_KEY];
+    if (node.mesh === undefined || node.skin !== undefined || asked === undefined) continue;
+    const name = node.name ?? `mesh ${node.mesh}`;
+    facts.rigidParts.push(`${name} on ${asked}`);
+    if (!byName.has(asked)) faults.push(`rigid part ${name} hangs on ${asked} by its glTF extras: the skeleton has no such bone or socket`);
+    else if (tree.parent.get(index) !== byName.get(asked)) faults.push(`rigid part ${name} names ${asked} in its glTF extras but hangs on ${parentName(index) ?? 'the scene'}`);
+  }
 
   let low = Infinity;
   let high = -Infinity;

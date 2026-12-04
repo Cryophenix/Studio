@@ -11,7 +11,7 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - `maps/unreal.json`: the Unreal mannequin names (`pelvis`, `spine_01`, `upperarm_l`).
 - `maps/rigify.json`: Blender Rigify deform bones (`DEF-...`).
 - `maps/quaternius.json`: Quaternius' own Blender rig (`Root`, `Body`, `UpperArm.L`, pole targets `PT.L`), the sample character's.
-- `gltf.js` (read and write a glb), `contract.js` (the skeleton, the maps, deciding each bone), `source.js` (a source rig in metres, Y up, facing +Z), `build.js` (pose to T, bone frames), `intake.js`, `clips.js`, `check.js`, `chains/chains.js`: the code of the four tools (commands in `tools/README.md`).
+- `gltf.js` (read and write a glb), `contract.js` (the skeleton, the maps, deciding each bone), `source.js` (a source rig in metres, Y up, facing +Z), `build.js` (pose to T, bone frames), `intake.js`, `apart.js` (a file's other rigs as parts, rigid parts' bones), `clips.js`, `check.js`, `chains/chains.js`: the code of the four tools (commands in `tools/README.md`).
 
 ## The skeleton
 
@@ -31,9 +31,11 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - Optional: HeadTop_End, ToeBase, Toe_End, and the fingers (Thumb, Index, Middle, Ring, Pinky, segments 1 to 4).
 - An optional bone needs its parent: a finger may stop after segment 1 or 2; segment 4 is the weightless tip.
 - An extra bone (cloth, hair, tail, horns) has any name the body lacks, matches `extras.name`, and hangs on a body bone or another extra bone.
+- An extra bone's name is its source name made safe by one rule shared by intake, clips, chains and check: normalised as below, accents dropped, every other run of characters outside `A-Z a-z 0-9 _ -` replaced by `_` with the first 6 hex digits of the original name's FNV-1a hash added (`GENERATED_wep_M_拖我改武器旋转中心` reads `GENERATED_wep_M_f95351`), `x` put before a name that does not start with a letter, `_2`, `_3` added to repeats in file order.
 - An extra bone never takes a body bone's name: a renamed body bone is refused.
 - A socket is a weightless node named `socket_<name>` on a body or extra bone; `sockets.standard` lists the four the maps produce.
-- A rigid part (head, weapon) hangs on the bone or socket named under `bone` in its root node's glTF extras, or on its slot's bone (`rigid_parts.slots`).
+- A socket's local +Y runs along what it holds, grip to tip (Biped's `wep_` nodes do); clips key its rotation, never its translation.
+- A rigid part (head, weapon) hangs on the bone or socket named under `bone` in its root node's glTF extras, or on its slot's bone (`rigid_parts.slots`, named under `slot` in the extras); the name may be the Studio name or the source name; intake keeps the part's place and writes the Studio name back under `bone`, and `rig check` fails when no skeleton node has that name or the part hangs elsewhere.
 - Clips are glTF animations on this skeleton at 30 samples a second, times in seconds.
 - A clip keys rotation on every bone, translation on Hips only, and no scale.
 - On load the Hips translation keeps its height and every key's x and z are set to the first key's: the hips' travel across the floor is removed.
@@ -75,7 +77,9 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 6. Matches `extras`: an extra bone.
 7. Anything else is refused, by name.
 - After that, an optional body bone whose Studio parent is absent is dropped (a Biped finger tip on a one-segment finger).
-- Joints that do not hang under the source's Hips belong to another rig in the same file (a weapon's own skeleton) and are split off.
+- Joints that do not hang under the source's Hips belong to another rig in the same file (a weapon's own skeleton) and are split off: `rig intake` writes each, with the meshes skinned mostly to it, as `<out>.<top joint>.glb` (rest pose only, no clips; `--no-parts` skips it).
+- Such a part hangs on the socket named under `bone` in its top joint's extras, else on the socket that holds it in the most clips (its top joint within 3 % of a leg of one place in that socket's frame through the clip, sampled 10 times a second), placed as in the first such clip; with neither, it stays where the source puts it at rest.
+- Some Biped sockets rest at the floor and reach the hand only in the clips (seen on one file): intake keeps their rest place, so a part hung there rests at the floor too.
 
 ## Traps
 
@@ -136,6 +140,8 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - Hips translation in a clip: the target's rest place plus the source's move scaled by the leg length ratio (hip joint to ankle; 1 within one character); a body bone the source does not have holds its rest.
 - A foot moved through `parents` is reached with a two-bone bend of the leg in every sample (the knee bends in its own plane, then the leg swings to the target).
 - `rig clips` writes the character's skeleton (no mesh) with the clips; the extra bones of the character hold their rest (springs move them at run time).
+- `rig clips` adds each socket of the source the character lacks, on the same bone (or its nearest kept ancestor), its offset turned into that bone's frame and scaled by the leg length ratio.
+- `rig clips --ground`: where the source's lowest body joint is not a foot or toe and is lower than a quarter of the source's leg (lying, kneeling, a hand down), the hips move up or down so the character's lowest skinned vertex (at most 3000 per primitive, evenly picked) is at height 0, or its lowest joint at the source's height above the floor when it has no mesh; the move fades out over 6 frames on each side; frames where a foot is lowest never change, so standing clips stay as they are. Off by default.
 
 ## Chains (`rig chains`)
 

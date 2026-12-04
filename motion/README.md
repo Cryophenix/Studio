@@ -15,7 +15,8 @@ A moment is `{ "frame": n, "at": s }`: the frame at 30 a second and its time in 
 - `marks`: the main blow's `contact` and `chain`, in seconds: the motion json's own `marks`, ready to copy into a span. A projectile clip calls its contact `release`: rename it by hand.
 - `strikes`: every blow found, in time order, each with:
   - `main: true` on the fastest one, the one `marks` names;
-  - `limb`: the striking end, `LeftHand`, `RightHand`, `LeftFoot`, `RightFoot` or a `socket_` node under a hand;
+  - `limb`: the striking end, `LeftHand`, `RightHand`, `LeftFoot` or `RightFoot`;
+  - `timed_on`: the point the times are measured on: the limb itself, or the `socket_` node its hand holds (its tip);
   - `anticipation`: where the wind-up starts (the motion json's `windUp.from`);
   - `wind_up_top`: the end of the wind-up, the limb furthest back (`windUp.to`, where a hold on the strong pose goes);
   - `strike`: where the fast part of the blow starts;
@@ -37,9 +38,19 @@ A moment is `{ "frame": n, "at": s }`: the frame at 30 a second and its time in 
 
 Lengths are counted in leg lengths (hip joint to ankle at rest), so a small and a tall character read the same; speeds in leg lengths a second.
 
-- Limb ends: a hand is its middle finger's base (the wrist when it has no fingers), a foot its toe base; a `socket_` node under a hand counts as its own end.
-- Strike: the frames where an end is fastest (over 7 leg lengths a second and over 55 % of the clip's fastest end) and at least 15 % of a leg in front of the hips within the next 3 frames; a foot must also be above 70 % of a leg length. Ends fastest within 6 frames of each other are one blow, the fastest of them names it. Frames 0 to 3 are not read, since a blow there has no wind-up.
-- Contact: the fastest frame, moved later while the limb is still above 70 % of that speed and straightens by more than 4 % of its length.
+- Limb ends: a hand is its middle finger's base (the wrist when it has no fingers), a foot its toe base; a hand holding a `socket_` node is timed on that socket's tip, one forearm length along the socket's +Y (the weapon's line, `rig/README.md`).
+- Strokes: each end's speed is measured against the hips and turned with them, so a step or a turn of the whole body adds nothing; a stroke runs around each speed peak (from frame 4 on, at least 2 leg lengths a second) from where the speed was under 25 % of the peak to where it falls under 25 % again (a stop) or turns back past 90 degrees (a reversal).
+- A stroke is a blow when all of these hold, every number relative to the leg length or to the clip's own usual speed (the median speed of all four ends over the clip):
+  - it peaks at 3 times the usual speed or more;
+  - it ends in a stop or a reversal before the clip's last frame, braking within 1.5 times the frames it took to speed up;
+  - it travels out: the limb straightens by 12 % of its length or more, or the end gets 0.3 leg or more farther from the body's upright axis, over the 8 frames before the peak;
+  - it was slower than 25 % of its peak somewhere before (a move already under way on the first frame counts only as a snap, 9 times the usual speed or more);
+  - a foot rises to 70 % of a leg (lower is a step);
+  - a hand is 0.25 leg or more in front of the hips at its peak or its end, does not rise (the up share of its direction is 0.5 or less), reaches out to 80 % of its length unless it is a snap, and is not planted on the floor afterwards (a hand plant, below, starting within 8 frames);
+  - with the other hand peaking within 2 frames at 60 % of the speed or more: not mirrored left to right (a flex), and not moving in another direction (more than 60 degrees apart) while that hand rises or is planted (a cheer, a landing); a hand moving within 60 degrees of a hand that is a blow is the same two-handed blow.
+- Blows peaking within 6 frames of each other are one blow; a foot names it when one is in it (arms swing to balance a kick), else the fastest end over the ground does; the blow's fastest frame is the end's fastest over the ground within the stroke.
+- Contact: the fastest frame, moved later while the limb is still above 70 % of that speed and straightens by more than 4 % of its length; a foot keeps moving it to the end of its stroke (a kick slows between chamber and extension).
+- A slow blow (under 10 leg lengths a second) that comes to rest extended (85 % of its length, in front, under 15 % of its speed for 4 frames or more, starting within 8 frames of contact) is a push: its wind-up runs from its furthest point back to the start of the rest, the contact is the middle of the rest, the chain is where the limb, after pulling back, moves less than 1.5 % of a leg a frame.
 - Wind-up top: along the direction the limb moves at its fastest frame, the limb's furthest point back before the contact; the last frame within 8 % of a leg of that point.
 - Anticipation: from the furthest point back, going back in time while the limb was further along the blow's direction and moving faster than 0.6 leg lengths a second (or 4 % of the blow's speed).
 - Strike start: going back from the fastest frame while the limb is above 30 % of its top speed, never before the wind-up top.
@@ -55,10 +66,10 @@ Lengths are counted in leg lengths (hip joint to ankle at rest), so a small and 
 
 ### What the code does not tell
 
-- The limits above are tuned on 21 hand-marked contacts (ten Mixamo clips on two bodies and one hand-keyed clip); on those, contact is median 0.7 frames from the hand mark.
-- A blow that arrives slowly and rests extended (a spear push, a cast) is read at its fastest frame; the hand marks put it later, inside the rest, which the note gives.
-- A clip whose travel was taken out on export still steps back to its start: its recovery runs to that return, later than a hand cut.
-- Fast flails (a fall, a roll, a fist raised in a win) can read as blows; their note says slow or bent when they are.
+- The limits above are tuned on 21 hand-marked contacts (ten Mixamo clips on two bodies and one hand-keyed clip), on the gesture clips of the same set (a power-up, a win, a fall, a dodge, hits, blocks, a bow draw, idles, a run: no blow) and on the sample character's punches, kicks and sword slash; contact is at most 1.8 frames from the hand mark.
+- A clip whose travel was taken out on export still steps back to its start: its recovery runs to that return, later than a hand cut; the hand cuts are not one rule (late on some clips, early on others), so it is left as measured.
+- A ground punch or slam whose hand stays on the floor reads as a landing, not a blow; a raised fist or a hand thrown up reads as a gesture.
+- The socket tip at one forearm stands in for an unknown weapon length.
 
 ## clips
 

@@ -13,6 +13,7 @@ const RIG_CLIPS = {
     flag('--on <character.glb>', 'the Studio character the clips are made for (its rest pose and leg length)'),
     flag('--out <file.glb>', 'where the clips are written, on the skeleton of the character, without its mesh'),
     flag('--family <name>', `the source family, when the names do not tell it (${FAMILIES.join(', ')})`, { as: oneOf(...FAMILIES) }),
+    flag('--ground', "where the source rests on the ground by something other than its feet (lying, kneeling, a hand down), lifts or lowers the hips so the character's lowest joint rests at the same height"),
   ],
   check: (options) => {
     if (options.args.length !== 1) throw new Error('takes one source .glb');
@@ -33,9 +34,11 @@ if (!(rig.json.animations ?? []).length) {
   process.exit(1);
 }
 const character = await readGlb(options.on);
-const { model, scale } = clipsFor(rig, character);
+const { model, scale, added, grounded } = clipsFor(rig, character, { ground: options.ground });
 writeGlb(options.out, model);
 console.log(`family ${rig.family}; ${model.animations.length} clips at 30 a second; hips travel scaled by ${scale.toFixed(3)} (leg length of the character over the source's)`);
+if (added.length) console.log(`sockets of the source added to the character's skeleton: ${added.join(', ')}`);
+if (options.ground) console.log(grounded.length ? `ground fix: ${grounded.map(({ clip, frames, most }) => `${clip} (${frames} frames, hips moved up to ${(most * 100).toFixed(1)} cm)`).join(', ')}` : 'ground fix: no clip rests on the ground other than by its feet');
 const checked = checkRig(await readGlb(options.out));
 for (const fault of checked.faults) console.log(`${options.out}: ${fault}`);
 console.log(checked.faults.length ? `rig check: ${checked.faults.length} faults` : `rig check: ok, written ${options.out}`);
