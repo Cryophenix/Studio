@@ -1,0 +1,75 @@
+{
+  "name": "studio-board-wiki",
+  "displayName": "Studio: Board and Wiki",
+  "description": "Shows the project's board (cards) and wiki (pages) in panels, from the locations in studio.config.mjs.",
+  "version": "1.0.0",
+  "publisher": "local",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "workspaceContains:studio.config.mjs",
+    "workspaceContains:studio/tools/board.py",
+    "workspaceContains:tools/board.py"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "board.open",
+        "title": "Open",
+        "category": "Board"
+      },
+      {
+        "command": "board.refresh",
+        "title": "Refresh",
+        "category": "Board"
+      },
+      {
+        "command": "wiki.open",
+        "title": "Open",
+        "category": "Wiki"
+      },
+      {
+        "command": "wiki.refresh",
+        "title": "Refresh",
+        "category": "Wiki"
+      },
+      {
+        "command": "wiki.new",
+        "title": "New page",
+        "category": "Wiki"
+      }
+    ],
+    "configuration": {
+      "title": "Studio",
+      "properties": {
+        "studio.board": {
+          "type": "string",
+          "default": "",
+          "description": "Folder of the board's cards, from the project root. Used when studio.config.mjs has no board key."
+        },
+        "studio.boardOut": {
+          "type": "string",
+          "default": "",
+          "description": "The board page written from the cards, from the project root (BOARD.md when empty)."
+        },
+        "studio.later": {
+          "type": "string",
+          "default": "",
+          "description": "The file that receives the cards set aside for later, from the project root. Optional."
+        },
+        "studio.wiki": {
+          "type": "string",
+          "default": "",
+          "description": "Folder of the wiki, from the project root. Used when studio.config.mjs has no wiki key."
+        }
+      }
+    }
+  }
+}
