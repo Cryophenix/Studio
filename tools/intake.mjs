@@ -174,9 +174,9 @@ async function lightFrom(heavy, id, budget) {
   const over = budget && triangles > budget * OVER_BUDGET;
   const cutModel = over ? join(tmpdir(), `intake-${process.pid}-${id}.glb`) : null;
   const light = join(tmpdir(), `intake-${process.pid}-${id}-light.glb`);
-  if (cutModel) await cut(heavy, cutModel, budget);
+  if (cutModel) await cut(heavy, cutModel, { triangles: budget });
   try {
-    lighten(cutModel || heavy, light, TEXTURE_MOST);
+    await lighten(cutModel || heavy, light, TEXTURE_MOST);
   } catch (error) {
     fail(`could not lighten ${heavy}: ${error.message}`);
   }

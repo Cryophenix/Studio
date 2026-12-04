@@ -1,13 +1,11 @@
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, resolve } from 'node:path';
-import jpeg from 'jpeg-js';
 import { writeAtomic } from './atomic.mjs';
 import { flag, numberAs, oneOf, readCommand } from './cli.mjs';
-import { cut } from './cut.mjs';
-import { decodePicture } from './lighten.mjs';
-import { encodePng, fit } from './png.mjs';
-import { glbOf, nameOf, readModel, triangleCount, weld } from '../export/glb.mjs';
+import { MOST_ERROR, cut } from './cut.mjs';
+import { decodePicture, lighten } from './lighten.mjs';
+import { glbOf, nameOf, readModel, triangleCount } from '../export/glb.mjs';
 
 const UV = /^TEXCOORD_(\d+)$/;
 const FIRST_ONLY = ['normalTexture', 'occlusionTexture', 'emissiveTexture'];
@@ -15,10 +13,11 @@ const METAL_ONLY = ['metallicRoughnessTexture'];
 
 const BAKE_PROP = {
   name: 'bake prop',
-  usage: `usage: node studio/bin/studio.mjs bake prop <model.glb> <out.glb> [--triangles <n>] [--texture <px>] [--quality <q>] [--maps all|base|none] [--matte]
+  usage: `usage: node studio/bin/studio.mjs bake prop <model.glb> <out.glb> [--triangles <n>] [--error <share>] [--texture <px>] [--quality <q>] [--maps all|base|none] [--matte]
   one generated model to a light game-ready GLB: welded, cut, maps chosen, textures shrunk, geometry packed (EXT_meshopt_compression)`,
   flags: [
     flag('--triangles <n>', 'cuts the model to about that many triangles (default: not cut)', { as: numberAs('takes a whole number of triangles, at least 4', (n) => Number.isInteger(n) && n >= 4) }),
+    flag('--error <share>', `the most the cut may move the surface, as a share of the model's size (default ${MOST_ERROR}); alone, cuts as far as it allows`, { as: numberAs('takes a number from 0 to 1', (n) => n > 0 && n <= 1) }),
     flag('--texture <px>', 'longest side of every texture', { default: '1024', as: numberAs('takes pixels, at least 1', (n) => Number.isInteger(n) && n >= 1) }),
     flag('--quality <q>', 'JPEG quality of opaque textures, 1 to 100', { default: '75', as: numberAs('takes 1 to 100', (n) => n >= 1 && n <= 100) }),
     flag('--maps <which>', 'all keeps every texture; base keeps only the colour; none keeps no texture', { default: 'all', as: oneOf('all', 'base', 'none') }),
@@ -65,57 +64,40 @@ function pruned(part, material) {
   return { ...part, attributes };
 }
 
-async function shrunk(image, most, quality) {
-  const picture = await decodePicture(Buffer.from(image.bytes));
-  const scale = Math.min(1, most / Math.max(picture.width, picture.height));
-  const small = scale < 1 ? fit(picture, Math.max(1, Math.round(picture.width * scale)), Math.max(1, Math.round(picture.height * scale))) : picture;
-  const opaque = small.pixels.every((value, k) => k % 4 !== 3 || value === 255);
-  if (!opaque) return { ...image, bytes: encodePng(small), mimeType: 'image/png', width: small.width, height: small.height };
-  const bytes = Buffer.from(jpeg.encode({ width: small.width, height: small.height, data: Buffer.from(small.pixels) }, quality).data);
-  return { ...image, bytes, mimeType: 'image/jpeg', width: small.width, height: small.height };
-}
-
-async function withTextures(materials, most, quality) {
-  const done = new Map();
-  const walk = async (value) => {
-    if (Array.isArray(value)) return Promise.all(value.map(walk));
-    if (!value || typeof value !== 'object') return value;
-    if (value.picture) {
-      const { image } = value.picture;
-      if (!done.has(image)) done.set(image, shrunk(image, most, quality));
-      return { ...value, picture: { ...value.picture, image: await done.get(image) } };
-    }
-    return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([key, inner]) => [key, await walk(inner)])));
+const imagesOf = (materials) => {
+  const found = new Set();
+  const walk = (value) => {
+    if (!value || typeof value !== 'object') return;
+    if (value.picture) found.add(value.picture.image);
+    Object.values(value).forEach(walk);
   };
-  const out = await Promise.all(materials.map(walk));
-  return { materials: out, images: await Promise.all(done.values()) };
-}
+  materials.forEach(walk);
+  return [...found];
+};
 
-async function bakeProp(input, output, { triangles: wanted, texture, quality, maps, matte }) {
-  const source = readModel(input);
-  const before = triangleCount(source);
-  const name = nameOf(basename(output, extname(output)));
-  const welded = { ...source, name, parts: source.parts.map(weld) };
+async function bakeProp(input, output, { triangles, error, texture, quality, maps, matte }) {
   const scratch = join(tmpdir(), `bake-prop-${process.pid}`);
-  let model = welded;
-  if (wanted && wanted < before) {
-    try {
-      writeAtomic(`${scratch}-welded.glb`, await glbOf(welded));
-      await cut(`${scratch}-welded.glb`, `${scratch}-cut.glb`, wanted);
-      model = { ...readModel(`${scratch}-cut.glb`), name };
-    } finally {
-      rmSync(`${scratch}-welded.glb`, { force: true });
-      rmSync(`${scratch}-cut.glb`, { force: true });
-    }
+  const name = nameOf(basename(output, extname(output)));
+  let model;
+  try {
+    const { before } = await cut(input, `${scratch}-cut.glb`, { triangles: triangles ?? (error ? 0 : Infinity), error });
+    await lighten(`${scratch}-cut.glb`, `${scratch}-light.glb`, texture, { quality, opaqueAsJpeg: true });
+    model = { ...readModel(`${scratch}-light.glb`), name, before };
+  } finally {
+    rmSync(`${scratch}-cut.glb`, { force: true });
+    rmSync(`${scratch}-light.glb`, { force: true });
   }
-  const chosen = model.materials.map((material) => withMaps(material, maps, matte));
-  const { materials, images } = await withTextures(chosen, texture, quality);
+  const materials = model.materials.map((material) => withMaps(material, maps, matte));
   const parts = maps === 'none' ? model.parts : model.parts.map((part) => pruned(part, materials[part.material]));
   const baked = { ...model, materials, parts };
   const bytes = await glbOf(baked, { packed: true, generator: 'studio bake prop' });
   writeAtomic(output, bytes);
-  const sizes = images.map(({ width, height, mimeType }) => `${width}x${height} ${mimeType.slice(6)}`);
-  console.log(`${basename(output)}  ${triangleCount(baked)} triangles (${before} before)  ${images.length ? `textures ${sizes.join(', ')}` : 'no texture'}  ${(bytes.length / 1e3).toFixed(1)} kB`);
+  const images = imagesOf(materials.filter((_, k) => parts.some((part) => part.material === k)));
+  const sizes = await Promise.all(images.map(async (image) => {
+    const { width, height } = await decodePicture(Buffer.from(image.bytes));
+    return `${width}x${height} ${image.mimeType.slice(6)}`;
+  }));
+  console.log(`${basename(output)}  ${triangleCount(baked)} triangles (${model.before} before)  ${images.length ? `textures ${sizes.join(', ')}` : 'no texture'}  ${(bytes.length / 1e3).toFixed(1)} kB`);
 }
 
 const options = readCommand(BAKE_PROP);

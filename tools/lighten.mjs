@@ -7,6 +7,7 @@ const JSON_CHUNK = 0x4e4f534a;
 const BIN_CHUNK = 0x004e4942;
 const JPEG_QUALITY = 92;
 const PNG_MAGIC = 0x89504e47;
+const WEBP = 'EXT_texture_webp';
 
 const padded = (bytes, fill) => {
   const rest = (4 - (bytes.length % 4)) % 4;
@@ -29,9 +30,9 @@ function decoded(bytes) {
   return { width, height, pixels: data, mime: 'image/jpeg' };
 }
 
-function encoded(image, mime) {
+function encoded(image, mime, quality) {
   if (mime === 'image/png') return encodePng(image);
-  return Buffer.from(jpeg.encode({ width: image.width, height: image.height, data: Buffer.from(image.pixels) }, JPEG_QUALITY).data);
+  return Buffer.from(jpeg.encode({ width: image.width, height: image.height, data: Buffer.from(image.pixels) }, quality).data);
 }
 
 const isWebp = (bytes) => bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP';
@@ -69,18 +70,41 @@ export async function decodePicture(bytes, page = null) {
 
 export const readPicture = (path) => decodePicture(readFileSync(path));
 
-export function lighten(from, to, most) {
+const isOpaque = (picture) => picture.pixels.every((value, k) => k % 4 !== 3 || value === 255);
+
+function lessWebp(gltf) {
+  const webp = new Set((gltf.images ?? []).flatMap((image, k) => (image.mimeType === 'image/webp' ? [k] : [])));
+  for (const texture of gltf.textures ?? []) {
+    const source = texture.extensions?.[WEBP]?.source;
+    if (source === undefined || webp.has(source)) continue;
+    texture.source = source;
+    delete texture.extensions[WEBP];
+    if (!Object.keys(texture.extensions).length) delete texture.extensions;
+  }
+  if ((gltf.textures ?? []).some((texture) => texture.extensions?.[WEBP])) return;
+  for (const key of ['extensionsUsed', 'extensionsRequired']) {
+    if (!gltf[key]) continue;
+    gltf[key] = gltf[key].filter((name) => name !== WEBP);
+    if (!gltf[key].length) delete gltf[key];
+  }
+}
+
+export async function lighten(from, to, most, { quality = JPEG_QUALITY, opaqueAsJpeg = false } = {}) {
   const { gltf, bin } = chunksOf(readFileSync(from));
   const smaller = new Map();
   for (const image of gltf.images ?? []) {
     if (image.bufferView === undefined) continue;
     const view = gltf.bufferViews[image.bufferView];
-    const picture = decoded(bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength));
+    const picture = await decodePicture(bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength));
     const largest = Math.max(picture.width, picture.height);
-    if (largest <= most) continue;
-    const scale = most / largest;
-    smaller.set(image.bufferView, encoded(fit(picture, Math.round(picture.width * scale), Math.round(picture.height * scale)), picture.mime));
+    if (largest <= most && !opaqueAsJpeg) continue;
+    const scale = Math.min(1, most / largest);
+    const fitted = scale < 1 ? fit(picture, Math.max(1, Math.round(picture.width * scale)), Math.max(1, Math.round(picture.height * scale))) : picture;
+    const mime = (opaqueAsJpeg ? isOpaque(fitted) : picture.mime === 'image/jpeg') ? 'image/jpeg' : 'image/png';
+    smaller.set(image.bufferView, encoded(fitted, mime, quality));
+    image.mimeType = mime;
   }
+  lessWebp(gltf);
   const parts = [];
   let at = 0;
   gltf.bufferViews = (gltf.bufferViews ?? []).map((view, index) => {

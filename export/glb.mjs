@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { primitiveOf, readGlb } from '../bake/levels.mjs';
 
 const GLB = { magic: 0x46546c67, json: 0x4e4f534a, bin: 0x004e4942 };
+const TRIANGLES = 4;
+const COMPONENTS = { 5120: [1, 'getInt8', 127], 5121: [1, 'getUint8', 255], 5122: [2, 'getInt16', 32767], 5123: [2, 'getUint16', 65535], 5125: [4, 'getUint32', 0], 5126: [4, 'getFloat32', 0] };
+const WIDTHS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 const ARRAY_BUFFER = 34962, ELEMENT_ARRAY_BUFFER = 34963;
 const FLOAT = 5126, UINT = 5125, USHORT = 5123, BYTE = 5120;
 const TYPE = { 1: 'SCALAR', 2: 'VEC2', 3: 'VEC3', 4: 'VEC4' };
@@ -17,6 +19,69 @@ const UNUSED = 0xffffffff;
 const BITS = JSON.parse(readFileSync(new URL('../bake/lod.json', import.meta.url), 'utf8')).make.bits;
 
 const align = (n) => (n + 3) & ~3;
+
+export function readGlb(bytes) {
+  if (bytes.readUInt32LE(0) !== GLB.magic) throw new Error('not a binary glTF');
+  let json = null, bin = null;
+  for (let at = 12; at < bytes.length;) {
+    const length = bytes.readUInt32LE(at), type = bytes.readUInt32LE(at + 4), body = bytes.subarray(at + 8, at + 8 + length);
+    if (type === GLB.json) json = JSON.parse(body.toString('utf8'));
+    if (type === GLB.bin) bin = body;
+    at += 8 + length;
+  }
+  return { json, bin };
+}
+
+export function writeGlb(json, chunks) {
+  const text = Buffer.from(JSON.stringify(json), 'utf8');
+  const jsonChunk = Buffer.concat([text, Buffer.alloc(align(text.length) - text.length, 0x20)]);
+  const binChunk = Buffer.concat(chunks);
+  const header = Buffer.alloc(12), jsonHead = Buffer.alloc(8), binHead = Buffer.alloc(8);
+  header.writeUInt32LE(GLB.magic, 0);
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + 8 + jsonChunk.length + 8 + binChunk.length, 8);
+  jsonHead.writeUInt32LE(jsonChunk.length, 0);
+  jsonHead.writeUInt32LE(GLB.json, 4);
+  binHead.writeUInt32LE(binChunk.length, 0);
+  binHead.writeUInt32LE(GLB.bin, 4);
+  return Buffer.concat([header, jsonHead, jsonChunk, binHead, binChunk]);
+}
+
+export function viewBytes({ json, bin }, index) {
+  const view = json.bufferViews[index];
+  if ((view.buffer ?? 0) !== 0) throw new Error('only the binary chunk is read');
+  return bin.subarray(view.byteOffset || 0, (view.byteOffset || 0) + view.byteLength);
+}
+
+function readAccessor(gltf, index, Out = Float32Array) {
+  const accessor = gltf.json.accessors[index], width = WIDTHS[accessor.type];
+  const values = new Out(accessor.count * width);
+  if (accessor.sparse) throw new Error('sparse accessors are not read');
+  if (accessor.bufferView === undefined || !accessor.count) return { values, width };
+  const [size, getter, most] = COMPONENTS[accessor.componentType];
+  const view = gltf.json.bufferViews[accessor.bufferView], stride = view.byteStride || size * width;
+  const bytes = viewBytes(gltf, accessor.bufferView);
+  const data = new DataView(bytes.buffer, bytes.byteOffset + (accessor.byteOffset || 0));
+  const scale = accessor.normalized && most ? most : 0;
+  for (let i = 0; i < accessor.count; i++) {
+    for (let k = 0; k < width; k++) {
+      const v = data[getter](i * stride + k * size, true);
+      values[i * width + k] = scale ? Math.max(v / scale, -1) : v;
+    }
+  }
+  return { values, width };
+}
+
+export function primitiveOf(gltf, primitive) {
+  if ((primitive.mode ?? TRIANGLES) !== TRIANGLES) throw new Error(`primitive mode ${primitive.mode} is not triangles`);
+  if (primitive.targets) throw new Error('morph targets are not kept');
+  const attributes = Object.entries(primitive.attributes).map(([name, index]) => ({ name, ...readAccessor(gltf, index) }));
+  const position = attributes.find((a) => a.name === 'POSITION');
+  const count = position.values.length / 3;
+  const indices = primitive.indices === undefined ? Uint32Array.from({ length: count }, (_, i) => i) : readAccessor(gltf, primitive.indices, Uint32Array).values;
+  const material = gltf.json.materials?.[primitive.material];
+  return { attributes, position: position.values, count, indices, material: primitive.material, cards: material?.alphaMode === 'MASK' };
+}
 
 export const nameOf = (words) => String(words).trim().replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'model';
 
@@ -201,7 +266,7 @@ function plainPacker() {
   return { view, primitive, accessors, bufferViews, chunks, buffers: () => [{ byteLength: length() }], extensions: [] };
 }
 
-function meshoptPacker() {
+export function meshoptPacker(bits = BITS) {
   const { chunks, bufferViews, accessors, put, view, length } = binary();
   let fallback = 0;
   const encoded = (bytes, count, stride, mode, filter, target) => {
@@ -210,14 +275,14 @@ function meshoptPacker() {
     fallback += align(count * stride);
     return bufferViews.length - 1;
   };
-  const attribute = (name, { values, width }, count) => {
+  const attribute = ({ name, values, width }, count) => {
     if (name === 'NORMAL') {
       const four = new Float32Array(count * 4);
       for (let i = 0; i < count; i++) four.set([values[3 * i], values[3 * i + 1], values[3 * i + 2], 1], 4 * i);
-      const bufferView = encoded(MeshoptEncoder.encodeGltfBuffer(MeshoptEncoder.encodeFilterOct(four, count, 4, BITS.normal), count, 4, 'ATTRIBUTES'), count, 4, 'ATTRIBUTES', 'OCTAHEDRAL', ARRAY_BUFFER);
+      const bufferView = encoded(MeshoptEncoder.encodeGltfBuffer(MeshoptEncoder.encodeFilterOct(four, count, 4, bits.normal), count, 4, 'ATTRIBUTES'), count, 4, 'ATTRIBUTES', 'OCTAHEDRAL', ARRAY_BUFFER);
       return accessors.push({ bufferView, componentType: BYTE, normalized: true, count, type: 'VEC3' }) - 1;
     }
-    const stride = width * 4, precision = { POSITION: BITS.position, TEXCOORD_0: BITS.uv, COLOR_0: BITS.color }[name] ?? BITS.position;
+    const stride = width * 4, precision = { POSITION: bits.position, TEXCOORD_0: bits.uv, COLOR_0: bits.color }[name] ?? bits.position;
     const bufferView = encoded(MeshoptEncoder.encodeGltfBuffer(MeshoptEncoder.encodeFilterExp(values, count, stride, precision, 'Separate'), count, stride, 'ATTRIBUTES'), count, stride, 'ATTRIBUTES', 'EXPONENTIAL', ARRAY_BUFFER);
     const accessor = { bufferView, componentType: FLOAT, count, type: TYPE[width] };
     if (name === 'POSITION') {
@@ -226,19 +291,23 @@ function meshoptPacker() {
     }
     return accessors.push(accessor) - 1;
   };
+  const geometry = ({ attributes, indices, count }) => {
+    const packed = Object.fromEntries(attributes.map((one) => [one.name, attribute(one, count)]));
+    const wide = count > 65535, list = wide ? indices : Uint16Array.from(indices), stride = wide ? 4 : 2;
+    const bufferView = encoded(MeshoptEncoder.encodeGltfBuffer(new Uint8Array(list.buffer, list.byteOffset, list.byteLength), list.length, stride, 'TRIANGLES'), list.length, stride, 'TRIANGLES', null, ELEMENT_ARRAY_BUFFER);
+    return { attributes: packed, indices: accessors.push({ bufferView, componentType: wide ? UINT : USHORT, count: list.length, type: 'SCALAR' }) - 1 };
+  };
   const primitive = (part) => {
     const order = Uint32Array.from(part.indices);
     const [remap, count] = MeshoptEncoder.reorderMesh(order, true, false);
-    const attributes = Object.fromEntries(Object.entries(part.attributes).map(([name, { values, width }]) => {
+    const attributes = Object.entries(part.attributes).map(([name, { values, width }]) => {
       const out = new Float32Array(count * width);
       for (let v = 0; v < remap.length; v++) if (remap[v] !== UNUSED) out.set(values.subarray(v * width, v * width + width), remap[v] * width);
-      return [name, attribute(name, { values: out, width }, count)];
-    }));
-    const wide = count > 65535, list = wide ? order : Uint16Array.from(order), stride = wide ? 4 : 2;
-    const bufferView = encoded(MeshoptEncoder.encodeGltfBuffer(new Uint8Array(list.buffer, list.byteOffset, list.byteLength), list.length, stride, 'TRIANGLES'), list.length, stride, 'TRIANGLES', null, ELEMENT_ARRAY_BUFFER);
-    return { attributes, indices: accessors.push({ bufferView, componentType: wide ? UINT : USHORT, count: list.length, type: 'SCALAR' }) - 1 };
+      return { name, values: out, width };
+    });
+    return geometry({ attributes, indices: order, count });
   };
-  return { view, primitive, accessors, bufferViews, chunks, buffers: () => [{ byteLength: length() }, { byteLength: fallback, extensions: { [MESHOPT]: { fallback: true } } }], extensions: [MESHOPT, QUANTIZED] };
+  return { view, geometry, primitive, accessors, bufferViews, chunks, buffers: () => [{ byteLength: length() }, { byteLength: fallback, extensions: { [MESHOPT]: { fallback: true } } }], extensions: [MESHOPT, QUANTIZED] };
 }
 
 export async function glbOf(model, { packed = false, generator = 'studio' } = {}) {
@@ -261,18 +330,7 @@ export async function glbOf(model, { packed = false, generator = 'studio' } = {}
   gather(json.materials);
   if (extensions.size) json.extensionsUsed = [...extensions];
   if (pack.extensions.length) json.extensionsRequired = pack.extensions;
-  const text = Buffer.from(JSON.stringify(json), 'utf8');
-  const jsonChunk = Buffer.concat([text, Buffer.alloc(align(text.length) - text.length, 0x20)]);
-  const binChunk = Buffer.concat(pack.chunks);
-  const header = Buffer.alloc(12), jsonHead = Buffer.alloc(8), binHead = Buffer.alloc(8);
-  header.writeUInt32LE(GLB.magic, 0);
-  header.writeUInt32LE(2, 4);
-  header.writeUInt32LE(12 + 8 + jsonChunk.length + 8 + binChunk.length, 8);
-  jsonHead.writeUInt32LE(jsonChunk.length, 0);
-  jsonHead.writeUInt32LE(GLB.json, 4);
-  binHead.writeUInt32LE(binChunk.length, 0);
-  binHead.writeUInt32LE(GLB.bin, 4);
-  return Buffer.concat([header, jsonHead, jsonChunk, binHead, binChunk]);
+  return writeGlb(json, pack.chunks);
 }
 
 export const triangleCount = (model) => model.parts.reduce((sum, part) => sum + part.indices.length / 3, 0);

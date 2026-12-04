@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { primitiveOf, readGlb } from '../../bake/levels.mjs';
+import { primitiveOf, readGlb } from '../../export/glb.mjs';
 
 export function geometryPrint(parts) {
   const hash = createHash('sha1');

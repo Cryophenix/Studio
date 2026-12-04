@@ -10,6 +10,7 @@ import { matches, rulesFor } from './lodrules.js';
 import { catalogueAt, regionsListing } from '../catalogue/files.mjs';
 import { codeFiles, filesPrint } from './inputs.mjs';
 import { geometryPrint } from '../tools/regions/mesh.mjs';
+import { meshoptPacker, primitiveOf, readGlb, viewBytes, writeGlb } from '../export/glb.mjs';
 import { drawnColour, drawnGroups, FINISHES, regionLabels, REGION_WORDS } from '../models/regionWords.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -23,80 +24,11 @@ const REGIONS = join(DESIGN, 'regions');
 const LFS_POINTER = 'version https://git-lfs';
 const MESHOPT = 'EXT_meshopt_compression';
 const QUANTIZED = 'KHR_mesh_quantization';
-const GLB = { magic: 0x46546c67, json: 0x4e4f534a, bin: 0x004e4942 };
-const TRIANGLES = 4;
-const ARRAY_BUFFER = 34962, ELEMENT_ARRAY_BUFFER = 34963;
 const UNUSED = 0xffffffff;
 const IMAGE_KINDS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-const COMPONENTS = { 5120: [1, 'getInt8', 127], 5121: [1, 'getUint8', 255], 5122: [2, 'getInt16', 32767], 5123: [2, 'getUint16', 65535], 5125: [4, 'getUint32', 0], 5126: [4, 'getFloat32', 0] };
-const WIDTHS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 
 const levelFile = (id) => `model.${id}.glb`;
 const imageFile = (hash, mime) => `image.${hash}.${IMAGE_KINDS[mime]}`;
-const align = (n) => (n + 3) & ~3;
-
-export function readGlb(bytes) {
-  if (bytes.readUInt32LE(0) !== GLB.magic) throw new Error('not a binary glTF');
-  let json = null, bin = null;
-  for (let at = 12; at < bytes.length;) {
-    const length = bytes.readUInt32LE(at), type = bytes.readUInt32LE(at + 4), body = bytes.subarray(at + 8, at + 8 + length);
-    if (type === GLB.json) json = JSON.parse(body.toString('utf8'));
-    if (type === GLB.bin) bin = body;
-    at += 8 + length;
-  }
-  return { json, bin };
-}
-
-function writeGlb(json, chunks) {
-  const text = Buffer.from(JSON.stringify(json), 'utf8');
-  const jsonChunk = Buffer.concat([text, Buffer.alloc(align(text.length) - text.length, 0x20)]);
-  const binChunk = Buffer.concat(chunks);
-  const header = Buffer.alloc(12), jsonHead = Buffer.alloc(8), binHead = Buffer.alloc(8);
-  header.writeUInt32LE(GLB.magic, 0);
-  header.writeUInt32LE(2, 4);
-  header.writeUInt32LE(12 + 8 + jsonChunk.length + 8 + binChunk.length, 8);
-  jsonHead.writeUInt32LE(jsonChunk.length, 0);
-  jsonHead.writeUInt32LE(GLB.json, 4);
-  binHead.writeUInt32LE(binChunk.length, 0);
-  binHead.writeUInt32LE(GLB.bin, 4);
-  return Buffer.concat([header, jsonHead, jsonChunk, binHead, binChunk]);
-}
-
-function viewBytes({ json, bin }, index) {
-  const view = json.bufferViews[index];
-  if ((view.buffer ?? 0) !== 0) throw new Error('only the binary chunk is read');
-  return bin.subarray(view.byteOffset || 0, (view.byteOffset || 0) + view.byteLength);
-}
-
-function readAccessor(gltf, index, Out = Float32Array) {
-  const accessor = gltf.json.accessors[index], width = WIDTHS[accessor.type];
-  const values = new Out(accessor.count * width);
-  if (accessor.sparse) throw new Error('sparse accessors are not read');
-  if (accessor.bufferView === undefined || !accessor.count) return { values, width };
-  const [size, getter, most] = COMPONENTS[accessor.componentType];
-  const view = gltf.json.bufferViews[accessor.bufferView], stride = view.byteStride || size * width;
-  const bytes = viewBytes(gltf, accessor.bufferView);
-  const data = new DataView(bytes.buffer, bytes.byteOffset + (accessor.byteOffset || 0));
-  const scale = accessor.normalized && most ? most : 0;
-  for (let i = 0; i < accessor.count; i++) {
-    for (let k = 0; k < width; k++) {
-      const v = data[getter](i * stride + k * size, true);
-      values[i * width + k] = scale ? Math.max(v / scale, -1) : v;
-    }
-  }
-  return { values, width };
-}
-
-export function primitiveOf(gltf, primitive) {
-  if ((primitive.mode ?? TRIANGLES) !== TRIANGLES) throw new Error(`primitive mode ${primitive.mode} is not triangles`);
-  if (primitive.targets) throw new Error('morph targets are not kept');
-  const attributes = Object.entries(primitive.attributes).map(([name, index]) => ({ name, ...readAccessor(gltf, index) }));
-  const position = attributes.find((a) => a.name === 'POSITION');
-  const count = position.values.length / 3;
-  const indices = primitive.indices === undefined ? Uint32Array.from({ length: count }, (_, i) => i) : readAccessor(gltf, primitive.indices, Uint32Array).values;
-  const material = gltf.json.materials?.[primitive.material];
-  return { attributes, position: position.values, count, indices, material: primitive.material, cards: material?.alphaMode === 'MASK' };
-}
 
 function blendOf(part, weights) {
   const used = part.attributes.filter((a) => a.name === 'NORMAL' || a.name === 'TEXCOORD_0' || a.name === 'COLOR_0');
@@ -233,52 +165,6 @@ function compacted(part, { indices, position }, keepOrder) {
   return { attributes, indices: order, count: unique };
 }
 
-function packer(bits) {
-  const chunks = [], accessors = [], bufferViews = [];
-  let size = 0, fallback = 0;
-  const view = (encoded, count, stride, mode, filter, target) => {
-    const byteOffset = size;
-    chunks.push(Buffer.from(encoded), Buffer.alloc(align(encoded.length) - encoded.length));
-    size += align(encoded.length);
-    const decoded = { buffer: 1, byteOffset: fallback, byteLength: count * stride, ...(mode === 'ATTRIBUTES' && { byteStride: stride }), target };
-    fallback += align(count * stride);
-    bufferViews.push({ ...decoded, extensions: { [MESHOPT]: { buffer: 0, byteOffset, byteLength: encoded.length, byteStride: stride, count, mode, ...(filter && { filter }) } } });
-    return bufferViews.length - 1;
-  };
-  const accessor = (fields) => accessors.push(fields) - 1;
-  const TYPE = { 1: 'SCALAR', 2: 'VEC2', 3: 'VEC3', 4: 'VEC4' };
-  const attribute = ({ name, width, values }, count) => {
-    if (name === 'NORMAL') {
-      const four = new Float32Array(count * 4);
-      for (let i = 0; i < count; i++) four.set([values[3 * i], values[3 * i + 1], values[3 * i + 2], 1], 4 * i);
-      const filtered = MeshoptEncoder.encodeFilterOct(four, count, 4, bits.normal);
-      const bufferView = view(MeshoptEncoder.encodeGltfBuffer(filtered, count, 4, 'ATTRIBUTES'), count, 4, 'ATTRIBUTES', 'OCTAHEDRAL', ARRAY_BUFFER);
-      return accessor({ bufferView, componentType: 5120, normalized: true, count, type: 'VEC3' });
-    }
-    const stride = width * 4, precision = { POSITION: bits.position, TEXCOORD_0: bits.uv, COLOR_0: bits.color }[name] ?? bits.position;
-    const filtered = MeshoptEncoder.encodeFilterExp(values, count, stride, precision, 'Separate');
-    const bufferView = view(MeshoptEncoder.encodeGltfBuffer(filtered, count, stride, 'ATTRIBUTES'), count, stride, 'ATTRIBUTES', 'EXPONENTIAL', ARRAY_BUFFER);
-    const fields = { bufferView, componentType: 5126, count, type: TYPE[width] };
-    if (name === 'POSITION') {
-      const slack = 2 ** -(precision - 2);
-      fields.min = [0, 1, 2].map((a) => { let m = Infinity; for (let i = a; i < values.length; i += 3) m = Math.min(m, values[i]); return m - Math.abs(m) * slack; });
-      fields.max = [0, 1, 2].map((a) => { let m = -Infinity; for (let i = a; i < values.length; i += 3) m = Math.max(m, values[i]); return m + Math.abs(m) * slack; });
-    }
-    return accessor(fields);
-  };
-  const indices = (list, count) => {
-    const wide = count > 65535, typed = wide ? list : Uint16Array.from(list), stride = wide ? 4 : 2;
-    const bufferView = view(MeshoptEncoder.encodeGltfBuffer(new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength), list.length, stride, 'TRIANGLES'), list.length, stride, 'TRIANGLES', null, ELEMENT_ARRAY_BUFFER);
-    return accessor({ bufferView, componentType: wide ? 5125 : 5123, count: list.length, type: 'SCALAR' });
-  };
-  const primitive = (geometry, material) => ({
-    attributes: Object.fromEntries(geometry.attributes.map((a) => [a.name, attribute(a, geometry.count)])),
-    indices: indices(geometry.indices, geometry.count),
-    material,
-  });
-  return { primitive, accessors, bufferViews, chunks, fallbackLength: () => fallback };
-}
-
 const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
 function byRegions(id, json, parts) {
@@ -346,7 +232,7 @@ function deriveAsset(id, bytes, rules, listed) {
   const diagonal = Math.hypot(...[0, 1, 2].map((a) => extent.max[a] - extent.min[a]));
   const errors = [];
   chain.forEach((geometries, l) => errors.push(Math.max(errors[l - 1] ?? 0, ...geometries.map((geometry) => geometry.error / diagonal))));
-  const pack = packer(make.bits);
+  const pack = meshoptPacker(make.bits);
   const meshes = json.meshes.map((mesh) => ({ ...mesh, primitives: [] }));
   const levels = [], counts = chain.map(() => 0), made = new Map();
   parts.forEach((part, i) => {
@@ -354,7 +240,7 @@ function deriveAsset(id, bytes, rules, listed) {
       const key = same[level];
       if (made.has(`${i}/${key}`)) return made.get(`${i}/${key}`);
       const geometry = compacted(part, chain[key][i], keepOrder || key === 0);
-      const primitive = pack.primitive(geometry, part.material);
+      const primitive = { ...pack.geometry(geometry), material: part.material };
       if (key === 0) {
         part.kept = meshes[part.mesh].primitives.push({ ...json.meshes[part.mesh].primitives[part.primitive], ...primitive }) - 1;
         made.set(`${i}/0`, part.mesh);
@@ -386,7 +272,7 @@ function deriveAsset(id, bytes, rules, listed) {
     meshes: meshes.filter((mesh) => mesh.primitives.length),
     accessors: pack.accessors,
     bufferViews: pack.bufferViews,
-    buffers: [{ byteLength: pack.chunks.reduce((sum, c) => sum + c.length, 0) }, { byteLength: pack.fallbackLength(), extensions: { [MESHOPT]: { fallback: true } } }],
+    buffers: pack.buffers(),
     extras: { ...json.extras, levels },
   };
   return { glb: writeGlb(out, pack.chunks), images, triangles: counts, errors: errors.map((error) => Number(error.toPrecision(3))), cards: parts.some((part) => part.pieces.some((piece) => isCard(piece))) };
@@ -413,7 +299,7 @@ function splitByMaterial({ position, normal, grain, index, groups, occlusion }) 
 const nothing = (occluded, grained) => ({ position: new Float32Array(9), normal: Float32Array.from([0, 1, 0, 0, 1, 0, 0, 1, 0]), indices: Uint32Array.from([0, 1, 2]), ...(grained && { grain: new Float32Array(9) }), ...(occluded && { occlusion: Float32Array.from([1, 1, 1]) }) });
 
 function madeAsset(id, { levels, errors, regions, ownLight = false }, make) {
-  const split = levels.map(splitByMaterial), names = [...split[0].keys()], pack = packer(make.bits), occluded = Boolean(levels[0].occlusion);
+  const split = levels.map(splitByMaterial), names = [...split[0].keys()], pack = meshoptPacker(make.bits), occluded = Boolean(levels[0].occlusion);
   const regionOf = (name) => (typeof regions[name] === 'string' ? { material: regions[name] } : regions[name]);
   const grainedPart = (name) => Boolean(regionOf(name).grained && levels[0].grain);
   const geometryOf = ({ position, normal, grain, occlusion, indices }, grained) => compacted({ attributes: [{ name: 'POSITION', width: 3, values: position }, { name: 'NORMAL', width: 3, values: normal }, ...(grained ? [{ name: '_GRAIN', width: 3, values: grain }] : []), ...(occlusion ? [{ name: '_OCCLUSION', width: 1, values: occlusion }] : [])] }, { indices, position }, false);
@@ -425,13 +311,13 @@ function madeAsset(id, { levels, errors, regions, ownLight = false }, make) {
   names.forEach((name, m) => {
     const blank = nothing(occluded, grainedPart(name)), ofLevel = split.map((byName) => byName.get(name) ?? blank);
     ofLevel.forEach((part, l) => { counts[l] += part === blank ? 0 : part.indices.length / 3; });
-    meshes.push({ name: `${id} ${name}`, primitives: [pack.primitive(geometryOf(ofLevel[0], grainedPart(name)), m)] });
+    meshes.push({ name: `${id} ${name}`, primitives: [{ ...pack.geometry(geometryOf(ofLevel[0], grainedPart(name))), material: m }] });
     levelled.push({ mesh: m, primitive: 0, levels: [] });
   });
   names.forEach((name, m) => {
     const blank = nothing(occluded, grainedPart(name));
     for (const part of split.slice(1).map((byName) => byName.get(name) ?? blank)) {
-      levelled[m].levels.push(meshes.push({ name: `${id} ${name} level ${levelled[m].levels.length + 1}`, primitives: [pack.primitive(geometryOf(part, grainedPart(name)), m)] }) - 1);
+      levelled[m].levels.push(meshes.push({ name: `${id} ${name} level ${levelled[m].levels.length + 1}`, primitives: [{ ...pack.geometry(geometryOf(part, grainedPart(name))), material: m }] }) - 1);
     }
   });
   const out = {
@@ -445,7 +331,7 @@ function madeAsset(id, { levels, errors, regions, ownLight = false }, make) {
     materials,
     accessors: pack.accessors,
     bufferViews: pack.bufferViews,
-    buffers: [{ byteLength: pack.chunks.reduce((sum, c) => sum + c.length, 0) }, { byteLength: pack.fallbackLength(), extensions: { [MESHOPT]: { fallback: true } } }],
+    buffers: pack.buffers(),
     extras: { levels: levelled },
   };
   return { glb: writeGlb(out, pack.chunks), triangles: counts, errors: errors.map((error) => Number(error.toPrecision(3))) };
