@@ -1,0 +1,5 @@
+.gitignore
+*.vsix
+node_modules/**
+preview.mjs
+README.md
