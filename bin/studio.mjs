@@ -32,6 +32,7 @@ async function wikiArgs(root, rest) {
 
 const VERBS = [
   { verb: 'dev', tool: node('vite.mjs'), help: 'the start page and every page with live reload, for people; tools never use it' },
+  { verb: 'bake prop', tool: node('tools/bakeProp.mjs'), help: 'one generated model to a light game-ready GLB: welded, cut, maps chosen, textures shrunk, geometry packed' },
   { verb: 'bake', tool: node('bake/bake.mjs'), help: "every model's levels of detail and compressed textures into <out>/baked/" },
   { verb: 'verify', tool: node('tools/verify.mjs'), help: "checks imports, bakes, runs the project's own checks; last line verify: ok" },
   { verb: 'look', tool: node('tools/look.mjs'), help: 'a labelled contact sheet of named views; --tree lists them' },
@@ -64,7 +65,8 @@ const VERBS = [
   { verb: 'claude sync', tool: node('tools/claudeSync.mjs'), help: "copies the Studio's agents and skills into the project; --check reports drift" },
   { verb: 'update', tool: node('tools/update.mjs'), help: 'moves studio/ to the newest Studio main, verifies, commits it in the project' },
   { verb: 'export code', tool: node('tools/exportCode.mjs'), help: 'copies Studio code and what it imports into the game; --check reports drift' },
-  { verb: 'probe', tool: null, help: 'geometric probes of a scene' },
+  { verb: 'export ue', tool: node('tools/exportUe.mjs'), help: 'GLBs, or a project builder, to GLBs Unreal imports cleanly (Nanite-ready), with a report line per mesh' },
+  { verb: 'probe', tool: node('tools/probe.mjs'), help: 'geometric checks of a model before any picture: floating' },
   { verb: 'rig check', tool: node('tools/rigCheck.mjs'), help: 'passes only when each glb is on the Studio skeleton; one line per fault' },
   { verb: 'rig intake', tool: node('tools/rigIntake.mjs'), help: 'a rig of a known family into a character on the Studio skeleton' },
   { verb: 'rig clips', tool: node('tools/rigClips.mjs'), help: "a source rig's clips, once, into clips on the Studio skeleton for one character" },
