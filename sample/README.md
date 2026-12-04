@@ -4,9 +4,9 @@ A small content set laid out like a project's content folder (`assets/<ID>.glb`,
 
 ## Sources
 
-Every file is by Quaternius under CC0 1.0 (public domain dedication, https://creativecommons.org/publicdomain/zero/1.0/), downloaded as `.glb` from its Poly Pizza page and kept byte for byte: no conversion, no rescale.
+Every file is by Quaternius under CC0 1.0 (public domain dedication, https://creativecommons.org/publicdomain/zero/1.0/), downloaded as `.glb` from its Poly Pizza page and kept byte for byte (no conversion, no rescale), except the character.
 
-- `assets/CHARACTER_ADVENTURER.glb`: https://poly.pizza/m/ZwF0K7WBmu, "Adventurer", pack Ultimate Modular Women (https://quaternius.com/packs/ultimatemodularwomen.html), Quaternius, CC0 1.0.
+- `assets/CHARACTER_ADVENTURER.glb`: https://poly.pizza/m/ZwF0K7WBmu, "Adventurer", pack Ultimate Modular Women (https://quaternius.com/packs/ultimatemodularwomen.html), Quaternius, CC0 1.0; converted from the page's file with `node tools/rigIntake.mjs <download>.glb --out assets/CHARACTER_ADVENTURER.glb --keep-clips` (map `rig/maps/quaternius.json`).
 - `assets/TABLE_PEDESTAL.glb`: https://poly.pizza/m/yYEEJzKxb4, "Table", pack not named on the page, Quaternius, CC0 1.0.
 - `assets/CHAIR_BENTWOOD.glb`: https://poly.pizza/m/kLViSk9EhX, "Chair", pack not named on the page, Quaternius, CC0 1.0.
 - `assets/CRATE_WOOD.glb`: https://poly.pizza/m/NlXe0ZJGUd, "Crate", pack not named on the page, Quaternius, CC0 1.0.
@@ -19,6 +19,5 @@ Every file is by Quaternius under CC0 1.0 (public domain dedication, https://cre
 ## Facts the files do not tell
 
 - Sizes are the box of every vertex in the scene's rest pose, through the node transforms (skinned meshes through their joints), written as x, z, y in metres.
-- The character's rest pose is a relaxed stance with one foot forward, not its bind pose (a T-pose); its size is measured in the rest pose.
-- The character is on Quaternius' own rig (`Root`, `Hips`, `UpperArm.L` ...), not yet on the Studio skeleton.
+- The character is on the Studio skeleton (`rig/skeleton.json`): its rest pose is the T-pose, so its size is the arm span; its 24 clips are on the same skeleton, 30 samples a second, and it is the Studio's own end-to-end proof of `rig intake` (it must pass `rig check`).
 - The crate, bucket, wall and tree have no real front; `+Z` is the axis they face in the file.
