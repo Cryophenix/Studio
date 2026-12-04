@@ -1,0 +1,124 @@
+{
+  "id": "gold-leaf",
+  "family": "surface",
+  "group": "glass",
+  "label": "Gold leaf on trims and capitals",
+  "order": 35,
+  "params": {
+    "leafSize": {
+      "value": 0.06,
+      "min": 0.02,
+      "max": 0.2,
+      "step": 0.005,
+      "unit": "m",
+      "label": "Leaf size"
+    },
+    "tilt": {
+      "value": 0.045,
+      "min": 0,
+      "max": 0.2,
+      "step": 0.005,
+      "unit": "rad",
+      "label": "Leaf tilt (sparkle)"
+    },
+    "roughness": {
+      "value": 0.16,
+      "min": 0.03,
+      "max": 0.6,
+      "step": 0.01,
+      "unit": "",
+      "label": "Roughness"
+    },
+    "roughnessSpread": {
+      "value": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Roughness spread between leaves"
+    },
+    "toneSpread": {
+      "value": 0.03,
+      "min": 0,
+      "max": 0.2,
+      "step": 0.01,
+      "unit": "",
+      "label": "Tone spread between leaves"
+    },
+    "seams": {
+      "value": 0.18,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Leaf overlap lines"
+    },
+    "warmReflection": {
+      "value": 0.8,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Warm the reflected sky"
+    },
+    "contrast": {
+      "value": 0.65,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Dark-to-bright contrast of reflections"
+    },
+    "keepPaint": {
+      "value": 0.7,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Models: keep the painted shading under the leaf"
+    },
+    "modelLeaves": {
+      "value": 0.15,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Models: how much each leaf differs from the next (tone, roughness, tilt, seams); seen at arm's length, full strength reads as squares"
+    },
+    "models": {
+      "value": 1,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "unit": "",
+      "label": "Gild the gold-painted parts of models (0 = only the bake's gilt)"
+    },
+    "goldRed": {
+      "value": 1.0,
+      "min": 0.5,
+      "max": 1,
+      "step": 0.01,
+      "unit": "",
+      "label": "Gold reflectance, red"
+    },
+    "goldGreen": {
+      "value": 0.66,
+      "min": 0.3,
+      "max": 1,
+      "step": 0.01,
+      "unit": "",
+      "label": "Gold reflectance, green"
+    },
+    "goldBlue": {
+      "value": 0.22,
+      "min": 0,
+      "max": 0.8,
+      "step": 0.01,
+      "unit": "",
+      "label": "Gold reflectance, blue"
+    }
+  },
+  "needs": ["glass"],
+  "input": "In the earlier Frost Hold project: the gilt of the bake's glass, clear and windows layers (where glass.js finds no pane, glassPane < 1), and on models drawn by regions the regions named gilt (host fact region), on other models the parts whose painted colour reads as gold (host fact model), except models written gilt: false in the catalogue (host fact gilt). World position and normals only.",
+  "cost": "-1.1 to +2.3 ms in the earlier Frost Hold project, Embassy goods yard view at 1600x900, Intel UHD 0xA788, look --frames on a busy machine (base frame 27 to 31 ms, runs differ by about 5 ms)"
+}

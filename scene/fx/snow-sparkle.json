@@ -1,0 +1,123 @@
+{
+  "id": "snow-sparkle",
+  "family": "surface",
+  "group": "frost",
+  "label": "Sparkle on snow and frost",
+  "order": 40,
+  "appliesTo": "every material, snow and ice included; acts where the surface is near white and lit by the sun (directional light 0)",
+  "params": {
+    "intensity": {
+      "value": 14,
+      "min": 0,
+      "max": 60,
+      "step": 0.5,
+      "unit": "x sun",
+      "label": "Glint brightness"
+    },
+    "density": {
+      "value": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.02,
+      "unit": "",
+      "label": "Share of cells holding a crystal"
+    },
+    "cell": {
+      "value": 0.012,
+      "min": 0.003,
+      "max": 0.05,
+      "step": 0.001,
+      "unit": "m",
+      "label": "Crystal spacing close up"
+    },
+    "cellPixels": {
+      "value": 2.5,
+      "min": 1,
+      "max": 8,
+      "step": 0.1,
+      "unit": "px",
+      "label": "Smallest crystal spacing on screen"
+    },
+    "dotSize": {
+      "value": 0.28,
+      "min": 0.05,
+      "max": 0.5,
+      "step": 0.01,
+      "unit": "x cell",
+      "label": "Glint size"
+    },
+    "aperture": {
+      "value": 0.012,
+      "min": 0.001,
+      "max": 0.1,
+      "step": 0.001,
+      "unit": "",
+      "label": "How exactly a crystal must face the sun"
+    },
+    "spread": {
+      "value": 0.55,
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "unit": "",
+      "label": "Spread of crystal facets"
+    },
+    "whiteLow": {
+      "value": 0.74,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "unit": "",
+      "label": "Whiteness where glints start"
+    },
+    "whiteHigh": {
+      "value": 0.88,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "unit": "",
+      "label": "Whiteness of full glints"
+    },
+    "sideWeight": {
+      "value": 0.1,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Glints on walls"
+    },
+    "fadeStart": {
+      "value": 25,
+      "min": 1,
+      "max": 200,
+      "step": 1,
+      "unit": "m",
+      "label": "Fade start"
+    },
+    "fadeEnd": {
+      "value": 55,
+      "min": 2,
+      "max": 300,
+      "step": 1,
+      "unit": "m",
+      "label": "Fade end"
+    },
+    "shade": {
+      "value": 0.0,
+      "min": 0,
+      "max": 1,
+      "step": 0.02,
+      "unit": "",
+      "label": "Glints left in shadow"
+    },
+    "twoLevels": {
+      "value": 1,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "unit": "",
+      "label": "Blend two crystal sizes (0 is cheaper)"
+    }
+  },
+  "cost": "1.0 ms over a frosted floor (twoLevels 0: about 0.3 ms)"
+}

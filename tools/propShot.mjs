@@ -1,0 +1,174 @@
+import { relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DESIGN, MAIN_DESIGN, REPO } from './checkout.mjs';
+import { flag, need, numberAs, readCommand } from './cli.mjs';
+import { shoot } from './shoot.mjs';
+import { assetAt } from '../catalogue/files.mjs';
+import { assetNoteLines } from '../inbox/lines.mjs';
+import { whereLines } from './inPlace.mjs';
+
+const PAGE = 'studio/props/';
+const READY = 'propsReady';
+const FACTS = 'propsFacts';
+const VIEWS = ['front', 'back', 'side', 'close', 'top'];
+const DEFAULT_VIEWS = ['front', 'back', 'side', 'close'];
+const LEVEL_VIEWS = ['front', 'close'];
+const LEVELS = [0, 1, 2, 3];
+const SIZE = 384;
+const TIMEOUT_MS = 180000;
+
+const PROP_SHOT = {
+  name: 'prop-shot',
+  usage: `usage: pnpm prop-shot -- <id> [--variant <key>] [<id> [--variant <key>]]... [flags]
+  <id>  an asset of the catalogue (design/catalogue/<id>.json, with a size of three numbers)`,
+  flags: [
+    flag('--variant <key>', 'the variant of the id before it', { take: (options, key) => { if (!options.args.length) throw new Error('follows an id'); (options.variants ??= {})[options.args.length - 1] = key; } }),
+    flag('--view <view>', `${VIEWS.join(', ')}, repeatable (default: ${DEFAULT_VIEWS.join(', ')}; with --lods ${LEVEL_VIEWS.join(', ')})`, { key: 'views', many: true, as: (view) => need(view, (v) => VIEWS.includes(v), `takes ${VIEWS.join(', ')}`) }),
+    flag('--size <pixels>', 'pixels per square cell', { default: String(SIZE), as: numberAs('takes whole pixels, at least 64', (n) => Number.isInteger(n) && n >= 64) }),
+    flag('--name <group>', 'the sheet written, studio/shots/props-<group>.png (default the first id)'),
+    flag('--compare', "stand-in and model side by side when design/assets/<id>.glb exists (the page's default)", { set: true }),
+    flag('--no-compare', 'the stand-in alone', { key: 'compare', set: false }),
+    flag('--model', 'the model alone, at full detail, when design/assets/<id>.glb exists'),
+    flag('--profile <name>', 'draws with a rendering profile of studio/render/profiles, such as full for the live Hold\'s look (default: the page\'s studio light)'),
+    flag('--camera <yaw,pitch,distance,x,y,z>', 'one more view from that camera (degrees, metres, the point looked at), repeatable: close-ups of joints and materials', { key: 'cameras', many: true, as: (text) => need(text.split(',').map(Number), (n) => n.length === 6 && n.every(Number.isFinite), 'takes six numbers: yaw,pitch,distance,x,y,z') }),
+    flag('--walk <x,z,feet,heading,pitch>', 'one more view at eye height, standing as the walk mode does (?walk=: metres, degrees, heading 0 looks to -z), repeatable', { key: 'walks', many: true, as: (text) => need(text, (t) => t.split(',').length === 5 && t.split(',').every((n) => Number.isFinite(Number(n))), 'takes five numbers: x,z,feet,heading,pitch') }),
+    flag('--lods', "the model's levels of detail 0 to 3 alone, side by side for each view, from baked/ (pnpm bake)"),
+  ],
+  notes: 'writes one sheet to studio/shots/<name>.png: one row per asset, its concept crop first, then the views',
+  check: (options) => {
+    if (!options.args.length) throw new Error('give an asset id');
+    const assets = options.args.map((id, k) => ({ id, ...(options.variants?.[k] && { variant: options.variants[k] }) }));
+    if (options.model && options.compare !== undefined) throw new Error('--model and --compare or --no-compare exclude each other');
+    return { ...options, assets, compare: options.compare ?? null, lods: options.lods ?? false, model: options.model ?? false, profile: options.profile ?? null, views: options.views ?? (options.lods ? LEVEL_VIEWS : DEFAULT_VIEWS) };
+  },
+};
+
+function shotAsset(id) {
+  const asset = assetAt(DESIGN, id);
+  if (!asset) throw new Error(`${id} is not in the catalogue: no design/catalogue/${id}.json in ${REPO}`);
+  if (!asset.size) throw new Error(`design/catalogue/${id}.json has no size of three positive numbers (length, depth, height in metres)`);
+  return { asset, modelSize: asset.model.size ?? assetAt(MAIN_DESIGN, id)?.model.size ?? null };
+}
+
+function conceptPicture({ asset }) {
+  return asset.concept ? { image: `design/${asset.concept.image}`, crop: asset.concept.crop } : {};
+}
+
+const AXES = ['length', 'depth', 'height'];
+const FILLS_AT_LEAST = 0.7;
+
+function fillLine(id, { asset, modelSize: model }) {
+  const box = asset.size;
+  if (!model) return `${id}  no model size in its catalogue file: run the intake`;
+  const shares = box.map((v, a) => model[a] / v);
+  const largest = box.indexOf(Math.max(...box));
+  const text = shares.map((share, a) => `${Math.round(share * 100)}% ${AXES[a]}`).join(', ');
+  const under = shares[largest] < FILLS_AT_LEAST ? `  UNDER ${Math.round(FILLS_AT_LEAST * 100)}% on its largest axis (${AXES[largest]}): the model is much smaller than its box` : '';
+  return `${id}  fills its box: ${text}${under}`;
+}
+
+function queryOf(asset, view, compare, level = null, options = {}) {
+  const query = new URLSearchParams({ id: asset.id });
+  if (asset.variant) query.set('v', asset.variant);
+  query.set('shot', '1');
+  query.set('view', view);
+  if (compare !== null) query.set('compare', compare ? '1' : '0');
+  if (options.model) query.set('model', '1');
+  if (options.profile) query.set('profile', options.profile);
+  if (level !== null) query.set('lod', String(level));
+  return query.toString();
+}
+
+function cameraQuery(asset, [yaw, pitch, distance, ...target], options) {
+  const query = new URLSearchParams(queryOf(asset, 'front', options.compare, null, options));
+  query.delete('view');
+  for (const [key, value] of Object.entries({ yaw, pitch, dist: distance, target: target.join(',') })) query.set(key, String(value));
+  return query.toString();
+}
+
+function walkQuery(asset, standing, options) {
+  const query = new URLSearchParams(queryOf(asset, 'front', options.compare, null, options));
+  query.delete('view');
+  query.set('walk', standing);
+  return query.toString();
+}
+
+const levelViews = (asset, options) => options.views.flatMap((view) => LEVELS.map((level) => ({ name: `${asset.id} level ${level} ${view}`, query: queryOf(asset, view, true, level, options) })));
+
+function propRequest(options, notes) {
+  const views = options.assets.flatMap((asset) => (options.lods ? levelViews(asset, options) : [
+    { name: `${asset.id} concept`, picture: true, ...conceptPicture(notes.get(asset.id)) },
+    ...options.views.map((view) => ({ name: `${asset.id} ${view}`, query: queryOf(asset, view, options.compare, null, options) })),
+    ...(options.cameras ?? []).map((camera, k) => ({ name: `${asset.id} camera ${k + 1}`, query: cameraQuery(asset, camera, options) })),
+    ...(options.walks ?? []).map((standing, k) => ({ name: `${asset.id} walk ${k + 1}`, query: walkQuery(asset, standing, options) })),
+  ]));
+  return {
+    root: REPO,
+    path: PAGE,
+    views,
+    size: { width: options.size, height: options.size },
+    columns: options.lods ? options.views.length * LEVELS.length : options.views.length + (options.cameras?.length ?? 0) + (options.walks?.length ?? 0) + 1,
+    ready: READY,
+    facts: FACTS,
+    sheet: `props-${options.name ?? options.assets[0].id}${options.lods ? '-levels' : ''}`,
+    timeoutMs: TIMEOUT_MS * options.assets.length,
+  };
+}
+
+const metres = (v) => (Math.abs(v) < 10 ? v.toFixed(2) : v.toFixed(1));
+const sizeText = (s) => (s ? `${metres(s.length)} x ${metres(s.depth)} x ${metres(s.height)} m` : 'no size');
+const count = (n) => Number(n ?? 0).toLocaleString('en-GB');
+
+function assetLine(asset, facts) {
+  if (!facts) return `${asset.id}  not shot`;
+  if (facts.id !== asset.id) return `${asset.id}  NOT FOUND: the page showed ${facts.id} instead; this sheet is not ${asset.id}`;
+  const parts = [`${facts.id}${facts.variant?.key ? ` [${facts.variant.key}]` : ''}`, `stand-in ${sizeText(facts.size)}, ${count(facts.triangles)} triangles, ${facts.drawCalls} draw calls`];
+  if (facts.model) parts.push(`model ${sizeText(facts.model.size)}, ${count(facts.model.triangles)} triangles, ${facts.model.drawCalls} draw calls (${(facts.model.bytes / 1048576).toFixed(1)} MB)`);
+  parts.push(facts.mode);
+  if (facts.model?.facts?.length) parts.push(facts.model.facts.join(' '));
+  if (facts.warnings?.length) parts.push(`WARNINGS ${facts.warnings.join('; ')}`);
+  return parts.join('  ');
+}
+
+function levelsLine(asset, shots) {
+  const triangles = LEVELS.map((level) => shots.find((view) => view.name.startsWith(`${asset.id} level ${level} `))?.facts?.model?.triangles);
+  if (triangles.every((t) => t === undefined)) return `${asset.id}  no levels shown: run pnpm bake, or the asset has no model`;
+  return `${asset.id}  levels ${triangles.map((t, level) => `${level}: ${t === undefined ? 'not shown' : count(t)}`).join(', ')} triangles`;
+}
+
+function placedLine(id) {
+  try {
+    return `${whereLines(id)[0].replace(/:$/, '')} (pnpm look -- --asset ${id} shoots them)`;
+  } catch (error) {
+    return `${id}  copies not known: ${error.message}`;
+  }
+}
+
+export async function propShot(options, log = console.log) {
+  const began = Date.now();
+  const notes = new Map(options.assets.map((asset) => [asset.id, shotAsset(asset.id)]));
+  const request = propRequest(options, notes);
+  const reply = await shoot(request);
+  const shots = reply.views.filter((view) => !view.picture);
+  const missed = [];
+  options.assets.forEach((asset) => {
+    if (options.lods) log(levelsLine(asset, shots));
+    const facts = shots.find((view) => view.name.startsWith(`${asset.id} `))?.facts;
+    log(assetLine(asset, facts));
+    if (facts && facts.id !== asset.id) missed.push(`${asset.id} (the page showed ${facts.id})`);
+    else if (facts) log(fillLine(asset.id, notes.get(asset.id)));
+    log(placedLine(asset.id));
+    for (const line of assetNoteLines(asset.id)) log(line);
+  });
+  if (reply.errors.length) throw new Error(reply.errors.join(' | '));
+  if (missed.length) throw new Error(`the props page does not know ${missed.join(', ')}: its catalogue file may not read, or the page lists it under another id`);
+  log(`sheet ${relative(process.cwd(), reply.sheet).split('\\').join('/')}  (${options.assets.length} assets, ${((Date.now() - began) / 1000).toFixed(1)} s)`);
+  return reply.sheet;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  propShot(readCommand(PROP_SHOT)).catch((error) => {
+    console.error(`prop-shot: ${error.message}`);
+    process.exit(1);
+  });
+}

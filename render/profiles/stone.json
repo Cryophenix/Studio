@@ -1,0 +1,8 @@
+{
+  "label": "Stone",
+  "note": "The stone effects on the textured shapes, without props or people.",
+  "group": "stone",
+  "switches": {
+    "fx": "-props,stone"
+  }
+}

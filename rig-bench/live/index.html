@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rig bench, live · Studio</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#10141c;color:#e6eaf0;font:13px system-ui,sans-serif}
+canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}
+#bar{position:fixed;left:0;right:0;top:0;height:40px;display:flex;align-items:center;gap:14px;padding:0 10px;background:#10141c;z-index:2;white-space:nowrap;overflow-x:auto}
+#bar .group{display:flex;gap:3px;align-items:center}
+#bar .name{color:#8d97a6;margin-right:3px}
+button{font:inherit;color:#e6eaf0;background:#232a36;border:1px solid #333c4b;border-radius:4px;padding:4px 9px;cursor:pointer}
+button:hover{background:#2d3645}
+button.on{background:#ffd678;border-color:#ffd678;color:#10141c}
+#help{position:fixed;right:8px;bottom:5px;z-index:2;color:#1d232b;background:#e6eaf0b0;padding:2px 7px;border-radius:4px;pointer-events:none}
+#wall{position:fixed;left:0;right:0;top:40px;bottom:0;display:grid;gap:4px;z-index:1;touch-action:none;cursor:grab}
+.cell{position:relative;min-width:0;min-height:0}
+.cell .label{position:absolute;left:0;top:0;padding:4px 8px;background:#10141cb8;pointer-events:none}
+.cell .label b{font-size:15px;font-weight:600}
+.cell .label span{display:block;color:#ffd678}
+.cell .label i{display:block;font-style:normal;color:#c8d0dc;font-size:12px}
+.cell .hide{position:absolute;right:4px;top:4px;padding:1px 7px;opacity:.55}
+.cell .hide:hover{opacity:1}
+.cell.waiting{background:#1a202b}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="wall"></div>
+<div id="help">drag: turn · wheel: zoom · click one: see it alone · space: pause · arrows: step frame by frame</div>
+<script type="module" src="./live.js"></script>
+</body>
+</html>

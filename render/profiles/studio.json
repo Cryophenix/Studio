@@ -1,0 +1,9 @@
+{
+  "label": "Studio",
+  "note": "The light of the props page: a bright fill from all round and a warm sun on one asset, no sky light, a smaller shadow map; the page opens in it.",
+  "switches": {
+    "fx": "-sky-light,round-light",
+    "shadow": 2048,
+    "set": "round-light.sky=#f4f7fc;round-light.ground=#b9b4aa;round-light.intensity=1.9;plain-sun.intensity=2.1;plain-sun.colour=#fff4e4;tone.exposure=1"
+  }
+}

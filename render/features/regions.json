@@ -1,0 +1,14 @@
+{
+  "id": "regions",
+  "label": "Models drawn by material regions",
+  "family": "surface",
+  "group": "things",
+  "default": true,
+  "live": false,
+  "order": 9,
+  "needs": [
+    "props"
+  ],
+  "plugs": { "scene": "models/regionLook.js: a model with design/regions/<id>.json is drawn region by region with the Hold's shared materials; off, it keeps the plain material it was delivered with" },
+  "cost": ""
+}

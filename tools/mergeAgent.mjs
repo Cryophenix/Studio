@@ -1,0 +1,49 @@
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { REPO, ROOT } from './checkout.mjs';
+import { flag, readCommand } from './cli.mjs';
+
+const MERGE_AGENT = {
+  name: 'merge-agent',
+  usage: `usage: pnpm merge-agent -- <branch> [flags]
+  merges an agent's branch without committing, then verifies it; stops on a conflict with the files listed.
+  When clean, the merge stays staged: git commit to keep it, git merge --abort to drop it.`,
+  flags: [flag('--no-verify', 'merges and stages only; run pnpm verify once after a batch of merges')],
+  check: (options) => {
+    if (options.args.length !== 1) throw new Error('give one branch');
+    return options;
+  },
+};
+
+const { args: [branch], noVerify } = readCommand(MERGE_AGENT);
+
+const git = (...parts) => spawnSync('git', parts, { cwd: REPO, encoding: 'utf8' });
+
+const dirty = git('status', '--porcelain', '--untracked-files=no').stdout.trim();
+if (dirty) {
+  console.error(`merge-agent: the tree has uncommitted changes, merged nothing:\n${dirty}`);
+  process.exit(1);
+}
+
+const merge = git('merge', '--no-ff', '--no-commit', branch);
+const conflicts = git('diff', '--name-only', '--diff-filter=U').stdout.trim();
+if (conflicts) {
+  console.log(`CONFLICT merging ${branch}:\n${conflicts}\nresolve, then git commit; or git merge --abort`);
+  process.exit(1);
+}
+if (merge.status !== 0) {
+  console.error(`merge-agent: ${merge.stderr.trim() || merge.stdout.trim()}`);
+  process.exit(1);
+}
+
+const stat = git('diff', '--cached', '--stat').stdout.trim().split('\n');
+console.log(`merged ${branch}, staged: ${stat.at(-1)?.trim() || 'nothing'}`);
+if (noVerify) {
+  console.log('not verified: git commit to keep it, and run pnpm verify after the batch');
+  process.exit(0);
+}
+const verify = spawnSync(process.execPath, [join(ROOT, 'tools', 'verify.mjs')], { cwd: ROOT, stdio: 'inherit' });
+const redrawn = git('status', '--porcelain', '--untracked-files=no').stdout.split('\n').filter((line) => line[1] && line[1] !== ' ').map((line) => line.slice(3));
+if (redrawn.length) console.log(`verify changed files not in the merge (git add them before committing): ${redrawn.join(', ')}`);
+console.log(verify.status === 0 ? `merge-agent: verify ok, git commit to keep ${branch}` : `merge-agent: verify FAILED, fix on ${branch} then merge again: git merge --abort`);
+process.exit(verify.status === 0 ? 0 : 1);

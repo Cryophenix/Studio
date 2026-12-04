@@ -1,0 +1,133 @@
+{
+  "id": "frost-walls",
+  "family": "surface",
+  "group": "frost",
+  "label": "Frost on walls",
+  "order": 32,
+  "appliesTo": "building materials (marble, stucco, columns) and the stone parts of models, never their wood, paint, metal or cloth; acts on faces within about 55 degrees of vertical",
+  "params": {
+    "amount": {
+      "value": 0.6,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.05,
+      "unit": "",
+      "label": "Overall amount"
+    },
+    "opacity": {
+      "value": 0.55,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "How white the frost gets"
+    },
+    "coat": {
+      "value": 0.22,
+      "min": 0,
+      "max": 1,
+      "step": 0.02,
+      "unit": "",
+      "label": "Thin grainy coat over the whole wall"
+    },
+    "baseHeight": {
+      "value": 0.8,
+      "min": 0.05,
+      "max": 2,
+      "step": 0.05,
+      "unit": "m",
+      "label": "Bloom height at the foot"
+    },
+    "baseAmount": {
+      "value": 0.75,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.05,
+      "unit": "",
+      "label": "Bloom at the foot"
+    },
+    "streaks": {
+      "value": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.02,
+      "unit": "",
+      "label": "Streaks"
+    },
+    "streakLength": {
+      "value": 0.9,
+      "min": 0.1,
+      "max": 4,
+      "step": 0.05,
+      "unit": "m",
+      "label": "Streak length"
+    },
+    "cavity": {
+      "value": 0.35,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Frost in stone joints"
+    },
+    "cavityLow": {
+      "value": 0.03,
+      "min": 0.005,
+      "max": 0.3,
+      "step": 0.005,
+      "unit": "",
+      "label": "Joint threshold"
+    },
+    "grain": {
+      "value": 0.018,
+      "min": 0.004,
+      "max": 0.1,
+      "step": 0.002,
+      "unit": "m",
+      "label": "Crystal grain"
+    },
+    "roughness": {
+      "value": 0.85,
+      "min": 0.2,
+      "max": 1,
+      "step": 0.02,
+      "unit": "",
+      "label": "Frost roughness"
+    },
+    "quality": {
+      "value": 1,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "unit": "",
+      "label": "Quality (0: one noise octave, plain streaks, cheaper)"
+    },
+    "farLift": {
+      "value": 0.8,
+      "min": 0,
+      "max": 3,
+      "step": 0.05,
+      "unit": "",
+      "label": "Stronger far away"
+    },
+    "farStart": {
+      "value": 30,
+      "min": 0,
+      "max": 300,
+      "step": 1,
+      "unit": "m",
+      "label": "Strengthening starts"
+    },
+    "farEnd": {
+      "value": 120,
+      "min": 1,
+      "max": 600,
+      "step": 1,
+      "unit": "m",
+      "label": "Strengthening full"
+    }
+  },
+  "cost": "3.1 ms (quality 0: 1.8 ms)",
+  "color": "#eef4ff",
+  "input": "the shaded normal after earlier patches (bevels, normal maps), world position, roughness and metalness; skips glass, panes, water, metal and glossy ice"
+}

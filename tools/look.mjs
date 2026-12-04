@@ -1,0 +1,263 @@
+import { unlinkSync } from 'node:fs';
+import { basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readPng } from './png.mjs';
+import { compare } from './same.mjs';
+import { WORKTREE_VIEWS } from './service.mjs';
+import { DESIGN, REPO, WORKTREE } from './checkout.mjs';
+import { askService, serviceStatus } from './browser.mjs';
+import { flag, listOf, millisecondsOf, need, numberAs, oneOf, readCommand } from './cli.mjs';
+import { LIVE, shootSheets, shotAspect } from './sheets.mjs';
+import { ASSET_VIEW, GAME_VIEW, PAGE_VIEW, cameraLines, liveViews, pageView, saveView, sceneNamed } from './views.mjs';
+import { whereLines } from './inPlace.mjs';
+import { assetNoteLines } from '../inbox/lines.mjs';
+import { assetAt } from '../catalogue/files.mjs';
+import { PLAIN, SWITCHES, checkProfile, lightestProfile } from '../render/switches.js';
+import { DEFAULT_ON, FEATURES, GROUPS, PROFILES, everyday, feature, featuresFrom, groupEffects, wordsOf } from '../render/features.js';
+
+const SWITCH_OPTIONS = { show: 'show', far: 'far', lod: 'lod', shadow: 'shadow', crystal: 'crystal' };
+const SHORTHANDS = { standIns: '-props', lodOff: '-levels' };
+const VARIANT_COLUMNS = 6;
+
+export const SWITCH_FLAGS = [
+  flag('--stand-ins', 'loads no model and draws the stand-ins (adds -props to --fx)'),
+  flag('--lod <off|n>', 'off: the models as delivered, without their lighter versions (adds -levels to --fx); <n>: every model at that level (?lod=)', { as: (text) => need(text, (value) => /^(off|\d+)$/.test(value), 'takes off or a level number') }),
+  flag('--shadow <pixels>', 'the size of the shadow map (?shadow=<size>, and sun.shadowMap when the sun effect is on; default 4096)', { as: numberAs('takes a size in pixels such as 1024', (n) => Number.isInteger(n) && n >= 256) }),
+  flag('--crystal <full|cheap>', "the grown crystals' material level (?crystal=, default full: seen through, from a copy of the drawn picture)", { as: oneOf('full', 'cheap') }),
+  flag('--far <all>', 'draws the geometry effects at every distance (?far=all), for comparing pictures with and without their distance hiding'),
+  flag('--set <id.param=number>', 'one feature setting, repeatable', { many: true }),
+];
+
+export function switchOptions(options) {
+  if (options.lod === 'off') Object.assign(options, { lod: undefined, lodOff: true });
+  return options;
+}
+
+export function viewsOfScene(options) {
+  if (options.args.length) return options.args;
+  if (options.scene !== undefined) {
+    sceneNamed(options.scene);
+    return [options.scene];
+  }
+  return [];
+}
+
+const LOOK = {
+  name: 'look',
+  usage: `usage: pnpm look -- <view>... [flags]
+       pnpm look -- --save "<path>/<name>" x,y,level,heading,pitch [--note "<words>"] [--replace]
+       pnpm look -- --tree [<path>]
+       pnpm look -- --queue | --cancel <sheet name>|mine
+  <view>  a camera by its path in the tree of cameras (scene/area/camera, such as showroom/furniture/from-the-south),
+          the end of a path, or any part of a camera's name, case ignored; a place's path takes its own cameras, <path>/* every camera under it
+          x,y,level,heading,pitch as the live page's address takes it (plan metres, degrees, 0 = north, negative pitch looks down), in --scene or the showroom
+          page:<path under studio>[?query][#hash] any page as it opens, its interface hidden (page: alone is the start page)
+          game:<query> the game page (game/) with its address, interface shown, such as game:screen=battle&save=none&play=cell:5,8;wait:600
+          asset:<ID> as --asset <ID>`,
+  flags: [
+    flag('--size <WxH>', 'pixels of one view (default: the width of one column of a 1600 px sheet, 8 by 5)', { as: (text) => text.split('x').map(Number) }),
+    flag('--columns <n>', 'views per row (default 3)', { as: Number }),
+    flag('--per <views>', 'views per sheet: more views than that are written as <name>-1.png, <name>-2.png ... (default: all on one sheet in the main checkout, 12 in a worktree, which the shot service holds to)', { as: numberAs('takes a whole number of views', (n) => Number.isInteger(n) && n > 0) }),
+    flag('--name <name>', 'the sheet written, studio/shots/<name>.png (default from the first view)'),
+    flag('--timeout <seconds>', 'seconds one sheet may take before the look gives up and names the step it was at (default 90, or LOOK_TIMEOUT_MS; a first failure is tried once more by itself; the shot service never gives a job more than 240 s from a worktree, 600 s from the main checkout)', { key: 'timeoutMs', as: millisecondsOf }),
+    flag('--asset <ID>', 'an asset of the catalogue where the scenes place it: says how many copies stand where, prints the notes about it that wait in the inbox, then shoots copies close and in their setting'),
+    flag('--sites <n>', 'with --asset, how many copies are shot', { default: '2', as: numberAs('takes a whole number of groups', (n) => Number.isInteger(n) && n > 0) }),
+    flag('--near <x,y>', 'with --asset, the copies nearest that plan point', { as: (text) => need(text.split(',').map(Number), (at) => at.length === 2 && at.every(Number.isFinite), 'takes x,y in plan metres') }),
+    flag('--scene <id>', 'the scene of design/scenes the raw views and --asset look in; alone, its cameras'),
+    flag('--profile <name>', 'a named set of drawing switches from studio/render/profiles (?profile=<name>); the flags given beside it win over it; without it, a --fx that adds effects of one group only (stone, frost, light) takes that group\'s profile with only the effects asked'),
+    flag('--fx <list>', 'the features drawn, words applied to those drawn by default (render/features and scene/fx): a,-b | all,-b | none,a | default'),
+    flag('--show <id>', "draws one surface effect's mask"),
+    ...SWITCH_FLAGS,
+    flag('--fx-alone', 'each view as drawn by default, then each feature alone: an effect beside the defaults, a default feature with no other optional one (only those of --fx when given, else every effect)'),
+    flag('--fx-missing', 'each view as drawn by default, then without each feature drawn by default (only those of --fx when given)'),
+    flag('--fx-steps <a,b,c>', 'each view as drawn by default, then adding the listed effects one at a time', { as: listOf }),
+    flag('--twice', 'loads the page under another profile (none when --profile is given, else full), then shoots each sheet twice on that kept page and fails with the count of pixels that differ; the second sheet is kept as <name>-again.png only when they differ'),
+    flag('--save <path>', 'writes one camera (the same five numbers look takes) instead of shooting: its path is its scene, the areas or groups under it, and its name last'),
+    flag('--tree', 'prints the tree of places and their cameras (or the part under a path) instead of shooting'),
+    flag('--note <words>', 'with --save, a note kept with the view'),
+    flag('--replace', 'with --save, overwrites the camera at that path'),
+    flag('--queue', 'prints what the shot service is running and what waits, with seconds'),
+    flag('--cancel <sheet|mine>', 'drops one sheet (by the name it is written under) or every sheet of this checkout (mine)'),
+  ],
+  notes: 'writes one contact sheet to studio/shots/<name>.png',
+  check: checkLook,
+};
+
+function checkLook(options) {
+  if (options.queue || options.cancel !== undefined || options.tree) return options;
+  if (options.save !== undefined) {
+    if (options.args.length !== 1) throw new Error('--save "<path>" takes one x,y,level,heading,pitch');
+    return { ...options, numbers: options.args[0] };
+  }
+  if (options.profile !== undefined) profileOf(options.profile);
+  else if (options.fx && !options.fxAlone && !options.fxMissing && !options.fxSteps && !options.show) Object.assign(options, lightestOf(options.fx));
+  switchOptions(options);
+  if (options.fx !== undefined || options.show !== undefined) checkWords(options);
+  if (options.asset !== undefined && !assetAt(DESIGN, options.asset)) throw new Error(`--asset: no design/catalogue/${options.asset}.json`);
+  options.views = options.asset !== undefined ? [...options.args, `${ASSET_VIEW}${options.asset}`] : viewsOfScene(options);
+  if (!options.views.length) throw new Error('give a view');
+  if ([options.fxAlone, options.fxMissing, options.fxSteps].filter(Boolean).length > 1) throw new Error('--fx-alone, --fx-missing and --fx-steps make different sheets: take one');
+  return options;
+}
+
+export const fixedWords = (words) => wordsOf(words).filter((word) => feature(word.replace(/^-/, ''))?.live === false).join(',');
+export const liveWords = (words) => wordsOf(words).filter((word) => feature(word.replace(/^-/, ''))?.live !== false).join(',');
+
+function namedFeatures(words, fallback) {
+  if (!words) return fallback;
+  const named = wordsOf(words).flatMap((word) => (word === 'all' ? FEATURES.filter((f) => f.effect && everyday(f)).map((f) => f.id) : word in GROUPS ? groupEffects(word) : [word]));
+  const unknown = named.filter((id) => !feature(id));
+  if (unknown.length) throw new Error(`no feature ${unknown.join(', ')} in studio/render/features nor studio/scene/fx`);
+  return named;
+}
+
+export const fxWords = (options) => [options.fx, ...Object.entries(SHORTHANDS).filter(([option]) => options[option]).map(([, word]) => word)].filter(Boolean).join(',');
+
+function checkWords(options) {
+  const profileWords = options.profile ? profileOf(options.profile).switches.fx : '';
+  const { problems } = featuresFrom([profileWords, fxWords(options)].filter(Boolean).join(','));
+  if (problems.length) throw new Error(`--fx ${fxWords(options)}: ${problems.join('; ')}`);
+  const surfaces = FEATURES.filter((f) => f.effect && f.family === 'surface').map((f) => f.id);
+  const unshown = wordsOf(options.show).filter((word) => !['all', 'none'].includes(word) && !surfaces.includes(word.replace(/^-/, '')));
+  if (unshown.length) throw new Error(`--show takes surface effects: ${unshown.join(', ')} is not one (${surfaces.join(', ')})`);
+}
+
+export function lightestOf(words) {
+  const { profile, words: fx } = lightestProfile(words, profilesOnDisk());
+  return profile === PLAIN ? {} : { profile, fx, chosen: `profile ${profile}: the lightest that shows --fx ${words}; --profile plain keeps everything drawn by default` };
+}
+
+function profilesOnDisk() {
+  const problems = Object.entries(PROFILES).flatMap(([name, profile]) => checkProfile(name, profile));
+  if (problems.length) throw new Error(`studio/render/profiles: ${problems.join('; ')}`);
+  return PROFILES;
+}
+
+export function profileOf(name) {
+  const found = profilesOnDisk();
+  if (!found[name]) throw new Error(`no profile "${name}" in studio/render/profiles: ${Object.keys(found).sort().join(', ') || 'none'}`);
+  return found[name];
+}
+
+const settingsOf = (options) => [...(options.set ?? []), ...(options.shadow ? [`sun.shadowMap=${options.shadow}`] : [])];
+
+function switchWord(name, options) {
+  if (name === 'set') return settingsOf(options).length ? `set=${settingsOf(options).join(';')}` : '';
+  const value = options[SWITCH_OPTIONS[name]];
+  if (value === undefined || value === false) return '';
+  return value === true ? name : `${name}=${value}`;
+}
+
+const defaultDrawn = featuresFrom('').drawn;
+const reloads = (words) => FEATURES.some((f) => !f.live && featuresFrom(words).drawn.has(f.id) !== defaultDrawn.has(f.id));
+
+export function switchAddress(options) {
+  const words = (live) => SWITCHES.filter((spec) => spec.live === live && spec.name !== 'fx').map((spec) => switchWord(spec.name, options)).filter(Boolean);
+  const fx = fxWords(options), fxWord = fx && `fx=${fx}`;
+  const fixed = fx && reloads(fx);
+  return {
+    query: [options.profile && `profile=${options.profile}`, fixed && fxWord, ...words(false)].filter(Boolean).join('&'),
+    hash: [!fixed && fxWord, ...words(true)].filter(Boolean).join('&'),
+  };
+}
+
+const liveQuery = (options) => switchAddress(options).query;
+
+function variantsOf(options) {
+  const asked = { label: '', fx: options.fx, show: options.show };
+  const shown = { label: 'default', fx: 'default' };
+  const alone = (id) => (feature(id).default ? `none,${id}` : id);
+  if (options.fxAlone) return [shown, ...namedFeatures(options.fx, FEATURES.filter((f) => f.effect && everyday(f)).map((f) => f.id)).map((id) => ({ label: id, fx: alone(id) }))];
+  if (options.fxMissing) return [shown, ...namedFeatures(options.fx, DEFAULT_ON.filter((id) => !feature(id).always)).map((id) => ({ label: `-${id}`, fx: `-${id}` }))];
+  if (options.fxSteps) {
+    namedFeatures(options.fxSteps.join(','), []);
+    return [shown, ...options.fxSteps.map((id, k) => ({ label: `+ ${id}`, fx: options.fxSteps.slice(0, k + 1).join(',') }))];
+  }
+  return [asked];
+}
+
+const addressOfVariant = (options, { fx, show }) => switchAddress({ ...options, fx, show });
+
+const withFlags = (address, flags) => (flags ? `${address ? `${address}&` : ''}${flags}` : address);
+const variantName = (name, label) => (label ? `${label} - ${name}` : name);
+
+function shotViews(specs, aspect, options, variants = [{ label: '', fx: options.fx, show: options.show }]) {
+  const { scene, profile, sites, near } = options;
+  return specs.flatMap((spec) => {
+    if (spec.startsWith(PAGE_VIEW) || spec.startsWith(GAME_VIEW)) {
+      const page = pageView(spec);
+      return variants.map((variant) => ({ ...page, name: variantName(page.name, variant.label), query: withFlags(withFlags(page.query, profile && `profile=${profile}`), addressOfVariant(options, variant).hash) }));
+    }
+    return liveViews([spec], { aspect, scene, sites, near }).flatMap((view) => variants.map((variant) => {
+      const { query, hash } = addressOfVariant(options, variant);
+      return { name: variantName(view.name, variant.label), path: LIVE, hash: withFlags(view.hash, hash), query: withFlags(`scene=${view.scene}`, query) };
+    }));
+  });
+}
+
+export async function look(options, log = console.log) {
+  if (options.chosen) log(options.chosen);
+  if (options.asset !== undefined) for (const line of [...whereLines(options.asset, options.scene), ...assetNoteLines(options.asset)]) log(line);
+  const query = liveQuery(options);
+  const variants = variantsOf(options);
+  if (variants.length > 1 && options.columns === undefined) options = { ...options, columns: Math.min(variants.length, VARIANT_COLUMNS) };
+  const views = shotViews(options.views, shotAspect(options), options, variants);
+  return options.twice ? shootTwice(options, views, query, log) : shootSheets(options, views, query, log);
+}
+
+async function shootTwice(options, views, query, log) {
+  const per = options.per ?? (WORKTREE ? WORKTREE_VIEWS : views.length);
+  const name = options.name ?? views[0].name;
+  const switched = liveQuery({ ...options, profile: options.profile ? undefined : 'full' });
+  const sheets = [], unsteady = [];
+  for (let k = 0; k * per < views.length; k++) {
+    const chunk = views.slice(k * per, (k + 1) * per);
+    const chunkName = views.length > per ? `${name} ${k + 1}` : name;
+    const asked = { ...options, per: chunk.length };
+    for (const file of await shootSheets({ ...asked, name: `${chunkName} switch` }, chunk.slice(0, 1).map(({ query: _, ...view }) => view), switched, () => {})) unlinkSync(file);
+    const [first] = await shootSheets({ ...asked, name: chunkName }, chunk, query, log);
+    const [again] = await shootSheets({ ...asked, name: `${chunkName} again` }, chunk, query, () => {});
+    const { beyond, largest } = compare(readPng(first), readPng(again));
+    if (beyond) unsteady.push(`${basename(first)}: ${beyond} pixels differ the second time (largest ${largest}), see ${basename(again)}`);
+    else unlinkSync(again);
+    log(beyond ? `twice: ${beyond} pixels differ` : 'twice: the same both times');
+    sheets.push(first);
+  }
+  if (unsteady.length) throw new Error(unsteady.join(' | '));
+  return sheets;
+}
+
+async function serviceQueue(options) {
+  const status = await serviceStatus();
+  if (!status) {
+    console.log('no shot service is running');
+    process.exit(0);
+  }
+  if (options.cancel !== undefined) {
+    const reply = await askService('/cancel', options.cancel === 'mine' ? { root: REPO } : { sheet: options.cancel }, 10000);
+    console.log(reply.errors ? `look: ${reply.errors.join(' | ')}` : `cancelled: ${reply.cancelled.join(', ') || 'nothing matched'}`);
+    process.exit(reply.errors ? 1 : 0);
+  }
+  const jobs = status.jobs ?? [];
+  const line = (job) => `${job.state.padEnd(8)} ${String(job.state === 'waiting' ? job.waitedS : job.runningS).padStart(5)} s${job.limitS ? ` of ${job.limitS}` : ''}  ${job.checkout}  ${job.sheet}${job.at ? `  (${job.at})` : ''}`;
+  console.log(jobs.length ? jobs.map(line).join('\n') : 'the shot service is idle: nothing running, nothing waiting');
+  process.exit(0);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const options = readCommand(LOOK);
+  if (options.queue || options.cancel !== undefined) await serviceQueue(options);
+  if (options.save !== undefined || options.tree) {
+    try {
+      console.log(options.tree ? cameraLines(options.args[0]).join('\n') : saveView(options));
+    } catch (error) {
+      console.error(`look: ${error.message}`);
+      process.exit(1);
+    }
+    process.exit(0);
+  }
+  look(options).catch((error) => {
+    console.error(`look: ${error.message}`);
+    process.exit(1);
+  });
+}

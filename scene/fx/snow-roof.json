@@ -1,0 +1,133 @@
+{
+  "id": "snow-roof",
+  "family": "surface",
+  "group": "frost",
+  "label": "Snow on roofs",
+  "order": 30,
+  "appliesTo": "roof materials (slate, tiles, domes); acts on faces between about 15 and 75 degrees from vertical; lead and zinc sheet get no snow lodged on courses",
+  "params": {
+    "cover": {
+      "value": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Overall amount"
+    },
+    "eaveWidth": {
+      "value": 0.6,
+      "min": 0,
+      "max": 3,
+      "step": 0.05,
+      "unit": "m",
+      "label": "Snow band above the eave"
+    },
+    "bandRagged": {
+      "value": 0.8,
+      "min": 0,
+      "max": 1.2,
+      "step": 0.05,
+      "unit": "",
+      "label": "Ragged band edges"
+    },
+    "courses": {
+      "value": 0.95,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Snow lodged on slate courses"
+    },
+    "coursePeriod": {
+      "value": 0.2716,
+      "min": 0.05,
+      "max": 1,
+      "step": 0.0001,
+      "unit": "m",
+      "label": "Slate course height"
+    },
+    "courseOffset": {
+      "value": 0.03,
+      "min": 0,
+      "max": 1,
+      "step": 0.005,
+      "unit": "m",
+      "label": "First slate edge above the eave"
+    },
+    "courseLine": {
+      "value": 0.18,
+      "min": 0.02,
+      "max": 0.9,
+      "step": 0.01,
+      "unit": "x course",
+      "label": "Width of the lodged line"
+    },
+    "dashLength": {
+      "value": 0.32,
+      "min": 0.05,
+      "max": 2,
+      "step": 0.01,
+      "unit": "m",
+      "label": "Length of snow dashes"
+    },
+    "dashDensity": {
+      "value": 0.55,
+      "min": 0,
+      "max": 1,
+      "step": 0.02,
+      "unit": "",
+      "label": "Share of the course covered"
+    },
+    "cavity": {
+      "value": 0.2,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Snow in normal-map grooves"
+    },
+    "cavityLow": {
+      "value": 0.04,
+      "min": 0.005,
+      "max": 0.3,
+      "step": 0.005,
+      "unit": "",
+      "label": "Groove threshold"
+    },
+    "steepFalloff": {
+      "value": 0.6,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Less snow on steep parts"
+    },
+    "frosting": {
+      "value": 0.1,
+      "min": 0,
+      "max": 0.6,
+      "step": 0.01,
+      "unit": "",
+      "label": "Overall frosting of the slate"
+    },
+    "quality": {
+      "value": 1,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "unit": "",
+      "label": "Quality (0: two noise octaves, cheaper)"
+    },
+    "snowRoughness": {
+      "value": 0.8,
+      "min": 0.2,
+      "max": 1,
+      "step": 0.02,
+      "unit": "",
+      "label": "Snow roughness"
+    }
+  },
+  "cost": "1.2 ms (quality 0: 0.9 ms)",
+  "color": "#f2f6fd",
+  "input": "faces sloped between about 15 and 75 degrees; the roof's texture coordinates (metres along the ridge and up from the eave) when the material has them, else world position; skips glass, panes, water and models"
+}

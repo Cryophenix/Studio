@@ -1,0 +1,42 @@
+{
+  "name": "studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --open",
+    "bake": "node bake/bake.mjs",
+    "look": "node tools/look.mjs",
+    "verify": "node tools/verify.mjs",
+    "shots:serve": "node tools/service.mjs",
+    "worktree-ready": "node tools/worktreeReady.mjs",
+    "merge-agent": "node tools/mergeAgent.mjs",
+    "prop-shot": "node tools/propShot.mjs",
+    "prop-pictures": "node tools/propPictures.mjs",
+    "intake": "node tools/intake.mjs",
+    "regions": "node tools/regions.mjs",
+    "before-after": "node tools/beforeAfter.mjs",
+    "take-download": "node tools/takeDownload.mjs",
+    "plants": "node tools/plants.mjs",
+    "pieces": "node tools/pieces.mjs",
+    "compose": "node tools/compose.mjs",
+    "perf": "node tools/perf.mjs",
+    "same": "node tools/same.mjs",
+    "picture": "node tools/picture.mjs",
+    "sound": "node tools/sound.mjs",
+    "inbox": "node tools/inbox.mjs",
+    "props-pass": "node tools/propsPass.mjs",
+    "showroom": "node tools/showroom.mjs",
+    "bench": "node tools/bench.mjs"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm-springbone": "3.6.0",
+    "jpeg-js": "0.4.4",
+    "ktx2-encoder": "0.6.0",
+    "meshoptimizer": "1.3.0",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1",
+    "vite": "^8.3.8"
+  }
+}

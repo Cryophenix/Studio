@@ -1,0 +1,17 @@
+{
+  "id": "crystals",
+  "label": "Grown crystals",
+  "family": "scene",
+  "group": "things",
+  "default": true,
+  "live": false,
+  "order": 9,
+  "needs": [
+    "props"
+  ],
+  "plugs": {
+    "scene": "crystals/hold.js: the crystals a bake lists, grown from their recipes (the crystal switch picks their material)",
+    "see-through": "at crystal=full, drawn first among the see-through things, reading the copy of the picture bent at their facets (crystals/look.js, looks.json copy)"
+  },
+  "cost": ""
+}

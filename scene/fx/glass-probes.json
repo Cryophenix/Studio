@@ -1,0 +1,17 @@
+{
+  "id": "glass-probes",
+  "family": "light",
+  "group": "glass",
+  "label": "What stands round each dome, caught once for its glass to reflect",
+  "order": 3,
+  "plugs": { "sky": "once the sky's map is drawn and before the scene: finds the domes (clusters of lattice panes) and, for the two nearest the eye, draws the scene from each dome's centre into a cube map, without the lattices and with the sky centred there, one face a frame, once the meshes in the scene have stayed the same for quiet seconds, and again after they change; a dome's glass reads its cube map through glass-surround at level 2 once its six faces are drawn" },
+  "params": {
+    "size": {"value": 256, "min": 32, "max": 512, "step": 32, "unit": "px a face", "label": "Cube map size (memory: 4.2 MB a dome at 256, 17 MB at 512)"},
+    "near": {"value": 0.5, "min": 0.05, "max": 10, "step": 0.05, "unit": "m", "label": "Nearest thing caught"},
+    "far": {"value": 300, "min": 50, "max": 3000, "step": 10, "unit": "m", "label": "Farthest thing caught (cost)"},
+    "keep": {"value": 6, "min": 2, "max": 8, "step": 1, "unit": "domes", "label": "Cube maps kept (memory)"},
+    "quiet": {"value": 1, "min": 0, "max": 10, "step": 0.5, "unit": "s", "label": "Seconds the scene stays unchanged before a dome is caught again (cost while models arrive)"}
+  },
+  "input": "The scene as drawn (props, crowd, sky and its effects included), the meshes carrying paneTilt (the panes of bake/kinds/lattice.js, hidden while caught) and the eye; one draw of the scene a frame while a dome is caught",
+  "cost": "nothing on a frame that catches no face; a face is one drawing of the scene within 300 m at 256 px, one a frame, twelve frames for the two domes nearest the eye once the models have stopped arriving for a second, when the eye comes nearest another dome, and after the meshes in the scene change; 4.2 MB of graphics memory a dome with its mipmaps, 6 kept. Until card 138 both domes were caught whole within one frame at every change: in the whole Hold, twelve more drawings of the Hold in every frame a model group arrived"
+}

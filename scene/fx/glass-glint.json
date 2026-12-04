@@ -1,0 +1,20 @@
+{
+  "id": "glass-glint",
+  "family": "surface",
+  "group": "glass",
+  "label": "The sun glinting on panes",
+  "order": 8,
+  "needs": ["glass"],
+  "params": {
+    "level": {"value": 2, "min": 1, "max": 2, "step": 1, "unit": "", "label": "Level (1: a glint where a pane mirrors the sun; 2: and sparks on the glass around it)"},
+    "colour": {"type": "colour", "value": "#fff4e4", "label": "Glint colour"},
+    "strength": {"value": 9, "min": 0, "max": 40, "step": 0.5, "unit": "x", "label": "Strength"},
+    "sharp": {"value": 2600, "min": 100, "max": 20000, "step": 100, "unit": "power", "label": "Tightness of the glint"},
+    "soft": {"value": 160, "min": 10, "max": 2000, "step": 10, "unit": "power", "label": "Tightness of the sheen round it"},
+    "sheen": {"value": 0.05, "min": 0, "max": 1, "step": 0.01, "unit": "x", "label": "Sheen round the glint"},
+    "sparkle": {"value": 1.4, "min": 0, "max": 6, "step": 0.1, "unit": "x", "label": "Sparks on the glass (level 2)"},
+    "grain": {"value": 0.12, "min": 0.02, "max": 1, "step": 0.01, "unit": "m", "label": "Size of a spark (level 2)"}
+  },
+  "input": "The glass layers after glass.js: the reflected direction of the eye (glassBounce, after pane-tilt), the reflection share, the pane mask, and the sun's direction of scene/sunlight.js; added as light, so clear glass shows it at full strength.",
+  "cost": "within the noise of perf on the shot service at either level, 0 draws"
+}

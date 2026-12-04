@@ -1,0 +1,18 @@
+{
+  "id": "water",
+  "label": "Water",
+  "family": "surface",
+  "group": "glass",
+  "default": true,
+  "live": false,
+  "order": 5,
+  "plugs": { "scene": "scene/water.js: the water shader with ripples, foam and reflections; off, water is a flat sheet of its colour" },
+  "cost": "",
+  "params": {
+    "colour": {
+      "value": "#2e5f82",
+      "type": "colour",
+      "label": "Flat colour, when the water shader is off"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "label": "Shapes",
+  "note": "The built shapes in their flat colours under the sun and the sky: no textures, glass, water shader, shadows, props or people, for layout and reach work.",
+  "switches": {
+    "fx": "-textures,-glass,-panes,-water,-shadows,-props"
+  }
+}

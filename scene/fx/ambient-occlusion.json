@@ -1,0 +1,21 @@
+{
+  "id": "ambient-occlusion",
+  "family": "frame",
+  "group": "light",
+  "depth": true,
+  "label": "Contact darkening and closed-space shade",
+  "order": 10,
+  "params": {
+    "radius": {"value": 1.6, "min": 0.1, "max": 6, "step": 0.05, "unit": "m", "label": "Reach"},
+    "wideRadius": {"value": 6, "min": 1, "max": 20, "step": 0.1, "unit": "m", "label": "Wide reach (closed spaces)"},
+    "strength": {"value": 0.75, "min": 0, "max": 2, "step": 0.01, "unit": "x", "label": "Contact strength"},
+    "wideStrength": {"value": 0.25, "min": 0, "max": 2, "step": 0.01, "unit": "x", "label": "Closed-space strength"},
+    "litProtect": {"value": 0.45, "min": 0, "max": 1, "step": 0.01, "unit": "", "label": "Spare sunlit pixels"},
+    "tint": {"type": "colour", "value": "#8a93b0", "label": "Colour of the darkening"},
+    "samples": {"value": 16, "min": 4, "max": 32, "step": 1, "unit": "per pixel", "label": "Samples (cost)"},
+    "resolution": {"value": 0.5, "min": 0.5, "max": 1, "step": 0.5, "unit": "x screen", "label": "Resolution (cost; 0.5 is a quarter of the pixels, brought back to full size along the depth)"},
+    "maxDistance": {"value": 400, "min": 50, "max": 3000, "step": 10, "unit": "m", "label": "Fade out beyond"}
+  },
+  "input": "depth of the drawn frame and the camera; view depth is read once into a small target at its resolution, the shade is worked out and blurred there, and applied in the frame chain's one pass over the screen",
+  "cost": "14.5 ms at 1600x900 on Intel UHD Graphics (ANGLE D3D11), scene alone 41 ms a frame at full resolution, 16 samples, two reaches; 2.9 ms with resolution 0.5 and samples 8"
+}

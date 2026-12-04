@@ -1,0 +1,220 @@
+{
+ "looks": {
+  "ice": {
+   "ior": 1.31,
+   "refraction": { "on": true, "thickness": 0.6 },
+   "absorption": {
+    "on": true,
+    "distance": 0.5,
+    "sizeRef": 1.0,
+    "sizePower": 0.75,
+    "scatter": 0.22,
+    "baseTint": 0.3,
+    "rootDeep": 1.5,
+    "edge": 1.0
+   },
+   "frost": { "on": true, "roughness": 0.85, "opacity": 0.92, "color": "#f3fbff", "noise": 9.0, "face": 0.1, "crease": 0.5 },
+   "glow": { "on": true, "strength": 0.9, "color": "#9fe0ff", "heartPower": 2.0 },
+   "dispersion": { "on": true, "strength": 4.5 },
+   "bevel": { "on": true, "round": 0.35, "frost": 1.0 },
+   "facets": { "on": true, "deep": 2.4, "pale": 0.5, "sheen": 0.15 },
+   "inner": { "on": true, "strength": 0.25, "roughness": 0.15 },
+   "veils": { "on": true, "strength": 0.22, "scale": 3.0, "streaks": 0.7, "streakScale": 22.0 },
+   "roughness": 0.1,
+   "specular": 1.0,
+   "envIntensity": 1.0,
+   "shadowDensity": 0.56,
+   "cracks": { "on": true, "strength": 0.9, "scale": 7.0, "depth": 0.25 },
+   "sparkle": { "on": true, "strength": 7.0, "scale": 160.0, "density": 0.3 },
+   "craze": { "on": true, "strength": 0.4, "scale": 9.0 },
+   "milk": { "on": true, "strength": 0.55, "scale": 3.2 },
+   "copy": { "share": 0.8, "bend": 0.5 },
+   "specularMax": 5
+  },
+  "gem": {
+   "ior": 1.31,
+   "refraction": { "on": true, "thickness": 1.6 },
+   "absorption": {
+    "on": true,
+    "distance": 0.5,
+    "sizeRef": 1.0,
+    "sizePower": 0.75,
+    "scatter": 0.03,
+    "baseTint": 0.6,
+    "rootDeep": 1.2,
+    "edge": 0.2
+   },
+   "frost": { "on": true, "roughness": 0.85, "opacity": 0.5, "color": "#f3fbff", "noise": 9.0, "face": 0.03, "crease": 0.25 },
+   "glow": { "on": true, "strength": 0.35, "color": "#ffffff", "heartPower": 1.5, "tint": 1.0 },
+   "dispersion": { "on": true, "strength": 5.0 },
+   "bevel": { "on": true, "round": 0.35, "frost": 0.3 },
+   "facets": { "on": true, "deep": 2.0, "pale": 0.45, "sheen": 0.1 },
+   "inner": { "on": true, "strength": 0.7, "roughness": 0.08 },
+   "veils": { "on": true, "strength": 0.06, "scale": 3.0, "streaks": 0.6, "streakScale": 22.0 },
+   "roughness": 0.04,
+   "specular": 1.4,
+   "envIntensity": 1.0,
+   "shadowDensity": 0.4,
+   "cracks": { "on": true, "strength": 0.35, "scale": 7.0, "depth": 0.25 },
+   "sparkle": { "on": true, "strength": 7.0, "scale": 160.0, "density": 0.3 },
+   "craze": { "on": true, "strength": 0.15, "scale": 9.0 },
+   "milk": { "on": true, "strength": 0.05, "scale": 3.2 },
+   "copy": { "share": 0.8, "bend": 0.5 },
+   "specularMax": 6,
+   "label": "gem: clear jewel, coloured by its thickness, the sky and what stands behind seen through it"
+  }
+ },
+ "tints": {
+  "clear": {
+   "label": "water-clear",
+   "heart": "#d6f0fb",
+   "tip": "#ffffff",
+   "density": 0.35,
+   "frost": 0.0,
+   "glow": 0.5,
+   "ior": 1.31,
+   "milk": 0.15
+  },
+  "frostBlueTips": {
+   "label": "frost-blue tips",
+   "heart": "#8fd0f6",
+   "tip": "#2fa8f0",
+   "density": 0.7,
+   "frost": 0.0,
+   "frostTips": 0.75,
+   "glow": 1.0,
+   "ior": 1.31
+  },
+  "milkyFrost": {
+   "label": "milky frost",
+   "heart": "#cfeaf8",
+   "tip": "#f4fbff",
+   "density": 0.8,
+   "frost": 0.62,
+   "glow": 0.8,
+   "ior": 1.31,
+   "milk": 1.2
+  },
+  "paleBlue": {
+   "label": "pale blue",
+   "heart": "#1a98ee",
+   "tip": "#d6f1ff",
+   "density": 2.0,
+   "frost": 0.0,
+   "glow": 1.0,
+   "ior": 1.31
+  },
+  "sapphire": {
+   "label": "deep sapphire",
+   "heart": "#0d3cb0",
+   "tip": "#9fc0ff",
+   "density": 2.6,
+   "frost": 0.0,
+   "glow": 1.3,
+   "ior": 1.6
+  },
+  "violet": {
+   "label": "pale violet",
+   "heart": "#9478e6",
+   "tip": "#eee6ff",
+   "density": 1.3,
+   "frost": 0.0,
+   "glow": 1.0,
+   "ior": 1.45
+  },
+  "silver": {
+   "label": "silver ice",
+   "heart": "#b9d6ea",
+   "tip": "#f4faff",
+   "density": 0.8,
+   "frost": 0.12,
+   "glow": 0.8,
+   "ior": 1.31,
+   "milk": 0.7
+  },
+  "deepSapphire": {
+   "label": "deep sapphire core, frosted tips",
+   "heart": "#1a4cf2",
+   "tip": "#7fb0ff",
+   "density": 2.0,
+   "frost": 0.0,
+   "frostTips": 0.2,
+   "glow": 1.1,
+   "ior": 1.6,
+   "milk": 0.2,
+   "look": "gem"
+  },
+  "deepTeal": {
+   "label": "deep teal core, frosted tips",
+   "heart": "#05b8d8",
+   "tip": "#7ce6f4",
+   "density": 2.0,
+   "frost": 0.0,
+   "frostTips": 0.2,
+   "glow": 1.1,
+   "ior": 1.5,
+   "milk": 0.2,
+   "look": "gem"
+  },
+  "ruby": {
+   "label": "ruby",
+   "heart": "#e81838",
+   "tip": "#ff8ea2",
+   "density": 2.0,
+   "frost": 0.0,
+   "frostTips": 0.2,
+   "glow": 1.0,
+   "ior": 1.7,
+   "milk": 0.15,
+   "look": "gem"
+  },
+  "emerald": {
+   "label": "emerald",
+   "heart": "#14c85e",
+   "tip": "#86eaae",
+   "density": 2.0,
+   "frost": 0.0,
+   "frostTips": 0.2,
+   "glow": 1.0,
+   "ior": 1.58,
+   "milk": 0.15,
+   "look": "gem"
+  },
+  "topaz": {
+   "label": "topaz",
+   "heart": "#f29008",
+   "tip": "#ffcc66",
+   "density": 2.0,
+   "frost": 0.0,
+   "frostTips": 0.2,
+   "glow": 1.0,
+   "ior": 1.62,
+   "milk": 0.15,
+   "look": "gem"
+  },
+  "amethyst": {
+   "label": "amethyst",
+   "heart": "#9a34ec",
+   "tip": "#c9a0ff",
+   "density": 2.0,
+   "frost": 0.0,
+   "frostTips": 0.2,
+   "glow": 1.0,
+   "ior": 1.54,
+   "milk": 0.15,
+   "look": "gem"
+  },
+  "rose": {
+   "label": "rose",
+   "heart": "#ec3a9c",
+   "tip": "#ff92cc",
+   "density": 2.0,
+   "frost": 0.0,
+   "frostTips": 0.2,
+   "glow": 1.0,
+   "ior": 1.55,
+   "milk": 0.15,
+   "look": "gem"
+  }
+ }
+}

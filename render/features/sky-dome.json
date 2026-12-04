@@ -1,0 +1,10 @@
+{
+  "id": "sky-dome",
+  "label": "Sky",
+  "family": "light",
+  "group": "light",
+  "default": true,
+  "order": 0,
+  "plugs": { "sky": "live/sky.js: a dome round the camera, drawn after the scene" },
+  "cost": ""
+}

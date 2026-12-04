@@ -1,0 +1,28 @@
+{
+  "id": "fog",
+  "label": "Fog",
+  "family": "light",
+  "group": "light",
+  "default": true,
+  "order": 0,
+  "plugs": { "scene": "live/sky.js: three.js fog in the horizon colour" },
+  "cost": "",
+  "params": {
+    "near": {
+      "value": 200,
+      "min": 0,
+      "max": 2000,
+      "step": 10,
+      "unit": "m",
+      "label": "Starts at"
+    },
+    "far": {
+      "value": 2400,
+      "min": 200,
+      "max": 9000,
+      "step": 50,
+      "unit": "m",
+      "label": "Whole at"
+    }
+  }
+}

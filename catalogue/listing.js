@@ -1,0 +1,26 @@
+import { Catalogue } from './asset.js';
+
+const HERE = import.meta.url;
+const API = new URL('../api/props/', HERE);
+
+export const designFile = (path) => new URL(`file/${path}`, API).href;
+export const deskUrl = (path) => new URL(path, API).href;
+
+const REGIONS = new URL('../baked/regions.json', HERE);
+
+export async function readListing({ cuts = 'baked' } = {}) {
+  const [response, regions] = await Promise.all([fetch(deskUrl('listing')), fetch(REGIONS, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))]);
+  if (!response.ok) throw new Error(`listing: HTTP ${response.status}`);
+  const listing = await response.json();
+  return { ...listing, catalogue: new Catalogue(listing.notes, listing.unreadable ?? [], cuts === 'written' ? listing.regions ?? {} : regions) };
+}
+
+let first = null;
+
+export function catalogue() {
+  first ??= readListing().then(({ catalogue: read }) => read, (error) => {
+    console.warn('no catalogue listing: every asset is drawn as its stand-in', error);
+    return new Catalogue();
+  });
+  return first;
+}

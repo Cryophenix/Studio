@@ -1,0 +1,121 @@
+import { rmSync, unlinkSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { REPO, WORKTREE } from './checkout.mjs';
+import { fileName } from './files.mjs';
+import { crop, readPng, relabel, writePng } from './png.mjs';
+import { GAP, PAGE_TIMEOUT_MS, contactSheet, shoot } from './shoot.mjs';
+import { WORKTREE_VIEWS } from './service.mjs';
+import { ASPECT, ASSET_VIEW, GAME_PATH } from './views.mjs';
+
+export const LIVE = 'studio/live/';
+export const LIVE_HIDDEN_UI = '.bar,.note,#map,#status,#fx,#guard{display:none!important}';
+const READY = 'drawnFrames';
+const PAGE_HIDDEN_UI = '.app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}.app>aside,#panelToggle,.bar,.tools,.note,#status,#view .tags{display:none!important}.stage{height:100vh!important}';
+const SHEET_WIDTH = 1600;
+const CELL_WIDTH = 800;
+
+const sheetSlug = (words) => fileName(words, 'look');
+
+function layoutOf(options, count) {
+  const columns = Math.max(1, Math.min(count, options.columns ?? 3));
+  const [width, height] = options.size ?? [Math.min(CELL_WIDTH, Math.floor((SHEET_WIDTH - GAP * (columns - 1)) / columns)), 0];
+  const shot = { width, height: height || Math.round(width * ASPECT) };
+  const cellWidth = Math.min(shot.width, Math.floor((SHEET_WIDTH - GAP * (columns - 1)) / columns));
+  const cell = { width: cellWidth, height: Math.round((shot.height * cellWidth) / shot.width) };
+  return { columns, shot, cell };
+}
+
+function sheetName(options, views) {
+  const first = options.views[0];
+  if (options.name) return sheetSlug(options.name);
+  const asset = options.views.find((view) => view.startsWith(ASSET_VIEW));
+  if (asset) return sheetSlug(`asset ${asset.slice(ASSET_VIEW.length)}${options.scene ? ` ${options.scene}` : ''}`);
+  return sheetSlug(views[0].name);
+}
+
+function sheetsOf(options, views) {
+  const name = sheetName(options, views);
+  const per = options.per ?? (WORKTREE ? WORKTREE_VIEWS : views.length);
+  if (views.length <= per) return [{ views, sheet: name }];
+  return Array.from({ length: Math.ceil(views.length / per) }, (_, k) => ({ views: views.slice(k * per, (k + 1) * per), sheet: `${name}-${k + 1}` }));
+}
+
+function sheetRequests(options, { views, sheet }, query) {
+  const grid = layoutOf(options, views.length);
+  const paths = [...new Set(views.map((view) => view.path))];
+  const parted = paths.length > 1;
+  const parts = paths.map((path, p) => {
+    const live = path === LIVE;
+    const at = views.flatMap((view, i) => (view.path === path ? [i] : []));
+    const request = {
+      root: REPO,
+      path,
+      views: at.map((i) => ({ name: views[i].name, hash: views[i].hash, ...(views[i].query && { query: views[i].query }) })),
+      size: grid.shot,
+      cell: grid.cell,
+      columns: parted ? 1 : grid.columns,
+      ready: READY,
+      facts: 'shotFacts',
+      hide: live ? LIVE_HIDDEN_UI : path === GAME_PATH ? '' : PAGE_HIDDEN_UI,
+      sheet: parted ? `${sheet}--part-${p + 1}` : sheet,
+      timeoutMs: options.timeoutMs ?? PAGE_TIMEOUT_MS,
+      ...(live && query && { query }),
+    };
+    return { request, at };
+  });
+  return { views, grid, sheet, parts };
+}
+
+function stitch({ views, grid, sheet, parts }, replies) {
+  const images = [], shot = [];
+  parts.forEach(({ request, at }, p) => {
+    const strip = readPng(replies[p].sheet);
+    unlinkSync(replies[p].sheet);
+    at.forEach((i, k) => {
+      const cell = crop(strip, 0, k * (grid.cell.height + GAP), grid.cell.width, grid.cell.height);
+      images[i] = relabel(cell, `${k + 1} ${request.views[k].name}`, `${i + 1} ${views[i].name}`);
+      shot[i] = replies[p].views[k];
+    });
+  });
+  const file = join(dirname(replies[0].sheet), `${sheet}.png`);
+  writePng(file, contactSheet(images, grid.columns, grid.cell));
+  const retried = replies.map((reply) => reply.retried).filter(Boolean).join(' | ');
+  return { sheet: file, views: shot, errors: [], ms: Math.max(...replies.map((reply) => reply.ms)), readyMs: Math.min(...replies.map((reply) => reply.readyMs)), ...(retried && { retried }) };
+}
+
+async function shootAll(plan) {
+  const replies = await Promise.all(plan.parts.map(({ request }) => shoot(request)));
+  const errors = replies.flatMap((reply) => reply.errors);
+  if (errors.length) {
+    if (replies.length > 1) for (const reply of replies) if (reply.sheet) rmSync(reply.sheet, { force: true });
+    return { errors, views: replies.flatMap((reply) => reply.views), ms: 0, readyMs: 0 };
+  }
+  return replies.length === 1 ? replies[0] : stitch(plan, replies);
+}
+
+const counted = (counts) => Object.entries(counts ?? {}).map(([kind, n]) => `${kind} ${n}`).join(', ');
+const arrivals = (facts) => (counted(facts?.afterReady) ? `  ARRIVED AFTER READY: ${counted(facts.afterReady)}` : '');
+
+async function lookSheet(options, wanted, query, log) {
+  const began = Date.now();
+  const reply = await shootAll(sheetRequests(options, wanted, query));
+  reply.views.forEach((view, i) => log(`${i + 1}  ${view.name}${view.hash ? `  #${view.hash}` : ''}${arrivals(view.facts)}`));
+  if (reply.retried) log(`   tried twice; the first try failed: ${reply.retried}`);
+  if (reply.errors.length) throw new Error(reply.errors.join(' | '));
+  const seconds = (ms) => (ms / 1000).toFixed(1);
+  const waited = Date.now() - began - reply.ms;
+  log(`sheet ${relative(process.cwd(), reply.sheet).split('\\').join('/')}  (${reply.views.length} views, ${seconds(Date.now() - began)} s, first view ${seconds(waited + reply.readyMs)} s)`);
+  return reply.sheet;
+}
+
+
+export function shotAspect(options) {
+  const { shot } = layoutOf(options, 1);
+  return shot.width / shot.height;
+}
+
+export async function shootSheets(options, views, query, log) {
+  const sheets = [];
+  for (const wanted of sheetsOf(options, views)) sheets.push(await lookSheet(options, wanted, query, log));
+  return sheets;
+}

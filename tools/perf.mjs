@@ -1,0 +1,346 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import { join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { writeJsonAtomic } from './atomic.mjs';
+import { HOST, SERVICE_PORT } from './browser.mjs';
+import { REPO, SHOTS } from './checkout.mjs';
+import { flag, listOf, millisecondsOf, need, numberAs, readCommand } from './cli.mjs';
+import { fileName, readJson } from './files.mjs';
+import { SWITCH_FLAGS, fixedWords, fxWords, lightestOf, liveWords, profileOf, switchAddress, switchOptions, viewsOfScene } from './look.mjs';
+import { LIVE, LIVE_HIDDEN_UI } from './sheets.mjs';
+import { PAGE_TIMEOUT_MS, shoot } from './shoot.mjs';
+import { PAGE_VIEW, liveViews } from './views.mjs';
+
+const READY = 'perfMeasured';
+const FACTS = 'perfFacts';
+const SIZE = [800, 500];
+const BUDGET_S = 20;
+const LOAD_ALLOWANCE_S = 240;
+const OVERRUN = 1.5;
+const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
+const CARDS = [[/nvidia|geforce|rtx|quadro/i, 'the NVIDIA card'], [/radeon|amd/i, 'the AMD card'], [/intel/i, 'the integrated Intel card']];
+const COSTS = join(SHOTS, 'costs.json');
+const STEP_FEATURES = { shadows: 'shadows' };
+const round = (v, k = 10) => Math.round(v * k) / k;
+const fine = (v) => round(v, 100);
+const LARGEST_SHOWN = 6;
+const CARD_QUERY = ['temperature.gpu', 'power.draw', 'utilization.gpu', 'clocks.gr'];
+const CARD_LIMITS = { hotC: 80, watts: 120, wattSamples: 2, falseWatts: 250 };
+const CARD_EVERY_MS = 500;
+
+const PERF = {
+  name: 'perf',
+  usage: `usage: pnpm perf -- <view>... [flags]
+  <view>  views of the scene page as look takes them (a saved camera's path or name, <path>/*, x,y,level,heading,pitch in --scene); page: views are refused`,
+  flags: [
+    flag('--scene <id>', 'the scene of design/scenes the raw views stand in; alone, its cameras'),
+    flag('--profile <a,b>', 'the profiles measured, each on a page of its own, so each has its own bytes fetched and time to a first picture (default plain, or as look picks one for --fx)', { key: 'profiles', as: listOf }),
+    flag('--fx <list>', "one more set measured on the first profile's page: its features changed by these words, as look's --fx takes them; words naming features fixed when the page opens apply to every page"),
+    flag('--name <name>', 'the run written, studio/shots/perf-<name>.json (default from the scene or the first view)'),
+    flag('--against <older perf json>', 'prints every number beside the same number of an older run (studio/shots/perf-<name>.json), as a difference and a share', { as: (text) => need(resolve(text), existsSync, `finds no older run ${resolve(text)}`) }),
+    ...SWITCH_FLAGS,
+    flag('--size <WxH>', 'pixels of one view (default 800x500)', { as: (text) => need(text.split('x').map(Number), (size) => size.length === 2 && size.every((n) => n > 0), 'takes WxH') }),
+    flag('--budget <seconds>', 'seconds one set may take, the switching off of each feature included, before it records "over budget" and moves on (default 20)', { as: numberAs('takes seconds per set of effects', (n) => n > 0) }),
+    flag('--walk <seconds>', 'walks the page instead of measuring features: half the time forward and turning, half standing still, counting the screen frames and the frames drawn per second, and reads the NVIDIA card with nvidia-smi meanwhile (temperature, watts, load, clock); stops the shot service if the card passes --card-limit', { as: numberAs('takes seconds', (n) => n > 0) }),
+    flag('--card-limit <C,W>', 'temperature and watts at which --walk stops the shot service at once (default 80,120); watts must be read twice in a row, because nvidia-smi gives a lone false reading now and then (588 W once, left out of the averages)', { as: (text) => need(text.split(',').map(Number), (pair) => pair.length === 2 && pair.every((n) => n > 0), 'takes C,W') }),
+    flag('--timeout <seconds>', 'seconds the whole measure may take (default the page load allowance plus the budget of every set)', { key: 'timeoutMs', as: millisecondsOf }),
+  ],
+  notes: `per profile: the bytes fetched and the time to a first picture; per view and per set: what each step of the frame costs, and what the frame gains when each feature drawn is switched off alone;
+a profile's budgetMs is checked against its frame time. Writes studio/shots/perf-<name>.json and prints its table, and keeps each feature's latest measured cost in studio/shots/costs.json for the Effects panel; the pictures of the views go to studio/shots/perf-<name>-<profile>.png`,
+  check: checkPerf,
+};
+
+function checkPerf(options) {
+  options.views = viewsOfScene(options);
+  if (!options.views.length) throw new Error('give a view');
+  const pages = options.views.filter((view) => view.startsWith(PAGE_VIEW));
+  if (pages.length) throw new Error(`perf measures the scene page only; ${pages.join(', ')} is a page: look shoots pages`);
+  if (!options.profiles && options.fx) {
+    const lightest = lightestOf(options.fx);
+    if (lightest.profile) Object.assign(options, { profiles: [lightest.profile], fx: lightest.fx, chosen: lightest.chosen });
+  }
+  options.profiles ??= ['plain'];
+  for (const name of options.profiles) profileOf(name);
+  return switchOptions(options);
+}
+
+function pagesOf(options) {
+  return options.profiles.map((name, k) => {
+    const profile = profileOf(name);
+    const sets = [{ name, words: liveWords(profile.switches.fx), budgetMs: profile.budgetMs ?? null }];
+    if (options.fx && !k) sets.push({ name: `fx ${options.fx}`, words: liveWords([profile.switches.fx, options.fx].filter(Boolean).join(',')), budgetMs: null });
+    return { profile: name, sets };
+  });
+}
+
+function request(options, { profile, sets }, name) {
+  const views = liveViews(options.views, { scene: options.scene });
+  const [width, height] = options.size ?? SIZE;
+  const address = switchAddress({ ...options, profile: profile === 'plain' ? undefined : profile, fx: fixedWords(fxWords(options)) || undefined, standIns: false, lodOff: false, show: undefined });
+  const flags = address.hash;
+  const budget = options.budget ?? BUDGET_S;
+  const query = [address.query, `perf=${encodeURIComponent(JSON.stringify(sets))}`, `perfBudget=${budget}`, options.walk && `perfWalk=${options.walk}`, `run=${Date.now()}`].filter(Boolean).join('&');
+  return {
+    root: REPO,
+    path: LIVE,
+    query,
+    views: views.map((view) => ({ name: view.name, hash: `${view.hash}&${flags}`, query: `scene=${view.scene}&${query}` })),
+    size: { width, height },
+    columns: Math.min(3, views.length),
+    ready: READY,
+    facts: FACTS,
+    hide: LIVE_HIDDEN_UI,
+    sheet: `perf-${name}-${profile}`,
+    timeoutMs: options.timeoutMs ?? Math.round((Math.max(PAGE_TIMEOUT_MS / 1000, LOAD_ALLOWANCE_S) + (options.walk ? views.length * options.walk : estimate(views.length, sets.length, budget))) * 1000),
+  };
+}
+
+const estimate = (views, sets, budget) => views * (sets + 1) * budget * OVERRUN;
+
+const shown = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 2));
+const signed = (v) => `${v > 0 ? '+' : ''}${shown(v)}`;
+const share = (now, was) => (was ? `${signed(Math.round(((now - was) / Math.abs(was)) * 100))}%` : now ? 'new' : '0%');
+const against = (now, was) => (was === undefined || shown(now) === shown(was) ? shown(now) : `${shown(now)} (${signed(now - was)}, ${share(now, was)})`);
+const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
+const sum = (list, key) => list.reduce((total, item) => total + item[key], 0);
+
+function table(header, rows) {
+  const widths = header.map((h, c) => Math.max(h.length, ...rows.map((r) => r[c].length)));
+  const line = (cells) => cells.map((cell, c) => (c ? cell.padStart(widths[c]) : cell.padEnd(widths[c]))).join('  ');
+  return [line(header), ...rows.map(line)].map((row) => `  ${row}`).join('\n');
+}
+
+function cardLine(run) {
+  const card = CARDS.find(([pattern]) => pattern.test(run.gpu))?.[1] ?? 'an unknown card';
+  const software = SOFTWARE.test(run.gpu);
+  const timer = run.timer === 'gpu' ? 'each step timed by the graphics card (GPU timer queries)' : 'each step timed on the CPU, waiting for the card with gl.finish: this browser gives no GPU timer query';
+  return `${run.views.length} views at ${run.size.join('x')}; drawn by ${software ? 'software' : card}: ${run.gpu}; ${timer}${software || run.timer !== 'gpu' ? '; compare only two runs on the same machine' : ''}; counts hold anywhere`;
+}
+
+function loadLines({ profile, ...load }, older) {
+  const was = (name) => older?.phases.find((p) => p.name === name)?.ms;
+  const phases = load.phases.map(({ name, ms, times }) => `${name} ${against(ms, was(name))}${times > 1 ? ` (${times} times)` : ''}`).join(' | ');
+  const total = (facts, key) => Object.values(facts[key]).reduce((a, b) => a + b, 0);
+  const fetched = Object.entries(load.bytes).filter(([, bytes]) => bytes).map(([kind, bytes]) => `${kind} ${mb(bytes)} (${load.files[kind]})`).join(', ');
+  return [
+    `${profile}: fetched ${against(round(total(load, 'bytes') / 1048576), older && round(total(older, 'bytes') / 1048576))} MB in ${total(load, 'files')} files, first picture at ${load.firstPictureMs === null ? 'none drawn' : `${against(load.firstPictureMs, older?.firstPictureMs ?? undefined)} ms`}`,
+    `  fetched: ${fetched}; JS heap ${load.heapMB === null ? 'not given' : `${against(load.heapMB, older?.heapMB)} MB`}`,
+    `  load ms: ${phases} | ready ${against(load.readyMs, older?.readyMs)}`,
+    ...longFrameLines(load.longFrames ?? []),
+    `  largest: ${load.largest.slice(0, LARGEST_SHOWN).map(({ file, bytes }) => `${file.split('/').slice(-2).join('/')} ${mb(bytes)}`).join(', ')}`,
+  ];
+}
+
+function longFrameLines(frames) {
+  if (!frames.length) return ['  no frame over 50 ms before the measure began'];
+  const gl = (spent) => Object.entries(spent).map(([kind, { n, ms, mb }]) => `${kind} ${shown(ms)} ms/${n}${mb ? `/${shown(mb)} MB` : ''}`).join(', ');
+  const line = (f) => `    ${(f.at / 1000).toFixed(1)}  ${shown(f.ms)}  ${gl(f.gl) || '-'}  | ${f.work.join('; ') || '-'}  | ${f.scripts.join('; ') || '-'}${f.heapDropMB ? `  | gc ${shown(f.heapDropMB)} MB` : ''}${f.graphicsMB ? `  | graphics ${shown(f.graphicsMB)} MB` : ''}`;
+  const sampled = (f) => (f.self ? [`      self: ${f.self.join('; ')}`, `      own: ${f.own.join('; ')}`] : []);
+  return [`  frames over 50 ms (${frames.length} longest, in order): at s, ms, gl calls, measures under way, scripts, heap freed; sampled: self time, own code on the stack`, ...frames.flatMap((f) => [line(f), ...sampled(f)])];
+}
+
+function sceneLine(scene, older) {
+  const of = (key, scale = 1) => against(scene[key] / scale, older ? older[key] / scale : undefined);
+  return `scene: ${of('meshes')} meshes, ${of('visibleMeshes')} visible; ${of('geometries')} geometries, ${of('textures')} textures; ${of('trianglesInMemory', 1000)} ktris in memory, ${of('trianglesWithCopies', 1000)} ktris with model copies; ${scene.modelParts} model parts${scene.modelFailures.length ? `, failed: ${scene.modelFailures.join('; ')}` : ''}${scene.graphics ? `
+  graphics memory: ${against(scene.graphics.totalMB, older?.graphics?.totalMB)} MB (peak ${scene.graphics.peakMB}; textures ${scene.graphics.texturesMB}, render buffers ${scene.graphics.renderbuffersMB}, vertex buffers ${scene.graphics.buffersMB}, canvas ${scene.graphics.canvasMB}); largest: ${scene.graphics.largest.join(', ')}` : ''}`;
+}
+
+function stepRows(set, was) {
+  const { moving, still } = set.steps;
+  const drew = (s) => s.draws || s.pixels;
+  const names = [...new Set([...moving, ...still].filter(drew).map(({ step }) => step))];
+  const rows = names.map((step) => {
+    const now = moving.find((s) => s.step === step), calm = still.find((s) => s.step === step), old = was?.steps.moving.find((s) => s.step === step), oldCalm = was?.steps.still.find((s) => s.step === step);
+    const counts = now ?? calm;
+    return [step, now ? against(now.ms, old?.ms) : '-', calm ? against(calm.ms, oldCalm?.ms) : '-', shown(counts.draws), shown(counts.triangles / 1000), shown(counts.pixels / 1e6)];
+  });
+  const total = (list, oldList, key) => against(sum(list, key), oldList ? sum(oldList, key) : undefined);
+  rows.push(['all steps', total(moving, was?.steps.moving, 'ms'), total(still, was?.steps.still, 'ms'), shown(sum(moving, 'draws')), shown(sum(moving, 'triangles') / 1000), shown(sum(moving, 'pixels') / 1e6)]);
+  return rows;
+}
+
+function budgetWords(set) {
+  if (!set.budgetMs) return '';
+  const over = set.frame.moving.ms - set.budgetMs;
+  return over > 0 ? `; OVER its budget of ${shown(set.budgetMs)} ms by ${shown(over)} ms` : `; within its budget of ${shown(set.budgetMs)} ms`;
+}
+
+function gainRows(set, was) {
+  return set.gains.filter((gain) => !gain.fixed && !gain.skipped).sort((a, b) => b.ms - a.ms).map((gain) => {
+    const old = was?.gains.find((g) => g.id === gain.id && !g.fixed && !g.skipped);
+    return [gain.id, against(gain.ms, old?.ms), shown(gain.draws), shown(gain.triangles / 1000), gain.also.join(', ')];
+  });
+}
+
+function setLines(set, was) {
+  const s = set.shaders, f = set.frame;
+  const lines = [
+    `${set.name}${set.words ? ` (fx: ${set.words})` : ''}${set.overBudget ? ' (over its time budget: fewer frames, some features not switched off)' : ''}`,
+    table(['step', 'ms moving', 'ms still', 'draws', 'ktris', 'Mpx'], stepRows(set, was)),
+    `  frame: ${against(f.moving.ms, was?.frame.moving.ms)} ms moving (shadows drawn again), ${against(f.still.ms, was?.frame.still.ms)} ms still, waited for on the CPU${budgetWords(set)}`,
+    `  ${s.programs} programs drawn (${s.programsInMemory} in memory), ${shown(s.fragmentChars / 1000)} kchars of fragment code, ${s.textureLookups} texture lookups; switched on in ${shown(set.switch.ms)} ms, ${set.switch.programs} programs compiled`,
+  ];
+  const rows = gainRows(set, was);
+  if (rows.length) lines.push(table(['switched off alone', 'ms gained', 'draws', 'ktris', 'also off'], rows));
+  const fixed = set.gains.filter((g) => g.fixed).map((g) => g.id), skipped = set.gains.filter((g) => g.skipped).map((g) => g.id);
+  if (fixed.length) lines.push(`  fixed when the page opens, not switched off here: ${fixed.join(', ')}`);
+  if (skipped.length) lines.push(`  not switched off, over the time budget: ${skipped.join(', ')}`);
+  return lines;
+}
+
+export function report(run, older = null) {
+  const out = [cardLine(run)];
+  for (const load of run.loads) out.push(...loadLines(load, older?.loads?.find((l) => l.profile === load.profile)));
+  out.push('steps: each time is the least of the frames timed after a warm-up; ms moving is a frame drawn as the view moves, with the shadows drawn again; the sky is drawn inside the scene, after its opaque things and before its see-through ones; a gain is what all steps take with the feature, measured just before and just after, less what they take without it alone, moving');
+  run.views.forEach((view, i) => {
+    const was = older?.views.find((v) => v.name === view.name);
+    out.push('', `${i + 1}  ${view.name}  #${view.hash}`);
+    for (const set of view.sets) {
+      const old = was?.sets.find((s) => s.name === set.name);
+      out.push(...setLines(set, old));
+      out.push(`  ${sceneLine(set.scene, old?.scene)}`);
+    }
+  });
+  return out.join('\n');
+}
+
+const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+
+function measuredCosts(run) {
+  const seen = new Map();
+  const add = (id, cost) => seen.set(id, [...(seen.get(id) ?? []), cost]);
+  for (const view of run.views) {
+    for (const set of view.sets) {
+      for (const gain of set.gains.filter((g) => !g.fixed && !g.skipped)) add(gain.id, gain);
+      for (const step of set.steps.moving.filter((s) => STEP_FEATURES[s.step] && s.draws)) add(STEP_FEATURES[step.step], step);
+    }
+  }
+  const where = `${run.scene ? `the ${run.scene} scene` : 'the scenes'}, ${run.views.length} view${run.views.length > 1 ? 's' : ''} at ${run.size.join('x')}`;
+  return Object.fromEntries([...seen].map(([id, costs]) => [id, { ms: fine(mean(costs.map((c) => c.ms))), draws: Math.round(mean(costs.map((c) => c.draws))), ktris: round(mean(costs.map((c) => c.triangles)) / 1000), where, gpu: run.gpu, when: run.when }]));
+}
+
+function keepCosts(run) {
+  const kept = existsSync(COSTS) ? readJson(COSTS) : {};
+  writeJsonAtomic(COSTS, { ...kept, ...measuredCosts(run) });
+}
+
+function stopService() {
+  return new Promise((done) => {
+    const ask = httpRequest({ host: HOST, port: SERVICE_PORT, path: '/stop', method: 'POST' }, (reply) => { reply.resume(); reply.on('end', done); });
+    ask.on('error', done);
+    ask.end();
+  });
+}
+
+function watchCard([hotC, watts], log) {
+  const samples = [];
+  let tripped = null, rest = '', overWatts = 0;
+  const reader = spawn('nvidia-smi', [`--query-gpu=${CARD_QUERY.join(',')}`, '--format=csv,noheader,nounits', `-lms=${CARD_EVERY_MS}`], { windowsHide: true });
+  reader.on('error', () => log('no nvidia-smi: the card is not read'));
+  reader.stdout.setEncoding('utf8');
+  reader.stdout.on('data', (chunk) => {
+    const lines = (rest + chunk).split(String.fromCharCode(10));
+    rest = lines.pop();
+    for (const line of lines) {
+      const [c, w, load, mhz] = line.split(',').map(Number);
+      if (![c, w].every(Number.isFinite)) continue;
+      samples.push({ at: Date.now(), c, w, load, mhz });
+      overWatts = w > watts ? overWatts + 1 : 0;
+      if (tripped || (c <= hotC && overWatts < CARD_LIMITS.wattSamples)) continue;
+      tripped = `the card reached ${c} C and ${w} W, past ${hotC} C or ${watts} W: the shot service was stopped`;
+      log(tripped);
+      stopService();
+    }
+  });
+  return { samples, stop: () => { reader.kill(); return tripped; } };
+}
+
+function cardDuring(samples, from, to) {
+  const inside = samples.filter((s) => s.at >= from && s.at <= to && s.w < CARD_LIMITS.falseWatts);
+  if (!inside.length) return null;
+  const avg = (key) => round(inside.reduce((t, s) => t + s[key], 0) / inside.length);
+  const most = (key) => Math.max(...inside.map((s) => s[key]));
+  return { samples: inside.length, wattsAvg: avg('w'), wattsMost: most('w'), tempAvg: avg('c'), tempMost: most('c'), loadAvg: avg('load'), mhzAvg: avg('mhz') };
+}
+
+async function walkPerf(options, log) {
+  const name = fileName(options.name ?? options.scene ?? options.views[0], 'perf');
+  const runs = [];
+  for (const page of pagesOf(options)) {
+    const asked = request(options, page, `${name}-walk`);
+    log(`walk ${page.profile}: ${asked.views.length} views, ${options.walk} s each after the page loads`);
+    const card = watchCard(options.cardLimit ?? [CARD_LIMITS.hotC, CARD_LIMITS.watts], log);
+    const reply = await shoot(asked);
+    const tripped = card.stop();
+    const whole = cardDuring(card.samples, 0, Date.now());
+    if (reply.errors.length) throw new Error([tripped, whole && `card over the whole run: ${shown(whole.wattsAvg)} W (most ${shown(whole.wattsMost)}), ${shown(whole.tempAvg)} C (most ${whole.tempMost}), ${whole.samples} samples`, ...reply.errors].filter(Boolean).join(' | '));
+    const views = reply.views.map((view) => ({ name: view.name, gpu: view.facts.gpu, pixels: view.facts.pixels, loading: cardDuring(card.samples, 0, view.facts.phases[0].from), phases: view.facts.phases.map((phase) => ({ ...phase, card: cardDuring(card.samples, phase.from, phase.to) })) }));
+    runs.push({ profile: page.profile, tripped, views });
+  }
+  const run = { when: new Date().toISOString(), command: process.argv.slice(2).join(' '), walk: options.walk, runs };
+  const file = join(SHOTS, `perf-${name}-walk.json`);
+  writeJsonAtomic(file, run);
+  for (const { profile, views, tripped } of runs) {
+    for (const view of views) {
+      log(`${profile}  ${view.name}  ${view.pixels.join('x')} on ${view.gpu}`);
+      const cardWords = (c) => (c ? `; card ${shown(c.wattsAvg)} W (most ${shown(c.wattsMost)}), ${shown(c.tempAvg)} C (most ${c.tempMost}), load ${shown(c.loadAvg)} %, ${Math.round(c.mhzAvg)} MHz` : '');
+      log(`  loading${cardWords(view.loading)}`);
+      for (const p of view.phases) {
+        log(`  ${p.name.padEnd(8)} ${shown(p.seconds)} s: ${shown(p.ticksPerS)} screen frames/s, ${shown(p.drawnPerS)} drawn/s${cardWords(p.card)}${p.pace ? `; ${JSON.stringify(p.pace)}` : ''}`);
+      }
+    }
+    if (tripped) log(`  ${tripped}`);
+  }
+  log(relative(process.cwd(), file).split(sep).join('/'));
+  return run;
+}
+
+export async function perf(options, log = console.log) {
+  if (options.walk) return walkPerf(options, log);
+  const pages = pagesOf(options);
+  const name = fileName(options.name ?? options.scene ?? options.views[0], 'perf');
+  const older = options.against ? readJson(options.against) : null;
+  const budget = options.budget ?? BUDGET_S;
+  if (options.chosen) log(options.chosen);
+  const began = Date.now();
+  const replies = [];
+  let waitedMs = 0;
+  for (const page of pages) {
+    const asked = request(options, page, name);
+    log(`perf ${page.profile}: ${asked.views.length} views x ${page.sets.length} sets at ${budget} s each: at most about ${Math.ceil(estimate(asked.views.length, page.sets.length, budget) / 60)} min after the page loads; it asks the shot service for ${Math.ceil(asked.timeoutMs / 60000)} min, and the service says so below if it gives less`);
+    const reply = await shoot(asked);
+    if (reply.retried) log(`tried twice; the first try failed: ${reply.retried}`);
+    if (reply.errors.length) throw new Error(reply.errors.join(' | '));
+    waitedMs += reply.waitedMs || 0;
+    replies.push({ page, asked, reply });
+  }
+  const [first] = replies;
+  const facts = first.reply.views[0].facts;
+  const run = {
+    when: new Date().toISOString(),
+    command: process.argv.slice(2).join(' '),
+    scene: options.scene ?? null,
+    size: [first.asked.size.width, first.asked.size.height],
+    gpu: facts.gpu,
+    timer: facts.timer,
+    budget,
+    sets: pages.flatMap((page) => page.sets),
+    loads: replies.map(({ page, reply }) => ({ profile: page.profile, ...reply.views[0].facts.load })),
+    views: first.reply.views.map((view, i) => ({ name: view.name, hash: view.hash, sets: replies.flatMap(({ reply }) => reply.views[i].facts.sets.map((set) => ({ ...set, scene: reply.views[i].facts.scene }))) })),
+  };
+  const file = join(SHOTS, `perf-${name}.json`);
+  writeJsonAtomic(file, run);
+  keepCosts(run);
+  log(report(run, older));
+  log(`\n${relative(process.cwd(), file).split('\\').join('/')}  (${((Date.now() - began) / 1000).toFixed(1)} s, of which ${(waitedMs / 1000).toFixed(1)} s waiting for the shot service)`);
+  return run;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  perf(readCommand(PERF)).catch((error) => {
+    console.error(`perf: ${error.message}`);
+    process.exit(1);
+  });
+}

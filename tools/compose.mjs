@@ -1,0 +1,41 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { DESIGN } from './checkout.mjs';
+import { readCommand } from './cli.mjs';
+import { writeJsonAtomic } from './atomic.mjs';
+import { assetFile } from '../catalogue/files.mjs';
+import { composed } from '../composed/compose.js';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import { compositionFile, partTriangles } from '../bake/levels.mjs';
+
+const FOOT_SLACK = 0.002;
+const FOLDER = join(DESIGN, 'composed');
+
+const COMPOSE = {
+  name: 'compose',
+  usage: `usage: pnpm compose -- [<id>...]
+  <id>  a prop described by its parts in design/composed/<id>.json (default every one): builds it, prints its triangles per level and material,
+        and writes its catalogue model fields (status model, model.size, front, triangles, the grown crystals); the bake makes its levels from the same file`,
+  check: (options) => {
+    const ids = options.args.length ? options.args : readdirSync(FOLDER).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5));
+    const missing = ids.filter((id) => !existsSync(compositionFile(id)));
+    if (missing.length) throw new Error(`${missing.map((id) => `design/composed/${id}.json`).join(', ')} does not exist`);
+    return ids;
+  },
+};
+
+await MeshoptSimplifier.ready;
+for (const id of readCommand(COMPOSE)) {
+  const description = JSON.parse(readFileSync(compositionFile(id), 'utf8')), made = composed(id, description, partTriangles);
+  const size = made.extent.map((v) => Number(v.toFixed(3))), [fx, fy, fz] = made.foot;
+  if (Math.hypot(fx, fz) > FOOT_SLACK || Math.abs(fy) > FOOT_SLACK) console.log(`${id}  its foot is not at the origin: centre (${fx.toFixed(3)}, ${fz.toFixed(3)}), lowest point ${fy.toFixed(3)} m`);
+  const file = assetFile(DESIGN, id);
+  if (!existsSync(file)) throw new Error(`design/catalogue/${id}.json does not exist: write its request first`);
+  const note = JSON.parse(readFileSync(file, 'utf8'));
+  note.status = 'model';
+  note.model = { parts: `composed/${id}.json`, front: description.front ?? '+Z', size, triangles: made.triangles[0] + made.crystalTriangles, ...(made.crystals.length && { crystals: made.crystals }) };
+  writeJsonAtomic(file, note);
+  console.log(`${id}  ${size.join(' x ')} m, triangles by level ${made.triangles.join(' / ')}${made.crystals.length ? `, and ${made.crystalTriangles} in ${made.crystals.length} grown crystal${made.crystals.length > 1 ? 's' : ''}` : ''}`);
+  const level = made.levels[0];
+  console.log(`  ${level.groups.map(({ material, count }) => `${material} ${count / 3}`).join(', ')}`);
+}

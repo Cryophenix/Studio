@@ -1,0 +1,8 @@
+{
+  "fps": 60,
+  "choices": [30, 60, 90, 120],
+  "slowly": { "water": 30, "idle": 30 },
+  "lateFrames": 2,
+  "toleranceMs": 1,
+  "steadyShare": 0.8
+}

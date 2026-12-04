@@ -1,0 +1,8 @@
+{
+  "label": "Frost",
+  "note": "The frost and snow effects on the textured shapes, without props or people.",
+  "group": "frost",
+  "switches": {
+    "fx": "-props,frost"
+  }
+}

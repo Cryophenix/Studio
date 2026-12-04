@@ -1,0 +1,29 @@
+{
+  "id": "sky-clouds",
+  "family": "light",
+  "group": "light",
+  "plugs": { "sky": "the dome round the eye, and the map of the sky drawn before it when a setting changed; the map and the sun disc are shared with every reflection (scene/skymap.js)" },
+  "label": "Sky with clouds",
+  "order": 1,
+  "replaces": ["sky-dome"],
+  "params": {
+    "zenith": {"type": "colour", "value": "#4a86d8", "label": "Sky above"},
+    "horizon": {"type": "colour", "value": "#a8c8f0", "label": "Sky at horizon"},
+    "brightness": {"value": 1.55, "min": 0.2, "max": 5, "step": 0.05, "unit": "x", "label": "Sky brightness"},
+    "sunGlow": {"value": 1, "min": 0, "max": 4, "step": 0.05, "unit": "x", "label": "Glow round the sun"},
+    "cirrus": {"value": 0.9, "min": 0, "max": 1.5, "step": 0.01, "unit": "x", "label": "Wispy high clouds"},
+    "cumulus": {"value": 0.3, "min": 0, "max": 1.5, "step": 0.01, "unit": "x", "label": "Heaped clouds"},
+    "horizonClouds": {"value": 1.0, "min": 0, "max": 1.5, "step": 0.01, "unit": "x", "label": "Cloud banks on the horizon"},
+    "peaks": {"value": 1, "min": 0, "max": 2, "step": 0.01, "unit": "x", "label": "Distant snowy peaks"},
+    "scale": {"value": 1, "min": 0.3, "max": 3, "step": 0.05, "unit": "x", "label": "Cloud size"},
+    "wind": {"value": 30, "min": 0, "max": 180, "step": 1, "unit": "degrees", "label": "Streak direction"},
+    "sunColour": {"type": "colour", "value": "#fff4e2", "label": "Sun disc colour"},
+    "sunDisc": {"value": 60, "min": 0, "max": 200, "step": 1, "unit": "x", "label": "Sun disc brightness (what glass reflects as a glint)"},
+    "sunSize": {"value": 0.7, "min": 0.2, "max": 3, "step": 0.05, "unit": "degrees", "label": "Sun disc radius"},
+    "seed": {"value": 3, "min": 0, "max": 50, "step": 1, "unit": "", "label": "Cloud seed"},
+    "octaves": {"value": 5, "min": 2, "max": 5, "step": 1, "unit": "noise layers", "label": "Cloud detail"},
+    "mapWidth": {"value": 6144, "min": 2048, "max": 8192, "step": 1024, "unit": "texels round the horizon", "label": "Sky map sharpness (memory: 8 MB per 1024; drawn again only when a setting changes)"}
+  },
+  "input": "none; the sky is drawn once into a map of directions (mapWidth round the horizon by 1024 rows, more of them near the horizon) when it is switched on or a setting changes; the dome round the camera reads that map, drawn after the scene at the far plane so that only the pixels the scene leaves open pay for it",
+  "cost": "the sky step 0.11 ms, 2 draws at 800x500 on the shot service (timed on the CPU), with the map drawn once (plain: 2048 wide, 3 noise layers; full: 6144 wide, 5); earlier: 11.3 ms at 1600x900 on Intel UHD Graphics (ANGLE D3D11), scene alone 41 ms a frame, sky over half the screen; 5.8 ms with octaves 3"
+}

@@ -4,3 +4,6 @@ node_modules/
 .claude/worktrees/
 .claude/settings.local.json
 __pycache__/
+baked/
+shots/
+props/pictures/

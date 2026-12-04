@@ -1,0 +1,181 @@
+{
+  "id": "frost-ground",
+  "family": "surface",
+  "group": "frost",
+  "label": "Frost dusting on floors",
+  "order": 34,
+  "appliesTo": "faces within about 25 degrees of horizontal, not models, glass, panes, water, metal or glossy ice",
+  "params": {
+    "amount": {
+      "value": 0.16,
+      "min": 0,
+      "max": 1,
+      "step": 0.02,
+      "unit": "",
+      "label": "Grain dusting"
+    },
+    "veil": {
+      "value": 0.05,
+      "min": 0,
+      "max": 0.6,
+      "step": 0.01,
+      "unit": "",
+      "label": "Soft frost veil"
+    },
+    "macroScale": {
+      "value": 6,
+      "min": 0.5,
+      "max": 30,
+      "step": 0.5,
+      "unit": "m",
+      "label": "Size of thicker and thinner patches"
+    },
+    "macroVar": {
+      "value": 0.6,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Patch contrast"
+    },
+    "grain": {
+      "value": 0.014,
+      "min": 0.004,
+      "max": 0.08,
+      "step": 0.001,
+      "unit": "m",
+      "label": "Grain spacing"
+    },
+    "cavity": {
+      "value": 0.85,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Snow in normal-map joints"
+    },
+    "cavityLow": {
+      "value": 0.025,
+      "min": 0.005,
+      "max": 0.3,
+      "step": 0.005,
+      "unit": "",
+      "label": "Normal-map joint threshold"
+    },
+    "joints": {
+      "value": 0.9,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Snow in the joints of surfaces with an occlusion map (instead of the normal-map joints)"
+    },
+    "jointFrom": {
+      "value": 0.93,
+      "min": 0.5,
+      "max": 1,
+      "step": 0.01,
+      "unit": "",
+      "label": "Joint: occlusion where snow begins"
+    },
+    "jointTo": {
+      "value": 0.75,
+      "min": 0.3,
+      "max": 1,
+      "step": 0.01,
+      "unit": "",
+      "label": "Joint: occlusion where the joint is full"
+    },
+    "pathClear": {
+      "value": 0.85,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "",
+      "label": "Cleared where people walk"
+    },
+    "pathSoft": {
+      "value": 0.55,
+      "min": 0.05,
+      "max": 1,
+      "step": 0.05,
+      "unit": "x width",
+      "label": "Soft path edge"
+    },
+    "glaze": {
+      "value": 0.6,
+      "min": 0.1,
+      "max": 1,
+      "step": 0.02,
+      "unit": "x roughness",
+      "label": "Icy glaze on bare stone"
+    },
+    "glazeDarken": {
+      "value": 0.22,
+      "min": 0,
+      "max": 0.5,
+      "step": 0.01,
+      "unit": "",
+      "label": "Ice film darkens and cools bare stone"
+    },
+    "pathGlaze": {
+      "value": 0.35,
+      "min": 0.05,
+      "max": 1,
+      "step": 0.02,
+      "unit": "x roughness",
+      "label": "Polished ice on paths"
+    },
+    "quality": {
+      "value": 1,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "unit": "",
+      "label": "Quality (0: two noise octaves and two grain layers, cheaper)"
+    },
+    "snowRoughness": {
+      "value": 0.85,
+      "min": 0.2,
+      "max": 1,
+      "step": 0.02,
+      "unit": "",
+      "label": "Snow roughness"
+    },
+    "laneWidth": {
+      "value": 3.5,
+      "min": 0.5,
+      "max": 12,
+      "step": 0.1,
+      "unit": "m",
+      "label": "Walked width of a scene path without its own width"
+    },
+    "farLift": {
+      "value": 0.25,
+      "min": 0,
+      "max": 3,
+      "step": 0.05,
+      "unit": "",
+      "label": "Stronger far away"
+    },
+    "farStart": {
+      "value": 30,
+      "min": 0,
+      "max": 300,
+      "step": 1,
+      "unit": "m",
+      "label": "Strengthening starts"
+    },
+    "farEnd": {
+      "value": 120,
+      "min": 1,
+      "max": 600,
+      "step": 1,
+      "unit": "m",
+      "label": "Strengthening full"
+    }
+  },
+  "input": "walked paths from every design/scenes/*.json: each entry of its paths ({ line: [[x, y, h?]...], width?, level? }) at its width or laneWidth, drawn into a 0.5 m mask over the plan; joints come from the shaded normal (normal maps and the stone effects' bevels)",
+  "cost": "3.9 ms (quality 0 with pathSegments 0: 2.3 ms; each path segment about 0.1 ms)",
+  "color": "#f3f7ff"
+}

@@ -1,0 +1,17 @@
+# The scene page
+
+A scene of `design/scenes/` on foot (`/live/?scene=<id>`, the showroom by default): its props drawn at their levels of detail, walked in first person at eye height.
+
+- `live.js`, `index.html`: the page. `#x,y,level,heading,pitch` (plan metres, degrees) keeps where you stand.
+- `terrain.js`, `body.js`, `walker.js`: the ground as a grid, the walker's body and rules, moving it (F flies through anything, F again lands); `onfoot.js`: the keys, mouse look and the address of where you stand, shared with the props page.
+- `cameramode.js`, `cameramap.js`: the named cameras and their panel.
+- `fxpanel.js`: the Effects panel (profile, features, effects, params). `notes.js`: N takes a note for the inbox.
+- `guard.js`: watches frame times and graphics memory.
+- `perf.js`: what `pnpm perf` measures, loaded only with `?perf`.
+
+## What the code does not tell
+
+- C or the Cameras button: left and right go through every camera on the current level of the tree, up (or Enter) into the first area below, down back to the parent; `[` and `]` change the profile. L opens or hides the camera panel: a map of the camera's area with the camera and its field of view, then one line per camera, 1 to 9 and 0 jump to one, PgUp and PgDn move the numbers. `?camera=<path>` keeps the camera through a reload; walking or turning leaves the mode.
+- `guard.js` reloads the page one profile lower (full, play, plain, shapes) when frames stay long or graphics memory passes the limit in `../render/guard.json`, and says why; after `steadyMinutes` near the frame cap it lowers the cap to `steadyFps`; off under automation, `?shot` and `?perf`.
+- `?shot` hides the interface. While `perf` measures, the page's own frame loop stands still and `window.shotProgress` moves, so the shot service sees it working.
+- A page reloads when the dev server finishes a bake.

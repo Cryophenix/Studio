@@ -1,0 +1,22 @@
+{
+  "id": "glass-surround",
+  "family": "surface",
+  "group": "glass",
+  "label": "Glass reflects what stands around it: the court and the buildings",
+  "order": 7,
+  "needs": ["glass"],
+  "params": {
+    "level": {"value": 2, "min": 1, "max": 2, "step": 1, "unit": "", "label": "Level (1: a painted ring of court and pale facades round each dome; 2: what glass-probes caught round the two domes nearest the eye, the ring below the horizon and beyond them)"},
+    "stone": {"type": "colour", "value": "#c9ccd2", "label": "Court stone"},
+    "facade": {"type": "colour", "value": "#d4d6dc", "label": "Facades"},
+    "window": {"type": "colour", "value": "#3c4c66", "label": "Windows"},
+    "roof": {"type": "colour", "value": "#9aa6b8", "label": "Roofs"},
+    "light": {"value": 1.6, "min": 0, "max": 6, "step": 0.05, "unit": "x", "label": "Sunlit facades"},
+    "shade": {"value": 0.5, "min": 0, "max": 3, "step": 0.05, "unit": "x", "label": "Shaded facades"},
+    "height": {"value": 0.22, "min": 0.02, "max": 0.8, "step": 0.01, "unit": "of the upward sky", "label": "Height of the buildings around"},
+    "haze": {"value": 0.25, "min": 0, "max": 1, "step": 0.01, "unit": "", "label": "Haze over them"},
+    "proxy": {"value": 2.5, "min": 1, "max": 10, "step": 0.1, "unit": "x dome radius, + 12 m", "label": "Distance of what the probe caught (level 2)"}
+  },
+  "input": "The glass layers after glass.js: the reflected direction and the point on the glass; level 1 paints a ring from them alone (the hidden ring seeded per 40 m), level 2 reads the cube maps of scene/glassprobes.js, which glass-probes fills.",
+  "cost": "level 1: within the noise of perf on the shot service, 0 draws (a few dozen operations per pixel of glass); level 2: two cube map reads more per pixel of glass, within the noise, plus what glass-probes costs"
+}

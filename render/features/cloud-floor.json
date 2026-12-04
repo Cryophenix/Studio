@@ -1,0 +1,10 @@
+{
+  "id": "cloud-floor",
+  "label": "Cloud floor",
+  "family": "light",
+  "group": "light",
+  "default": true,
+  "order": 0,
+  "plugs": { "sky": "live/sky.js: a flat disc of cloud colour below the island" },
+  "cost": ""
+}

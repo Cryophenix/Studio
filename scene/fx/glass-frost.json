@@ -1,0 +1,21 @@
+{
+  "id": "glass-frost",
+  "family": "surface",
+  "group": "glass",
+  "label": "Faint frost at the edges of panes, a light haze on the glass seen from inside",
+  "order": 9,
+  "needs": ["glass"],
+  "params": {
+    "level": {"value": 2, "min": 1, "max": 2, "step": 1, "unit": "", "label": "Level (1: an even frost band and an even haze; 2: frost in feathered fronds, haze thicker by the bars and brighter toward the sun)"},
+    "colour": {"type": "colour", "value": "#eef4ff", "label": "Frost colour"},
+    "width": {"value": 0.18, "min": 0, "max": 0.6, "step": 0.01, "unit": "of half a pane", "label": "Frost reach from the bars"},
+    "amount": {"value": 0.7, "min": 0, "max": 1, "step": 0.01, "unit": "", "label": "Frost strength"},
+    "feather": {"value": 0.09, "min": 0.01, "max": 1, "step": 0.01, "unit": "m", "label": "Size of the fronds (level 2)"},
+    "hazeColour": {"type": "colour", "value": "#dfe8f6", "label": "Haze colour"},
+    "veil": {"value": 0.16, "min": 0, "max": 1, "step": 0.01, "unit": "", "label": "Haze seen from inside, facing"},
+    "grazing": {"value": 2.6, "min": 1, "max": 6, "step": 0.1, "unit": "x", "label": "Haze at a grazing look"},
+    "glow": {"value": 1.2, "min": 0, "max": 6, "step": 0.1, "unit": "x", "label": "Haze lit toward the sun (level 2)"}
+  },
+  "input": "The panes of the lattice (paneEdge: 0 at a pane's centre, 1 at its edge), the light on the glass, the sky behind it (skyOf, the real sky with glass-sky) and the sun's direction; frost on both faces, haze only on the face seen from inside.",
+  "cost": "within the noise of perf on the shot service at either level, 0 draws (level 2: four noise layers per pixel of glass)"
+}

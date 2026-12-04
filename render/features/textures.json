@@ -1,0 +1,11 @@
+{
+  "id": "textures",
+  "label": "Stone and other textures",
+  "family": "surface",
+  "group": "stone",
+  "default": true,
+  "live": false,
+  "order": 1,
+  "plugs": { "scene": "scene/materials.js: the material images of the bake's surfaces, fetched once into one texture array; off, every surface shows its flat colour" },
+  "cost": ""
+}

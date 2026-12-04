@@ -1,0 +1,11 @@
+{
+  "id": "grass",
+  "label": "Grass, clumps, flowers and rocks",
+  "family": "scene",
+  "group": "things",
+  "default": true,
+  "live": false,
+  "order": 6,
+  "plugs": { "scene": "the project's terrain module: a diorama's layered grass carpet, its tall clumps, flowers and rocks, in place of the grass and flower models; off, the ground's own grass picture and the models" },
+  "cost": ""
+}

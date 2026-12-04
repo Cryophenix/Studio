@@ -1,0 +1,16 @@
+{
+  "id": "fill-light",
+  "family": "light",
+  "group": "light",
+  "label": "Bounce from the snow and fill from the sky",
+  "order": 3,
+  "params": {
+    "skyColour": {"type": "colour", "value": "#a9c2ee", "label": "Fill from above"},
+    "skyStrength": {"value": 0.1, "min": 0, "max": 3, "step": 0.01, "unit": "x", "label": "Sky fill"},
+    "groundColour": {"type": "colour", "value": "#ffe9cf", "label": "Bounce from below"},
+    "groundStrength": {"value": 1.0, "min": 0, "max": 3, "step": 0.01, "unit": "x", "label": "Snow bounce"},
+    "sideStrength": {"value": 0.8, "min": 0, "max": 2, "step": 0.01, "unit": "x", "label": "Bounce onto walls facing away from the sun"}
+  },
+  "input": "none",
+  "cost": "0.8 ms at 1600x900 on Intel UHD Graphics (ANGLE D3D11), scene alone 41 ms a frame"
+}

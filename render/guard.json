@@ -1,0 +1,13 @@
+{
+  "ladder": ["full", "play", "plain", "shapes"],
+  "offLadder": "plain",
+  "slowFrameMs": 700,
+  "slowFramesInRow": 10,
+  "hungFrameMs": 1500,
+  "hungFrames": 2,
+  "graphicsMB": 3072,
+  "checkEveryMs": 1000,
+  "warmUpMs": 5000,
+  "steadyMinutes": 10,
+  "steadyFps": 30
+}

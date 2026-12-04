@@ -1,0 +1,20 @@
+{
+  "id": "haze",
+  "family": "frame",
+  "group": "light",
+  "depth": true,
+  "label": "Haze over distance",
+  "order": 30,
+  "replaces": ["fog"],
+  "params": {
+    "density": {"value": 0.12, "min": 0, "max": 3, "step": 0.01, "unit": "per km at base height", "label": "Density"},
+    "falloff": {"value": 180, "min": 20, "max": 1000, "step": 5, "unit": "m", "label": "Thins out over height"},
+    "baseHeight": {"value": 0, "min": -300, "max": 100, "step": 5, "unit": "m", "label": "Base height"},
+    "colour": {"type": "colour", "value": "#b4cdf0", "label": "Haze colour"},
+    "sunColour": {"type": "colour", "value": "#ffe6c4", "label": "Haze toward the sun"},
+    "brightness": {"value": 1.6, "min": 0.2, "max": 5, "step": 0.05, "unit": "x", "label": "Brightness"},
+    "maxAmount": {"value": 0.55, "min": 0, "max": 1, "step": 0.01, "unit": "", "label": "Most it can cover"}
+  },
+  "input": "colour and depth of the drawn frame, and the camera as input.camera",
+  "cost": "0.3 ms at 1600x900 on Intel UHD Graphics (ANGLE D3D11), scene alone 41 ms a frame"
+}

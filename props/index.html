@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="profile" content="studio">
+<title>Props · Studio</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9ebef,#11151c);--panel:light-dark(#f7f6f2,#181d26);--ink:light-dark(#1c2a44,#e6eaf1);--soft:light-dark(#5b6678,#9aa6b8);--line:light-dark(#dcd8cf,#2a3240);--blue:light-dark(#2f5fa8,#7ea6e6);--gold:light-dark(#9a7a2e,#d4b062);--warn:light-dark(#a8432f,#f0937c);--chip:light-dark(#ffffff,#202733);--sky0:light-dark(#f6f8fb,#1c2433);--sky1:light-dark(#d5dce7,#0b0e14)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:100vh}
+.stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,var(--sky0),var(--sky1) 85%)}
+#view{position:absolute;inset:0}
+#view canvas{display:block;width:100%;height:100%;touch-action:none}
+#view .labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.label{font:600 12px/1.2 "IBM Plex Sans",system-ui,sans-serif;color:var(--ink);background:color-mix(in srgb,var(--chip) 85%,transparent);border:1px solid var(--line);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.label.cell{font-weight:500;color:var(--soft)}
+.label.cell.on{color:#fff;background:var(--blue);border-color:var(--blue)}
+.bar{position:absolute;left:12px;right:12px;top:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;pointer-events:none}
+.bar>*{pointer-events:auto}
+.bar a,.bar button{display:flex;align-items:center;background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:0 11px;min-height:34px;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:inherit;text-decoration:none;cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.bar .group{display:flex;gap:2px;padding:2px;background:var(--chip);border:1px solid var(--line);border-radius:9px}
+.bar .group button{border:0;min-height:30px;padding:0 9px}
+.bar [hidden]{display:none}
+#name{font:400 19px/1.1 Marcellus,Georgia,serif;margin-right:6px;padding:0 4px;text-shadow:0 0 6px var(--sky0)}
+.card{position:absolute;background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:10px 13px;font-size:13px;box-shadow:0 1px 8px rgb(0 0 0/.08)}
+#facts{left:12px;bottom:12px;width:min(390px,calc(100% - 24px));max-height:52%;overflow:auto}
+#facts dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0}
+#facts dt{color:var(--soft)}
+#facts dd{margin:0;font-variant-numeric:tabular-nums}
+#facts h3{font:600 12px/1.3 "IBM Plex Sans",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--soft);margin:10px 0 4px}
+#facts summary{cursor:pointer;font-weight:600;color:var(--soft);list-style-position:inside}
+#facts details[open] summary{margin-bottom:6px}
+#facts .warn{color:var(--warn);margin:6px 0 0;font-weight:500}
+#facts .ok{color:var(--soft);margin:6px 0 0}
+#facts small{color:var(--soft)}
+#concept{right:12px;top:58px;padding:6px;cursor:zoom-in}
+#concept canvas{display:block;width:auto;height:auto;max-width:240px;max-height:300px;border-radius:6px}
+#concept.big{cursor:zoom-out}
+#concept.big canvas{max-width:min(560px,60vw);max-height:calc(100vh - 160px)}
+#concept figcaption{color:var(--soft);font-size:11.5px;margin-top:4px}
+#status{position:absolute;right:14px;bottom:14px;font-size:13px;color:var(--blue);max-width:50%}
+aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;padding:16px 16px 12px;gap:10px;overflow:hidden}
+h1{font:400 26px/1.05 Marcellus,Georgia,serif;margin:0;display:flex;align-items:baseline;justify-content:space-between}
+h1 small{font:400 12.5px/1 "IBM Plex Sans",system-ui,sans-serif;color:var(--soft)}
+#search{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--chip);color:inherit;font:inherit}
+.filters{display:flex;gap:6px}
+.filters select{flex:1;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--chip);color:inherit;font:inherit;font-size:12.5px}
+#pictures{align-self:flex-start;border:1px solid var(--line);background:var(--chip);color:inherit;border-radius:8px;padding:4px 10px;font:500 12px/1.3 inherit;cursor:pointer}
+#pictures:disabled{opacity:.6;cursor:default}
+#list{list-style:none;margin:0 -6px;padding:0;overflow-y:auto;flex:1 1 40%;min-height:120px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#list ul{list-style:none;margin:0;padding:0}
+#list button{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;border-radius:6px;cursor:pointer;padding-left:calc(8px + var(--depth,0) * 14px)}
+#list button:hover{background:var(--chip)}
+#list .folder{display:flex;align-items:center;gap:6px;padding-top:4px;padding-bottom:4px;font-weight:600;color:var(--soft)}
+#list .folder em{margin-left:auto;font-style:normal;font-weight:400;font-size:12px;padding-right:8px}
+#list .caret{width:0;height:0;border:5px solid transparent;border-left:6px solid currentColor;border-right:0;transition:transform .1s}
+#list .folder[aria-expanded=true] .caret{transform:rotate(90deg)}
+#list .asset{display:grid;grid-template-columns:44px 1fr auto;grid-template-rows:auto auto;gap:0 8px;align-items:center;padding-top:3px;padding-bottom:3px;padding-right:8px}
+#list .asset[aria-selected=true]{background:var(--chip);box-shadow:inset 2px 0 0 var(--blue)}
+#list .asset img,#list .nopicture{grid-row:1/3;width:44px;height:44px;border-radius:6px;background:var(--sky1);object-fit:cover;display:block}
+#list .nopicture{background:repeating-linear-gradient(45deg,var(--line) 0 4px,transparent 4px 8px)}
+#list .asset img.stale{opacity:.55}
+#list b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list .asset em{font-style:normal;color:var(--soft);font-size:12px;font-variant-numeric:tabular-nums}
+#list small{color:var(--soft);font-size:11.5px;grid-column:2/4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list .tag{font-style:normal;margin-left:5px;padding:0 5px;border:1px solid var(--line);border-radius:999px;font-size:10.5px}
+#list .tag.model{color:var(--gold);border-color:var(--gold)}
+#list .tag.wanted{color:var(--warn);border-color:var(--warn)}
+#list .tag.pending{color:var(--blue);border-color:var(--blue)}
+#list .tag.accepted{color:var(--soft);border-style:dashed}
+#selected{display:flex;flex-direction:column;gap:8px;flex:0 1 auto;overflow-y:auto;max-height:50%}
+#variant{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--chip);color:inherit;font:inherit}
+#regions summary{cursor:pointer;color:var(--soft);font-size:12px}
+#regionList{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:220px;overflow-y:auto}
+#regionList li{display:grid;grid-template-columns:18px 22px 1fr auto;gap:6px;align-items:center;padding:1px 4px;border-radius:6px}
+#regionList li.on{background:var(--chip);box-shadow:inset 2px 0 0 var(--gold)}
+#regionList .swatch{width:16px;height:16px;border-radius:4px;border:1px solid var(--line)}
+#regionList select{padding:2px 4px;border:1px solid var(--line);border-radius:6px;background:var(--chip);color:inherit;font:inherit;font-size:12.5px}
+#regionList small{color:var(--soft);font-size:11.5px;font-variant-numeric:tabular-nums}
+#regionMenu{position:absolute;display:grid;grid-template-columns:repeat(3,auto);gap:3px;padding:6px;z-index:5}
+#regionMenu button{border:1px solid var(--line);background:var(--chip);color:inherit;border-radius:6px;padding:3px 8px;font:500 12.5px/1.2 inherit;cursor:pointer}
+#regionMenu button.on{background:var(--gold);border-color:var(--gold);color:#fff}
+#regionMenu b{grid-column:1/-1;font-size:12px;color:var(--soft);font-weight:500}
+label.field{color:var(--soft);font-size:12px;display:flex;flex-direction:column;gap:3px}
+body.shot .bar,body.shot aside,body.shot .card,body.shot #status,body.shot #panelToggle,body.shot .labels{display:none!important}
+@media (max-width:860px){.app{grid-template-columns:1fr;grid-template-rows:58vh 1fr}aside{border-left:0;border-top:1px solid var(--line)}}
+body.shot .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage">
+    <div id="view"></div>
+    <div class="bar">
+      <a href="..">Studio</a>
+      <span id="name"></span>
+      <div class="group" id="views">
+        <button type="button" data-view="front">Front</button>
+        <button type="button" data-view="back">Back</button>
+        <button type="button" data-view="side">Side</button>
+        <button type="button" data-view="close">Close</button>
+        <button type="button" data-view="top">Top</button>
+      </div>
+      <button id="turntable" type="button" aria-pressed="false">Turntable</button>
+      <button id="walk" type="button" aria-pressed="false" title="Walk at eye height (V): click the view to look around, Esc frees the mouse, W A S D to walk, Shift to run, F to fly; V again to orbit">Walk</button>
+      <button id="fly" type="button" aria-pressed="false" hidden title="Fly (F): you go where you look, through anything; F again lands on what is under you">Fly</button>
+      <button id="grid" type="button" aria-pressed="false" hidden title="The variants the exports and plans really use, most used first">Variations</button>
+      <button id="compare" type="button" aria-pressed="false" hidden title="The stand-in and the model side by side">Compare</button>
+      <button id="alone" type="button" aria-pressed="false" hidden title="The model alone, at full detail">Model</button>
+      <button id="fullLook" type="button" aria-pressed="false" title="Draw it as the scene page does in the full profile, every effect on (reloads the page)">Full look</button>
+    </div>
+    <div id="facts" class="card"></div>
+    <figure id="concept" class="card" hidden><canvas></canvas><figcaption></figcaption></figure>
+    <div id="regionMenu" class="card" hidden></div>
+    <div id="status" role="status"></div>
+  </div>
+  <aside>
+    <h1>Props <small id="count"></small></h1>
+    <input id="search" type="search" placeholder="Search by name, id, family or tag (/ to focus)" autocomplete="off">
+    <div class="filters"><select id="review" title="Show only the props in this review state of the props pass"></select><select id="batch" title="Show only the props of one batch of the props pass"></select></div>
+    <button id="pictures" type="button" hidden title="Shoots a small picture of each asset that has none or has changed; pnpm prop-pictures does the same">Make missing pictures</button>
+    <ul id="list"></ul>
+    <section id="selected">
+      <label class="field" id="variantField" hidden>Variant<select id="variant"></select></label>
+      <details id="regions" open hidden><summary title="Each part of the model and the shared material it is drawn with; click a part on the model to change it">Materials</summary><ol id="regionList"></ol></details>
+    </section>
+  </aside>
+</div>
+<script type="module" src="./props.js"></script>
+</body>
+</html>

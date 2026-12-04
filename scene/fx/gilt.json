@@ -1,0 +1,30 @@
+{
+  "id": "gilt",
+  "family": "surface",
+  "group": "glass",
+  "label": "Gilt: the burnished gold set on the bake's gilt, with its own colour, roughness, metal and relief",
+  "order": 34,
+  "params": {
+    "tile": {
+      "value": 0.5,
+      "min": 0.1,
+      "max": 3,
+      "step": 0.05,
+      "unit": "m",
+      "label": "Picture size"
+    },
+    "bump": {
+      "value": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "unit": "",
+      "label": "Hammered relief"
+    }
+  },
+  "needs": [
+    "glass"
+  ],
+  "input": "In the earlier Frost Hold project: the gilt of the bake's glass, clear and windows layers (where glass.js finds no pane, glassPane < 1); the gilt set of design/materials (colour, normal, roughness and metal from its occlusion-roughness-metal picture) laid on the three planes by world position and normal.",
+  "cost": ""
+}

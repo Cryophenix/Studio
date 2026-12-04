@@ -1,0 +1,26 @@
+{
+  "onScreen": {
+    "errorPixels": 1.5,
+    "cardPixels": 12,
+    "hiddenBelow": 5,
+    "keptTallerThan": 6,
+    "hysteresis": 0.12
+  },
+  "make": {
+    "levels": [
+      { "share": 0.25, "cards": 0.35, "widest": 2, "error": 0.012 },
+      { "share": 0.0625, "cards": 0.15, "widest": 3, "error": 0.03 },
+      { "triangles": 300, "cards": 0.04, "widest": 6, "error": 0.06 }
+    ],
+    "smallest": 400,
+    "worthAtMost": 0.8,
+    "cards": { "mostTriangles": 16, "largest": 0.15, "least": 12, "outward": 0.5, "cover": 0.8, "seed": "lod" },
+    "weights": { "normal": 0.5, "uv": 1, "color": 0.4 },
+    "bits": { "position": 20, "normal": 8, "uv": 22, "color": 14 },
+    "tiles": ["HEDGE_*_SEGMENT"],
+    "tileEdge": 0.002
+  },
+  "overrides": [
+    { "ids": ["LANTERN_*"], "make": { "levels": [{ "share": 0.25, "cards": 0.35, "widest": 2, "error": 0.005 }, { "share": 0.0625, "cards": 0.15, "widest": 3, "error": 0.008 }, { "triangles": 300, "cards": 0.04, "widest": 6, "error": 0.012 }] } }
+  ]
+}

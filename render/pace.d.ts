@@ -1,0 +1,10 @@
+export function frameCap(): number;
+export function frameCaps(): number[];
+export function onFrameCap(hear: (fps: number) => void): () => void;
+export function setFrameCap(fps: number, options?: { keep?: boolean }): void;
+export function slowly(name: 'water' | 'idle', now: number): boolean;
+export function drawnPerSecond(): number;
+export function steadyMs(now?: number): number;
+export function paceFacts(): { cap: number; drawnPerS: number; steadyS: number };
+export function paceFrames(frame: (now: number) => boolean | Promise<boolean>): void;
+export function pacedFrame(): Promise<number>;

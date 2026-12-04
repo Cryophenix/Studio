@@ -1,0 +1,38 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const IMPORTED = /\b(?:from|import)\s*['"]([^'"\n]+)['"]/g;
+const ABSENT = 'absent';
+
+const contentPrint = (file) => (existsSync(file) ? createHash('sha1').update(readFileSync(file)).digest('hex') : ABSENT);
+
+const printOf = (parts) => parts.reduce((hash, part) => hash.update(part).update('\0'), createHash('sha1')).digest('hex');
+
+export const filesPrint = (files) => printOf(files.map((file) => `${relative(ROOT, file).replaceAll('\\', '/')} ${contentPrint(file)}`));
+
+function packageFile(specifier) {
+  const name = specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+  for (let dir = ROOT; ; dir = dirname(dir)) {
+    const file = join(dir, 'node_modules', name, 'package.json');
+    if (existsSync(file)) return file;
+    if (dirname(dir) === dir) return null;
+  }
+}
+
+export function codeFiles(...entries) {
+  const seen = new Set(), waiting = entries.map((entry) => resolve(entry));
+  while (waiting.length) {
+    const file = waiting.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    if (!/\.m?js$/.test(file) || !existsSync(file)) continue;
+    for (const [, specifier] of readFileSync(file, 'utf8').matchAll(IMPORTED)) {
+      if (specifier.startsWith('.')) waiting.push(resolve(dirname(file), specifier));
+      else if (!specifier.startsWith('node:')) seen.add(packageFile(specifier) ?? specifier);
+    }
+  }
+  return [...seen].sort();
+}

@@ -1,0 +1,8 @@
+{
+  "label": "Plain",
+  "note": "Today's default: the features drawn by default, with the sky and the glass at their cheap level (the sky's map drawn once at low detail, the surroundings painted in the glass, a plain glint, tilted panes, an even frost and haze).",
+  "switches": {
+    "fx": "sky-clouds,glass-sky,glass-surround,glass-glint,pane-tilt,glass-frost",
+    "set": "sky-clouds.mapWidth=2048;sky-clouds.octaves=3;sky-clouds.brightness=1;sky-clouds.sunDisc=30;glass-surround.level=1;glass-glint.level=1;pane-tilt.level=1;glass-frost.level=1"
+  }
+}

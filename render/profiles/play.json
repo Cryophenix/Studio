@@ -1,0 +1,8 @@
+{
+  "label": "Play",
+  "note": "The look to walk in: what is drawn by default and the effects that cost about a millisecond or less on the Intel card; its budget waits on the frame budget decision.",
+  "switches": {
+    "fx": "sun,fill-light,haze,grade"
+  },
+  "budgetMs": 16.7
+}
