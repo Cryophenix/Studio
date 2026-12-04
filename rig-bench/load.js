@@ -1,6 +1,7 @@
 import { AnimationMixer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assemble } from '../models/kit.js';
+import bench from 'virtual:studio-bench';
 import { motionSource } from './retarget.js';
 
 const ENTRIES = import.meta.glob('../../design/labs/rig-bench/entries/*/*.json', { eager: true, import: 'default' });
@@ -10,6 +11,7 @@ const MOTIONS = import.meta.glob('../../design/kit/motions/*.glb', { eager: true
 
 export const stem = (path) => path.split('/').pop().replace(/\.(json|glb|mp4)$/, '');
 export const entries = Object.fromEntries(Object.entries(ENTRIES).map(([path, entry]) => [`${path.split('/').at(-2)}/${stem(path)}`, entry]));
+export const defaultEntry = (kind) => bench[kind] ?? Object.keys(entries)[0];
 const rigged = Object.fromEntries(Object.entries(RIGGED).map(([path, url]) => [stem(path), url]));
 const recipes = Object.fromEntries(Object.entries(RECIPES).map(([path, recipe]) => [stem(path), recipe]));
 const motions = Object.fromEntries(Object.entries(MOTIONS).map(([path, url]) => [stem(path), url]));

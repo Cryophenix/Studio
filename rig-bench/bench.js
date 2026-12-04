@@ -1,6 +1,6 @@
 import { PerspectiveCamera, WebGLRenderer } from 'three';
 import { countDrawnFrame, drawnAfter } from '../shared/shot.js';
-import { entries, motionsFor, ownClip, stem, targetFor } from './load.js';
+import { defaultEntry, entries, motionsFor, ownClip, stem, targetFor } from './load.js';
 import { measurePose } from './measure.js';
 import { FOV, MARGIN, SIDES, dress, frameOn, stage } from './stage.js';
 import { MOVES, pose, stand } from './stand.js';
@@ -37,7 +37,7 @@ const say = (text) => { status.textContent = text; };
 const frame = (height, side) => frameOn(camera, height, SIDES[side] ?? 0, Number(hashOf().get('room') ?? MARGIN));
 
 async function open() {
-  const id = asked.get('entry') ?? 'kit/vesper';
+  const id = asked.get('entry') ?? defaultEntry('entry');
   const entry = entries[id];
   if (!entry) throw new Error(`no bench entry "${id}": ${Object.keys(entries).join(', ')}`);
   const target = await targetFor(entry);

@@ -1,7 +1,7 @@
 import { Euler, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Plane, Quaternion, Raycaster, SphereGeometry, Vector2, Vector3, WebGLRenderer } from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { entries, targetFor } from '../rig-bench/load.js';
+import { defaultEntry, entries, targetFor } from '../rig-bench/load.js';
 import { motionSource } from '../rig-bench/retarget.js';
 import { MARGIN, SIDES, dress, frameOn, stage } from '../rig-bench/stage.js';
 import { stand } from '../rig-bench/stand.js';
@@ -11,7 +11,6 @@ const API = '/api/posing';
 const HERE = import.meta.url;
 const MOVES = '../../design/labs/moves/';
 const BODY = Object.values(import.meta.glob('../../design/kit/motions/body-female.glb', { eager: true, query: '?url', import: 'default' }))[0];
-const ENTRY = 'kit/vesper';
 const GHOST = 0.55;
 const DEGREES = 180 / Math.PI;
 
@@ -82,7 +81,7 @@ const restHips = bone.Hips.position.clone();
 const armature = bone.Hips.parent.getWorldQuaternion(new Quaternion());
 const source = motionSource(skeleton, []);
 
-const entryId = move.entry ?? ENTRY;
+const entryId = move.entry ?? defaultEntry('entry');
 if (!entries[entryId]) throw new Error(`no bench entry "${entryId}"`);
 const target = await targetFor(entries[entryId]);
 const bench = stand(entries[entryId], target.root, source, scene);

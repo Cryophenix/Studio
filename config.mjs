@@ -6,7 +6,9 @@ import { REPO } from './tools/checkout.mjs';
 const FILE = 'studio.config.mjs';
 const PAGES = 'virtual:studio-pages';
 const TERRAIN = 'virtual:studio-terrain';
+const BENCH = 'virtual:studio-bench';
 const PAGES_ID = `\0${PAGES}:`;
+const BENCH_ID = `\0${BENCH}:`;
 const NO_TERRAIN = `\0${TERRAIN}:none`;
 const FS = '/@fs';
 
@@ -29,14 +31,16 @@ export function projectModules() {
   return {
     name: 'studio-project-modules',
     async resolveId(id, importer) {
-      if (id !== PAGES && id !== TERRAIN) return null;
+      if (id !== PAGES && id !== TERRAIN && id !== BENCH) return null;
       const root = importer ? projectRootOf(importer) : REPO;
       if (id === PAGES) return `${PAGES_ID}${root}`;
+      if (id === BENCH) return `${BENCH_ID}${root}`;
       const { terrain } = await projectConfig(root);
       return terrain ? resolve(root, terrain) : NO_TERRAIN;
     },
     async load(id) {
       if (id === NO_TERRAIN) return `const none = () => { throw new Error('this project names no terrain module in ${FILE}'); };\nexport { none as loadDiorama, none as showMapLayers };`;
+      if (id.startsWith(BENCH_ID)) return `export default ${JSON.stringify((await projectConfig(id.slice(BENCH_ID.length))).bench ?? {})};`;
       if (!id.startsWith(PAGES_ID)) return null;
       const { pages } = await projectConfig(id.slice(PAGES_ID.length));
       const listed = Object.entries(pages).filter(([, page]) => page.title).map(([name, { group, title, note }]) => ({ name, group, title, note }));

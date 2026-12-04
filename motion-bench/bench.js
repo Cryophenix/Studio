@@ -1,7 +1,7 @@
 import { DirectionalLight, GridHelper, Group, Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Vector3, WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { countDrawnFrame, drawnAfter } from '../shared/shot.js';
-import { entries, targetFor } from '../rig-bench/load.js';
+import { defaultEntry, entries, targetFor } from '../rig-bench/load.js';
 import { motionSource } from '../rig-bench/retarget.js';
 import { FOV, MARGIN, SIDES, dress, frameOn, stage } from '../rig-bench/stage.js';
 import { stand } from '../rig-bench/stand.js';
@@ -18,7 +18,6 @@ const WEAPONS = Object.keys(parts).filter((name) => /^weapon\./.test(notes[name]
 const SLOT_BONES = { 'weapon.right': 'RightHand', 'weapon.left': 'LeftHand' };
 const STUDY = 'study/';
 const BODY = 'design/kit/motions/body-female.glb';
-const ENTRY = 'parts-at-source/vesper';
 const SPEEDS = { '1': 1, '1/2': 0.5, '1/4': 0.25, '1/8': 0.125 };
 const VIEWS = { front: 'front', side: 'side', back: 'back', three: 'three-quarter' };
 const SHADOW = 1024;
@@ -33,7 +32,7 @@ const asked = new URLSearchParams(location.search);
 const keySpec = asked.get('key') ?? `${STUDY}keys/target.glb`;
 const trySpecs = asked.getAll('try');
 const views = asked.get('views')?.split(',').filter((side) => side in SIDES || Number.isFinite(Number(side))) ?? [];
-const entryId = asked.get('entry') ?? ENTRY;
+const entryId = asked.get('entry') ?? defaultEntry('springed');
 const weaponWords = asked.getAll('weapon').flatMap((words) => words.split(',')).filter(Boolean);
 
 function weaponFor(word) {
