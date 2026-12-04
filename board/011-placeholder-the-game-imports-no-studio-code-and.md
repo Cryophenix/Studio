@@ -1,6 +1,6 @@
 ---
 title: Placeholder: the game imports no Studio code and starts with studio/ empty
-status: ready
+status: doing
 track: step-1
 needs: [9]
 ---
