@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { writeJsonAtomic } from '../atomic.mjs';
 import { PROJECT } from '../../config.mjs';
 import { assetFile } from '../../catalogue/files.mjs';
-import { waitingNotes } from '../../inbox/entries.mjs';
+import { waitingNotes } from '../../feedback/entries.mjs';
 
 const DESIGN = PROJECT.content;
 export const PASS = join(DESIGN, 'props-pass');

@@ -40,7 +40,7 @@ The words the studio is described in. One word per thing: if the code or a docum
 | Term | Meaning | In the code today |
 |---|---|---|
 | **Card** | One piece of planned work. | `board/<number>-<slug>.md` |
-| **Note** | What the user sends from a page with N: a picture, red marks, words, where they stood. | `inbox/` |
+| **Note** | What the user sends from a page with N: a picture, red marks, words, where they stood. | `feedback/` |
 | **Shot service** | The one headless Chrome every tool asks for pictures. | `tools/service.mjs` |
 | **Sheet** | One labelled contact sheet of views. | `<out>/shots/*.png` |
 | **Orchestrator** | The session that talks to the user, starts the shot service, merges and commits. | |

@@ -1,5 +1,4 @@
 import { Raycaster } from 'three';
-import { noteTaker } from '../shared/note.js';
 import { currentProfile } from '../render/switches.js';
 import { CAMERA } from './cameramode.js';
 
@@ -14,14 +13,19 @@ function hitsUnder(ray, object, found = []) {
   return found;
 }
 
+function objectOf(node) {
+  for (let at = node; at; at = at.parent) if (at.userData?.model || at.name) return at.userData?.model ?? at.name;
+  return null;
+}
+
 function pointer(view) {
   const eye = view.camera.clone(), ray = new Raycaster();
   return (u, v) => {
     ray.setFromCamera({ x: u * 2 - 1, y: 1 - v * 2 }, eye);
     const [hit] = hitsUnder(ray, view.root).sort((a, b) => a.distance - b.distance);
     if (!hit) return null;
-    const [x, y] = view.toPlan(hit.point);
-    return { at: [tenth(x), tenth(y)], height: tenth(hit.point.y), away: tenth(hit.distance) };
+    const [x, y] = view.toPlan(hit.point), object = objectOf(hit.object);
+    return { ...(object && { object }), ...(hit.instanceId !== undefined && { copy: hit.instanceId }), at: [tenth(x), tenth(y)], height: tenth(hit.point.y), away: tenth(hit.distance) };
   };
 }
 
@@ -30,15 +34,15 @@ function eyeOf(view) {
   return { at: [hundredth(x), hundredth(y)], height: hundredth(position.y), heading: degrees(-rotation.y), pitch: degrees(rotation.x), lens: fov };
 }
 
-export function takeNotes(view, steering, where) {
-  noteTaker({
+export function offerNotes(view, steering, where) {
+  window.studioNote = {
     page: 'live',
     snapshot: view.snapshot,
-    onOpen: steering.letGo,
+    letGo: steering.letGo,
     seen() {
       steering.writeAddress();
       const named = new URLSearchParams(location.search).get(CAMERA);
       return { where: where.textContent, facts: { view: steering.standing(), eye: eyeOf(view), ...(named ? { camera: named } : {}), profile: currentProfile() }, pointAt: pointer(view) };
     },
-  });
+  };
 }

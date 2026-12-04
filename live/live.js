@@ -9,7 +9,7 @@ import { jumped } from '../render/frame.js';
 import { createCameraMode } from './cameramode.js';
 import { createEffectsPanel } from './fxpanel.js';
 import { guardFrames } from './guard.js';
-import { takeNotes } from './notes.js';
+import { offerNotes } from './notes.js';
 import { loadDiorama, showMapLayers } from 'virtual:studio-terrain';
 import SCENE_FILES from 'virtual:studio-files/{content}/scenes/*.json';
 import VIEW_FILES from 'virtual:studio-files/{content}/views/*.json';
@@ -110,7 +110,7 @@ cameraActive = cameras.active;
 
 createEffectsPanel($('fx'), $('effects'));
 const seen = { camera: studio.camera, root: studio.content, toPlan: (point) => [point.x, point.z], snapshot: studio.snapshot };
-if (!shot) takeNotes(seen, { letGo: studio.letGo, writeAddress, standing: studio.standing }, $('where'));
+if (!shot) offerNotes(seen, { letGo: studio.letGo, writeAddress, standing: studio.standing }, $('where'));
 perf?.attach({ view: studio.view, models: meshes });
 
 onFeaturesChange(() => {

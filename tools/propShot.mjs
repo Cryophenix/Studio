@@ -4,7 +4,7 @@ import { PROJECT, inProject, studioUrl } from '../config.mjs';
 import { flag, need, numberAs, readCommand } from './cli.mjs';
 import { shoot } from './shoot.mjs';
 import { assetAt } from '../catalogue/files.mjs';
-import { assetNoteLines } from '../inbox/lines.mjs';
+import { assetNoteLines } from '../feedback/lines.mjs';
 import { whereLines } from './inPlace.mjs';
 
 const DESIGN = PROJECT.content;

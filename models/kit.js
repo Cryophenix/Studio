@@ -2,15 +2,9 @@ import { BoxGeometry, Color, ConeGeometry, CylinderGeometry, Group, Mesh, MeshSt
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 
-import PART_FILES from 'virtual:studio-urls/{content}/kit/parts/*.glb';
-import CLIP_FILES from 'virtual:studio-urls/{content}/kit/motions/*.glb';
-import SPEC_FILES from 'virtual:studio-files/{content}/kit/motions/*.json';
-
 const STAND_IN_FILES = import.meta.glob('./stand-in/*.glb', { eager: true, query: '?url', import: 'default' });
 const byName = (files) => Object.fromEntries(Object.entries(files).map(([path, value]) => [path.split('/').pop().replace(/\.(glb|json)$/, ''), value]));
-const PARTS = byName(PART_FILES);
-const MOTION_CLIPS = byName(CLIP_FILES);
-const MOTION_SPECS = byName(SPEC_FILES);
+export const kitFiles = ({ parts = {}, clips = {}, specs = {} }) => ({ parts: byName(parts), clips: byName(clips), specs: byName(specs) });
 const STAND_IN = './stand-in/Xbot.glb';
 const HANGS_ON = { head: 'Head', right: 'RightHand', left: 'LeftHand' };
 const STAND_IN_HEIGHT = { player: 1.62, enemy: 1.75 };
@@ -31,27 +25,27 @@ function gltfAt(url) {
   return loaded.get(url);
 }
 
-export async function preloadRecipe(recipe) {
+export async function preloadRecipe(recipe, files) {
   const names = [recipe.body, recipe.head, recipe.armour, recipe.tail, ...Object.values(recipe.weapon ?? {})].filter((name) => name && !name.startsWith('stand-in:'));
-  const motions = MOTION_CLIPS[recipe.body];
-  await Promise.all([...names.map((name) => gltfAt(partUrl(name))), ...(motions ? [gltfAt(motions)] : [])]);
+  const motions = files.clips[recipe.body];
+  await Promise.all([...names.map((name) => gltfAt(partUrl(name, files))), ...(motions ? [gltfAt(motions)] : [])]);
 }
 
 export const standInReady = () => Boolean(STAND_IN_FILES[STAND_IN]);
 
-function partUrl(name) {
+function partUrl(name, files) {
   if (name.startsWith('stand-in:')) {
     const url = STAND_IN_FILES[STAND_IN];
     if (!url) throw new Error('the stand-in fighter needs studio/models/stand-in/Xbot.glb (three.js r170 examples/models/gltf/Xbot.glb, kept out of git)');
     return url;
   }
-  const url = PARTS[name];
+  const url = files.parts[name];
   if (!url) throw new Error(`no kit part "${name}" in the content's kit/parts/`);
   return url;
 }
 
-async function partScene(name) {
-  const gltf = await gltfAt(partUrl(name));
+async function partScene(name, files) {
+  const gltf = await gltfAt(partUrl(name, files));
   const scene = cloneRigged(gltf.scene);
   if (name.startsWith('stand-in:')) {
     const only = name.slice('stand-in:'.length);
@@ -142,12 +136,12 @@ function standInWeapon(kind, hand, gripped) {
   return group;
 }
 
-async function rigidPart(name, bones, gripped) {
+async function rigidPart(name, bones, gripped, files) {
   if (name.startsWith('stand-in:') && STAND_IN_SHAPES.has(name.slice('stand-in:'.length))) {
     const hand = bones.get(HANGS_ON.right).getWorldPosition(new Vector3()).add(gripped ? GRIP : new Vector3());
     return { scene: standInWeapon(name.slice('stand-in:'.length), hand, gripped), bone: null };
   }
-  const { scene } = await partScene(name);
+  const { scene } = await partScene(name, files);
   return { scene, bone: scene.userData?.bone ?? scene.children[0]?.userData?.bone ?? null };
 }
 
@@ -164,10 +158,10 @@ function keptInPlace(clip, hips) {
   track.userData = { inPlace: true };
 }
 
-async function clipsFor(recipe, gltf, hips) {
+async function clipsFor(recipe, gltf, hips, files) {
   if (recipe.standIn) return { clips: gltf.animations, states: recipe.states ?? {} };
-  const url = MOTION_CLIPS[recipe.body];
-  const spec = MOTION_SPECS[recipe.body];
+  const url = files.clips[recipe.body];
+  const spec = files.specs[recipe.body];
   if (!url || !spec) return { clips: [], states: {} };
   const clips = (await gltfAt(url)).animations;
   for (const clip of clips) keptInPlace(clip, hips);
@@ -180,14 +174,14 @@ function restHeight(root, bones) {
   return top.getWorldPosition(new Vector3()).y;
 }
 
-export async function assemble(recipe) {
-  const { scene: root, gltf } = await partScene(recipe.body);
+export async function assemble(recipe, files) {
+  const { scene: root, gltf } = await partScene(recipe.body, files);
   root.updateMatrixWorld(true);
   const bones = bonesOf(root);
   if (!bones.has('Hips')) throw new Error(`kit body "${recipe.body}" has no Mixamo skeleton (no mixamorig Hips bone)`);
   const extras = [], hidden = new Set();
   for (const name of [recipe.armour, recipe.tail].filter(Boolean)) {
-    const { scene } = await partScene(name);
+    const { scene } = await partScene(name, files);
     scene.updateMatrixWorld(true);
     bindTo(scene, root, bones, name, extras);
     for (const region of hiddenBy(scene)) hidden.add(region);
@@ -196,7 +190,7 @@ export async function assemble(recipe) {
   const rigid = [['head', recipe.head], ['right', recipe.weapon?.right], ['left', recipe.weapon?.left]].filter(([, name]) => name);
   const hands = {};
   for (const [slot, name] of rigid) {
-    const { scene, bone } = await rigidPart(name, bones, !recipe.standIn);
+    const { scene, bone } = await rigidPart(name, bones, !recipe.standIn, files);
     const holder = bones.get(boneKey(bone ?? HANGS_ON[slot]));
     if (!holder) throw new Error(`kit part "${name}" hangs on a bone the body lacks: ${bone ?? HANGS_ON[slot]}`);
     for (const region of hiddenBy(scene)) hidden.add(region);
@@ -208,7 +202,7 @@ export async function assemble(recipe) {
     const covered = root.getObjectByName(region);
     if (covered) covered.visible = false;
   }
-  const { clips, states } = await clipsFor(recipe, gltf, bones.get('Hips'));
+  const { clips, states } = await clipsFor(recipe, gltf, bones.get('Hips'), files);
   let height = restHeight(root, bones);
   if (recipe.standIn) {
     const tint = new Color(STAND_IN_TINT[recipe.team] ?? STAND_IN_TINT.enemy);
