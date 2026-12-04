@@ -16,7 +16,7 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - Every effect on costs two full-screen passes (the joined one and sharpen).
 - Water costs about 0.8 ms a frame on the Intel GPU.
 - `frost-ground` clears the snow along each scene's `paths` (`{ line: [[x, y, h?]...], width?, level? }`).
-- Many effects (`slab-bevel`, `snow-caps`, `icicles`, `snow-drifts`, `lit-windows`, `window-interior`) act on layers the earlier Frost Hold project baked from its plans (floor, solid, glass, panes, windows, roofs); with props alone they find nothing to work on.
+- Many effects (`slab-bevel`, `snow-caps`, `icicles`, `snow-drifts`, `lit-windows`, `window-interior`) act on layers an earlier project baked from its plans (floor, solid, glass, panes, windows, roofs); with props alone they find nothing to work on.
 - A surface effect that hashes a value carried from the vertices rounds it first: the graphics card does not hand back a per-piece constant bit for bit across a triangle.
 - A shader takes `dFdx`/`fwidth`, and the values it takes them of, outside any branch: slopes taken inside a branch are undefined at triangle edges, and shots stop being repeatable.
 - `fx/grade/table.cube` is the same colour table as `table.png`.

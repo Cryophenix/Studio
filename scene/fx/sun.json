@@ -19,5 +19,5 @@
     "shadowMap": {"value": 4096, "min": 1024, "max": 8192, "step": 1024, "unit": "px", "label": "Shadow map size (cost)"}
   },
   "input": "none; the sun's direction is scene/sunlight.js, shared with the plain sun and every effect that needs it",
-  "cost": "no measurable change from the plain sun, at 1600x900 on Intel UHD Graphics (ANGLE D3D11) in the earlier Frost Hold project, models drawn, busy machine"
+  "cost": "no measurable change from the plain sun, at 1600x900 on Intel UHD Graphics (ANGLE D3D11) in an earlier project, models drawn, busy machine"
 }

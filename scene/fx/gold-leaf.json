@@ -119,6 +119,6 @@
     }
   },
   "needs": ["glass"],
-  "input": "In the earlier Frost Hold project: the gilt of the bake's glass, clear and windows layers (where glass.js finds no pane, glassPane < 1), and on models drawn by regions the regions named gilt (host fact region), on other models the parts whose painted colour reads as gold (host fact model), except models written gilt: false in the catalogue (host fact gilt). World position and normals only.",
-  "cost": "-1.1 to +2.3 ms in the earlier Frost Hold project, Embassy goods yard view at 1600x900, Intel UHD 0xA788, look --frames on a busy machine (base frame 27 to 31 ms, runs differ by about 5 ms)"
+  "input": "In an earlier project: the gilt of the bake's glass, clear and windows layers (where glass.js finds no pane, glassPane < 1), and on models drawn by regions the regions named gilt (host fact region), on other models the parts whose painted colour reads as gold (host fact model), except models written gilt: false in the catalogue (host fact gilt). World position and normals only.",
+  "cost": "-1.1 to +2.3 ms in an earlier project, a goods yard view at 1600x900, Intel UHD 0xA788, look --frames on a busy machine (base frame 27 to 31 ms, runs differ by about 5 ms)"
 }
