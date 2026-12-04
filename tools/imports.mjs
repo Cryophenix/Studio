@@ -1,10 +1,19 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
-const SKIPPED = ['node_modules', '.git', '.studio', 'baked', 'shots', 'pictures'];
+const SKIPPED = ['node_modules', '.claude'];
 const IMPORT = /import\s*(?:([\w$]+)\s*,?\s*)?(?:\{([^}]*)\})?\s*(?:\*\s+as\s+\w+\s*)?from\s*['"](\.{1,2}\/[^'"]+)['"]|import\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)|src=["'](\.{1,2}\/[^"']+)["']|import\s*['"](\.{1,2}\/[^'"]+)['"]/g;
 
-const walk = (folder) => readdirSync(folder, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? (SKIPPED.includes(entry.name) ? [] : walk(join(folder, entry.name))) : [join(folder, entry.name)]));
+function gitFiles(folder, out) {
+  const run = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: folder, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (run.status !== 0) throw new Error(`${folder} is not in a git checkout: the import check reads git's list of files (${run.stderr.trim()})`);
+  const inOut = (file) => file === out || file.startsWith(`${out}${sep}`);
+  return [...new Set(run.stdout.split('\0').filter(Boolean))]
+    .filter((path) => !path.split('/').some((part) => SKIPPED.includes(part)))
+    .map((path) => join(folder, path))
+    .filter((file) => !inOut(file) && existsSync(file));
+}
 
 function exportsOf(file, known) {
   if (known.has(file)) return known.get(file);
@@ -17,9 +26,9 @@ function exportsOf(file, known) {
   return names;
 }
 
-export function brokenImports(root) {
+export function brokenImports(root, out) {
   const known = new Map(), broken = [];
-  for (const file of walk(root).filter((name) => /\.(m?js|html)$/.test(name))) {
+  for (const file of gitFiles(root, out).filter((name) => /\.(m?js|html)$/.test(name))) {
     for (const match of readFileSync(file, 'utf8').matchAll(IMPORT)) {
       const spec = match[3] ?? match[4] ?? match[5] ?? match[6], target = resolve(dirname(file), spec), from = relative(root, file);
       if (!existsSync(target)) {

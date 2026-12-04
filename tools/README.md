@@ -8,6 +8,7 @@
 - `claude sync` adds `--project <project root>` unless the line names one or it runs inside the Studio.
 - `update.mjs` refuses uncommitted changes in `studio/` or in the project's Claude copies, and commits only `studio` and those copies.
 - `exportCode.mjs`: Studio paths are from the Studio root, `--to` from the project root; `studio-export.json` keeps per file its Studio commit and a hash of its text with LF line ends, so a Windows checkout reads the same.
+- `verify` checks the imports of the files git lists in the Studio and the project's page folders (tracked, and untracked ones not ignored), never under `.claude/`, `node_modules` or the out folder.
 - Exported files are copied unchanged: their JSON imports carry no `with { type: 'json' }`, which bundlers accept and plain Node refuses.
 
 ## Bake and export

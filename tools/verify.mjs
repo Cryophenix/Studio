@@ -50,7 +50,7 @@ function claude() {
 }
 
 function imports() {
-  const broken = [STUDIO, ...projectFolders()].flatMap((folder) => brokenImports(folder).map((line) => `${relative(PROJECT.root, folder) || '.'}/${line}`));
+  const broken = [STUDIO, ...projectFolders()].flatMap((folder) => brokenImports(folder, PROJECT.out).map((line) => `${relative(PROJECT.root, folder) || '.'}/${line}`));
   return { ok: !broken.length, said: broken.length ? `${broken.length} broken` : 'every import resolves', detail: broken.map((line) => `    ${line}`).join('\n') };
 }
 
