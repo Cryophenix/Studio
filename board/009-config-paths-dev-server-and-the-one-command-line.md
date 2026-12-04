@@ -1,6 +1,6 @@
 ---
 title: Config, paths, dev server and the one command line (studio <verb>)
-status: ready
+status: doing
 track: step-1
 needs: [8]
 ---
