@@ -28,7 +28,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `live/`: a scene of the content's `scenes/` walked in first person, with its tree of cameras (see its README).
 - `scene/`: the drawing engine every page shares: view, sun, sky, materials, glass, water, and the effects in `scene/fx/` (see its README).
 - `render/`: every drawing feature, the drawing switches and the profiles (see its README).
-- `models/`: a catalogue model loaded once, dressed in its look, drawn at its level of detail wherever it is placed; `kit.js` a fighter assembled from the content's `kit/` parts on one Mixamo skeleton, with its body's clips and the states its motions file names.
+- `models/`: a catalogue model loaded once, dressed in its look, drawn at its level of detail wherever it is placed; `kit.js` a fighter assembled from the content's `kit/` parts on one Mixamo skeleton, with its body's clips and the states its motions file names; the caller hands it those files (`kitFiles`), so a game can export it and pass its own.
 - `bake/`: the models' levels of detail and compressed textures into `<out>/baked/`; `bake/made/` makes the lamps and banners in code.
 - `export/`: one reader and writer of still GLBs, a reader of three.js objects, and the rules of a GLB Unreal imports cleanly (see its README).
 - `probe/`: geometric checks of a model run before any picture, one module each (see its README).
@@ -97,6 +97,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - A Studio page reaches project files through `shared/project.js` (`projectUrl`, `outUrl`) or the `api/props/` routes (`file/` for the content, `baked/` for the bake), never by a path of its own: the dev server, the shot service and a game's own dev server all answer them.
 - A project page is at `/<name>/` in `dev`, and at its real path from the project's root everywhere; `look` takes either (`page:<name>/` or `page:<folder>/`).
 - The shot service and the dev server resolve `three` from the Studio for every page, so a page holds one copy; a game's own dev server that imports Studio code sets `resolve.dedupe: ['three']` instead.
+- Likewise they load a game's exported copy of a Studio file (`export code`) as the Studio's own file while both still match the hash in `studio-export.json` (`oneStudioCopy`), so a Studio page that reads a project module (the terrain) holds one copy of each Studio module and shares its state (models' levels, catalogue, switches); a copy the game changed is loaded as the game's.
 - A scene with a `terrain` grid is drawn on the scene page by the project's terrain module (`loadDiorama(scene, { invalidate })` and `showMapLayers(diorama, address)`); its format is that module's.
 - A scene file is `{ format: "scene/1", name, note, ground: { box }, areas: [{ name, box }], props: [{ asset, at: [x, y], level?, turn? }], paths? }`: plan metres, x east and y south, `turn` in degrees, `level` the height of the prop's foot. The scene page opens `showroom` when there is one, else the first scene by name.
 - Plan (x, y, level) is three.js (x, level, y).

@@ -5,7 +5,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createVite } from 'vite';
 import { HOST, PRIVATE_SERVICE, SERVICE_DIR, SERVICE_PORT, SERVICE_VITE_PORT, launchBrowser, listening, openPage } from './browser.mjs';
-import { PROJECT, forgetProjectModules, isNever, oneThree, projectModules, projectPaths, studioUrl } from '../config.mjs';
+import { PROJECT, forgetProjectModules, isNever, oneStudioCopy, oneThree, projectModules, projectPaths, studioUrl } from '../config.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { propsApi } from './propsApi.mjs';
 import { PAGE_TIMEOUT_MS, checkRequest, sheetFile, shootSheet } from './shoot.mjs';
@@ -117,7 +117,7 @@ async function startService() {
     logLevel: 'warn',
     clearScreen: false,
     optimizeDeps: { noDiscovery: true, include: [] },
-    plugins: [oneThree(), propsApi(MAIN, (file) => pathsOf(rootOfFile(file))), projectModules(rootOfFile)],
+    plugins: [oneThree(), oneStudioCopy(), propsApi(MAIN, (file) => pathsOf(rootOfFile(file))), projectModules(rootOfFile)],
     server: { host: HOST, port: SERVICE_VITE_PORT, strictPort: true, hmr: false, watch: null, fs: { strict: true, allow: [MAIN] }, headers: { 'Document-Policy': 'js-profiling' } },
   });
   await vite.listen();

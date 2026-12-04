@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, globSync, statSync } from 'node:fs';
+import { existsSync, globSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
@@ -183,6 +184,39 @@ export const forgetProjectModules = (moduleGraph) => {
 };
 
 const STUDIO_IMPORTER = join(STUDIO, 'config.mjs');
+
+const withinFolder = (folder, path) => path === folder || path.startsWith(`${folder}${sep}`);
+const exportManifests = new Map();
+
+function exportManifestOf(file) {
+  for (let folder = dirname(file); folder !== dirname(folder); folder = dirname(folder)) {
+    const manifest = join(folder, EXPORT_MANIFEST);
+    if (!existsSync(manifest)) continue;
+    const changed = statSync(manifest).mtimeMs;
+    if (exportManifests.get(manifest)?.changed !== changed) exportManifests.set(manifest, { changed, folder, files: JSON.parse(readFileSync(manifest, 'utf8')).files ?? {} });
+    return exportManifests.get(manifest);
+  }
+  return null;
+}
+
+function studioOriginal(file) {
+  const manifest = exportManifestOf(file);
+  const kept = manifest?.files[fromRoot(manifest.folder, file)];
+  const original = kept && join(STUDIO, fromRoot(manifest.folder, file));
+  if (!original || !existsSync(original)) return null;
+  return exportHash(file) === kept.hash && exportHash(original) === kept.hash ? original : null;
+}
+
+export const oneStudioCopy = () => ({
+  name: 'studio-one-copy',
+  enforce: 'pre',
+  async resolveId(id, importer, options) {
+    if (!importer || !id.startsWith('.') || id.includes('?') || withinFolder(STUDIO, importer)) return null;
+    const found = await this.resolve(id, importer, { ...options, skipSelf: true });
+    if (!found || found.external || found.id.includes('?') || found.id.startsWith('\0')) return found;
+    return studioOriginal(found.id) ?? found;
+  },
+});
 
 export const oneThree = () => ({
   name: 'studio-one-three',
