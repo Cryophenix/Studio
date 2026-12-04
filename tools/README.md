@@ -10,6 +10,10 @@
 - `exportCode.mjs`: Studio paths are from the Studio root, `--to` from the project root; `studio-export.json` keeps per file its Studio commit and a hash of its text with LF line ends, so a Windows checkout reads the same.
 - Exported files are copied unchanged: their JSON imports carry no `with { type: 'json' }`, which bundlers accept and plain Node refuses.
 
+## Motion
+
+- `node tools/marks.mjs <clips.glb> [--clip <name>] [--out <folder>] [--json]`: each clip's marks file `<clip>.marks.json` beside the glb, or in `--out`; `--json` prints them and writes nothing (format in `motion/README.md`).
+
 ## Board and wiki
 
 Python 3, standard library only. Run from the project root; every path is from there.

@@ -26,6 +26,7 @@ The game's art pipeline and its viewers, in the browser on three.js: the catalog
 - `tools/wiki.py`: the wiki's gathered pages and checks (see `tools/README.md`).
 - `vscode/`: the board and wiki panels for VS Code (see `vscode/README.md`).
 - `tools/stats.mjs`: hours and tokens per project and kind of work, read from Claude Code transcripts (details in `tools/README.md`).
+- `motion/`, `tools/marks.mjs`: `node tools/marks.mjs <clips.glb> [--clip <name>] [--out <folder>] [--json]` measures each clip on the Studio skeleton (blows, wind-up, feet planted, travel, loop, holds, twos) into `<clip>.marks.json` beside the glb; format and measures in `motion/README.md`.
 - `sample/`: a small CC0 content set (one rigged character with clips, seven props, their catalogue records) laid out like a project's content folder, so the Studio runs without a game (sources in `sample/README.md`).
 - `GLOSSARY.md`: the agreed words.
 
