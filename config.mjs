@@ -46,10 +46,11 @@ function gitPath(root, flag) {
 function mainCheckout(root) {
   const top = gitPath(root, '--show-toplevel');
   if (!top) return { main: root, worktree: false };
-  const worktree = gitPath(root, '--git-dir') !== gitPath(root, '--git-common-dir');
+  const common = gitPath(root, '--git-common-dir');
+  const worktree = gitPath(root, '--git-dir') !== common;
   if (!worktree) return { main: root, worktree };
-  const listed = spawnSync('git', ['worktree', 'list', '--porcelain'], { cwd: root, encoding: 'utf8' }).stdout.split('\n')[0].replace(/^worktree /, '');
-  return { main: join(listed, relative(top, root)), worktree };
+  const moduleWorktree = spawnSync('git', ['config', '--file', join(common, 'config'), 'core.worktree'], { encoding: 'utf8' }).stdout.trim();
+  return { main: join(moduleWorktree ? resolve(common, moduleWorktree) : dirname(common), relative(top, root)), worktree };
 }
 
 export async function projectPaths(root = projectRoot()) {
