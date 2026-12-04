@@ -17,6 +17,8 @@ const IMPORTS = [
   /\bimport\(\s*(['"])(\.{1,2}\/[^'"]+)\1\s*\)/g,
 ];
 const PACKAGE = /^\s*(?:import|export)\b[^;'"]*?\bfrom\s*['"]([^./'"][^'"]*)['"]/gm;
+const GLOB = /\bimport\.meta\.glob\(\s*(?:(['"])([^'"]+)\1(?=\s*[,)])|\[((?:\s*(['"])[^'"]+\4\s*,?)+)\](?=\s*[,)]))?/g;
+const GLOB_PART = /\*\*\/|\*\*|\*|\?|\{([^}]*)\}|[.+^$()|[\]\\]/g;
 
 const options = readCommand({
   name: 'export code',
@@ -64,17 +66,54 @@ function filesUnder(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => filesUnder(join(path, entry.name)));
 }
 
+const globSource = (pattern) => pattern.replace(GLOB_PART, (part, choices) => {
+  if (part === '**/') return '(?:.*/)?';
+  if (part === '**') return '.*';
+  if (part === '*') return '[^/]*';
+  if (part === '?') return '[^/]';
+  if (choices !== undefined) return `(?:${choices.split(',').map(globSource).join('|')})`;
+  return `\\${part}`;
+});
+
+function globbed(file, patterns) {
+  const from = shown(relative(STUDIO, file));
+  if (!patterns.every((pattern) => /^!?\.{1,2}\//.test(pattern))) {
+    console.log(`not followed: ${from} globs ${patterns.join(', ')}, not all from its own folder`);
+    return [];
+  }
+  const absolute = (pattern) => shown(resolve(dirname(file), pattern));
+  const tests = (list) => list.map((pattern) => new RegExp(`^${globSource(absolute(pattern))}$`));
+  const wanted = patterns.filter((pattern) => !pattern.startsWith('!'));
+  const kept = tests(wanted), dropped = tests(patterns.filter((pattern) => pattern.startsWith('!')).map((pattern) => pattern.slice(1)));
+  const bases = wanted.map((pattern) => resolve(dirname(file), pattern.split('/').filter((_, at, parts) => !parts.slice(0, at + 1).some((part) => /[*?{]/.test(part))).join('/')));
+  const files = [...new Set(bases.filter((base) => existsSync(base)).flatMap(filesUnder))].filter((path) => {
+    const name = shown(path);
+    return kept.some((test) => test.test(name)) && !dropped.some((test) => test.test(name));
+  });
+  for (const found of files) if (!inside(STUDIO, found)) throw new Error(`${from} globs ${shown(relative(STUDIO, found))}, outside the Studio`);
+  return files;
+}
+
+function globsOf(file, text) {
+  return [...text.matchAll(GLOB)].flatMap((match) => {
+    const patterns = match[2] ? [match[2]] : match[3] ? [...match[3].matchAll(/(['"])([^'"]+)\1/g)].map((found) => found[2]) : null;
+    if (patterns) return globbed(file, patterns);
+    console.log(`not followed: ${shown(relative(STUDIO, file))} globs a computed pattern`);
+    return [];
+  });
+}
+
 function importedFrom(file) {
   if (!CODE.has(extname(file))) return { files: [], packages: [] };
   const text = readFileSync(file, 'utf8');
-  const files = IMPORTS.flatMap((pattern) => [...text.matchAll(pattern)].map((match) => match[2])).map((spec) => {
+  const files = IMPORTS.flatMap((pattern) => [...text.matchAll(pattern)].map((match) => match[2].split('?')[0])).map((spec) => {
     const base = resolve(dirname(file), spec);
     const found = TRIED.map((end) => base + end).find((path) => existsSync(path) && statSync(path).isFile());
     if (!found) throw new Error(`${shown(relative(STUDIO, file))} imports ${spec}, which is not there`);
     if (!inside(STUDIO, found)) throw new Error(`${shown(relative(STUDIO, file))} imports ${spec}, outside the Studio`);
     return found;
   });
-  return { files, packages: [...text.matchAll(PACKAGE)].map((match) => match[1]) };
+  return { files: [...files, ...globsOf(file, text)], packages: [...text.matchAll(PACKAGE)].map((match) => match[1]) };
 }
 
 function gather(paths) {
