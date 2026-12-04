@@ -1,0 +1,69 @@
+{
+  "kinds": [
+    {
+      "kind": "Audio",
+      "paths": ["(^|/)(audio|sounds?|sfx|music)(/|[._-])", "\\.(wav|ogg|mp3|flac)$"],
+      "commands": ["\\b(sox|ffmpeg)\\b.*\\.(wav|ogg|mp3|flac)\\b"],
+      "words": ["\\b(audio|sounds?|sfx|music|footsteps?|voice ?lines?)\\b"]
+    },
+    {
+      "kind": "Machine trouble",
+      "commands": ["^\\s*(dmesg|journalctl|taskkill|wmic|wsl(\\.exe)? --(shutdown|update))\\b", "Get-WinEvent|Get-EventLog"],
+      "words": ["\\b(crash(ed|es|ing)?|froze|freez\\w*|overheat\\w*|out of memory|oom|blue ?screen|bsod|reboot\\w*|drivers?|disk (is )?full|no space left|quota|rate limit)\\b"]
+    },
+    {
+      "kind": "Performance",
+      "paths": ["(^|/)(perf|profiling|profiler|traces?)(/|[._-])", "\\.(utrace|cpuprofile|heapprofile)$"],
+      "commands": ["\\b(perf (record|stat)|py-spy|stat (unit|gpu|fps)|lighthouse)\\b"],
+      "words": ["\\b(fps|perf(ormance)?|frame ?times?|lag\\w*|stutter\\w*|slow(er|ness)?|optimi[sz]\\w*|profil\\w*|draw ?calls?)\\b"]
+    },
+    {
+      "kind": "Characters, rigging, animation",
+      "paths": ["(^|/)(rig\\w*|skel\\w*|anim\\w*|motion\\w*|characters?|bones?|retarget\\w*|poses?|mocap)(/|[._-])", "\\.(fbx|bvh|anim)$"],
+      "words": ["\\b(rig\\w*|skeleton|bones?|anim\\w*|motion|retarget\\w*|pose[sd]?|walk ?cycle|characters?|boss|skinn?\\w*)\\b"]
+    },
+    {
+      "kind": "Look-dev and VFX",
+      "paths": ["(^|/)(vfx|fx|shaders?|materials?|look-?dev\\w*|look-?lab\\w*|particles?|niagara|post-?process\\w*|lighting|sky\\w*|grass|foliage|water)(/|[._-])", "\\.(glsl|hlsl|wgsl|usf|ush|shader|vert|frag)$"],
+      "words": ["\\b(vfx|shaders?|materials?|look ?dev|particles?|glow|bloom|lighting|fog|grass|foliage|water|fire|smoke|trails?|toon|outlines?)\\b"]
+    },
+    {
+      "kind": "Props and concept art",
+      "paths": ["(^|/)(props?|concepts?|concept-?art|catalog\\w*|models?|meshes|textures?|tripo|generated|sprites?)(/|[._-])", "\\.(glb|gltf|obj|blend|usdz?)$"],
+      "tools": ["tripo|meshy|image_gen|generate_image"],
+      "commands": ["(^|[;&|]\\s*)(blender|tripo\\w*|gltf-?\\w*)\\b"],
+      "words": ["\\b(props?|concept\\w*|tripo|mesh(es)?|models?|textures?|assets?|paint-? ?over|sketch\\w*|art ?style|catalog\\w*)\\b"]
+    },
+    {
+      "kind": "Level layout",
+      "paths": ["(^|/)(levels?|maps?|scenes?|layouts?|worlds?|terrain|rooms?|places?|dungeons?|tiles?)(/|[._-])", "\\.(umap|tscn|tmx|ldtk)$"],
+      "words": ["\\b(levels?|layout|maps?|rooms?|terrain|dungeons?|placement|doors?|walls?|spawn ?points?)\\b"]
+    },
+    {
+      "kind": "Visual checking",
+      "paths": ["(^|[/_-])(shoot|shots?|screenshots?|captures?|reviews?|compare|diffs?)(/|[._-])"],
+      "tools": ["chrome|playwright|browser|screenshot|^computer$|navigate|javascript_tool|read_page|gif_creator"],
+      "commands": ["(^|[;&|]\\s*)(npx )?(playwright|chrome|chromium|puppeteer)\\b"],
+      "words": ["\\b(screenshots?|look at|review\\w*|visual\\w*|compare|before.?after)\\b"]
+    },
+    {
+      "kind": "Building studio tools",
+      "paths": ["(^|/)(tools?|scripts?|bin|studio|\\.claude|editor|pipeline)/", "(^|/)(SKILL\\.md|settings(\\.local)?\\.json)$"],
+      "tools": ["^Skill$"],
+      "words": ["\\b(tool(ing)?s?|scripts?|pipeline|skills?|agent definitions?|hooks?|cli|automat\\w*|studio)\\b"]
+    },
+    {
+      "kind": "Gameplay and UI",
+      "paths": ["(^|/)(gameplay|ui|hud|menus?|input|combat|player|enem(y|ies)|ai|npcs?|systems?|components?|controllers?|weapons?|abilit(y|ies)|items?|quests?)(/|[._-])", "(^|/)(src|source|game)/"],
+      "words": ["\\b(gameplay|ui|hud|menus?|buttons?|combat|attacks?|enem(y|ies)|player|controls?|input|camera|jump\\w*|inventory|quests?|dialog\\w*|health|damage|spells?)\\b"]
+    },
+    {
+      "kind": "Planning, board, orchestration",
+      "paths": ["(^|/)(board|cards?|docs?|plans?|notes|wiki)/", "(^|/)(BOARD|PLAN|TODO|ROADMAP)[^/]*\\.md$"],
+      "tools": ["^(TaskCreate|TaskUpdate|TaskList|TaskGet|TodoWrite|EnterPlanMode|ExitPlanMode|AskUserQuestion)$"],
+      "commands": ["\\bgit (merge|push|pull|rebase|worktree)\\b", "\\bgh "],
+      "words": ["\\b(plan\\w*|board|cards?|orchestrat\\w*|builders?|agents?|priorit\\w*|roadmap|brief\\w*|merge|wiki)\\b"]
+    },
+    { "kind": "Other" }
+  ]
+}
