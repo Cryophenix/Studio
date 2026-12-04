@@ -3,9 +3,20 @@ import { USHORT, UINT, data, imagesOf } from './gltf.js';
 import { studioSkeleton, localsOf } from './build.js';
 import { convertClips, legLength } from './clips.js';
 import { sourceRig, worldsOf, localOf } from './source.js';
+import { skeleton } from './contract.js';
+import { askedOf, itemNamed, separateRigs } from './apart.js';
 
 const STRAY_WEIGHT = 0.1;
 const SKIN_ATTRIBUTES = /^(JOINTS|WEIGHTS)_\d+$/;
+const RIGID_KEY = skeleton.rigid_parts.extras_key;
+
+function askedBone(rig, index) {
+  for (let at = index; at !== undefined && !rig.boneAt.has(at); at = rig.tree.parent.get(at)) {
+    const asked = askedOf(rig.tree.nodes[at]);
+    if (asked) return asked;
+  }
+  return null;
+}
 
 function influences(primitive, read) {
   const sets = [];
@@ -18,6 +29,7 @@ function skinPrimitive({ primitive, read, joints, weightTo, rig, faults, stray, 
   const count = position.count;
   const sets = influences(primitive, read);
   const perVertex = [];
+  const onto = new Map();
   let apart = 0;
   for (let v = 0; v < count; v++) {
     const total = new Map();
@@ -31,8 +43,10 @@ function skinPrimitive({ primitive, read, joints, weightTo, rig, faults, stray, 
         if (!item) {
           const kind = bone ? rig.kinds.get(bone.index).kind : 'outside';
           const name = rig.tree.nodes[node].name;
-          if (kind === 'apart') apart++;
-          else if (w > STRAY_WEIGHT) faults.add(`${name} carries skin weight but is ${kind === 'drop' ? 'dropped' : kind === 'above' ? 'above the hips' : kind}`);
+          if (kind === 'apart') {
+            apart++;
+            onto.set(node, (onto.get(node) ?? 0) + w);
+          } else if (w > STRAY_WEIGHT) faults.add(`${name} carries skin weight but is ${kind === 'drop' ? 'dropped' : kind === 'above' ? 'above the hips' : kind}`);
           else stray.set(name, (stray.get(name) ?? 0) + 1);
           continue;
         }
@@ -41,7 +55,7 @@ function skinPrimitive({ primitive, read, joints, weightTo, rig, faults, stray, 
     }
     perVertex.push([...total].sort((a, b) => b[1] - a[1]).slice(0, 4));
   }
-  if (apart && apart >= count * 0.5) return { apart: true };
+  if (apart && apart >= count * 0.5) return { apart: true, onto };
   const matrix = toScene;
   const normalMatrix = new Matrix3().getNormalMatrix(matrix);
   const linear = new Matrix3().setFromMatrix4(matrix);
@@ -92,7 +106,7 @@ function skinPrimitive({ primitive, read, joints, weightTo, rig, faults, stray, 
   return { positions, normals, tangents, perVertex, targets };
 }
 
-export async function intake(src, { family, height, keepClips }) {
+export async function intake(src, { family, height, keepClips, withParts = true }) {
   const rig = sourceRig(src, { family });
   const faults = new Set(rig.faults);
   const report = { family: rig.family };
@@ -122,7 +136,7 @@ export async function intake(src, { family, height, keepClips }) {
     for (const primitive of json.meshes[node.mesh].primitives) {
       const skinned = skinPrimitive({ primitive, read, joints, weightTo: studio.weightTo, rig, faults, stray, toScene });
       if (skinned.apart) {
-        leftOut.push(node.name ?? `mesh ${node.mesh}`);
+        leftOut.push({ name: node.name ?? `mesh ${node.mesh}`, mesh: json.meshes[node.mesh], primitive, joints, toScene, onto: skinned.onto });
         continue;
       }
       for (let i = 1; i < skinned.positions.length; i += 3) {
@@ -218,7 +232,11 @@ export async function intake(src, { family, height, keepClips }) {
     if (node.mesh === undefined || node.skin !== undefined) continue;
     let holder = null;
     let sceneOf = sceneWorld.get(index);
-    for (let at = rig.tree.parent.get(index); at !== undefined; at = rig.tree.parent.get(at)) {
+    const asked = askedBone(rig, index);
+    if (asked) {
+      holder = itemNamed(studio, asked);
+      if (!holder) faults.add(`rigid part ${node.name ?? `mesh ${node.mesh}`} names ${asked.bone} in its glTF extras (${asked.key}): the character has no such bone or socket`);
+    } else for (let at = rig.tree.parent.get(index); at !== undefined; at = rig.tree.parent.get(at)) {
       const item = studio.itemOfSource.get(at);
       if (item) {
         holder = item;
@@ -249,20 +267,23 @@ export async function intake(src, { family, height, keepClips }) {
       }),
     });
     const k = nodes.length;
-    nodes.push({ name: node.name, mesh: outMeshes.length - 1, translation: p.toArray(), rotation: q.toArray(), scale: s.toArray() });
+    const extras = asked && holder ? { ...node.extras, [RIGID_KEY]: holder.name } : node.extras;
+    nodes.push({ name: node.name, mesh: outMeshes.length - 1, translation: p.toArray(), rotation: q.toArray(), scale: s.toArray(), ...(extras ? { extras } : {}) });
     if (holder) (nodes[studio.ordered.indexOf(holder)].children ??= []).push(k);
     else roots.push(k);
-    rigidParts.push(`${node.name ?? 'mesh'} on ${holder ? holder.name : 'the scene'}`);
+    rigidParts.push(`${node.name ?? 'mesh'} on ${holder ? holder.name : 'the scene'}${asked ? ` (named in its extras: ${asked.bone})` : ''}`);
   }
+  if (faults.size) return { faults: [...faults], report };
+  const parts = withParts ? separateRigs({ src, rig, studio, leftOut, final, finalWorld, scale }) : [];
 
   let animations = [];
   if (keepClips) {
-    const target = studio.ordered.filter((item) => item.kind !== 'socket').map((item, k, list) => {
+    const target = studio.ordered.map((item, k, list) => {
       const own = finalWorld(item);
       const parentIndex = item.parent ? list.indexOf(item.parent) : -1;
       return { node: studio.ordered.indexOf(item), name: item.name, key: item.kind === 'body' ? item.name : `${item.kind}:${item.name}`, parent: parentIndex, rest: own, local: locals[studio.ordered.indexOf(item)] };
     });
-    animations = convertClips(rig, studio, target, scale);
+    animations = convertClips(rig, studio, target, scale).clips;
   }
 
   const counts = {};
@@ -277,7 +298,8 @@ export async function intake(src, { family, height, keepClips }) {
     height: +(measured * scale).toFixed(3),
     heightGiven: !!height,
     legLength: +legLength(at).toFixed(3),
-    leftOut,
+    leftOut: [...new Set(leftOut.map((entry) => entry.name))],
+    parts: parts.map(({ model, ...said }) => said),
     stray: [...stray].map(([name, count]) => `${name} (${count})`),
     rigidParts,
     clips: animations.length,
@@ -296,5 +318,5 @@ export async function intake(src, { family, height, keepClips }) {
     images: imagesOf(src),
     samplers: json.samplers,
   };
-  return { faults: [], report, model, placement: { scale, offset, normalise: rig.normalise } };
+  return { faults: [], report, model, parts, placement: { scale, offset, normalise: rig.normalise } };
 }

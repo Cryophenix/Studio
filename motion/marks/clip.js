@@ -44,6 +44,29 @@ function sampler(times, values, interpolation, path) {
   };
 }
 
+export const tipOf = (socket) => `tip:${socket}`;
+
+function addTips(nodes, roots) {
+  const world = worldOf(nodes, roots, nodes.map((node) => localOf(node)));
+  const at = world.map(origin);
+  const named = new Map(nodes.map((node) => [node.name, node.index]));
+  for (const side of ['Left', 'Right']) {
+    const hand = named.get(`${side}Hand`), forearm = named.get(`${side}ForeArm`);
+    if (hand === undefined || forearm === undefined) continue;
+    const length = Math.hypot(...at[hand].map((v, i) => v - at[forearm][i]));
+    const under = (node) => {
+      for (let k = nodes[node].parent; k !== undefined; k = nodes[k].parent) if (k === hand) return true;
+      return false;
+    };
+    const socket = nodes.find((node) => node.name.startsWith('socket_') && under(node.index));
+    if (!socket) continue;
+    const index = nodes.length;
+    const stretch = Math.hypot(world[socket.index][4], world[socket.index][5], world[socket.index][6]);
+    nodes.push({ index, name: tipOf(socket.name), children: [], parent: socket.index, rest: { translation: [0, length / stretch, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] } });
+    socket.children = [...socket.children, index];
+  }
+}
+
 export function readClips(file) {
   const { gltf, bin } = readGlb(file);
   const read = reader(gltf, bin);
@@ -60,6 +83,7 @@ export function readClips(file) {
   }));
   for (const node of nodes) for (const child of node.children) nodes[child].parent = node.index;
   const roots = gltf.scenes?.[gltf.scene ?? 0]?.nodes ?? nodes.filter((node) => node.parent === undefined).map((node) => node.index);
+  addTips(nodes, roots);
   const clips = (gltf.animations ?? []).map((animation, k) => {
     const channels = animation.channels.filter((channel) => channel.target.node !== undefined && channel.target.path !== 'weights').map((channel) => {
       const spec = animation.samplers[channel.sampler];

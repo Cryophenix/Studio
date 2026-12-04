@@ -1,6 +1,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { USHORT, FLOAT, data } from '../gltf.js';
 import { frameOf } from '../build.js';
+import { studioName } from '../contract.js';
 import { localOf, rigid, treeOf, worldsOf } from '../source.js';
 
 const LEGS = ['UpLeg', 'Leg', 'Foot', 'Toe'];
@@ -175,8 +176,9 @@ export function addChains(model, spec, labelsOf) {
     const wanted = new Set(parts.map((part) => labels.names.indexOf(part)));
     return range(co.length / 3).filter((i) => wanted.has(labels.of[i]));
   };
-  const jointAt = (name) => {
-    if (!named.has(name)) throw new Error(`the character has no bone ${name}`);
+  const jointAt = (given) => {
+    const name = studioName(given);
+    if (!named.has(name)) throw new Error(`the character has no bone ${given}`);
     return new Vector3().setFromMatrixPosition(world.get(named.get(name)));
   };
   const columnOf = new Map(skin.joints.map((node, k) => [model.nodes[node].name, k]));
@@ -397,8 +399,9 @@ export function addChains(model, spec, labelsOf) {
   }
 
   const pairs = [];
-  for (const [bone, parts] of Object.entries(spec.rigid ?? {})) {
-    if (!columnOf.has(bone)) throw new Error(`the character has no bone ${bone}`);
+  for (const [given, parts] of Object.entries(spec.rigid ?? {})) {
+    const bone = studioName(given);
+    if (!columnOf.has(bone)) throw new Error(`the character has no bone ${given}`);
     const idx = of(parts);
     blend(idx, [bone], idx.map(() => [1]), idx.map(() => 1));
     const held = new Set(idx);
