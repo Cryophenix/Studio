@@ -301,9 +301,13 @@ function byRegions(id, json, parts) {
   });
 }
 
+const isRigged = (bytes) => {
+  const { json } = readGlb(bytes);
+  return Boolean(json.skins?.length || json.animations?.length);
+};
+
 function deriveAsset(id, bytes, rules, listed) {
   const make = rules.make, gltf = readGlb(bytes), json = gltf.json;
-  if (json.skins?.length || json.animations?.length) throw new Error('skins and animations are not kept');
   if ((json.extensionsRequired ?? []).length) throw new Error(`needs ${json.extensionsRequired.join(', ')}`);
   const images = (json.images ?? []).map((image) => {
     if (image.bufferView === undefined || !IMAGE_KINDS[image.mimeType]) throw new Error(`image ${image.name ?? ''} is not an embedded jpeg, png or webp`);
@@ -561,12 +565,16 @@ export async function bakeLevels(log = console.log, { force = false } = {}) {
   const settings = JSON.parse(readFileSync(SETTINGS, 'utf8'));
   const print = settingsPrint(settings);
   const before = existsSync(LISTING) ? JSON.parse(readFileSync(LISTING, 'utf8')) : { models: {} };
-  const models = {}, failures = [], remade = [], { composed } = await import(pathToFileURL(COMPOSE_CODE).href);
+  const models = {}, failures = [], remade = [], rigged = [], { composed } = await import(pathToFileURL(COMPOSE_CODE).href);
   for (const asset of [...catalogueAt(DESIGN)].filter((one) => one.modelled)) {
     const { id } = asset;
     if (composedProp(composed, asset, settings, before, force, models, failures, remade)) continue;
     const source = sourceOf(id);
     if (!source) continue;
+    if (isRigged(readFileSync(source))) {
+      rigged.push(id);
+      continue;
+    }
     const { size, mtimeMs } = statSync(source);
     const stamp = `${size}/${Math.round(mtimeMs)}/${print}/${JSON.stringify(asset.look)}/${asset.regions ?? ''}`;
     const kept = before.models?.[id];
@@ -590,8 +598,9 @@ export async function bakeLevels(log = console.log, { force = false } = {}) {
   writeAtomic(LISTING, JSON.stringify({ models }));
   writeAtomic(REGIONS_LISTING, JSON.stringify(regionsListing(DESIGN)));
   const seconds = ((performance.now() - began) / 1000).toFixed(1);
-  log(`levels: ${Object.keys(models).length} models, ${remade.length} remade, ${files.size - Object.keys(models).length} shared images (${seconds} s)${remade.length ? `\n  ${remade.join(', ')}` : ''}`);
-  return { failures, remade, said: remade.length ? `levels: ${remade.length} of ${Object.keys(models).length} models remade` : `levels unchanged (${Object.keys(models).length} models)` };
+  const asDelivered = rigged.length ? `; ${rigged.length} rigged, drawn as delivered (${rigged.join(', ')})` : '';
+  log(`levels: ${Object.keys(models).length} models, ${remade.length} remade, ${files.size - Object.keys(models).length} shared images (${seconds} s)${asDelivered}${remade.length ? `\n  ${remade.join(', ')}` : ''}`);
+  return { failures, remade, said: `${remade.length ? `levels: ${remade.length} of ${Object.keys(models).length} models remade` : `levels unchanged (${Object.keys(models).length} models)`}${asDelivered}` };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === SELF) {
