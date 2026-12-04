@@ -247,7 +247,7 @@ function widenReach(material, object) {
   }
   if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
   object.updateWorldMatrix(true, false);
-  const box = object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld);
+  const box =object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld);
   if (held?.containsBox(box)) return false;
   reaches.set(material, held ? held.union(box) : box);
   return true;

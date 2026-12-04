@@ -141,7 +141,7 @@ export default {
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bake);
     quad.frustumCulled = false;
     const bakeScene = new THREE.Scene().add(quad);
-    const bakeCamera = new THREE.Camera();
+    const bakeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const map = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
     const material = new THREE.ShaderMaterial({
       side: THREE.BackSide,

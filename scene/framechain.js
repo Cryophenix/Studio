@@ -1,11 +1,11 @@
 import { drawn } from '../render/switches.js';
-import { Camera, DepthTexture, FramebufferTexture, HalfFloatType, Mesh, PlaneGeometry, Scene, ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget } from 'three';
+import { DepthTexture, FloatType, FramebufferTexture, HalfFloatType, Mesh, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget } from 'three';
 
 const DISPLAY_FROM = 70;
 
 const SCREEN_VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const SCREEN = new PlaneGeometry(2, 2);
-const SCREEN_CAMERA = new Camera();
+const SCREEN_CAMERA = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
 export function screenPass(fragmentShader, uniforms) {
   const material = new ShaderMaterial({ uniforms, vertexShader: SCREEN_VERTEX, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false });
@@ -123,7 +123,7 @@ export function createFrames(renderer, camera, copied) {
     dropTargets();
     const display = () => new WebGLRenderTarget(width, height, { type: UnsignedByteType, depthBuffer: false });
     targets = linear
-      ? { drawn: new WebGLRenderTarget(width, height, { type: HalfFloatType, samples, ...(depth && { depthTexture: new DepthTexture(width, height) }) }), displayA: display(), displayB: display() }
+      ? { drawn: new WebGLRenderTarget(width, height, { type: HalfFloatType, samples, ...(depth && { depthTexture: new DepthTexture(width, height, FloatType) }) }), displayA: display(), displayB: display() }
       : { screen: new FramebufferTexture(width, height), displayA: display(), displayB: display() };
     Object.defineProperties(targets, { width: { value: width }, height: { value: height }, linear: { value: linear }, depth: { value: depth } });
     for (const { pass } of passes) pass.setSize(width, height);
