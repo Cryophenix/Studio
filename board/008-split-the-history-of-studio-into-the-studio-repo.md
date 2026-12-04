@@ -1,6 +1,6 @@
 ---
 title: Split the history of studio/ into the Studio repo, scan it, switch Placeholder to the submodule
-status: ready
+status: doing
 track: step-1
 needs: [7]
 ---
