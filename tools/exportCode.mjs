@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flag, readCommand } from './cli.mjs';
+import { EXPORT_MANIFEST as MANIFEST, exportHash as hashOf } from './exported.mjs';
 
 const STUDIO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT = process.env.STUDIO_PROJECT ?? process.cwd();
-const MANIFEST = 'studio-export.json';
 const FORMAT = 'studio-export/1';
 const CODE = new Set(['.js', '.mjs', '.cjs']);
 const TRIED = ['', '.js', '.mjs', '/index.js'];
@@ -39,7 +38,6 @@ const options = readCommand({
 const target = resolve(PROJECT, options.to);
 const manifestFile = join(target, MANIFEST);
 const shown = (path) => path.split(sep).join('/');
-const hashOf = (file) => createHash('sha256').update(readFileSync(file, 'utf8').replace(/\r\n/g, '\n')).digest('hex');
 const inside = (folder, path) => path === folder || path.startsWith(`${folder}${sep}`);
 
 function studioCommit() {
