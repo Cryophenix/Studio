@@ -179,6 +179,44 @@ export function writeGlb(file, model) {
   writeFileSync(file, Buffer.concat([header, textHead, text, binaryHead, binary]));
 }
 
+export function modelOf(source) {
+  const { json, read } = source;
+  const entry = (index) => {
+    const accessor = json.accessors[index];
+    const { values } = read(index);
+    const integer = accessor.componentType !== FLOAT && !accessor.normalized;
+    return data(values, accessor.type, integer ? (accessor.type === 'SCALAR' ? UINT : USHORT) : FLOAT);
+  };
+  const meshes = (json.meshes ?? []).map((mesh) => ({
+    ...mesh,
+    primitives: mesh.primitives.map((primitive) => ({
+      ...primitive,
+      attributes: Object.fromEntries(Object.entries(primitive.attributes).map(([name, index]) => [name, entry(index)])),
+      ...(primitive.indices !== undefined ? { indices: entry(primitive.indices) } : {}),
+      ...(primitive.targets ? { targets: primitive.targets.map((target) => Object.fromEntries(Object.entries(target).map(([name, index]) => [name, entry(index)]))) } : {}),
+    })),
+  }));
+  const skins = (json.skins ?? []).map((skin) => ({ ...skin, inverseBindMatrices: entry(skin.inverseBindMatrices) }));
+  const animations = (json.animations ?? []).map((animation) => ({
+    name: animation.name,
+    channels: animation.channels.map((channel) => ({ node: channel.target.node, path: channel.target.path, times: read(animation.samplers[channel.sampler].input).values, values: read(animation.samplers[channel.sampler].output).values })),
+  }));
+  return {
+    generator: json.asset?.generator,
+    extensionsUsed: json.extensionsUsed,
+    extensionsRequired: json.extensionsRequired,
+    roots: json.scenes?.[json.scene ?? 0]?.nodes ?? [],
+    nodes: json.nodes.map((node) => ({ ...node })),
+    meshes,
+    skins,
+    animations,
+    materials: json.materials,
+    textures: json.textures,
+    images: imagesOf(source),
+    samplers: json.samplers,
+  };
+}
+
 export function imagesOf(source) {
   return (source.json.images ?? []).map((image) => {
     const { bufferView, ...rest } = image;

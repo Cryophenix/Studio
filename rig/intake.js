@@ -2,7 +2,7 @@ import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { USHORT, UINT, data, imagesOf } from './gltf.js';
 import { studioSkeleton, localsOf } from './build.js';
 import { convertClips, legLength } from './clips.js';
-import { rigid, sourceRig, worldsOf, localOf } from './source.js';
+import { sourceRig, worldsOf, localOf } from './source.js';
 
 const STRAY_WEIGHT = 0.1;
 const SKIN_ATTRIBUTES = /^(JOINTS|WEIGHTS)_\d+$/;

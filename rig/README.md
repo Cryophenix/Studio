@@ -10,6 +10,8 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - `maps/bip001.json`: 3ds Max Biped names (`Bip001 ...`, `Bip01 ...`).
 - `maps/unreal.json`: the Unreal mannequin names (`pelvis`, `spine_01`, `upperarm_l`).
 - `maps/rigify.json`: Blender Rigify deform bones (`DEF-...`).
+- `maps/quaternius.json`: Quaternius' own Blender rig (`Root`, `Body`, `UpperArm.L`, pole targets `PT.L`), the sample character's.
+- `gltf.js` (read and write a glb), `contract.js` (the skeleton, the maps, deciding each bone), `source.js` (a source rig in metres, Y up, facing +Z), `build.js` (pose to T, bone frames), `intake.js`, `clips.js`, `check.js`, `chains/chains.js`: the code of the four tools (commands in `tools/README.md`).
 
 ## The skeleton
 
@@ -48,6 +50,7 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - `detect.generator`: a pattern the glTF `asset.generator` must match, or null.
 - `detect.bones`: names that must all be present (after the prefix is removed) for the family to be recognised.
 - `prefix`: a pattern removed from a name before it is looked up in `bones`, or null.
+- `parents` (optional): source bone to the source bone it hangs on for the Studio, for a body bone the source places elsewhere (an IK foot under the root).
 - `bones`: source name (normalised, prefix removed) to Studio bone; several source names may lead to one Studio bone (variants of one family), but a file may hold only one of them.
 - `fold`: patterns; a folded bone's skin weights go to its nearest kept body ancestor and the bone is removed.
 - `drop`: patterns; a dropped bone must carry no skin weight.
@@ -58,9 +61,9 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - `height_m_seen`: the head-top joint heights measured on real files of the family.
 - `fingers`: fingers per hand, segments per finger, and how tips come (`joint`, plain `node`, `none`, `varies`).
 - `traps`: codes from the list below.
-- Every pattern is a JavaScript regular expression matched on the whole normalised name (prefix kept).
+- Every pattern is a JavaScript regular expression tested on the whole normalised name (prefix kept); it may match a part of it.
 - A name is normalised by removing `.`, `:`, `/`, `[` and `]` and turning each run of spaces into `_` (as three.js does): `mixamorig:Hips` reads as `mixamorigHips`, `DEF-upper_arm.L.001` as `DEF-upper_armL001`, `Bip001 L Thigh` as `Bip001_L_Thigh`.
-- Families are tried in the order tripo, mixamo, bip001, unreal, rigify; the first whose `detect` passes wins; none passing means the file is refused.
+- Families are tried in the order tripo, mixamo, bip001, unreal, rigify, quaternius; the first whose `detect` passes wins; none passing means the file is refused.
 
 ## Order in which a bone is decided
 
@@ -91,6 +94,7 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - `z_up_inside`: the bones are Z-up inside, turned by a node (a -90 degree turn about X): bake it.
 - `faces_minus_z`: the character faces -Z (its left on -X): turn it 180 degrees about Y.
 - `rest_not_node_pose`: the node transforms hold a posed frame, not the rest: read the rest from the inverse bind matrices.
+- `ik_feet`: the feet hang on the root and the clips move them as IK targets, sometimes without moving the legs: the converted leg is bent to reach the foot (`parents` in the map).
 
 ## What each map is based on
 
@@ -99,6 +103,7 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - bip001: fifteen Biped units of one game (six player characters, nine enemies): 14 pass, a flying enemy has no Biped and no family.
 - unreal: two CC0 animation libraries and a fitted character in UE naming (UE4 shape with `_04_leaf` tips); the UE5 names (`spine_04`, `spine_05`, `neck_02`, metacarpals, twist `_02`, correctives, `ik_`, `center_of_mass`, `interaction`) are from Epic's published mannequin, not checked on a file.
 - rigify: one game-rig export (`DEF-hips`, `DEF-neck`, `DEF-head`, no twist segments); the standard generated names (`DEF-spine` to `DEF-spine.006`, `.001` segments, palms, `DEF-pelvis`) are from Rigify's human metarig, not checked on a file.
+- quaternius: the sample character (Ultimate Modular Women): `Body` is the Studio Hips (the legs hang on it), its `Hips` is folded into it, the first finger segment (the palm bone) is folded into the hand, `Foot.L_end` (the toe tip) is the toe bone.
 
 ## What the converter must do, in order
 
@@ -115,3 +120,31 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 11. Clips: each Studio bone keeps the world turn of its source bone (Studio world = source world x inverse source rest world x inverse T-pose turn x Studio rest world); where folded bones sit between two body bones in a chain, the upper body bone takes the turn of the last folded bone of that run.
 12. Clips: Hips translation in metres (scaled by the hips-height ratio when the clip goes to another body), resampled to 30 a second, tracks of folded and dropped bones removed, extras' tracks re-expressed in their new frames.
 13. Write one glb (one skin, Studio names, extras and sockets kept), then run `rig check` on it.
+
+## How the converter does it
+
+- Node with three.js maths, not Blender: the rebind is plain linear skinning in the T-pose (what Blender's "apply pose as rest" does), so node gives the same mesh, runs headless on WSL and Windows without an install, gives byte-identical output for the same input, and shares its reading of the skeleton with `rig check`.
+- Skins are merged into the reference skin (the one holding Hips) through a joint they share, else through the node tree.
+- Facing is measured on the hips, feet and head; within 10 degrees of an axis turn it is snapped to it, else the measured turn is kept (a tilted model).
+- A source whose head stands more than 20 units above its feet is read as centimetres.
+- Arm, ForeArm, Hand, UpLeg and Leg are turned exactly to their direction; any other bone outside its tolerance is turned to 95 % of its tolerance, the least change to the mesh; fingers inside their tolerance keep their curl.
+- A missing Spine, Spine1, Spine2 or Neck is inserted with no weight, evenly spaced on the line between its neighbours, and reported.
+- Skin weights under 10 % on a dropped bone or a bone above the hips are removed and the vertex renormalised (an Unreal `root` on the feet); more is refused. A vertex keeps its four largest weights.
+- A primitive weighted mostly to another rig's joints is left out and named in the report.
+- A mesh that is not skinned and hangs under a bone is kept on the nearest kept bone, its place unchanged.
+- Clip names lose Blender's `<armature>|` prefix.
+- Hips translation in a clip: the target's rest place plus the source's move scaled by the leg length ratio (hip joint to ankle; 1 within one character); a body bone the source does not have holds its rest.
+- A foot moved through `parents` is reached with a two-bone bend of the leg in every sample (the knee bends in its own plane, then the leg swings to the target).
+- `rig clips` writes the character's skeleton (no mesh) with the clips; the extra bones of the character hold their rest (springs move them at run time).
+
+## Chains (`rig chains`)
+
+Extra bones for loose parts of a character already on the Studio skeleton, from a short JSON (the recipe lives in the game):
+
+- `segments` (optional): a glb beside the JSON whose meshes are named parts (Tripo's Segment of the same model), lined up on the character by their boxes (turned 90 degrees if the widths say so, scaled on the height); each face takes the part of the nearest segment face. Left out, the parts are the character's own mesh names (a model made in parts).
+- `tail`: `{ parts, bones }`: a chain `tail_1..n` under `Hips` through the middle of slices along the tail, measured over its surface from the point nearest the hips; the tail follows the chain alone.
+- `hair`: `{ parts, bones, head | skull: { bone, parts } }`: hair farther than 1 to 1.5 times the skull's radius from its centre and behind it goes to `hair_1..n` under `Head`, from the top of the hair down the fall; `head` names the head part (its box centre and median radius), `skull` names parts whose box centre is the skull's centre (the ears) and the bone whose distance gives the radius.
+- `coat`: `{ parts, chains, bones, blend, sleeve, closed }`: below the hip joint, the coat minus its hanging sleeve ends (within `sleeve` metres of a forearm and weighted more to the arm than the leg) gets `chains` chains `coat_<n>_1..` (half per side, never across the front) from the hip line to the hem under `Hips`, blended in over `blend` metres; leg weights go to `Hips` over the same band; `closed: true` shares the back seam between the two rear chains.
+- `sleeves`: `{ parts, bones, from, blend }`: each sleeve part gets `sleeve_L_1..n` or `sleeve_R_1..n` under the nearer forearm, from `from` (share of the forearm from the elbow) to the cuff, blended over `blend` of the forearm.
+- `rigid`: `{ <bone>: [parts] }`: parts held wholly by one bone.
+- Faces joining a rigid part to anything else, and the free skirt to anything not skirt, are removed. Every chain ends with one weightless leaf bone for spring solvers. Distances are metres. Chain bones' local +Y runs along the chain; clips of the file get rest keys for the new bones.

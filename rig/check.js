@@ -80,10 +80,11 @@ export function checkRig(src) {
   if (skins.length) {
     const skin = skins[0];
     const ibm = skin.inverseBindMatrices === undefined ? null : src.read(skin.inverseBindMatrices).values;
-    skin.joints.forEach((joint, k) => {
+    const unbound = skin.joints.filter((joint, k) => {
       const product = (ibm ? new Matrix4().fromArray(ibm, k * 16) : new Matrix4()).premultiply(world.get(joint));
-      if (product.elements.some((value, i) => Math.abs(value - (i % 5 === 0 ? 1 : 0)) > BIND_TOLERANCE)) faults.push(`${nodes[joint].name}: its inverse bind matrix does not match its rest (the rest pose must be the node pose)`);
-    });
+      return product.elements.some((value, i) => Math.abs(value - (i % 5 === 0 ? 1 : 0)) > BIND_TOLERANCE);
+    }).map((joint) => nodes[joint].name);
+    if (unbound.length) faults.push(`${unbound.length} joints have an inverse bind matrix that does not match their rest (the rest pose must be the node pose): ${named(unbound)}`);
   }
 
   const at = (name) => rest.get(byName.get(name))?.p;
