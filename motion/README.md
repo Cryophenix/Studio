@@ -4,7 +4,7 @@ What the Studio measures on clips. Clips are on the Studio skeleton (`rig/README
 
 ## marks
 
-`node tools/marks.mjs <clips.glb> [--clip <name>] [--out <folder>] [--json]` plays each clip of the glb on the file's own skeleton in plain maths (each bone's transform down the tree, no browser) and writes `<clip>.marks.json` beside the glb, or in `--out`; `--json` prints them instead and writes nothing. Code in `marks/`: `clip.js` reads and plays, `body.js` finds the limbs, `measure.js` measures, `marks.js` writes the file.
+`studio marks <clips.glb> [--clip <name>] [--out <folder>] [--json]` (`node tools/marks.mjs`) plays each clip of the glb on the file's own skeleton in plain maths (each bone's transform down the tree, no browser) and writes `<clip>.marks.json` beside the glb, or in `--out`; `--json` prints them instead and writes nothing. Code in `marks/`: `clip.js` reads and plays, `body.js` finds the limbs, `measure.js` measures, `marks.js` writes the file.
 
 ### The marks file
 
@@ -59,3 +59,53 @@ Lengths are counted in leg lengths (hip joint to ankle at rest), so a small and 
 - A blow that arrives slowly and rests extended (a spear push, a cast) is read at its fastest frame; the hand marks put it later, inside the rest, which the note gives.
 - A clip whose travel was taken out on export still steps back to its start: its recovery runs to that return, later than a hand cut.
 - Fast flails (a fall, a roll, a fist raised in a win) can read as blows; their note says slow or bent when they are.
+
+## clips
+
+`studio clips <list|distance|merge|teardown>` (`node tools/clips.mjs`). Code: `pose.js` (a character, a clip played on another character of the Studio skeleton, the gap between two poses, a pose at any time), `clips.js` (list, distance, merge), `teardown.js`.
+
+- `list <clips.glb>...`: one line per clip from its marks: length, travel, turn, loop and loop gap, blows and the main contact, plants, holds, twos.
+- `distance <clips.glb>... [--from a,b] [--to c,d]`: a table of how far the last pose of each row clip is from the first pose of each column clip, played on the first file's character. The gap is the one `marks` uses for loops: the joint that differs most, with both poses' hips put on each other and turned the same way, in hundredths of a leg; 5 or less (the loop limit) joins without a blend.
+- `merge <clips.glb>... --on <character.glb> --out <file.glb> [--clip <name>]...`: the character, its own clips and the files' clips in one glb; every file must pass `rig check`, channels go to the bone of the same name, a clip name already taken is refused, a body or extra bone the clip does not key holds its rest, and the result is checked again.
+- `teardown <clips.glb> --clip <name> [--ready <clip>] [--ready-in <clips.glb>]`: the timing figures of one clip, built on its marks.
+
+### The teardown's figures
+
+Frames are at 30 a second. Per blow of the marks:
+
+- `phases`: `wind_up` (anticipation to the wind-up top), `top_hold` (the top to the strike's start), `strike` (to contact), `follow` (to chain), `recovery` (to the pose's return), each with `from`, `frames` and `seconds`.
+- `speed`: `top_m_s` the limb's fastest from strike to contact; `at_half_strike` its speed halfway from the strike's start to that fastest frame, as a share of it (low: it speeds up into the hit); `frame_after_contact` the share kept on the frame after contact (low: it stops dead, high: it passes through); `slowest_at_top` the slowest share around the wind-up top (0: the wind-up stops).
+- `hips`: heights in % of the standing hips (rest): highest from anticipation to contact, at contact, lowest from contact to chain and how many frames after contact.
+- `twist_deg`: the shoulder line against the hip line seen from above, at the widest of the wind-up, at contact and at chain; `fastest_turn_frames_from_contact`: when the hips and the chest turn fastest, from 15 frames before the strike to 2 after contact.
+- `travel_m`: the hips over the floor during wind-up (anticipation to strike start), strike and follow.
+- `weight`: at the wind-up top and at contact: on one planted foot alone, in the air, or the hips' place between the two planted ankles as a share toward the front one (the one further along the facing).
+- `hit_stop_frames`: a marks hold starting within a frame of contact; `next_contact_frames`: to the next blow.
+
+Per clip: standing hips height, lowest and highest hips, the marks' travel, loop, holds and twos; with no blow, the fastest limb end against the marks' blow floor. With `--ready`: `start_gap` the first pose against the nearest pose of the ready clip, and `back` the first frame after the last blow's follow that comes within the larger of 10 % of a leg and 1.25 times the closest it ever gets.
+
+## motion audit
+
+`studio motion audit <sequence.json> [--json]` (`node tools/motionAudit.mjs`, code in `audit.js`) plays a sequence of clips on a character in plain maths and, at each change of clip, measures the hands (middle finger base), feet (toe base), hips, every `socket_` node and the sequence's own points. Exit 1 when a change fails.
+
+### The sequence file
+
+- `format`: `studio-sequence/1`.
+- `character`: the character glb, from the sequence file's folder; its own clips can be named.
+- `clips` (optional): more glbs on the Studio skeleton whose clips can be named; a clip name found in two files is refused. Their Hips moves are fitted to the character as `merge` does.
+- `blend` (optional): `fade` (default: the two poses mixed, the weight going from the old clip to the new over `blend` seconds, both clips playing on) or `inertial` (the new clip plays at once and the gap to the old pose and its speed fade away; `blend` is the half-life).
+- `limits` (optional): `speed` (m/s) and `g`: how much faster and how much harder pushed any point may be than in the two clips played alone; left out, only snaps fail.
+- `points` (optional): `{ "<name>": { "on": "<node>", "offset": [x, y, z] } }`, a point fixed in a node's frame in metres (a blade tip on a weapon socket).
+- `steps`: in order, each `{ "clip", "blend", "from", "seconds", "rate", "loop", "cut" }`: `blend` seconds into this clip (0: a hard cut; the first step takes none), `from` the clip time it starts at, `seconds` how long it plays before the next step (default to its end), `rate` its speed (1), `loop` wraps it when it runs past its end (else its last pose holds), `cut: true` a change wanted as a cut, printed and not judged.
+
+### How it measures
+
+- The sequence is sampled 60 times a second; the hips' travel over the floor is removed as on load (`rig/README.md`).
+- At each change: `before` is the top speed in the 0.1 s before; `speed` and `push` (the change of speed, in g) run from the change to 0.1 s after its blend (three half-lives for `inertial`); `alone` is the same for the old clip playing on and the new one played from its `from`, with no change between them.
+- Speeds are over 1/30 s, pushes over 1/15 s, so a clip's own keys at 30 a second do not read as pushes.
+- A snap: a point moving more than 2 % of a leg between two samples is sampled 8 times finer; when one of those 1/480 s steps holds more than 60 % of the move, the move is a jump, not a swing.
+- An inertial blend starts from the old pose's speed (turns capped at 12 radians a second, hips slides at 3 m/s) and closes as a critically damped spring, `2 ln 2 / blend` its stiffness.
+
+### What the code does not tell
+
+- A fade or inertial blend here is the plain textbook one; a game whose blend differs (masks, sync of feet, curves) is judged by the closest of the two.
+- `alone` is the yardstick because a fast clip pushes hard by itself: the limits judge only what the change adds.
