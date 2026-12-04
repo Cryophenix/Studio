@@ -1,0 +1,21 @@
+{
+  "status": "model",
+  "label": "Wooden bucket",
+  "family": "household/bucket",
+  "notes": "A staved wooden bucket with two iron hoops and an iron handle.",
+  "size": [
+    0.378,
+    0.404,
+    0.529
+  ],
+  "model": {
+    "front": "+Z",
+    "size": [
+      0.378,
+      0.404,
+      0.529
+    ],
+    "triangles": 360
+  },
+  "review": "created"
+}

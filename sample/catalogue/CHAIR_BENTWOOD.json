@@ -1,0 +1,21 @@
+{
+  "status": "model",
+  "label": "Bentwood chair",
+  "family": "furniture/chair",
+  "notes": "A bentwood cafe chair with a round cushioned seat.",
+  "size": [
+    0.507,
+    0.632,
+    1.066
+  ],
+  "model": {
+    "front": "+Z",
+    "size": [
+      0.507,
+      0.632,
+      1.066
+    ],
+    "triangles": 736
+  },
+  "review": "created"
+}

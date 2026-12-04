@@ -1,0 +1,21 @@
+{
+  "status": "model",
+  "label": "Pine tree",
+  "family": "nature/vegetation/tree",
+  "notes": "A small low-poly pine with four tiers of drooping branches.",
+  "size": [
+    1.797,
+    1.958,
+    3.565
+  ],
+  "model": {
+    "front": "+Z",
+    "size": [
+      1.797,
+      1.958,
+      3.565
+    ],
+    "triangles": 1681
+  },
+  "review": "created"
+}

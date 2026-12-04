@@ -1,0 +1,21 @@
+{
+  "status": "model",
+  "label": "Adventurer",
+  "family": "people/adventurer",
+  "notes": "A young woman in an olive shirt and shorts, boots and a backpack; rigged, 24 clips in the file.",
+  "size": [
+    0.518,
+    0.635,
+    1.788
+  ],
+  "model": {
+    "front": "+Z",
+    "size": [
+      0.518,
+      0.635,
+      1.788
+    ],
+    "triangles": 6808
+  },
+  "review": "created"
+}

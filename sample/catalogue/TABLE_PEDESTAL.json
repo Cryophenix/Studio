@@ -1,0 +1,21 @@
+{
+  "status": "model",
+  "label": "Long pedestal table",
+  "family": "furniture/table",
+  "notes": "A long wooden table on two turned pedestals joined by a stretcher.",
+  "size": [
+    1.418,
+    2.78,
+    0.824
+  ],
+  "model": {
+    "front": "+X",
+    "size": [
+      1.418,
+      2.78,
+      0.824
+    ],
+    "triangles": 1500
+  },
+  "review": "created"
+}
