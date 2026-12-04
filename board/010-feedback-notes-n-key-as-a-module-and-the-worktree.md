@@ -1,6 +1,6 @@
 ---
 title: Feedback notes (N key) as a module, and the worktree tools
-status: ready
+status: doing
 track: step-1
 needs: [8]
 ---

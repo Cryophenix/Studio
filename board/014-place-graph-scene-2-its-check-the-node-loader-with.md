@@ -1,6 +1,6 @@
 ---
 title: Place graph: scene/2, its check, the node loader with isolation, node paths in every tool and page, bake per node
-status: ready
+status: doing
 track: step-2
 needs: [9]
 ---
