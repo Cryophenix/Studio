@@ -2,18 +2,18 @@
   "status": "model",
   "label": "Adventurer",
   "family": "people/adventurer",
-  "notes": "A young woman in an olive shirt and shorts, boots and a backpack; rigged, 24 clips in the file.",
+  "notes": "A young woman in an olive shirt and shorts, boots and a backpack; on the Studio skeleton, in its T-pose, 24 clips in the file.",
   "size": [
-    0.518,
-    0.635,
-    1.788
+    1.663,
+    0.443,
+    1.834
   ],
   "model": {
     "front": "+Z",
     "size": [
-      0.518,
-      0.635,
-      1.788
+      1.663,
+      0.443,
+      1.834
     ],
     "triangles": 6808
   },

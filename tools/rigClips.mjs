@@ -1,0 +1,42 @@
+import { FAMILIES } from '../rig/contract.js';
+import { readGlb, writeGlb } from '../rig/gltf.js';
+import { clipsFor } from '../rig/clips.js';
+import { checkRig } from '../rig/check.js';
+import { sourceRig } from '../rig/source.js';
+import { flag, oneOf, readCommand } from './cli.mjs';
+
+const RIG_CLIPS = {
+  name: 'rig clips',
+  usage: `usage: node tools/rigClips.mjs <file with clips.glb> --on <character.glb> --out <file.glb> [--family <name>]
+  converts the clips of a source rig, once, into clips on the Studio skeleton fitted to a Studio character, then runs rig check on the result`,
+  flags: [
+    flag('--on <character.glb>', 'the Studio character the clips are made for (its rest pose and leg length)'),
+    flag('--out <file.glb>', 'where the clips are written, on the skeleton of the character, without its mesh'),
+    flag('--family <name>', `the source family, when the names do not tell it (${FAMILIES.join(', ')})`, { as: oneOf(...FAMILIES) }),
+  ],
+  check: (options) => {
+    if (options.args.length !== 1) throw new Error('takes one source .glb');
+    if (!options.on || !options.out) throw new Error('needs --on and --out');
+    return options;
+  },
+};
+
+const options = readCommand(RIG_CLIPS);
+const source = options.args[0];
+const rig = sourceRig(await readGlb(source), { family: options.family });
+if (rig.faults.length) {
+  for (const fault of rig.faults) console.log(`${source}: ${fault}`);
+  process.exit(1);
+}
+if (!(rig.json.animations ?? []).length) {
+  console.log(`${source}: has no clips`);
+  process.exit(1);
+}
+const character = await readGlb(options.on);
+const { model, scale } = clipsFor(rig, character);
+writeGlb(options.out, model);
+console.log(`family ${rig.family}; ${model.animations.length} clips at 30 a second; hips travel scaled by ${scale.toFixed(3)} (leg length of the character over the source's)`);
+const checked = checkRig(await readGlb(options.out));
+for (const fault of checked.faults) console.log(`${options.out}: ${fault}`);
+console.log(checked.faults.length ? `rig check: ${checked.faults.length} faults` : `rig check: ok, written ${options.out}`);
+process.exit(checked.faults.length ? 1 : 0);

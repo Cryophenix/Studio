@@ -1,0 +1,185 @@
+import { Matrix4, Vector3 } from 'three';
+import { body, skeleton } from './contract.js';
+import { localOf, rigid, treeOf, worldsOf } from './source.js';
+
+const RATE = skeleton.clips.sample_rate;
+const FRAME_DEG = 2;
+const BIND_TOLERANCE = 1e-3;
+const TIME_TOLERANCE = 1e-3;
+const FACING_DEG = 20;
+const HEIGHT_M = [0.3, 5];
+const extraName = new RegExp(skeleton.extras.name);
+const socketName = new RegExp(skeleton.sockets.name);
+
+const degrees = (a, b) => (Math.acos(Math.min(1, Math.max(-1, a.clone().normalize().dot(b.clone().normalize())))) * 180) / Math.PI;
+const isIdentity = (node) => !node.matrix && !(node.translation ?? []).some((x) => Math.abs(x) > 1e-6) && Math.abs(Math.abs(node.rotation?.[3] ?? 1) - 1) < 1e-6 && !(node.scale ?? []).some((x) => Math.abs(x - 1) > 1e-6);
+
+export function checkRig(src) {
+  const { json } = src;
+  const faults = [];
+  const tree = treeOf(json);
+  const nodes = json.nodes ?? [];
+  const skins = json.skins ?? [];
+  const facts = { bones: 0, extras: [], sockets: [], clips: (json.animations ?? []).length, mesh: false };
+  if (skins.length > 1) faults.push(`${skins.length} skins: a character has one`);
+  const hips = tree.order.filter((index) => nodes[index].name === 'Hips');
+  if (hips.length !== 1) {
+    faults.push(hips.length ? 'two nodes named Hips' : 'no node named Hips: not on the Studio skeleton (run rig intake)');
+    return { faults, facts };
+  }
+  const hipsIndex = hips[0];
+  for (let at = tree.parent.get(hipsIndex); at !== undefined; at = tree.parent.get(at)) if (!isIdentity(nodes[at])) faults.push(`${nodes[at].name ?? `node ${at}`} above Hips carries a transform`);
+  const skeletonNodes = [];
+  const walk = (index) => {
+    if (nodes[index].mesh !== undefined) return;
+    skeletonNodes.push(index);
+    for (const child of nodes[index].children ?? []) walk(child);
+  };
+  walk(hipsIndex);
+  const joints = new Set(skins[0]?.joints ?? []);
+  const world = worldsOf(tree, (index) => localOf(nodes[index]));
+  const rest = new Map(skeletonNodes.map((index) => [index, rigid(world.get(index))]));
+  const byName = new Map();
+  const kindOf = new Map();
+  for (const index of skeletonNodes) {
+    const node = nodes[index];
+    const name = node.name ?? '';
+    if (byName.has(name)) faults.push(`two nodes named ${name}`);
+    byName.set(name, index);
+    if (node.matrix) faults.push(`${name} is given as a matrix, not translation and rotation`);
+    if ((node.scale ?? []).some((x) => Math.abs(x - 1) > 1e-6)) faults.push(`${name} carries a scale`);
+    kindOf.set(index, body.has(name) ? 'body' : socketName.test(name) ? 'socket' : extraName.test(name) ? 'extra' : 'bad');
+  }
+  const named = (list) => `${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}`;
+  const bad = skeletonNodes.filter((index) => kindOf.get(index) === 'bad').map((index) => nodes[index].name ?? `node ${index}`);
+  if (bad.length) faults.push(`${bad.length} nodes are neither body bones, extra bones nor sockets by name: ${named(bad)}`);
+  const parentName = (index) => nodes[tree.parent.get(index)]?.name ?? null;
+  for (const index of skeletonNodes) {
+    const name = nodes[index].name;
+    const kind = kindOf.get(index);
+    const parentKind = kindOf.get(tree.parent.get(index));
+    if (kind === 'body') {
+      if (index !== hipsIndex && parentName(index) !== body.get(name).parent) faults.push(`${name} hangs on ${parentName(index)}, the skeleton wants ${body.get(name).parent}`);
+      if (skins.length && !joints.has(index)) faults.push(`${name} is not a joint of the skin`);
+    }
+    if (kind === 'extra') {
+      if (!['body', 'extra'].includes(parentKind)) faults.push(`extra bone ${name} hangs on ${parentName(index)}, not on a body or extra bone`);
+      facts.extras.push(name);
+    }
+    if (kind === 'socket') {
+      if (!['body', 'extra'].includes(parentKind)) faults.push(`socket ${name} hangs on ${parentName(index)}, not on a body or extra bone`);
+      if (joints.has(index)) faults.push(`socket ${name} is a joint of the skin: a socket carries no weight`);
+      facts.sockets.push(name);
+    }
+  }
+  const missing = skeleton.bones.filter((bone) => bone.required && !byName.has(bone.name)).map((bone) => bone.name);
+  if (missing.length) faults.push(`missing ${missing.length} required bones: ${named(missing)}`);
+  facts.bones = skeleton.bones.filter((bone) => byName.has(bone.name)).length;
+  if (missing.length) return { faults, facts };
+
+  if (skins.length) {
+    const skin = skins[0];
+    const ibm = skin.inverseBindMatrices === undefined ? null : src.read(skin.inverseBindMatrices).values;
+    const unbound = skin.joints.filter((joint, k) => {
+      const product = (ibm ? new Matrix4().fromArray(ibm, k * 16) : new Matrix4()).premultiply(world.get(joint));
+      return product.elements.some((value, i) => Math.abs(value - (i % 5 === 0 ? 1 : 0)) > BIND_TOLERANCE);
+    }).map((joint) => nodes[joint].name);
+    if (unbound.length) faults.push(`${unbound.length} joints have an inverse bind matrix that does not match their rest (the rest pose must be the node pose): ${named(unbound)}`);
+  }
+
+  const at = (name) => rest.get(byName.get(name))?.p;
+  const axisOf = (name, axis) => axis.clone().applyQuaternion(rest.get(byName.get(name)).q);
+  for (const bone of skeleton.bones) {
+    if (!byName.has(bone.name)) continue;
+    const aim = bone.aim && byName.has(bone.aim) ? bone.aim : null;
+    const parentY = bone.parent && byName.has(bone.parent) ? axisOf(bone.parent, new Vector3(0, 1, 0)) : new Vector3(...bone.dir);
+    const line = aim ? at(aim).clone().sub(at(bone.name)) : parentY;
+    if (aim) {
+      const off = degrees(line, new Vector3(...bone.dir));
+      if (off > bone.tolerance_deg) faults.push(`${bone.name} points ${off.toFixed(1)} degrees from the T-pose direction (tolerance ${bone.tolerance_deg})`);
+    }
+    const y = axisOf(bone.name, new Vector3(0, 1, 0));
+    const yOff = degrees(y, line);
+    if (yOff > FRAME_DEG) faults.push(`${bone.name}: its local +Y is ${yOff.toFixed(1)} degrees off its line to ${aim ?? 'its parent line'}`);
+    const roll = new Vector3(...bone.roll);
+    const wanted = roll.clone().addScaledVector(y, -roll.dot(y));
+    if (wanted.length() > 0.1) {
+      const rollOff = degrees(axisOf(bone.name, new Vector3(0, 0, 1)), wanted);
+      if (rollOff > skeleton.roll_tolerance_deg) faults.push(`${bone.name}: its roll (local +Z) is ${rollOff.toFixed(1)} degrees off (tolerance ${skeleton.roll_tolerance_deg})`);
+    }
+  }
+
+  const left = at('LeftArm').clone().sub(at('RightArm'));
+  const up = at('Head').clone().sub(at('Hips'));
+  const front = left.clone().cross(up);
+  if (degrees(left, new Vector3(1, 0, 0)) > FACING_DEG) faults.push(`the character's left is not on +X (left arm minus right arm points ${left.toArray().map((x) => x.toFixed(2)).join(' ')})`);
+  if (degrees(up, new Vector3(0, 1, 0)) > FACING_DEG) faults.push('Y is not up: the head is not above the hips');
+  if (degrees(front, new Vector3(0, 0, 1)) > FACING_DEG) faults.push('the character does not face +Z');
+  const hipsAt = at('Hips');
+  const tolerance = skeleton.placement.tolerance_m;
+  if (Math.hypot(hipsAt.x, hipsAt.z) > tolerance) faults.push(`Hips is at x ${hipsAt.x.toFixed(3)} z ${hipsAt.z.toFixed(3)}, not over the origin`);
+
+  let low = Infinity;
+  let high = -Infinity;
+  for (const index of tree.order) {
+    const node = nodes[index];
+    if (node.mesh === undefined || node.skin === undefined) continue;
+    facts.mesh = true;
+    if (node.skin !== 0) faults.push(`${node.name}: skinned to skin ${node.skin}, not the one skin`);
+    if (!isIdentity(node) || tree.parent.has(index) && !isIdentity(nodes[tree.parent.get(index)])) faults.push(`${node.name}: a skinned mesh node carries a transform`);
+    for (const primitive of json.meshes[node.mesh].primitives) {
+      const accessor = json.accessors[primitive.attributes.POSITION];
+      if (accessor.min && accessor.max) {
+        low = Math.min(low, accessor.min[1]);
+        high = Math.max(high, accessor.max[1]);
+      } else {
+        const { values } = src.read(primitive.attributes.POSITION);
+        for (let i = 1; i < values.length; i += 3) {
+          low = Math.min(low, values[i]);
+          high = Math.max(high, values[i]);
+        }
+      }
+    }
+  }
+  if (facts.mesh) {
+    if (Math.abs(low) > tolerance) faults.push(`the lowest rest vertex is at y ${low.toFixed(3)}, not on the ground`);
+    facts.height = +(high - low).toFixed(3);
+  } else facts.height = +((at('HeadTop_End') ?? at('Head')).y).toFixed(3);
+  if (facts.height < HEIGHT_M[0] || facts.height > HEIGHT_M[1]) faults.push(`${facts.height} m tall: not in metres`);
+
+  const keyed = skeletonNodes.filter((index) => kindOf.get(index) === 'body' || kindOf.get(index) === 'extra');
+  for (const animation of json.animations ?? []) {
+    const name = animation.name ?? 'a clip';
+    const rotated = new Set();
+    let moved = false;
+    const said = new Set();
+    const once = (text) => {
+      if (said.has(text)) return;
+      said.add(text);
+      faults.push(`clip ${name}: ${text}`);
+    };
+    for (const channel of animation.channels) {
+      const node = channel.target.node;
+      const sampler = animation.samplers[channel.sampler];
+      if ((sampler.interpolation ?? 'LINEAR') !== 'LINEAR') once(`${sampler.interpolation} keys, not LINEAR`);
+      if (channel.target.path === 'scale') once('keys scale');
+      if (channel.target.path === 'translation') {
+        if (node !== hipsIndex) once(`keys translation on ${nodes[node]?.name}, only Hips may move`);
+        else moved = true;
+      }
+      if (channel.target.path === 'rotation') rotated.add(node);
+      const times = src.read(sampler.input).values;
+      if (Math.abs(times[0]) > TIME_TOLERANCE) once(`starts at ${times[0].toFixed(3)} s, not 0`);
+      for (let k = 1; k < times.length; k++) {
+        if (Math.abs(times[k] - k / RATE) > TIME_TOLERANCE) {
+          once(`not sampled at ${RATE} a second`);
+          break;
+        }
+      }
+    }
+    const missing = keyed.filter((index) => !rotated.has(index));
+    if (missing.length) once(`no rotation keys on ${missing.length} bones (${missing.slice(0, 4).map((index) => nodes[index].name).join(', ')}${missing.length > 4 ? ' ...' : ''})`);
+    if (!moved) once('no translation keys on Hips');
+  }
+  return { faults, facts };
+}
