@@ -26,7 +26,7 @@ const began = Date.now();
 const seconds = () => `${((Date.now() - began) / 1000).toFixed(1)} s`;
 
 function run(command, args, cwd = ROOT) {
-  const done = spawnSync(command, args, { cwd, encoding: 'utf8', env: { ...process.env, STUDIO_PROJECT: ROOT }, maxBuffer: 64 * 1024 * 1024 });
+  const done = spawnSync(command, args, { cwd, encoding: 'utf8', env: { ...process.env, STUDIO_PROJECT: ROOT }, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' && command === 'pnpm' });
   return { ok: done.status === 0, out: (done.stdout ?? '').trim(), said: `${done.stdout ?? ''}${done.stderr ?? ''}`.trim() };
 }
 
@@ -58,10 +58,8 @@ const studio = studioOf(ROOT);
 if (studio.submodule) {
   git('fill studio/', ['submodule', 'update', '--init', studio.path]);
   said.push(`studio/ at ${git('studio head', ['log', '--oneline', '-1'], studio.folder)}`);
-  if (!existsSync(join(studio.folder, 'node_modules'))) {
-    must('Studio install', 'pnpm', ['--dir', studio.folder, 'install', '--frozen-lockfile']);
-    said.push('Studio packages installed');
-  }
+  must('Studio install', 'pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], studio.folder);
+  said.push('Studio packages installed from its lockfile');
 }
 if (!existsSync(join(PROJECT.baked, 'models.json'))) {
   must('bake', process.execPath, [join(studio.folder, 'bake', 'bake.mjs')]);
