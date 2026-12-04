@@ -8,3 +8,4 @@ Plan section 9. Export and floating check from the Studio. Lands on its studio b
 
 ## Log
 - 2026-12-05: first phase started (no browser): branch 'studio' in a separate worktree, submodule, the export as a builder for 'studio export ue', the floating check replaced by 'studio probe floating', config, Claude layer, board.
+- 2026-12-05: first phase done on the pushed branch 'studio' (a2906fc). The export is now a builder for 'studio export ue' and the floating check is 'studio probe floating'. Proof: same three material slots, identical bounds, the seven textures byte-equal, 237 zero-area triangles dropped out of 1.8 million; the probe passes where the old check passed; every name the importing side reads still matches; the site builds and nothing in it mentions the Studio. Two site lines were changed only to get past two false alarms of the Studio's import check: the check gets fixed and the lines go back. Second phase: before and after pictures of the site.
