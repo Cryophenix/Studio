@@ -28,7 +28,7 @@ keeps only its own facts. A project rule that goes against one of these says it 
 
 - Only the shot service starts Chrome. No agent starts Vite, Chrome, Playwright or a browser script of its own;
   pictures come from `look` and `prop-shot`, which queue on the service.
-- Named views only: every shot names a saved view of the scene (`look -- --tree` lists them). A spot with no view gets
+- Named views only: every shot names a saved view of the scene (`look --tree` lists them). A spot with no view gets
   a named view first; never guess camera numbers.
 - Check only what a change can reach. Geometric probes (`probe`) run before anyone gives an opinion on a picture.
 - At most 3 builders at once, and at most 1 agent using the browser (a Tripo operator, a Chrome check).
@@ -51,7 +51,7 @@ keeps only its own facts. A project rule that goes against one of these says it 
 - Card titles and bodies are for the user: plain words, no shorthand. A decision is titled "Decide: ..." and carries
   its question with ready answers, the recommended one first.
 - When the user points at the inbox: `node studio/bin/studio.mjs inbox`, read every picture with its red marks, fix
-  what is small, make a card of the rest, then `inbox -- done <id>` for each note dealt with.
+  what is small, make a card of the rest, then `inbox done <id>` for each note dealt with.
 
 ## Agents and git
 

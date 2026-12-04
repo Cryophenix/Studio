@@ -10,7 +10,7 @@ in the same Chrome, on the same Tripo account and in the same folder.
 
 ## Limits, from the project config
 
-Read the `tripo` key of the project's Studio config first: `{ pbr, maxCredits, floor }`.
+Read the `tripo` key of the project's `studio.config.mjs` first: `{ pbr, maxCredits, floor }`.
 - `maxCredits`: the most one generation may cost. The Generate button must read this or less.
 - `floor`: the lowest credit balance allowed. Read the balance in Tripo's top bar before every paid generation.
 - `pbr`: whether models are made with PBR on.
@@ -60,28 +60,28 @@ If the key is missing, stop and report: never guess a limit.
    both back just before the click. Click Generate once; the address becomes `/workspace/generate/<id>`.
 3. **Ready** when `find` shows "Free Retry" and "Export".
 4. **Export once.** File Name `<ID>`, format GLB (2K texture if textured). Then
-   `node studio/bin/studio.mjs take-download -- <ID> --kind model`: it waits for the file, moves it out of Downloads
+   `node studio/bin/studio.mjs take-download <ID> --kind model`: it waits for the file, moves it out of Downloads
    and prints its path on the last line.
-5. **Image download, under the lock.** `take-download -- <ID> --kind image --begin`, click the image's download
-   button, then `take-download -- <ID> --kind image --take`. Never sleep or poll yourself. If you gave up between the
-   two, `take-download -- <ID> --kind image --release`.
-6. **Intake.** `intake -- <ID> "<model path>" --concept "<image path>" --tripo <model id>`. Read its size line: a
+5. **Image download, under the lock.** `take-download <ID> --kind image --begin`, click the image's download
+   button, then `take-download <ID> --kind image --take`. Never sleep or poll yourself. If you gave up between the
+   two, `take-download <ID> --kind image --release`.
+6. **Intake.** `intake <ID> "<model path>" --concept "<image path>" --tripo <model id>`. Read its size line: a
    prop that fills under 70% of its box on its largest axis is said in the report, not fixed.
 7. **Cut, untextured models only.** Never cut a painted model. From the image, write down the real parts and their
-   materials before cutting. Run `regions -- <ID> --show`, read the sheet, all six sides, and correct until every part
+   materials before cutting. Run `regions <ID> --show`, read the sheet, all six sides, and correct until every part
    has its own material and none spills onto its neighbour: rename a part (`--name 4=gilt`) or a material
    (`--name cloth=marble`), cut what has no seam with a slab (`--split 0 --plane "x=0.23:0.30" --as iron --band 0.01`,
    positions from the printed part boxes), merge (`--merge <material>`), undo a bad step at once (`--undo`). Part
    numbers change after every correction: read them again. At most 15 corrections. Every part gets the nearest shared
    material; when none fits, the nearest with the right colour, and say so. What the light model cannot carry (thin
    lines, tiny ornaments) stays the plain material of its part: never accept spiky patches.
-8. **Hand over.** `prop-shot -- <ID> --model --view front --view back --view side --size 448 --name <pass>-<ID>`, read
+8. **Hand over.** `prop-shot <ID> --model --view front --view back --view side --size 448 --name <pass>-<ID>`, read
    the picture and the concept image once: fix one plainly wrong material or colour if there is one, shoot again.
    Painted models: check the paint shows, not a grey or white shape. Close your tabs.
 
 A picture alone (a concept, a portrait) is step 1 and step 5 only. A tiling texture is step 1 without a reference, with
 the material's prompt, accepted when it is a flat, evenly lit pattern that fills the frame, then
-`intake -- --material <name> "<image path>"`.
+`intake --material <name> "<image path>"`.
 
 ## Report, at most 12 lines
 

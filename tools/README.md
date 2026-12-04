@@ -1,5 +1,15 @@
 # Tools
 
+## The command line
+
+- `../bin/studio.mjs` holds one table of verbs, each naming its tool, a one-line help and how its arguments are built: a new verb is one entry there.
+- Tools run in the folder the command was typed in (`dev` in the Studio folder), with `STUDIO_PROJECT` set to the project root; Python is `python3`, `python` on Windows.
+- `board`, `card` and `wiki` fill `--cards`, `--out`, `--later`, `--wiki` and `--root` from `studio.config.mjs`; the rest of the line is passed on.
+- `claude sync` adds `--project <project root>` unless the line names one or it runs inside the Studio.
+- `update.mjs` refuses uncommitted changes in `studio/` or in the project's Claude copies, and commits only `studio` and those copies.
+- `exportCode.mjs`: Studio paths are from the Studio root, `--to` from the project root; `studio-export.json` keeps per file its Studio commit and a hash of its text with LF line ends, so a Windows checkout reads the same.
+- Exported files are copied unchanged: their JSON imports carry no `with { type: 'json' }`, which bundlers accept and plain Node refuses.
+
 ## Board and wiki
 
 Python 3, standard library only. Run from the project root; every path is from there.

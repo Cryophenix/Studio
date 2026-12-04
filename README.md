@@ -29,6 +29,18 @@ The game's art pipeline and its viewers, in the browser on three.js: the catalog
 - `sample/`: a small CC0 content set (one rigged character with clips, seven props, their catalogue records) laid out like a project's content folder, so the Studio runs without a game (sources in `sample/README.md`).
 - `GLOSSARY.md`: the agreed words.
 
+## How to run
+
+- Every tool runs as `node studio/bin/studio.mjs <verb> [arguments]` from anywhere in the project (`node bin/studio.mjs` inside the Studio); alone or with `help` it lists the verbs, `<verb> --help` prints the tool's flags, and `--dry-run` before the verb prints the command instead of running it.
+- The project root is the nearest folder above the current one holding `studio.config.mjs`, or the Studio itself when run inside it; every tool gets it as `STUDIO_PROJECT`.
+- Pages and pictures: `dev`, `look`, `shots serve`, `perf`, `same`, `prop-shot`, `prop-pictures`, `showroom`, `bake`, `verify`.
+- Models: `take-download`, `intake`, `regions`, `compose`, `plants`, `pieces`, `before-after`, `props-pass`, `bench`, and the paid `picture` and `sound`.
+- Board and wiki: `board`, `card`, `wiki`, their folders from `board` (a folder, or `{ cards, out, later }`, default `board` and `BOARD.md`) and `wiki` in `studio.config.mjs`.
+- Agents: `worktree-ready`, `merge-agent`, `claude sync [--check]`, `stats`.
+- `update`: in a project, moves `studio/` to the newest pushed Studio main, installs, syncs the Claude copies if the project has them, verifies, and commits the new pointer; on a failure it puts everything back.
+- `export code <Studio paths>... --to <folder>`: copies Studio code and every file it imports into the game, which then owns it; `--check` reports drift.
+- `probe`, `rig`, `marks`: names kept for tools not built yet.
+
 ## Commands (from `studio/`)
 
 - `pnpm dev`: the start page and every page with live reload, for people; it bakes by itself at start and when a catalogue, region, composed or model file changes. Tools never use it.
