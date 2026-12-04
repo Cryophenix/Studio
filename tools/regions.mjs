@@ -40,7 +40,7 @@ const REGIONS = {
     flag('--again', 'cuts a model that already has its regions again; parts corrected by hand keep their triangles and material'),
     flag('--textured', 'also cuts a model that has a texture (it is then drawn by its regions, not its texture)'),
     flag('--show', 'draws the check sheet and prints the parts, changes nothing'),
-    flag('--name <list>', 'gives parts a material: 3=gilt, or every part of one material at once: wood=gilt; an own colour after a colon: 5=cloth:#223f76 (materials: marble stone plaster gilt bronze silver iron wood cloth fur leather paper glass skin hair paint)', { as: listOf }),
+    flag('--name <list>', `gives parts a material: 3=gilt, or every part of one material at once: wood=gilt; an own colour after a colon: 5=cloth:#223f76 (materials: ${WORDS.join(' ')})`, { as: listOf }),
     flag('--merge <list>', 'makes several parts one, with the material of the first: 3,7,9; a material makes all its parts one: gilt', { as: listOf }),
     flag('--split <part>', 'cuts one part in pieces, with --plane, --colours, --crease or --pieces; the pieces keep its material unless --as or --colours names them', { as: numberAs('takes a part number', Number.isInteger) }),
     flag('--plane <where>', 'with --split: the piece beyond a plane, y>0.4 (above 40% of the height), or inside a slab, x=0.2:0.3, or where several hold, "x<0.1&z>0.8"; quote it. The cut follows the strongest crease near each plane'),

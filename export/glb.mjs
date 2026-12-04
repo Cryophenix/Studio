@@ -203,6 +203,20 @@ function resolvedTextures(json, pictures) {
   return walk;
 }
 
+export function placedNodes(json) {
+  const out = [];
+  const visit = (index, parent) => {
+    const node = json.nodes[index];
+    const world = parent.clone().multiply(localMatrix(node));
+    out.push({ index, node, world });
+    for (const child of node.children ?? []) visit(child, world);
+  };
+  const scene = json.scenes?.[json.scene ?? 0];
+  const children = new Set((json.nodes ?? []).flatMap((node) => node.children ?? []));
+  for (const root of scene?.nodes ?? (json.nodes ?? []).map((_, k) => k).filter((k) => !children.has(k))) visit(root, new Matrix4());
+  return out;
+}
+
 export function readModel(file) {
   const gltf = readGlb(readFileSync(file));
   const { json, bin } = gltf;
@@ -217,9 +231,7 @@ export function readModel(file) {
   const materials = (json.materials ?? []).map((material, k) => ({ ...resolve(material), name: material.name || `material_${k}` }));
   const fallback = materials.length;
   const parts = [];
-  const visit = (index, parent) => {
-    const node = json.nodes[index];
-    const world = parent.clone().multiply(localMatrix(node));
+  for (const { index, node, world } of placedNodes(json)) {
     const mesh = json.meshes?.[node.mesh];
     for (const primitive of mesh?.primitives ?? []) {
       const read = primitiveOf(gltf, primitive);
@@ -228,11 +240,7 @@ export function readModel(file) {
       const material = primitive.material ?? fallback;
       parts.push(placed({ source: node.name ?? mesh.name ?? `node ${index}`, material, attributes, indices: read.indices }, world));
     }
-    for (const child of node.children ?? []) visit(child, world);
-  };
-  const scene = json.scenes?.[json.scene ?? 0];
-  const children = new Set((json.nodes ?? []).flatMap((node) => node.children ?? []));
-  for (const root of scene?.nodes ?? (json.nodes ?? []).map((_, k) => k).filter((k) => !children.has(k))) visit(root, new Matrix4());
+  }
   if (parts.some((part) => part.material === fallback)) materials.push({ name: 'default' });
   return { name: nameOf(basename(file, extname(file))), materials, parts, extras: {} };
 }
