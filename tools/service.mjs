@@ -144,6 +144,7 @@ async function startService() {
     const since = lookedAt;
     lookedAt = Date.now();
     for (const [file, modules] of vite.moduleGraph.fileToModulesMap) {
+      if (file.startsWith('\0')) continue;
       const changed = statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
       const touched = changedAt.has(file) ? changedAt.get(file) !== changed : changed > since;
       changedAt.set(file, changed);
