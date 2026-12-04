@@ -70,8 +70,8 @@ const PRELUDE = {
     fragment: { common: 'varying vec3 fxWorldNormalRaw;' },
   },
   worldWidth: { needs: ['world'], fragment: { common: 'vec3 fxWorldWidth = vec3(0.0);', color_fragment: 'fxWorldWidth = fwidth(fxWorld);' } },
-  faceNormal: { fragment: { common: 'vec3 fxFaceNormal = vec3(0.0, 1.0, 0.0);', normal_fragment_maps: 'fxFaceNormal = normalize(inverseTransformDirection(nonPerturbedNormal, viewMatrix));' } },
-  shadedNormal: { fragment: { common: '#define fxShadedNormal() normalize(inverseTransformDirection(normal, viewMatrix))' } },
+  faceNormal: { fragment: { common: 'vec3 fxFaceNormal = vec3(0.0, 1.0, 0.0);', normal_fragment_maps: 'fxFaceNormal = transformNormalByInverseViewMatrix(nonPerturbedNormal, viewMatrix);' } },
+  shadedNormal: { fragment: { common: '#define fxShadedNormal() transformNormalByInverseViewMatrix(normal, viewMatrix)' } },
   valueNoise: { fragment: { common: VALUE_NOISE } },
   gradientNoise: { fragment: { common: GRADIENT_NOISE } },
   hash3: { fragment: { common: HASH3 } },
@@ -86,6 +86,7 @@ let effects = [];
 let sceneChanged = true;
 
 const include = (chunk) => `#include <${chunk}>`;
+const EVERY_SLOT = SURFACE_CHUNKS.map(include).join('\n');
 const slotOf = (chunk) => `FX_SLOT_${chunk}`;
 const heldOf = (chunk) => `FX_HELD_${chunk}`;
 
@@ -168,7 +169,7 @@ function refresh(chain) {
   const { facts, parts } = partsOf(chain);
   for (const { effect, acts } of parts) {
     if (!acts) continue;
-    const fresh = { uniforms: {}, defines: {}, vertexShader: '', fragmentShader: '' };
+    const fresh = { uniforms: {}, defines: {}, vertexShader: EVERY_SLOT, fragmentShader: EVERY_SLOT };
     effect.patch(fresh, { ...facts, show: effect.show });
     for (const [name, uniform] of Object.entries(fresh.uniforms)) {
       const held = chain.uniforms[name];

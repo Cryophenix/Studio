@@ -154,7 +154,11 @@ export default {
         void main() {
           vDirection = position;
           vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #ifdef USE_REVERSED_DEPTH_BUFFER
+          gl_Position = vec4(p.xy, 0.0, p.w);
+          #else
           gl_Position = p.xyww;
+          #endif
         }`,
       fragmentShader: domeShader,
     });

@@ -1,5 +1,6 @@
 import { patchMaterial } from './surfacechain.js';
 import { drawn } from '../render/switches.js';
+import { after, patched } from '../render/kit.js';
 import { SKY_END, SKY_GLSL, SKY_TINT, PANE_ROUGHNESS, skyUniforms } from './glass.js';
 
 const ROOM = { half: 2.25, floor: -1.1, ceiling: 5.4, deep: 5.5, dado: 1, cornice: 0.35, panel: 1.5 };
@@ -79,11 +80,11 @@ export function roomsBehind(material) {
   Object.assign(material, { roughness: PANE_ROUGHNESS, metalness: 0, vertexColors: false });
   patchMaterial(material, 'panes', (shader) => {
     Object.assign(shader.uniforms, skyUniforms());
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${VERTEX_HEAD}`).replace('#include <begin_vertex>', `#include <begin_vertex>${VERTEX_BODY}`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>${FRAGMENT_HEAD}`)
-      .replace('#include <emissivemap_fragment>', FRAGMENT_ROOM)
-      .replace('#include <opaque_fragment>', FRAGMENT_SKY) + SKY_END;
+    shader.vertexShader = patched(shader.vertexShader, after('common', VERTEX_HEAD), after('begin_vertex', VERTEX_BODY));
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', FRAGMENT_HEAD),
+      ['#include <emissivemap_fragment>', FRAGMENT_ROOM],
+      ['#include <opaque_fragment>', FRAGMENT_SKY]) + SKY_END;
   });
   return material;
 }

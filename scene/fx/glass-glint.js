@@ -1,5 +1,5 @@
 import { Color } from 'three';
-import { after } from '../../render/kit.js';
+import { after, patched } from '../../render/kit.js';
 import { SUN_DIRECTION } from '../sunlight.js';
 
 const ID = 'fx_glass_glint_';
@@ -41,7 +41,7 @@ export default {
   key: (params, facts) => (glints(facts) ? `l${Math.round(params.level)}` : null),
   patch(shader, params, facts) {
     if (!glints(facts)) {
-      if (facts.show) shader.fragmentShader = shader.fragmentShader.replace(...after('opaque_fragment', DIM));
+      if (facts.show) shader.fragmentShader = patched(shader.fragmentShader, after('opaque_fragment', DIM));
       return;
     }
     const U = shader.uniforms;
@@ -52,8 +52,8 @@ export default {
     U[`${ID}sheen`] = { value: params.sheen };
     U[`${ID}sparkle`] = { value: params.sparkle };
     U[`${ID}grain`] = { value: params.grain };
-    shader.fragmentShader = shader.fragmentShader
-      .replace(...after('common', COMMON(Math.round(params.level))))
-      .replace(...after('opaque_fragment', `${GLINT}${facts.show ? MASK : ''}`));
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', COMMON(Math.round(params.level))),
+      after('opaque_fragment', `${GLINT}${facts.show ? MASK : ''}`));
   },
 };

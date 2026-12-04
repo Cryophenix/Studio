@@ -1,4 +1,4 @@
-import { after } from '../../render/kit.js';
+import { after, patched } from '../../render/kit.js';
 
 const ID = 'fx_gold_leaf_';
 const GILT_LAYERS = ['glass', 'clear', 'windows'];
@@ -63,7 +63,7 @@ if (${ID}mask > 0.0) {
 const NORMAL = `
 if (${ID}mask > 0.0) {
   metalnessFactor = mix(metalnessFactor, 1.0, ${ID}mask);
-  vec3 nW = inverseTransformDirection(normal, viewMatrix);
+  vec3 nW = transformNormalByInverseViewMatrix(normal, viewMatrix);
   vec2 tl = (vec2(${ID}h2, ${ID}h3) - 0.5) * 2.0 * ${ID}tilt * ${ID}vary * ${ID}mask;
   tl *= 1.0 - smoothstep(0.15, 0.5, ${ID}px);
   nW = normalize(nW + ${ID}T * tl.x + ${ID}B * tl.y);
@@ -71,7 +71,7 @@ if (${ID}mask > 0.0) {
 }`;
 
 const LIGHT = `
-vec3 ${ID}r = reflect(-normalize(cameraPosition - fxWorld), inverseTransformDirection(normal, viewMatrix));
+vec3 ${ID}r = reflect(-normalize(cameraPosition - fxWorld), transformNormalByInverseViewMatrix(normal, viewMatrix));
 float ${ID}rWidth = fwidth(${ID}r.y);
 if (${ID}mask > 0.0) {
   vec3 r = ${ID}r;
@@ -110,7 +110,7 @@ export default {
   patch(shader, params, options = {}) {
     const kind = maskOf(params, options);
     if (!kind) {
-      if (options.show) shader.fragmentShader = shader.fragmentShader.replace(...after('opaque_fragment', DIM));
+      if (options.show) shader.fragmentShader = patched(shader.fragmentShader, after('opaque_fragment', DIM));
       return;
     }
     const U = shader.uniforms;
@@ -125,11 +125,11 @@ export default {
     U[ID + 'keepPaint'] = { value: params.keepPaint };
     U[ID + 'vary'] = { value: kind === 'gilt' ? 1 : params.modelLeaves };
     U[ID + 'gold'] = { value: { x: params.goldRed, y: params.goldGreen, z: params.goldBlue, isVector3: true } };
-    shader.fragmentShader = shader.fragmentShader
-      .replace(...after('common', HEAD))
-      .replace(...after('roughnessmap_fragment', COLOUR(...MASKS[kind])))
-      .replace(...after('normal_fragment_maps', NORMAL))
-      .replace(...after('lights_fragment_end', LIGHT))
-      .replace(...after('opaque_fragment', options.show ? MASK : ''));
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', HEAD),
+      after('roughnessmap_fragment', COLOUR(...MASKS[kind])),
+      after('normal_fragment_maps', NORMAL),
+      after('lights_fragment_end', LIGHT),
+      after('opaque_fragment', options.show ? MASK : ''));
   },
 };

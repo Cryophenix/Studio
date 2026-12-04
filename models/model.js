@@ -34,6 +34,7 @@ export class Model {
       const mesh = new Mesh(part.levels[Math.min(level, part.levels.length - 1)], part.material);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(part.matrix);
+      mesh.matrixWorldNeedsUpdate = true;
       grownPart(mesh, part);
       object.add(mesh);
     }

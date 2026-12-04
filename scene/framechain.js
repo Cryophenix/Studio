@@ -24,9 +24,20 @@ export function screenPass(fragmentShader, uniforms) {
   };
 }
 
+export const SKY_DEPTH = `
+  bool fx_isSky(float depth) {
+    #ifdef USE_REVERSED_DEPTH_BUFFER
+    return depth <= 0.0;
+    #else
+    return depth >= 1.0;
+    #endif
+  }
+`;
+
 const LINEAR_HEAD = `
   #include <packing>
   #include <tonemapping_pars_fragment>
+  ${SKY_DEPTH}
   uniform sampler2D fx_depthMap;
   uniform vec2 fx_clip, fx_unproject;
   vec3 fx_viewPosition(vec2 uv, float viewZ) { return vec3((uv * 2.0 - 1.0) * fx_unproject * -viewZ, viewZ); }
@@ -35,6 +46,7 @@ const LINEAR_HEAD = `
 const DEPTH_READ = `
   float fx_depth = texture2D(fx_depthMap, vUv).r;
   float fx_viewZ = perspectiveDepthToViewZ(fx_depth, fx_clip.x, fx_clip.y);
+  bool fx_sky = fx_isSky(fx_depth);
 `;
 
 function groupShader(group) {

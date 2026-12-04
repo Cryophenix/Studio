@@ -1,5 +1,5 @@
 import { Color } from 'three';
-import { after } from '../../render/kit.js';
+import { after, patched } from '../../render/kit.js';
 import { SUN_DIRECTION } from '../sunlight.js';
 import { GLASS_PROBES } from '../glassprobes.js';
 
@@ -79,7 +79,7 @@ export default {
   key: (params, facts) => (reflects(facts) ? `l${levelOf(params)}` : null),
   patch(shader, params, facts) {
     if (!reflects(facts)) {
-      if (facts.show) shader.fragmentShader = shader.fragmentShader.replace(...after('opaque_fragment', DIM));
+      if (facts.show) shader.fragmentShader = patched(shader.fragmentShader, after('opaque_fragment', DIM));
       return;
     }
     const U = shader.uniforms, level = levelOf(params);
@@ -96,8 +96,8 @@ export default {
       Object.assign(U, GLASS_PROBES);
       U[`${ID}proxy`] = { value: params.proxy };
     }
-    shader.fragmentShader = shader.fragmentShader
-      .replace(...after('common', COMMON(level)))
-      .replace(...after('opaque_fragment', facts.show ? MASK : ''));
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', COMMON(level)),
+      after('opaque_fragment', facts.show ? MASK : ''));
   },
 };

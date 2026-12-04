@@ -12,6 +12,8 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 
 - An effect is `fx/<id>.js` and `fx/<id>.json` (families geometry, surface, light, frame); data it reads at load sits in `fx/<id>/`. Looks are made in isolated labs first, then ported.
 - With no surface effect on, every shader is byte for byte what the project's own patches make; with no frame effect on, the scene draws straight to the screen.
+- Every patch of a three.js shader goes through `patched` (`render/kit.js`), which throws when the text it replaces is gone, so a three.js upgrade cannot drop a patch silently.
+- Every renderer is made with `reversedDepthBuffer: true`: depth 0 is far, so a shader that reads depth tests the sky with `fx_isSky` (`framechain.js`) or `USE_REVERSED_DEPTH_BUFFER`, never against 1.0; three.js flips depth tests, polygon offsets, depth clears and shadows itself, but its CSS2DRenderer does not, so `stage.js` places the tags with a copy of the camera in forward depth (else tags behind the camera show).
 - A surface effect's `key` must hold every parameter compiled in and every fact its code reads, or a switch will not recompile what changed.
 - Every effect on costs two full-screen passes (the joined one and sharpen).
 - Water costs about 0.8 ms a frame on the Intel GPU.

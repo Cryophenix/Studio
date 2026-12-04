@@ -1,5 +1,5 @@
 import { Color } from 'three';
-import { after } from '../../render/kit.js';
+import { after, patched } from '../../render/kit.js';
 import { SUN_DIRECTION } from '../sunlight.js';
 
 const ID = 'fx_glass_frost_';
@@ -53,7 +53,7 @@ export default {
   key: (params, facts) => (frosts(facts) ? `l${Math.round(params.level)}` : null),
   patch(shader, params, facts) {
     if (!frosts(facts)) {
-      if (facts.show) shader.fragmentShader = shader.fragmentShader.replace(...after('opaque_fragment', DIM));
+      if (facts.show) shader.fragmentShader = patched(shader.fragmentShader, after('opaque_fragment', DIM));
       return;
     }
     const U = shader.uniforms;
@@ -66,8 +66,8 @@ export default {
     U[`${ID}grazing`] = { value: params.grazing };
     U[`${ID}sun`] = { value: SUN_DIRECTION.clone() };
     U[`${ID}glow`] = { value: params.glow };
-    shader.fragmentShader = shader.fragmentShader
-      .replace(...after('common', COMMON(Math.round(params.level))))
-      .replace(...after('opaque_fragment', `${FROST}${facts.show ? MASK : ''}`));
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', COMMON(Math.round(params.level))),
+      after('opaque_fragment', `${FROST}${facts.show ? MASK : ''}`));
   },
 };
