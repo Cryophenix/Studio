@@ -57,9 +57,9 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - Every tool runs as `node studio/bin/studio.mjs <verb> [arguments]` from anywhere in the project (`node bin/studio.mjs` inside the Studio); alone or with `help` it lists the verbs, `<verb> --help` prints the tool's flags, and `--dry-run` before the verb prints the command instead of running it.
 - The project root is `STUDIO_PROJECT` when set (the command line sets it), else the nearest folder above the current one holding `studio.config.mjs`; inside the Studio that is the Studio itself, working on `sample/`.
 - Pages and pictures: `dev`, `look`, `shots serve`, `perf`, `same`, `prop-shot`, `prop-pictures`, `showroom`, `bake`, `verify`.
-- Models: `take-download`, `intake`, `regions`, `compose`, `plants`, `pieces`, `before-after`, `props-pass`, `bench`, and the paid `picture` and `sound`.
+- Models: `take-download`, `intake`, `regions`, `compose`, `plants`, `pieces`, `before-after`, `props-pass`, `bench`, and the paid `picture`.
 - Board and wiki: `board`, `card`, `wiki`, their folders from `board` and `wiki` in `studio.config.mjs`.
-- Materials and sounds: `pbr` (`build`, `set`, `tint`, `audit`) and `audio` (`search`, `music`, `voice`, `add`, `edit`, `keep`, `process`, `loop`, `synth`, `check`), each sub-verb in `tools/README.md`; their code in `intake/pbr/` and `intake/audio/`.
+- Materials and sounds: `pbr` (`build`, `set`, `tint`, `audit`) and `audio` (`search`, `music`, `voice`, `effects`, `add`, `edit`, `keep`, `process`, `loop`, `synth`, `check`), each sub-verb in `tools/README.md`; their code in `intake/pbr/` and `intake/audio/`, the paid services every tool calls in `intake/services.mjs`.
 - Agents: `worktree-ready`, `merge-agent`, `claude sync [--check]`, `stats`.
 - `update`: in a project, moves `studio/` to the newest pushed Studio main, installs, syncs the Claude copies if the project has them, verifies, and commits the new pointer; on a failure it puts everything back.
 - `export code <Studio paths>... --to <folder>`: copies Studio code and every file it imports into the game, which then owns it; `--check` reports drift.
@@ -79,7 +79,6 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `prop-shot <ID>...`: a contact sheet of assets from the props page, with their sizes and warnings.
 - `prop-pictures [<ID>... | --all]`: the props page's small pictures, into `<out>/pictures/`; the page's "Make missing pictures" button runs it.
 - `picture <name> "<prompt>"`: the backup when Tripo refuses a picture: one picture through OpenRouter into the content's `gpt/<folder>/`, with references (`--ref`), its shape and its cost logged in `gpt/log.json`; a refusal prints the model's own words.
-- `sound [<id>...]`: makes the cues of the content's `sound/cues.json` that have no file yet through ElevenLabs.
 - `same a.png b.png`: compares two pictures; exit 1 when they differ.
 - `bench <technique>/<model>... | --all | --table | --compare <model> | --why <technique>/<model>...`: a rig bench entry shot in five moves from three sides into the bench folder's `sheets/`, its measures into `results/`, and `RESULTS.md` rewritten. `--why` shoots nothing: it prints, for each move, which bones hold the stretched surface and what is under the floor.
 - `inbox`: every note the user sent from the browser, with its picture, where it was taken and what its marks point at; `inbox done <id>...` removes the ones dealt with.
@@ -110,7 +109,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `perf` times compare only between runs on the same machine; counts hold anywhere.
 - A shot depends only on its address, so `same --within 0` is the test for "unchanged". Shoot reference pictures before touching code.
 - The shot service freezes the water, so a fault that needs a page redrawing every frame (water flowing, walking) shows only in a real browser.
-- `picture` reads `OPENROUTER_API_KEY` from the `.env` at the project's root (gitignored); OpenAI's model costs about 0.13 $ a picture and gives 1280x720 at 16:9. Tripo's image tab refuses some prompts OpenAI accepts (maps of raised square tiles) and says nothing about why.
+- `picture` reads `OPENROUTER_API_KEY` from the environment and `--dry-run` prints the request; OpenAI's model costs about 0.13 $ a picture and gives 1280x720 at 16:9. Tripo's image tab refuses some prompts OpenAI accepts (maps of raised square tiles) and says nothing about why.
 - `take-download` reads `--from`, else `DOWNLOADS`, else `~/Downloads`; under WSL with a Windows browser, set `DOWNLOADS` to the Windows user's downloads folder as WSL sees it.
 - Heavy models are always written to the main checkout; light models and catalogue files are written where the intake runs.
 - A note's picture is the drawn view only, not the interface; its marks are found by a ray from the camera through the centre of each red mark. A note opens with Crop on: the first drag keeps that part of the view, then drags mark.

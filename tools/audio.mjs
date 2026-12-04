@@ -2,9 +2,10 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSy
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PROJECT } from '../config.mjs';
 import { flag, listOf, need, numberAs, readCommand } from './cli.mjs';
-import { failing, runPython } from '../intake/pbr/run.mjs';
-import { elevenLabsSpeech, extensionOf, freesoundSearch, openRouterAudio, send, shown, streamedAudio } from '../intake/audio/services.mjs';
+import { failing, runPython } from '../intake/run.mjs';
+import { elevenLabsCredits, elevenLabsEffect, elevenLabsSpeech, extensionOf, freesoundSearch, openRouterAudio, send, shown, streamedAudio } from '../intake/services.mjs';
 import { encode, entryOf, ffmpeg, logSpending, nextCode, probe, readData, readJson, rowOf, soundFolders, sorted, writeJson } from '../intake/audio/store.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'intake', 'audio', 'audio.py');
@@ -13,6 +14,7 @@ const ID = /^[a-z0-9][a-z0-9-]*$/;
 const END_FADE = 0.08;
 const END_PAD = 0.15;
 const PLAYED = ['.ogg', '.mp3', '.wav'];
+const CREDITS_PER_SECOND = 40;
 
 const count = numberAs('takes a whole number above 0', (n) => Number.isInteger(n) && n > 0);
 const decibels = numberAs('takes decibels');
@@ -33,7 +35,7 @@ const exactly = (n, words) => (options) => {
   return options;
 };
 
-const shownPath = (file) => relative(process.env.STUDIO_PROJECT ?? process.cwd(), file);
+const shownPath = (file) => relative(PROJECT.root, file);
 
 function scratch(work) {
   const folder = mkdtempSync(join(tmpdir(), 'studio-audio-'));
@@ -56,7 +58,7 @@ function recordSound(folders, id, entry) {
 }
 
 async function search({ args, perQuery, perRow, dryRun }) {
-  const folders = await soundFolders();
+  const folders = soundFolders();
   const queries = readData(folders, 'queries.json');
   const unknown = args.filter((row) => !queries[row]);
   if (unknown.length) throw new Error(`no row ${unknown.join(', ')} in queries.json`);
@@ -95,7 +97,7 @@ async function search({ args, perQuery, perRow, dryRun }) {
 }
 
 async function music({ args: [name], takes, dryRun }) {
-  const folders = await soundFolders();
+  const folders = soundFolders();
   const briefs = readData(folders, 'music.json');
   const brief = briefs[name];
   if (!brief) throw new Error(`no brief ${name} in music.json; known: ${Object.keys(briefs).join(' ')}`);
@@ -128,7 +130,7 @@ function softenEnd(file) {
 }
 
 async function voice({ args, dryRun }) {
-  const folders = await soundFolders();
+  const folders = soundFolders();
   const spec = readData(folders, 'voice.json');
   const rows = args.length ? args : Object.keys(spec.lines);
   for (const row of rows) if (!spec.lines[row]) throw new Error(`no line ${row} in voice.json; known: ${Object.keys(spec.lines).join(' ')}`);
@@ -163,8 +165,63 @@ async function voice({ args, dryRun }) {
   }
 }
 
+const cueFile = (folders, cue) => join(folders.sound, `${cue.id}.mp3`);
+const cueCost = (cue) => Math.ceil(cue.seconds * CREDITS_PER_SECOND);
+const spentOnCues = (folders) => readJson(folders.log, []).reduce((sum, entry) => sum + (entry.tool === 'audio effects' ? entry.credits ?? 0 : 0), 0);
+
+async function creditsLeft() {
+  const response = await send(elevenLabsCredits(), { failing: false });
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error(`ElevenLabs answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
+  const { character_count: used, character_limit: limit } = await response.json();
+  return { used, limit, left: limit - used };
+}
+
+async function effects({ args, list, again, credits, budget, dryRun }) {
+  const folders = soundFolders();
+  if (credits) {
+    if (dryRun) return console.log(shown(elevenLabsCredits()));
+    const account = await creditsLeft();
+    return console.log(account ? `credits: ${account.left} left (${account.used} used of ${account.limit})` : `this key may not read the account: ${spentOnCues(folders)} credits spent on cues so far, by this tool's own count`);
+  }
+  const cues = readData(folders, 'cues.json');
+  const unknown = args.filter((id) => !cues.some((cue) => cue.id === id));
+  if (unknown.length) throw new Error(`no cue ${unknown.join(', ')} in cues.json`);
+  if (list) {
+    for (const cue of cues) console.log(`${existsSync(cueFile(folders, cue)) ? 'made  ' : 'wanted'}  ${cue.id.padEnd(24)} ${String(cue.seconds).padStart(4)} s  ${cueCost(cue)} credits`);
+    return console.log(`${cues.length} cues, ${cues.filter((cue) => !existsSync(cueFile(folders, cue))).reduce((sum, cue) => sum + cueCost(cue), 0)} credits still to spend`);
+  }
+  const wanted = cues.filter((cue) => (args.length ? args.includes(cue.id) : true) && (again || !existsSync(cueFile(folders, cue))));
+  const estimate = wanted.reduce((sum, cue) => sum + cueCost(cue), 0);
+  if (estimate > budget) throw new Error(`${wanted.length} cues would cost about ${estimate} credits, over the budget of ${budget}: name fewer cues or raise --budget`);
+  if (!wanted.length) return console.log('nothing to make');
+  if (dryRun) {
+    for (const cue of wanted) console.log(`${shown(elevenLabsEffect(cue))}\n  into ${shownPath(cueFile(folders, cue))}`);
+    return console.log(`${wanted.length} cues, about ${estimate} credits`);
+  }
+  const before = await creditsLeft();
+  const made = [];
+  for (const cue of wanted) {
+    const response = await send(elevenLabsEffect(cue), { failing: false });
+    if (!response.ok) {
+      console.log(`failed ${cue.id}: ${response.status} ${(await response.text()).slice(0, 300)}`);
+      continue;
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    mkdirSync(folders.sound, { recursive: true });
+    writeFileSync(cueFile(folders, cue), bytes);
+    made.push(cue);
+    console.log(`wrote ${shownPath(cueFile(folders, cue))} (${bytes.length} bytes)`);
+  }
+  const after = before && (await creditsLeft());
+  const spent = after ? before.left - after.left : made.reduce((sum, cue) => sum + cueCost(cue), 0);
+  logSpending(folders, { tool: 'audio effects', cues: made.map(({ id, prompt, seconds }) => ({ id, prompt, seconds })), credits: spent, counted: after ? 'by the account' : 'by seconds' });
+  console.log(`spent ${spent} credits (${after ? `${after.left} left` : 'counted by seconds'}), ${spentOnCues(folders)} on cues so far`);
+  if (made.length < wanted.length) process.exitCode = 1;
+}
+
 async function add({ args: [row, ...files], note }) {
-  const folders = await soundFolders();
+  const folders = soundFolders();
   const index = readJson(folders.index, {});
   for (const source of files.map((file) => resolve(file))) {
     if (!existsSync(source)) throw new Error(`no file ${source}`);
@@ -194,7 +251,7 @@ function editChain(edit, rate, length) {
 }
 
 async function edit({ args: [code, name], cut, semitones, tempo, fade }) {
-  const folders = await soundFolders();
+  const folders = soundFolders();
   const index = readJson(folders.index, {});
   const source = entryOf(index, code);
   const change = { ...(cut && { cut }), ...(semitones && { semitones }), ...(tempo && { tempo }), ...(fade && { fade }) };
@@ -211,7 +268,7 @@ async function edit({ args: [code, name], cut, semitones, tempo, fade }) {
 }
 
 async function keep({ args }) {
-  const folders = await soundFolders();
+  const folders = soundFolders();
   const index = readJson(folders.index, {});
   for (const code of args) entryOf(index, code);
   const archive = (index.archive ??= {});
@@ -234,7 +291,7 @@ async function keep({ args }) {
 }
 
 async function processRows({ args, loudness, highpass, lowpass, reverb }) {
-  const folders = await soundFolders();
+  const folders = soundFolders();
   const index = readJson(folders.index, {});
   for (const row of args) if (!index[row]?.length) throw new Error(`no candidates in row ${row}`);
   scratch((folder) => {
@@ -256,7 +313,7 @@ async function processRows({ args, loudness, highpass, lowpass, reverb }) {
 const credit = (entry) => ({ code: entry.code, ...(entry.url ? { url: entry.url, author: entry.author, license: entry.license } : {}), ...(entry.model ? { model: entry.model } : {}), ...(entry.note ? { note: entry.note } : {}) });
 
 async function loop({ args: [code, id], start, end, context }) {
-  const folders = await soundFolders();
+  const folders = soundFolders();
   const entry = entryOf(readJson(folders.index, {}), code);
   scratch((folder) => {
     const wav = join(folder, 'loop.wav');
@@ -269,7 +326,7 @@ async function loop({ args: [code, id], start, end, context }) {
 }
 
 async function synth({ args }) {
-  const folders = await soundFolders();
+  const folders = soundFolders();
   const recipes = readData(folders, 'synth.json');
   const unknown = args.filter((id) => !recipes[id]);
   if (unknown.length) throw new Error(`no recipe ${unknown.join(', ')} in synth.json`);
@@ -289,7 +346,7 @@ async function synth({ args }) {
 }
 
 async function check() {
-  const folders = await soundFolders();
+  const folders = soundFolders();
   const manifest = readJson(folders.manifest, {});
   const cues = readJson(join(folders.sound, 'cues.json'), []).map((cue) => `${cue.id}.mp3`);
   const listed = new Set([...Object.values(manifest).flatMap((entry) => entry.files), ...cues]);
@@ -317,6 +374,25 @@ const SUBS = {
     help: 'the takes of voice.json\'s lines through ElevenLabs (paid: ELEVENLABS_API_KEY)',
     work: voice,
     command: { name: 'audio voice', usage: 'usage: studio audio voice [<row>...] [flags]\n  writes each take into <content>/sound/candidates/<row>/, its last 80 ms faded, and the credits spent into <content>/sound/log.json', flags: [dryRunFlag] },
+  },
+  effects: {
+    help: 'the cues of cues.json with no file yet made through ElevenLabs sound effects (paid: ELEVENLABS_API_KEY)',
+    work: effects,
+    command: {
+      name: 'audio effects',
+      usage: 'usage: studio audio effects [<id>...] [flags]\n  makes the cues of <content>/sound/cues.json that have no file yet (or only those named) into <content>/sound/<id>.mp3, and the credits spent into <content>/sound/log.json; a cue is { id, prompt, seconds, influence? }',
+      flags: [
+        flag('--list', 'prints every cue, its seconds and whether its file exists, and makes nothing'),
+        flag('--again', 'remakes the named cues even when their file exists'),
+        flag('--credits', 'prints the credits left on the account and makes nothing'),
+        flag('--budget <credits>', 'refuses to start when the cues to make would cost more than this', { default: '600', as: count }),
+        dryRunFlag,
+      ],
+      check: (options) => {
+        if (options.again && !options.args.length) throw new Error('--again takes the ids to remake');
+        return options;
+      },
+    },
   },
   add: {
     help: 'files of your own made candidates of a row',

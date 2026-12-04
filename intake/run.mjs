@@ -1,16 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { join, resolve } from 'node:path';
-import { projectConfig } from '../../config.mjs';
 
 const PYTHON = process.env.STUDIO_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 const PACKAGES = { numpy: 'numpy', scipy: 'scipy', PIL: 'pillow' };
-
-export async function contentFolder(...parts) {
-  const root = process.env.STUDIO_PROJECT;
-  const { content } = await projectConfig(root);
-  if (!content) throw new Error(`the project's studio.config.mjs names no content folder (content: '<folder>')`);
-  return join(resolve(root ?? '.', content), ...parts);
-}
 
 export function runPython(script, job, modules) {
   const missing = modules.filter((module) => {

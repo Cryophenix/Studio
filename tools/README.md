@@ -45,6 +45,7 @@ ffmpeg on the PATH; `process`, `loop` and `synth` also need Python 3 with numpy 
 - `studio audio search [<row>...] [--per-query <n>] [--per-row <n>] [--dry-run]`: CC0 previews from Freesound for the rows of `queries.json` into `candidates/<row>/`.
 - `studio audio music <brief> [--takes <n>] [--dry-run]`: takes of a brief of `music.json` through OpenRouter (paid), into `candidates/music/`, the cost into `log.json`.
 - `studio audio voice [<row>...] [--dry-run]`: every take of `voice.json`'s lines through ElevenLabs text to speech (paid), into `candidates/<row>/`, the credits into `log.json`.
+- `studio audio effects [<id>...] [--list] [--again] [--credits] [--budget <credits>] [--dry-run]`: the cues of `cues.json` (`[{ id, prompt, seconds, influence? }]`) with no `<id>.mp3` yet through ElevenLabs sound effects (paid), into the sound folder, the credits into `log.json`; about 40 credits a second.
 - `studio audio add <row> <file>... [--note "<author, licence>"]`: files of your own made candidates of a row.
 - `studio audio edit <code> "<what changed>" [--cut <a,b>] [--semitones <n>] [--tempo <k>] [--fade <s>]`: a new candidate of the row from one.
 - `studio audio keep <code>...`: every other candidate of those rows moved to `candidates/archive/`.
@@ -52,7 +53,7 @@ ffmpeg on the PATH; `process`, `loop` and `synth` also need Python 3 with numpy 
 - `studio audio loop <code> <id> [--start <a,b>] [--end <a,b>] [--context <s>]`: a music candidate cut where its end matches an earlier moment, cross-faded, written `<id>-1.ogg`, its loop in `manifest.json`.
 - `studio audio synth [<id>...]`: the recipes of `synth.json` written `<id>-<n>.ogg`, set in `manifest.json`.
 - `studio audio check`: every file of `manifest.json` (and `cues.json`) is there and every sound file of the folder is listed; exit 1 otherwise.
-- `--dry-run` on `search`, `music` and `voice` prints each request with the key's name in place of the key and sends nothing; the keys come only from the environment: `FREESOUND_API_KEY`, `OPENROUTER_API_KEY`, `ELEVENLABS_API_KEY`.
+- `--dry-run` on `search`, `music`, `voice` and `effects` prints each request with the key's name in place of the key and sends nothing; the keys come only from the environment: `FREESOUND_API_KEY`, `OPENROUTER_API_KEY`, `ELEVENLABS_API_KEY`.
 - `manifest.json` (what a game reads): `{ "<id>": { "files": ["<id>-1.ogg"], "made": "synth|process|loop", "loop"?: { "start": s, "end": s }, "from"?: [{ "code", "url"?, "author"?, "license"?, "model"?, "note"?, "file"? }] } }`; a looped file ends at `loop.end` and plays on from `loop.start`.
 - `candidates/index.json`: `{ "<row>": [{ "code": "<row>.<n>", "file", "duration", ... }], "archive": { "<row>": [...] } }`; a code is never given twice in a row.
 - `queries.json`: `{ "<row>": { "queries": ["short physical words"], "duration": [min s, max s] } }`.

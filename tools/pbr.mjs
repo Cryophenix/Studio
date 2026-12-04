@@ -2,10 +2,12 @@ import { existsSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flag, listOf, need, numberAs, oneOf, readCommand } from './cli.mjs';
-import { contentFolder, failing, runPython } from '../intake/pbr/run.mjs';
+import { PROJECT } from '../config.mjs';
+import { failing, runPython } from '../intake/run.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'intake', 'pbr', 'pbr.py');
 const MODULES = ['numpy', 'scipy', 'PIL'];
+const MATERIALS = join(PROJECT.content, 'materials');
 const NAME = /^[a-z0-9][a-z0-9_]*$/;
 const positive = numberAs('takes a number above 0', (n) => n > 0);
 const share = numberAs('takes a number from 0 to 1', (n) => n >= 0 && n <= 1);
@@ -50,9 +52,8 @@ const SUBS = {
       check: named(1),
     },
     job: async ({ args: [name], joints, strength, rough, size, tile }) => {
-      const materials = await contentFolder('materials');
-      if (!existsSync(join(materials, `${name}.png`))) throw new Error(`no colour picture ${join(materials, `${name}.png`)}`);
-      return { job: 'derive', materials, name, joints, strength, rough, size, tile };
+      if (!existsSync(join(MATERIALS, `${name}.png`))) throw new Error(`no colour picture ${join(MATERIALS, `${name}.png`)}`);
+      return { job: 'derive', materials: MATERIALS, name, joints, strength, rough, size, tile };
     },
   },
   set: {
@@ -74,7 +75,7 @@ const SUBS = {
     },
     job: async ({ args: [name, folder], contrast, saturation, level, relief, flip, size, tile }) => {
       if (!existsSync(folder)) throw new Error(`no folder ${folder}`);
-      return { job: 'set', materials: await contentFolder('materials'), name, folder: resolve(folder), contrast, saturation, level: level ?? [], relief, flip: Boolean(flip), size, tile };
+      return { job: 'set', materials: MATERIALS, name, folder: resolve(folder), contrast, saturation, level: level ?? [], relief, flip: Boolean(flip), size, tile };
     },
   },
   tint: {
@@ -97,9 +98,8 @@ const SUBS = {
       },
     },
     job: async ({ args: [name], colour, like, from, contrast, saturation }) => {
-      const materials = await contentFolder('materials');
-      if (!from && !existsSync(join(materials, `${name}.png`))) throw new Error(`no colour picture ${join(materials, `${name}.png`)}`);
-      return { job: 'tint', materials, name, mean: colour, like, from, contrast, saturation };
+      if (!from && !existsSync(join(MATERIALS, `${name}.png`))) throw new Error(`no colour picture ${join(MATERIALS, `${name}.png`)}`);
+      return { job: 'tint', materials: MATERIALS, name, mean: colour, like, from, contrast, saturation };
     },
   },
   audit: {
@@ -112,7 +112,7 @@ const SUBS = {
       flags: [flag('--most <px>', 'the largest side allowed', { default: '2048', as: positive }), flag('--json', 'prints the whole audit as JSON')],
       check: named(0),
     },
-    job: async ({ most }) => ({ job: 'audit', materials: await contentFolder('materials'), most }),
+    job: async ({ most }) => ({ job: 'audit', materials: MATERIALS, most }),
   },
 };
 
@@ -136,9 +136,8 @@ await failing('pbr', async () => {
   const options = readCommand(SUBS[sub].command, rest);
   const job = await SUBS[sub].job(options);
   const answer = runPython(SCRIPT, job, MODULES);
-  const root = process.env.STUDIO_PROJECT ?? process.cwd();
   if (sub !== 'audit') {
-    for (const file of answer.wrote) console.log(`wrote ${relative(root, file)}`);
+    for (const file of answer.wrote) console.log(`wrote ${relative(PROJECT.root, file)}`);
     return;
   }
   if (options.json) console.log(JSON.stringify(answer, null, 1));

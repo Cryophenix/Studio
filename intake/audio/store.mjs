@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { contentFolder } from '../pbr/run.mjs';
+import { PROJECT } from '../../config.mjs';
 
-export async function soundFolders() {
-  const sound = await contentFolder('sound');
+export function soundFolders() {
+  const sound = join(PROJECT.content, 'sound');
   const candidates = join(sound, 'candidates');
   return { sound, candidates, sources: join(sound, 'sources'), index: join(candidates, 'index.json'), manifest: join(sound, 'manifest.json'), log: join(sound, 'log.json') };
 }
@@ -20,7 +20,7 @@ export const sorted = (object) => Object.fromEntries(Object.entries(object).sort
 
 export function readData(folders, file) {
   const path = join(folders.sound, file);
-  if (!existsSync(path)) throw new Error(`no ${path}: the format is in the Studio's tools/README.md, section Audio`);
+  if (!existsSync(path)) throw new Error(`no ${path}: the format is in the Studio's tools/README.md, section Sounds`);
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 

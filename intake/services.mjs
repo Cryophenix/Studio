@@ -30,11 +30,38 @@ export function elevenLabsSpeech(voice, text, stability) {
   };
 }
 
-export function shown(request) {
-  return [`${request.method} ${request.url}`, ...Object.entries(request.headers).map(([name, value]) => `  ${name}: ${value}`), ...(request.body ? [`  ${JSON.stringify(request.body)}`] : [])].join('\n');
+export function elevenLabsEffect(cue) {
+  return {
+    key: 'ELEVENLABS_API_KEY',
+    method: 'POST',
+    url: `${ELEVENLABS}/sound-generation?output_format=mp3_44100_128`,
+    headers: { 'xi-api-key': '<ELEVENLABS_API_KEY>', 'Content-Type': 'application/json' },
+    body: { text: cue.prompt, duration_seconds: cue.seconds, prompt_influence: cue.influence ?? 0.5 },
+  };
 }
 
-export async function send(request) {
+export function elevenLabsCredits() {
+  return { key: 'ELEVENLABS_API_KEY', method: 'GET', url: `${ELEVENLABS}/user/subscription`, headers: { 'xi-api-key': '<ELEVENLABS_API_KEY>' } };
+}
+
+export function openRouterPicture(model, content, ratio) {
+  return {
+    key: 'OPENROUTER_API_KEY',
+    method: 'POST',
+    url: OPENROUTER,
+    headers: { Authorization: 'Bearer <OPENROUTER_API_KEY>', 'Content-Type': 'application/json' },
+    body: { model, messages: [{ role: 'user', content }], modalities: ['image', 'text'], image_config: { aspect_ratio: ratio }, usage: { include: true } },
+  };
+}
+
+const SHOWN_TEXT = 400;
+const shortened = (key, value) => (typeof value === 'string' && value.length > SHOWN_TEXT ? `${value.slice(0, SHOWN_TEXT)}... (${value.length} characters)` : value);
+
+export function shown(request) {
+  return [`${request.method} ${request.url}`, ...Object.entries(request.headers).map(([name, value]) => `  ${name}: ${value}`), ...(request.body ? [`  ${JSON.stringify(request.body, shortened)}`] : [])].join('\n');
+}
+
+export async function send(request, { failing = true } = {}) {
   const key = process.env[request.key];
   if (!key) throw new Error(`set ${request.key} in the environment (or run with --dry-run to see the request)`);
   const headers = Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name, value.replace(`<${request.key}>`, key)]));
@@ -45,7 +72,7 @@ export async function send(request) {
       await new Promise((resolve) => setTimeout(resolve, 61000));
       continue;
     }
-    if (!response.ok) throw new Error(`${new URL(request.url).host} answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
+    if (!response.ok && failing) throw new Error(`${new URL(request.url).host} answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
     return response;
   }
 }
