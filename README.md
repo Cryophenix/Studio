@@ -28,7 +28,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `live/`: a scene of the content's `scenes/` walked in first person, with its tree of cameras (see its README).
 - `scene/`: the drawing engine every page shares: view, sun, sky, materials, glass, water, and the effects in `scene/fx/` (see its README).
 - `render/`: every drawing feature, the drawing switches and the profiles (see its README).
-- `models/`: a catalogue model loaded once, dressed in its look, drawn at its level of detail wherever it is placed; `kit.js` a fighter assembled from the content's `kit/` parts on one Mixamo skeleton, with its body's clips and the states its motions file names.
+- `models/`: a catalogue model loaded once, dressed in its look, drawn at its level of detail wherever it is placed; `kit.js` a fighter assembled from the content's `kit/` parts on one Mixamo skeleton, with its body's clips and the states its motions file names; the caller hands it those files (`kitFiles`), so a game can export it and pass its own.
 - `bake/`: the models' levels of detail and compressed textures into `<out>/baked/`; `bake/made/` makes the lamps and banners in code.
 - `catalogue/`: the one reader of `catalogue/<ID>.json` and the list of every asset.
 - `composed/`: props built from parts (`composed/<ID>.json`).
