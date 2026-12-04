@@ -1,0 +1,123 @@
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { PROJECT } from '../config.mjs';
+import { writeAtomic } from '../tools/atomic.mjs';
+import { glbOf, placed, readModel, triangleCount } from '../export/glb.mjs';
+import { onDisk, sceneIds, sceneText } from '../scene/disk.mjs';
+import { SCENE_FORMAT, cleanPath, isProp, levelOf, nodeAt, openScene, placedProp, placesOf, sceneIdOf, subtree } from '../scene/nodes.js';
+
+export const NODES = join(PROJECT.out, 'nodes');
+const UP = new Vector3(0, 1, 0);
+const DEG = Math.PI / 180;
+const posix = (path) => path.split(sep).join('/');
+
+function modelReader(content) {
+  const read = new Map();
+  return (id) => {
+    if (!read.has(id)) {
+      const file = [join(content, 'assets', `${id}.glb`), join(PROJECT.mainContent, 'assets', `${id}.glb`)].find(existsSync);
+      try {
+        read.set(id, file ? { model: readModel(file) } : { why: 'no model file' });
+      } catch (error) {
+        read.set(id, { why: error.message.replace(/^\S+ /, '') });
+      }
+    }
+    return read.get(id);
+  };
+}
+
+const hashed = (value) => JSON.stringify(value, (key, inner) => (inner instanceof Uint8Array ? createHash('sha1').update(inner).digest('hex') : inner));
+
+function placedMatrix({ at: [x, y], level, turn, scale }) {
+  return new Matrix4().compose(new Vector3(x, level, y), new Quaternion().setFromAxisAngle(UP, -turn * DEG), new Vector3(scale, scale, scale));
+}
+
+function joined(parts) {
+  const names = Object.keys(parts[0].attributes);
+  const attributes = Object.fromEntries(names.map((name) => {
+    const { width } = parts[0].attributes[name], values = new Float32Array(parts.reduce((sum, part) => sum + part.attributes[name].values.length, 0));
+    let at = 0;
+    for (const part of parts) {
+      values.set(part.attributes[name].values, at);
+      at += part.attributes[name].values.length;
+    }
+    return [name, { values, width }];
+  }));
+  const indices = new Uint32Array(parts.reduce((sum, part) => sum + part.indices.length, 0));
+  let at = 0, base = 0;
+  for (const part of parts) {
+    for (let i = 0; i < part.indices.length; i++) indices[at + i] = part.indices[i] + base;
+    at += part.indices.length;
+    base += part.attributes.POSITION.values.length / 3;
+  }
+  return { source: parts[0].source, material: parts[0].material, attributes, indices };
+}
+
+export function mergedModel(name, props, modelOf) {
+  const materials = [], slots = new Map(), batches = new Map(), skipped = [];
+  for (const prop of props) {
+    const { model, why } = modelOf(prop.asset);
+    if (!model) {
+      skipped.push(`${prop.path} (${prop.asset}: ${why})`);
+      continue;
+    }
+    const matrix = placedMatrix(prop);
+    for (const part of model.parts) {
+      const key = hashed(model.materials[part.material]);
+      if (!slots.has(key)) slots.set(key, materials.push(model.materials[part.material]) - 1);
+      const batch = `${slots.get(key)}|${Object.entries(part.attributes).map(([attribute, { width }]) => `${attribute}${width}`).sort().join(',')}`;
+      if (!batches.has(batch)) batches.set(batch, []);
+      batches.get(batch).push({ ...placed(part, matrix), material: slots.get(key) });
+    }
+  }
+  return { model: { name, materials, parts: [...batches.values()].map(joined), extras: {} }, skipped };
+}
+
+function openedNode(path) {
+  const wanted = cleanPath(path), id = sceneIdOf(wanted);
+  if (!sceneIds().includes(id)) throw new Error(`"${path}" is not a .glb file nor a node path starting with a scene: ${sceneIds().join(', ') || 'none'}`);
+  const scene = onDisk(openScene(id));
+  const top = onDisk(nodeAt(scene, wanted));
+  if (!top) throw new Error(`no node "${wanted}" in the scene ${id}${scene.problems.length ? ` (${scene.problems[0]})` : ''}`);
+  return { scene, top, entries: onDisk(subtree(scene, top)) };
+}
+
+export function nodeModel(path, content = PROJECT.content) {
+  const { top, entries } = openedNode(path);
+  const props = entries.filter(isProp).map(placedProp);
+  const { model, skipped } = mergedModel(top.path.split('/').join('_'), props, modelReader(content));
+  return { name: top.path, model, ground: levelOf(top), props: props.length, skipped };
+}
+
+export async function bakeNodes(path, { content = PROJECT.content, out = NODES, log = console.log } = {}) {
+  const { scene, top, entries } = openedNode(path), wanted = top.path;
+  if (scene.problems.length) throw new Error(`the scene ${scene.id} has problems: ${scene.problems.join('; ')} (studio scene check)`);
+  const modelOf = modelReader(content);
+  const treeFile = join(out, `${wanted}.tree.json`);
+  const written = new Map(), lines = [], skipped = [];
+  for (const place of placesOf(entries)) {
+    const props = place.children.filter(isProp).map(placedProp);
+    if (!props.length) continue;
+    const { model, skipped: left } = mergedModel(place.path.split('/').join('_'), props, modelOf);
+    skipped.push(...left);
+    if (!model.parts.length) continue;
+    const file = join(out, `${place.path}.glb`);
+    mkdirSync(dirname(file), { recursive: true });
+    const glb = await glbOf(model, { packed: true, generator: 'studio bake' });
+    writeAtomic(file, glb);
+    written.set(place.path, posix(relative(dirname(treeFile), file)));
+    lines.push(`  ${place.path}: ${props.length - left.length} props, ${model.parts.length} draws (one per material), ${triangleCount(model)} triangles, ${Math.round(glb.length / 1024)} KB -> ${posix(relative(process.cwd(), file))}`);
+  }
+  const nodes = entries.map((entry) => {
+    const { file: _file, id: nodeId, name, kind, parent, ...kept } = entry.written;
+    return { id: nodeId, ...(name !== undefined && { name }), kind, ...(entry !== top && { parent }), ...kept, ...(written.has(entry.path) && { glb: written.get(entry.path) }) };
+  });
+  mkdirSync(dirname(treeFile), { recursive: true });
+  writeAtomic(treeFile, sceneText({ format: SCENE_FORMAT, nodes }));
+  log(`bake ${wanted}: ${written.size} node GLBs and the tree file ${posix(relative(process.cwd(), treeFile))} (${nodes.length} nodes)`);
+  for (const line of lines) log(line);
+  if (skipped.length) log(`  left out of the GLBs: ${skipped.join(', ')}`);
+  return { treeFile, glbs: [...written.values()], skipped };
+}

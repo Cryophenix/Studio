@@ -1,12 +1,24 @@
+import { existsSync } from 'node:fs';
+import { basename } from 'node:path';
 import { readCommand } from './cli.mjs';
+import { readModel } from '../export/glb.mjs';
 
 const PROBES = {
-  floating: { module: '../probe/floating.mjs', help: 'parts of a model that touch neither the ground nor a part that does' },
+  floating: { module: '../probe/floating.mjs', help: 'parts of a model, or of the props of a node, that touch neither the ground nor a part that does' },
 };
+
+async function inputOf(arg) {
+  if (arg.endsWith('.glb') || existsSync(arg)) return { name: basename(arg), model: readModel(arg), ground: null };
+  const { nodeModel } = await import('../bake/nodes.mjs');
+  const found = nodeModel(arg);
+  if (found.skipped.length) console.log(`${found.name}: left out ${found.skipped.join(', ')}`);
+  if (!found.model.parts.length) throw new Error(`${found.name} holds no prop with a still model`);
+  return found;
+}
 
 function listing() {
   const width = Math.max(...Object.keys(PROBES).map((name) => name.length));
-  return ['usage: node studio/bin/studio.mjs probe <probe> [arguments]; <probe> --help prints its flags', ...Object.entries(PROBES).map(([name, { help }]) => `  ${name.padEnd(width)}  ${help}`)].join('\n');
+  return ['usage: node studio/bin/studio.mjs probe <probe> [arguments]; <probe> --help prints its flags; every probe takes .glb files or node paths', ...Object.entries(PROBES).map(([name, { help }]) => `  ${name.padEnd(width)}  ${help}`)].join('\n');
 }
 
 const [name, ...rest] = process.argv.slice(2);
@@ -18,7 +30,8 @@ if (!name || name === '--help' || name === '-h') {
 } else {
   const probe = await import(PROBES[name].module);
   try {
-    process.exitCode = await probe.run(readCommand(probe.command, rest));
+    const options = readCommand(probe.command, rest);
+    process.exitCode = await probe.run({ ...options, inputs: await Promise.all(options.args.map(inputOf)) });
   } catch (error) {
     console.error(`probe ${name}: ${error.message}`);
     process.exitCode = 1;

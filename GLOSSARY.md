@@ -7,7 +7,7 @@ The words the studio is described in. One word per thing: if the code or a docum
 | Term | Meaning | In the code today |
 |---|---|---|
 | **Asset** | One entry of the catalogue, by its upper-case id with the kind first (`CHEST_STRONG`). | `<content>/catalogue/<ID>.json` |
-| **Prop** | An asset placed in a scene; the props page shows every asset alone. | `props` of a scene |
+| **Prop** | An asset placed in a scene: a node of kind `prop`, a leaf of the tree; the props page shows every asset alone. | `kind: "prop"` nodes |
 | **Family** | Where an asset sits in the tree of the props page, general to particular (`furniture/table`); the last word is the kind. | `family` |
 | **Status** | How an asset is drawn: `model` (a glb), `made` (built in code), `stand-in` (a box), `wanted` (requested). | `status` |
 | **Review** | Where the user's judgement stands: `created`, `pending`, `accepted`. | `review` |
@@ -21,10 +21,17 @@ The words the studio is described in. One word per thing: if the code or a docum
 
 | Term | Meaning | In the code today |
 |---|---|---|
-| **Scene** | A ground, its areas and its props, walked on the scene page. | `<content>/scenes/<id>.json` |
-| **Area** | A named box of a scene; a branch of the tree of cameras. | `areas` |
-| **Camera** | A saved eye: where, how high, which way, one line of what it shows. | `<content>/views/<scene>.json` |
-| **Stand-in camera** | The aerial camera a scene or area without a camera of its own gets. | `standIn` in `shared/cameras.js` |
+| **Scene** | One tree of nodes in format `scene/2`, its root the ground, walked on the scene page. | `<content>/scenes/<id>.json` |
+| **Node** | One entry of a scene's tree: a place or a prop. | `nodes` of a scene file |
+| **Place** | A node that is not a prop (scene, area, building, room, group: its `kind` is a free word). | `kind` |
+| **Area** | The kind of place a converted `scene/1` area became. | `kind: "area"` |
+| **Node path** | The chain of ids from a scene's root to a node, the address every page and tool takes. | `yard/court`, `?node=` |
+| **Sub-file** | A file holding one place's subtree, named by that place's `file`, loadable alone. | `<content>/scenes/<scene>/...` |
+| **Sees** | The places seen from a place; isolating it loads them too. | `sees` |
+| **Isolation** | What the node loader loads for a path: the node, everything under it, the places it sees and everything under them. | `isolationOf` in `scene/nodes.js` |
+| **Tree file** | The node tree `bake <path>` writes beside the merged GLBs, each place naming its GLB, for a game's own loader. | `<out>/nodes/<path>.tree.json` |
+| **Camera** | A saved eye: where, how high, which way, one line of what it shows, attached to a place by its node path. | `<content>/views/<scene>.json` |
+| **Stand-in camera** | The aerial camera a place with a box and no camera of its own gets. | `standIn` in `shared/cameras.js` |
 
 ## Rendering
 

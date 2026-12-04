@@ -1,23 +1,17 @@
 {
-  "format": "scene/1",
-  "name": "Yard",
-  "note": "A small walled yard with a table, two chairs, a lamp and a pine, built from the sample props",
-  "ground": { "box": [0, 0, 12, 10] },
-  "areas": [
-    { "name": "Yard", "box": [0, 0, 12, 10] }
-  ],
-  "props": [
-    { "asset": "WALL_STONE", "at": [1, 0.2] },
-    { "asset": "WALL_STONE", "at": [3, 0.2] },
-    { "asset": "WALL_STONE", "at": [5, 0.2] },
-    { "asset": "WALL_STONE", "at": [7, 0.2] },
-    { "asset": "TABLE_PEDESTAL", "at": [6, 5] },
-    { "asset": "CHAIR_BENTWOOD", "at": [4.9, 4.4], "turn": 90 },
-    { "asset": "CHAIR_BENTWOOD", "at": [7.1, 5.6], "turn": 270 },
-    { "asset": "CRATE_WOOD", "at": [10, 2] },
-    { "asset": "BUCKET_WOOD", "at": [10.9, 3.1] },
-    { "asset": "LAMP_STREET", "at": [2, 7] },
-    { "asset": "TREE_PINE", "at": [10.5, 8] },
-    { "asset": "CHARACTER_ADVENTURER", "at": [8.6, 6.4], "turn": 180 }
+  "format": "scene/2",
+  "nodes": [
+    {"id":"yard","name":"Yard","kind":"scene","box":[0,0,12,10],"note":"A small walled yard: a court with a table, two chairs, a lamp and a traveller, and a store corner with a crate, a bucket and a pine, from the sample props"},
+    {"id":"court","name":"Court","kind":"area","parent":"yard","box":[0,3,9.5,10],"sees":["yard/store"]},
+    {"id":"store","name":"Store","kind":"area","parent":"yard","box":[9.5,0,12,10],"file":"yard/store.json"},
+    {"id":"wall-stone-1","kind":"prop","parent":"yard","asset":"WALL_STONE","at":[1,0.2]},
+    {"id":"wall-stone-2","kind":"prop","parent":"yard","asset":"WALL_STONE","at":[3,0.2]},
+    {"id":"wall-stone-3","kind":"prop","parent":"yard","asset":"WALL_STONE","at":[5,0.2]},
+    {"id":"wall-stone-4","kind":"prop","parent":"yard","asset":"WALL_STONE","at":[7,0.2]},
+    {"id":"table-pedestal-1","kind":"prop","parent":"yard/court","asset":"TABLE_PEDESTAL","at":[6,5]},
+    {"id":"chair-bentwood-1","kind":"prop","parent":"yard/court","asset":"CHAIR_BENTWOOD","at":[4.9,4.4],"turn":90},
+    {"id":"chair-bentwood-2","kind":"prop","parent":"yard/court","asset":"CHAIR_BENTWOOD","at":[7.1,5.6],"turn":270},
+    {"id":"lamp-street-1","kind":"prop","parent":"yard/court","asset":"LAMP_STREET","at":[2,7]},
+    {"id":"character-adventurer-1","kind":"prop","parent":"yard/court","asset":"CHARACTER_ADVENTURER","at":[8.6,6.4],"turn":180}
   ]
 }

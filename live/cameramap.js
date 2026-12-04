@@ -20,7 +20,7 @@ const areaOf = (ring) => Math.abs(ring.reduce((sum, [x, y], i) => {
   return sum + x * ny - nx * y;
 }, 0)) / 2;
 
-const zoneOf = (found) => (found.kind === 'area' || (found.kind === 'group' && found.parent) ? zoneOf(found.parent) : found);
+const zoneOf = (found) => (found.parent?.parent && !found.children.some((child) => child.box) ? zoneOf(found.parent) : found);
 
 function boxOfZone(zone) {
   if (zone.zone) return boxAround(zone.zone);
@@ -44,7 +44,7 @@ function floorsByArea(plans, zoneRooms) {
 }
 
 function floorOf(plans, camera) {
-  const own = camera.node.kind === 'area' && plans.find(({ room }) => room === camera.node);
+  const own = plans.find(({ room }) => room === camera.node);
   if (own) return own.floor;
   return cutAt(plans, camera.z - EYE + CUT_ABOVE_FEET).filter(({ rings }) => inRings(rings, camera.at)).sort((a, b) => b.floor - a.floor)[0]?.floor;
 }
@@ -138,9 +138,9 @@ export function createCameraMap(tree, plansLoading, { jump }) {
       g.stroke();
     }
     const near = (plans ?? []).filter(({ rings }) => overlaps(boxAround(rings.flat()), box));
-    const zoneRooms = new Set(zone.children.filter((child) => child.kind === 'area'));
+    const zoneRooms = new Set(zone.children.filter((child) => child.box));
     const storey = storeyOf(near, zoneRooms, cameras);
-    const standing = current.node.kind === 'area' ? current.node : storey.filter(({ rings }) => inRings(rings, current.at)).sort((a, b) => b.floor - a.floor)[0]?.room;
+    const standing = near.some(({ room }) => room === current.node) ? current.node :storey.filter(({ rings }) => inRings(rings, current.at)).sort((a, b) => b.floor - a.floor)[0]?.room;
     for (const { room, rings } of storey) {
       trace(g, rings, toCanvas);
       g.fillStyle = room === standing ? COLOURS.here : zoneRooms.has(room) || !zoneRooms.size ? COLOURS.zone : COLOURS.near;

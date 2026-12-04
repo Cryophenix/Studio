@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildCatalogue, SCENE_FORMAT, scaleFigures } from '../catalogue/index.js';
+import { buildCatalogue, scaleFigures } from '../catalogue/index.js';
+import { everything, openScene, readAsync } from '../scene/nodes.js';
 import { familyTree, ancestorsOf, assetTags } from './tree.js';
 import { deskUrl, readListing } from '../catalogue/listing.js';
 import { Catalogue } from '../catalogue/asset.js';
@@ -454,9 +455,10 @@ async function refreshDesk() {
 
 async function readData(listing) {
   const files = {};
+  const read = (file) => getJson(`file/scenes/${file}`).catch(() => null);
   await Promise.all(listing.scenes.map(async (name) => {
-    const json = await getJson(`file/scenes/${name}`);
-    if (json.format === SCENE_FORMAT) files[name.replace(/\.json$/, '')] = json;
+    const scene = await readAsync(openScene(name.replace(/\.json$/, '')), read);
+    files[scene.id] = (await readAsync(everything(scene), read)).map((entry) => entry.written);
   }));
   return files;
 }

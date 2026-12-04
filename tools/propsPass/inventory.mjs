@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { catalogueAt } from '../../catalogue/files.mjs';
 import { PROJECT } from '../../config.mjs';
-import { scenesOnDisk } from '../views.mjs';
+import { propsOnDisk } from '../../scene/disk.mjs';
 
 const BAKED = PROJECT.baked;
 const DESIGN = PROJECT.content;
@@ -30,23 +30,21 @@ function bakedTriangles() {
 }
 
 const tallied = (map) => [...map].map(([where, copies]) => ({ where, copies })).sort((a, b) => b.copies - a.copies || a.where.localeCompare(b.where));
-const areaOf = (scene, [x, y]) => (scene.areas ?? []).find(({ box: [x0, y0, x1, y1] }) => x >= x0 && x <= x1 && y >= y0 && y <= y1)?.name ?? OUTSIDE;
 
 export function inventory() {
   const catalogue = catalogueAt(DESIGN), triangles = bakedTriangles();
   const seen = new Map(), unlisted = new Map();
-  for (const [name, scene] of Object.entries(scenesOnDisk())) {
-    for (const { asset: id, at } of scene.props ?? []) {
-      if (!catalogue.get(id)) {
-        unlisted.set(id, (unlisted.get(id) ?? 0) + 1);
-        continue;
-      }
-      const entry = seen.get(id) ?? { copies: 0, places: new Map(), rooms: new Map() }, room = `${name}: ${areaOf(scene, at)}`;
-      entry.copies++;
-      entry.places.set(name, (entry.places.get(name) ?? 0) + 1);
-      entry.rooms.set(room, (entry.rooms.get(room) ?? 0) + 1);
-      seen.set(id, entry);
+  for (const { scene: name, entry: node, prop } of propsOnDisk()) {
+    const id = prop.asset;
+    if (!catalogue.get(id)) {
+      unlisted.set(id, (unlisted.get(id) ?? 0) + 1);
+      continue;
     }
+    const entry = seen.get(id) ?? { copies: 0, places: new Map(), rooms: new Map() }, room = node.parent.parent ? node.parent.path : `${name}/${OUTSIDE}`;
+    entry.copies++;
+    entry.places.set(name, (entry.places.get(name) ?? 0) + 1);
+    entry.rooms.set(room, (entry.rooms.get(room) ?? 0) + 1);
+    seen.set(id, entry);
   }
   const props = [...seen].map(([id, entry]) => {
     const asset = catalogue.get(id);

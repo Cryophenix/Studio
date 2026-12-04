@@ -2,11 +2,11 @@ import { UNIT, Z0, rgb } from '../bake/mesh.js';
 import { bakeAlone } from './bake.js';
 import { UNSORTED } from './asset.js';
 import { madeAsset } from './made.js';
+import { PROP } from '../scene/nodes.js';
 
 export { UNSORTED };
 export { scaleFigures, SCALE_FIGURES } from './figures.js';
 
-export const SCENE_FORMAT = 'scene/1';
 const FILE = 'catalogue';
 const STAND_IN = rgb('#C9CED8');
 
@@ -16,8 +16,8 @@ function plainBox([length, depth, height], { solid }) {
 
 function usesOf(scenes) {
   const where = new Map();
-  for (const [name, scene] of Object.entries(scenes)) {
-    for (const { asset } of scene.props ?? []) {
+  for (const [name, nodes] of Object.entries(scenes)) {
+    for (const { asset } of nodes.filter((node) => node.kind === PROP)) {
       const tally = where.get(asset) ?? new Map();
       tally.set(name, (tally.get(name) ?? 0) + 1);
       where.set(asset, tally);

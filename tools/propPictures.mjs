@@ -4,7 +4,7 @@ import { flag, numberAs, readCommand } from './cli.mjs';
 import { crop, encodePng, readPng } from './png.mjs';
 import { GAP, shoot } from './shoot.mjs';
 import { buildCatalogue } from '../catalogue/index.js';
-import { scenesOnDisk } from './views.mjs';
+import { sceneNodesOnDisk } from '../scene/disk.mjs';
 import { catalogueAt } from '../catalogue/files.mjs';
 import { pictureKey, picturesListing, savePictures } from '../props/pictures.mjs';
 
@@ -26,7 +26,7 @@ const PROP_PICTURES = {
 };
 
 function pageIds() {
-  return buildCatalogue(scenesOnDisk(), catalogueAt(PROJECT.content)).map((asset) => asset.id);
+  return buildCatalogue(sceneNodesOnDisk(), catalogueAt(PROJECT.content)).map((asset) => asset.id);
 }
 
 function wanted(options) {

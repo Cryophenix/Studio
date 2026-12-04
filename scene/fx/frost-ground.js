@@ -18,7 +18,7 @@ const HEIGHTS = 64;
 const FLOOR = 0.06;
 
 function walkedLines(params) {
-  return Object.values(SCENES).flatMap((scene) => (scene.paths ?? []).map((path) => ({ points: path.line.map(([x, y, h]) => [x, y, FLOOR + (path.level ?? 0) + (h || 0)]), width: path.width ?? params.laneWidth })))
+  return Object.values(SCENES).flatMap((scene) => (scene.nodes?.find((node) => node.parent === undefined)?.paths ?? []).map((path) => ({ points: path.line.map(([x, y, h]) => [x, y, FLOOR + (path.level ?? 0) + (h || 0)]), width: path.width ?? params.laneWidth })))
     .filter(({ points }) => points.length > 1);
 }
 

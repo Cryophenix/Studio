@@ -1,6 +1,7 @@
 [
   {
     "name": "From the south",
+    "under": "yard",
     "at": [6, 17],
     "z": 5,
     "yaw": 0,
@@ -9,7 +10,7 @@
   },
   {
     "name": "The table",
-    "under": "yard",
+    "under": "yard/court",
     "at": [6, 9],
     "z": 1.7,
     "yaw": 0,
@@ -18,11 +19,20 @@
   },
   {
     "name": "The lamp",
-    "under": "yard",
+    "under": "yard/court",
     "at": [5, 10],
     "z": 2,
     "yaw": 315,
     "pitch": -10,
     "note": "The lamp post and the wall from the south-east"
+  },
+  {
+    "name": "The store",
+    "under": "yard/store",
+    "at": [10.5, 13],
+    "z": 2.5,
+    "yaw": 0,
+    "pitch": -15,
+    "note": "The crate, the bucket and the pine of the store corner from the south"
   }
 ]

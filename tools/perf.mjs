@@ -8,7 +8,7 @@ import { HOST, SERVICE_PORT } from './browser.mjs';
 import { PROJECT } from '../config.mjs';
 import { flag, listOf, millisecondsOf, need, numberAs, readCommand } from './cli.mjs';
 import { fileName, readJson } from './files.mjs';
-import { SWITCH_FLAGS, fixedWords, fxWords, lightestOf, liveWords, profileOf, switchAddress, switchOptions, viewsOfScene } from './look.mjs';
+import { ISOLATE_FLAG, SWITCH_FLAGS, fixedWords, fxWords, lightestOf, liveWords, profileOf, switchAddress, switchOptions, viewsOfScene } from './look.mjs';
 import { LIVE, LIVE_HIDDEN_UI } from './sheets.mjs';
 import { PAGE_TIMEOUT_MS, shoot } from './shoot.mjs';
 import { PAGE_VIEW, liveViews } from './views.mjs';
@@ -36,7 +36,8 @@ const PERF = {
   usage: `usage: studio perf <view>... [flags]
   <view>  views of the scene page as look takes them (a saved camera's path or name, <path>/*, x,y,level,heading,pitch in --scene); page: views are refused`,
   flags: [
-    flag('--scene <id>', 'the scene of the content\'s scenes the raw views stand in; alone, its cameras'),
+    flag('--scene <path>', 'a scene of the content\'s scenes, or a place in one by its node path, that the raw views stand in; alone, its cameras'),
+    ISOLATE_FLAG,
     flag('--profile <a,b>', 'the profiles measured, each on a page of its own, so each has its own bytes fetched and time to a first picture (default plain, or as look picks one for --fx)', { key: 'profiles', as: listOf }),
     flag('--fx <list>', "one more set measured on the first profile's page: its features changed by these words, as look's --fx takes them; words naming features fixed when the page opens apply to every page"),
     flag('--name <name>', 'the run written, <out>/shots/perf-<name>.json (default from the scene or the first view)'),
@@ -77,7 +78,7 @@ function pagesOf(options) {
 }
 
 function request(options, { profile, sets }, name) {
-  const views = liveViews(options.views, { scene: options.scene });
+  const views = liveViews(options.views, { scene: options.scene, isolate: options.isolate });
   const [width, height] = options.size ?? SIZE;
   const address = switchAddress({ ...options, profile: profile === 'plain' ? undefined : profile, fx: fixedWords(fxWords(options)) || undefined, standIns: false, lodOff: false, show: undefined });
   const flags = address.hash;
@@ -87,7 +88,7 @@ function request(options, { profile, sets }, name) {
     root: PROJECT.root,
     path: LIVE,
     query,
-    views: views.map((view) => ({ name: view.name, hash: `${view.hash}&${flags}`, query: `scene=${view.scene}&${query}` })),
+    views: views.map((view) => ({ name: view.name, hash: `${view.hash}&${flags}`, query: `node=${view.node}&${query}` })),
     size: { width, height },
     columns: Math.min(3, views.length),
     ready: READY,
@@ -266,8 +267,10 @@ function cardDuring(samples, from, to) {
   return { samples: inside.length, wattsAvg: avg('w'), wattsMost: most('w'), tempAvg: avg('c'), tempMost: most('c'), loadAvg: avg('load'), mhzAvg: avg('mhz') };
 }
 
+const runName = (options) => fileName(options.name ?? `${options.scene ?? options.views[0]}${options.isolate ? ' isolated' : ''}`, 'perf');
+
 async function walkPerf(options, log) {
-  const name = fileName(options.name ?? options.scene ?? options.views[0], 'perf');
+  const name = runName(options);
   const runs = [];
   for (const page of pagesOf(options)) {
     const asked = request(options, page, `${name}-walk`);
@@ -301,7 +304,7 @@ async function walkPerf(options, log) {
 export async function perf(options, log = console.log) {
   if (options.walk) return walkPerf(options, log);
   const pages = pagesOf(options);
-  const name = fileName(options.name ?? options.scene ?? options.views[0], 'perf');
+  const name = runName(options);
   const older = options.against ? readJson(options.against) : null;
   const budget = options.budget ?? BUDGET_S;
   if (options.chosen) log(options.chosen);

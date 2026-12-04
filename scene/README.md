@@ -7,6 +7,36 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - `materials.js`, `glass.js`, `glassprobes.js`, `panes.js`, `water.js`: the tiling materials, glass, rooms behind panes and water.
 - `baked.js`, `placemesh.js`: the baked layer format and its three.js meshes (the catalogue's stand-ins are drawn through it).
 - `fx/`: the effects; `surfacechain.js`, `framechain.js`, `fxgeometry.js` run their three families.
+- `nodes.js`: the one reader of scene files (`scene/2`), their check, node paths and isolation, in the browser and in Node; `disk.mjs` reads them from the content folder in Node; `loader.js` builds a node path's places as three.js groups on a page; `convert.mjs` turns a `scene/1` file into `scene/2` once (`studio scene convert`).
+
+## Scene files: `scene/2`
+
+`<content>/scenes/<scene>.json` is `{ "format": "scene/2", "nodes": [...] }`: a tree of nodes, props its leaves. Plan metres, x east and y south.
+
+- `id`: a word without `/`, unique among its siblings; the root's is the file's name.
+- `name`: the words shown (default: the id with its first letter raised and `-` as spaces).
+- `kind`: `prop` for a placed asset; any other word (`scene`, `area`, `building`, `room`, `group`) is free, the Studio reads only the parent link and the box.
+- `parent`: the parent's node path, the chain of ids from the root (`yard/court`); only the root has none.
+- `box`: `[x0, y0, x1, y1]`, the plan box of a place; the root's box is the scene's ground.
+- `level`: the height of a place's floor, or of a prop's foot; a prop takes the level of its nearest place that sets one, else 0.
+- `sees`: node paths of the places seen from this one; isolating a node loads them too.
+- `asset`: a prop's catalogue id; its box comes from its catalogue record.
+- `at`: a prop's plan point `[x, y]`.
+- `turn`: a prop's turn in degrees.
+- `scale`: a prop's size factor, one number.
+- `file`: a place whose subtree lives in a file of its own, named from this file's folder (`yard/store.json`).
+- `note`: one plain line of what the place is.
+- `terrain`, `light`, `paths`: scene-wide, on the root node only.
+- `glows`, `spots`: on the place they stand in (the root when none); a loaded place gathers those of every place it loads.
+- `glb`: written by `studio bake <path>` in the tree file only: the merged GLB of the node's own props.
+
+- A node's path is its parent's path, `/`, its id: `yard/court/table-pedestal-1`. Pages take it as `?node=`, tools as a word.
+- A sub-file reads like a scene file whose top node has no parent and the pointing node's id; the others name full paths. The pointing node keeps `kind` and should keep `box`, so a map and an isolation know the place without reading the file; a field set in both must agree.
+- A prop node may carry more fields (such as `feature`); they are handed on as they are to the project's terrain module.
+- Isolating a node loads the node, every node under it, and the nodes it `sees` with every node under them; it reads only the sub-files on that way and builds only their props. The root's isolation is the whole scene.
+- A project's terrain module gets `loadDiorama(place, { invalidate })`: the root node's fields, `box` and `path` of the loaded place, and `props`, `glows`, `spots` of the loaded places (each prop with its level resolved, `turn` and `scale` filled).
+- `?batch` on the scene page merges the props of each place into one mesh per material when the place loads; those meshes keep no levels of detail.
+- `studio bake <path>` writes `<out>/nodes/<path>.glb` per place with props (its own props merged by material, as the asset files deliver their materials; skinned assets are left out and named) and `<out>/nodes/<path>.tree.json`, the subtree with sub-files read in, each place naming its `glb` from the tree file's folder; the GLBs need the meshopt decoder.
 
 ## Effects
 

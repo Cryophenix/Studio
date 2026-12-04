@@ -5,7 +5,7 @@ import { studioCommand } from '../config.mjs';
 const HEADED = ['id', 'at', 'text', 'page', 'where', 'picture', 'crop', 'marks', 'eye', 'size'];
 const WIDTH = 9;
 const AGAIN_LONGEST_SIDE = 1600;
-const AGAIN_PLACES = ['scene'];
+const NODE = 'node';
 
 const row = (name, value) => `  ${name.padEnd(WIDTH)}${value}`;
 
@@ -30,7 +30,8 @@ function eyeText(eye, size) {
 function againText({ view, size, profile, url }) {
   const scale = Math.min(1, AGAIN_LONGEST_SIDE / Math.max(...size));
   const asked = new URL(url).searchParams;
-  const places = AGAIN_PLACES.filter((name) => asked.get(name)).map((name) => `--${name} "${asked.get(name)}"`);
+  const node = asked.get(NODE);
+  const places = node ? [`--scene "${node}"`, ...(node.includes('/') ? ['--isolate'] : [])] : [];
   return [`${studioCommand('look')} ${view}`, `--size ${size.map((side) => Math.round(side * scale)).join('x')}`, ...(profile ? [`--profile ${profile}`] : []), ...places].join(' ');
 }
 
