@@ -1,0 +1,21 @@
+{
+  "status": "model",
+  "label": "Stone wall piece",
+  "family": "building/wall",
+  "notes": "A two metre square section of dressed stone wall, a modular piece.",
+  "size": [
+    1.998,
+    0.286,
+    2.001
+  ],
+  "model": {
+    "front": "+Z",
+    "size": [
+      1.998,
+      0.286,
+      2.001
+    ],
+    "triangles": 1296
+  },
+  "review": "created"
+}

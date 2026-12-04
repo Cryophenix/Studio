@@ -1,0 +1,21 @@
+{
+  "status": "model",
+  "label": "Wooden crate",
+  "family": "container/crate",
+  "notes": "A closed wooden crate with a diagonal brace on every face.",
+  "size": [
+    0.79,
+    0.79,
+    0.79
+  ],
+  "model": {
+    "front": "+Z",
+    "size": [
+      0.79,
+      0.79,
+      0.79
+    ],
+    "triangles": 264
+  },
+  "review": "created"
+}

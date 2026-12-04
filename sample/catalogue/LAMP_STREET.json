@@ -1,0 +1,21 @@
+{
+  "status": "model",
+  "label": "Street lamp",
+  "family": "light/lamp-post",
+  "notes": "A thin grey lamp post with one arm and a lamp head reaching out.",
+  "size": [
+    0.176,
+    0.672,
+    2.866
+  ],
+  "model": {
+    "front": "+Z",
+    "size": [
+      0.176,
+      0.672,
+      2.866
+    ],
+    "triangles": 526
+  },
+  "review": "created"
+}
