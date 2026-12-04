@@ -37,6 +37,7 @@ The game's art pipeline and its viewers, in the browser on three.js: the catalog
 - The project root is the nearest folder above the current one holding `studio.config.mjs`, or the Studio itself when run inside it; every tool gets it as `STUDIO_PROJECT`.
 - Pages and pictures: `dev`, `look`, `shots serve`, `perf`, `same`, `prop-shot`, `prop-pictures`, `showroom`, `bake`, `verify`.
 - Models: `take-download`, `intake`, `regions`, `compose`, `plants`, `pieces`, `before-after`, `props-pass`, `bench`, and the paid `picture` and `sound`.
+- Materials and sounds: `pbr` (`build`, `set`, `tint`, `audit`) and `audio` (`search`, `music`, `voice`, `add`, `edit`, `keep`, `process`, `loop`, `synth`, `check`), each sub-verb in `tools/README.md`; their code in `intake/pbr/` and `intake/audio/`.
 - Board and wiki: `board`, `card`, `wiki`, their folders from `board` (a folder, or `{ cards, out, later }`, default `board` and `BOARD.md`) and `wiki` in `studio.config.mjs`.
 - Agents: `worktree-ready`, `merge-agent`, `claude sync [--check]`, `stats`.
 - `update`: in a project, moves `studio/` to the newest pushed Studio main, installs, syncs the Claude copies if the project has them, verifies, and commits the new pointer; on a failure it puts everything back.

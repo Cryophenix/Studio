@@ -14,6 +14,40 @@
 
 - `node tools/marks.mjs <clips.glb> [--clip <name>] [--out <folder>] [--json]`: each clip's marks file `<clip>.marks.json` beside the glb, or in `--out`; `--json` prints them and writes nothing (format in `motion/README.md`).
 
+## Materials
+
+Python 3 with numpy, scipy and pillow (`pip install numpy scipy pillow`); `STUDIO_PYTHON` names another Python, such as a virtual environment's. Files are in `<content>/materials/` (`content` in `studio.config.mjs`).
+
+- `studio pbr build <name> [--joints courses|darker|flat] [--strength <k>] [--rough <r>] [--size <px>] [--tile <m>]`: `<name>_normal.png` and `<name>_orm.png` derived from `<name>.png`, and both named in `<name>.json`.
+- `studio pbr set <name> <downloaded folder> [--contrast <k>] [--saturation <k>] [--level x,y] [--relief <k>] [--flip] [--size <px>] [--tile <m>]`: a Poly Haven (`*_diff`, `*_nor_gl`, `*_arm`) or ambientCG (`*_Color`, `*_NormalGL`, `*_Roughness`, `*_AmbientOcclusion`) set made into the material, tinted to the mean colour of the `<name>.png` already there, the set kept in `source/<name>/`.
+- `studio pbr tint <name> (--colour <#rrggbb> | --like <picture>) [--from <picture>] [--contrast <k>] [--saturation <k>]`: the colour picture moved to another mean colour, its pattern kept.
+- `studio pbr audit [--most <px>] [--json]`: maps missing or not named, sizes, files no json names, painted light; exit 1 on a problem.
+- A material is `<name>.png` (colour, sRGB), `<name>_normal.png` (OpenGL: green up), `<name>_orm.png` (red occlusion, green roughness, blue 0) and `<name>.json` (`tile` in metres, `normal`, `orm`, `metal: true` for metals, `source`: how the maps were made, enough to make them again).
+
+## Sounds
+
+ffmpeg on the PATH; `process`, `loop` and `synth` also need Python 3 with numpy and scipy (as above). Files are in `<content>/sound/`; `candidates/` is for listening and is not committed.
+
+- `studio audio search [<row>...] [--per-query <n>] [--per-row <n>] [--dry-run]`: CC0 previews from Freesound for the rows of `queries.json` into `candidates/<row>/`.
+- `studio audio music <brief> [--takes <n>] [--dry-run]`: takes of a brief of `music.json` through OpenRouter (paid), into `candidates/music/`, the cost into `log.json`.
+- `studio audio voice [<row>...] [--dry-run]`: every take of `voice.json`'s lines through ElevenLabs text to speech (paid), into `candidates/<row>/`, the credits into `log.json`.
+- `studio audio add <row> <file>... [--note "<author, licence>"]`: files of your own made candidates of a row.
+- `studio audio edit <code> "<what changed>" [--cut <a,b>] [--semitones <n>] [--tempo <k>] [--fade <s>]`: a new candidate of the row from one.
+- `studio audio keep <code>...`: every other candidate of those rows moved to `candidates/archive/`.
+- `studio audio process <row>... [--loudness <dB>] [--highpass <Hz>] [--lowpass <Hz>] [--reverb <wet>]`: each candidate left in the row trimmed, levelled and written `<row>-<n>.ogg`, set in `manifest.json`.
+- `studio audio loop <code> <id> [--start <a,b>] [--end <a,b>] [--context <s>]`: a music candidate cut where its end matches an earlier moment, cross-faded, written `<id>-1.ogg`, its loop in `manifest.json`.
+- `studio audio synth [<id>...]`: the recipes of `synth.json` written `<id>-<n>.ogg`, set in `manifest.json`.
+- `studio audio check`: every file of `manifest.json` (and `cues.json`) is there and every sound file of the folder is listed; exit 1 otherwise.
+- `--dry-run` on `search`, `music` and `voice` prints each request with the key's name in place of the key and sends nothing; the keys come only from the environment: `FREESOUND_API_KEY`, `OPENROUTER_API_KEY`, `ELEVENLABS_API_KEY`.
+- `manifest.json` (what a game reads): `{ "<id>": { "files": ["<id>-1.ogg"], "made": "synth|process|loop", "loop"?: { "start": s, "end": s }, "from"?: [{ "code", "url"?, "author"?, "license"?, "model"?, "note"?, "file"? }] } }`; a looped file ends at `loop.end` and plays on from `loop.start`.
+- `candidates/index.json`: `{ "<row>": [{ "code": "<row>.<n>", "file", "duration", ... }], "archive": { "<row>": [...] } }`; a code is never given twice in a row.
+- `queries.json`: `{ "<row>": { "queries": ["short physical words"], "duration": [min s, max s] } }`.
+- `music.json`: `{ "<brief>": { "model": "<OpenRouter model that makes audio>", "prompt": "<words>" } }`.
+- `voice.json`: `{ "voice": { "id": "<ElevenLabs voice id>", "model": "<ElevenLabs model id>", "name"? }, "lines": { "<row>": { "use": "<when it plays>", "takes": [{ "text", "stability"?, "count"?, "name"? }] } } }`.
+- `synth.json`: `{ "<id>": { "variants"?: n, "vary"?: share of pitch change per variant, "seed"?, "width"?: s, "reverb"?: { "wet", "length", "decay", "damp" }, "layers": [layer] } }`; a layer has `kind` (`tone` with `wave` sine|saw|square, `from`, `to`, `glide`; `noise` with `colour` white|pink|brown; `chime` with `notes` and `gap`; `crackle` with `density`; `sample` with `file` in `sources/`, `start`, `rate`, `reverse`) and `at`, `gain`, `attack`, `decay`, `length`, `highpass`, `lowpass`, `pan`, in seconds and Hz.
+- `sources/`: recordings the recipes use; a Freesound one carries its id in its file name, which credits it.
+- Every output is Ogg Opus at 128 kbit/s and 48 kHz, peaks at -1 dB.
+
 ## Board and wiki
 
 Python 3, standard library only. Run from the project root; every path is from there.
