@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT } from '../config.mjs';
-import { readCommand } from './cli.mjs';
+import { flag, readCommand } from './cli.mjs';
 import { studioOf } from './checkouts.mjs';
 
 const WORKTREE_READY = {
@@ -13,8 +13,9 @@ const WORKTREE_READY = {
   (the main checkout is verified at every merge, so a builder runs verify once, at the end, when its work is baked).
   The project's own packages come from the main checkout's node_modules, found by walking up the folders,
   so the worktree must live under the main checkout (.claude/worktrees/).`,
+  flags: [flag('--verify', 'runs verify once ready')],
   check: (options) => {
-    if (options.args.filter((arg) => arg !== '--verify').length > 1) throw new Error('takes one ref');
+    if (options.args.length > 1) throw new Error('takes one ref');
     return options;
   },
 };
@@ -40,7 +41,7 @@ function must(name, command, args, cwd) {
 
 const git = (name, args, cwd) => must(name, 'git', args, cwd);
 
-const args = readCommand(WORKTREE_READY).args, verifying = args.includes('--verify'), [argument] = args.filter((arg) => arg !== '--verify');
+const { args: [argument], verify: verifying = false } = readCommand(WORKTREE_READY);
 if (!PROJECT.worktree) {
   console.error('worktree-ready: this is the main checkout; run it inside an agent worktree');
   process.exit(1);
