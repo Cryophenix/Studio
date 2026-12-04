@@ -22,5 +22,5 @@ The rules, agents, skills and hooks every game project shares.
 1. Add the line `@studio/claude/rules.md` at the top of the project CLAUDE.md, and delete from it every rule this file already holds.
 2. Copy the `hooks` block of `settings.example.json` into `.claude/settings.json`.
 3. Run `node studio/bin/studio.mjs claude sync` and commit `.claude/agents`, `.claude/skills` and `.claude/hooks/fill-studio.mjs`.
-4. Delete the project's old copies of these agents and hooks (`cutter`, `prop-maker`, its own `no-comments.mjs`).
+4. Delete the project's old copies of these agents and hooks (`prop-maker`, its own `no-comments.mjs`), and its `cutter` agent: a round of cuts is now one file run by `regions --batch`.
 5. Set `tripo: { pbr, maxCredits, floor }` in `studio.config.mjs`, and restart Claude so it loads the agents.

@@ -61,6 +61,12 @@ function parse({ flags = [] }, argv) {
   return options;
 }
 
+export function parseCommand(command, argv) {
+  const options = parse(command, argv);
+  if (!options) throw new Error('--help is not a command to run');
+  return command.check ? command.check(options) : options;
+}
+
 export function readCommand(command, argv = process.argv.slice(2)) {
   try {
     const options = parse(command, argv);

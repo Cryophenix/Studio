@@ -84,7 +84,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `inbox`: every note the user sent from the browser, with its picture, where it was taken and what its marks point at; `inbox done <id>...` removes the ones dealt with.
 - `take-download <ID> --kind image|model`: takes a downloaded file out of Downloads for the intake.
 - `intake <ID> <file>`: a Tripo model into the content's `assets/`, lightened and fitted to its box; main checkout only. `intake <ID> [--triangles <n>]` rebuilds the light model from `assets/source/`.
-- `regions <ID>...`: cuts a shape-only model into parts and gives each a shared material, into the content's `regions/<ID>.json`, and draws `<out>/shots/regions-<ID>.png`; the same command corrects a cut (`--name`, `--merge`, `--split`, `--undo`, `--show`).
+- `regions <ID>...`: cuts a shape-only model into parts and gives each a shared material, into the content's `regions/<ID>.json`, and draws `<out>/shots/regions-<ID>.png`; the same command corrects a cut (`--name`, `--merge`, `--split`, `--undo`, `--show`); `regions --batch <file> [--dry-run]` runs a file of these operations, one a line, for one or many models, stopping at the first that fails, and prints the command that draws the check sheets.
 - `before-after <pass> --before <ID>...`, then `--after <ID> --note "<words>"`: each model shot before and after a round of work, into one page `<out>/shots/before-after-<pass>.html` the user judges in one go.
 - `compose [<ID>...]`: builds props made from parts and writes their catalogue `model`.
 - `plants [<ID>...]`, `pieces [<ID>...]`: grows plants, makes stone pieces, then runs the intake.

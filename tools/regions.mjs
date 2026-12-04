@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { PROJECT } from '../config.mjs';
-import { flag, listOf, numberAs, readCommand } from './cli.mjs';
+import { join, resolve } from 'node:path';
+import { PROJECT, studioCommand } from '../config.mjs';
+import { flag, listOf, numberAs, parseCommand, readCommand } from './cli.mjs';
 import { readJson, wholeFile } from './files.mjs';
 import { writeAtomic, writeJsonAtomic } from './atomic.mjs';
 import { readPicture } from './lighten.mjs';
@@ -21,17 +21,21 @@ const SHOTS = PROJECT.shots;
 const REGIONS = {
   name: 'regions',
   usage: `usage: studio regions <id>... [--again]   cut each model into parts, one material each, and draw its check sheet
-       studio regions <id> --show            draw the check sheet again and print the parts
+       studio regions <id>... --show         draw the check sheets again and print the parts
        studio regions <id> --name <part>=<material>[,...]
        studio regions <id> --merge <part>,<part>[,...]
        studio regions <id> --split <part> --plane <where> [--as <material>] | --colours <material>,... | --crease <degrees> | --pieces
        studio regions <id> --undo            takes the last cut or correction back; again for the one before
+       studio regions --batch <file> [--dry-run]
   A Tripo model is shape only: this cuts it and gives each part a shared material. The cut follows the model's creases and seams;
   the concept image only says which material each side of a seam is. Read the sheet <out>/shots/regions-<id>.png: the concept,
   how the model fits it (blue: model only, red: image only), the parts as the concept shows them, then the model drawn by material from
   above, front, right, back, left and under, each part numbered. Correct until no material spills onto its neighbour.
   Part numbers change after every correction: read them again from the printed list. The model's axes, 0 to 1 across it:
-  x left to right, y bottom to top, z back to front (the front view looks along -z).`,
+  x left to right, y bottom to top, z back to front (the front view looks along -z).
+  A batch file holds one operation a line, the words that follow "studio regions" (a cut or one correction of one model), for one
+  or many models: every line is checked first, then they run in order without drawing, stopping at the first that fails; the
+  last line printed is the command that draws the check sheets.`,
   flags: [
     flag('--again', 'cuts a model that already has its regions again; parts corrected by hand keep their triangles and material'),
     flag('--textured', 'also cuts a model that has a texture (it is then drawn by its regions, not its texture)'),
@@ -46,16 +50,23 @@ const REGIONS = {
     flag('--crease <degrees>', 'with --split: cuts the part at every edge sharper than this angle (try 30, lower gives more pieces)', { as: numberAs('takes degrees', (n) => n > 0 && n < 180) }),
     flag('--pieces', 'with --split: cuts the part into the pieces that do not touch each other'),
     flag('--undo', 'puts the regions back as they were before the last cut or correction'),
+    flag('--batch <file>', 'runs the operations of a file, one a line, in order', { as: (file) => resolve(file) }),
+    flag('--dry-run', 'with --batch: prints what each operation would make and writes nothing'),
   ],
   notes: `writes <content>/regions/<id>.json (corrections stay in it and survive --again) and <out>/shots/regions-<id>.png
 examples: studio regions CHAIR_AUDIENCE --name 4=gilt,5=gilt          studio regions CHAIR_AUDIENCE --merge gilt
           studio regions CHEST_STRONG --split 0 --plane "x=0.23:0.30" --as iron --band 0.01
           studio regions COLUMN_IONIC_CAPITAL --split 0 --plane "y<0.12" --as gilt     studio regions CHEST_STRONG --split 0 --crease 35`,
   check: (options) => {
-    if (!options.args.length) throw new Error('give an asset id');
     const edits = ['name', 'merge', 'split', 'undo'].filter((key) => options[key] !== undefined);
+    if (options.batch) {
+      if (options.args.length || edits.length || options.show) throw new Error('--batch takes its operations from the file only');
+      return options;
+    }
+    if (options.dryRun) throw new Error('--dry-run goes with --batch');
+    if (!options.args.length) throw new Error('give an asset id');
     if (edits.length > 1) throw new Error('one correction at a time: part numbers change after each');
-    if ((edits.length || options.show) && options.args.length > 1) throw new Error('corrections and --show take one asset id');
+    if (edits.length && options.args.length > 1) throw new Error('a correction takes one asset id');
     if (options.split !== undefined && [options.plane, options.crease, options.pieces, options.colours].filter((v) => v !== undefined).length !== 1) throw new Error('--split takes one of --plane, --crease, --pieces or --colours');
     return options;
   },
@@ -108,25 +119,56 @@ function touching(part, regions, links) {
   return [...pairs];
 }
 
-function keptForUndo(id) {
-  if (!existsSync(regionsFile(id))) return;
-  const folder = undoFolder(id);
-  mkdirSync(folder, { recursive: true });
-  copyFileSync(regionsFile(id), join(folder, `${String(readdirSync(folder).length).padStart(4, '0')}.json`));
+const undoSteps = (id) => (existsSync(undoFolder(id)) ? readdirSync(undoFolder(id)).sort().map((step) => join(undoFolder(id), step)) : []);
+
+const onDisk = {
+  read: (id) => (existsSync(regionsFile(id)) ? readJson(regionsFile(id)) : null),
+  write(id, data) {
+    if (existsSync(regionsFile(id))) {
+      mkdirSync(undoFolder(id), { recursive: true });
+      copyFileSync(regionsFile(id), join(undoFolder(id), `${String(readdirSync(undoFolder(id)).length).padStart(4, '0')}.json`));
+    }
+    mkdirSync(join(DESIGN, 'regions'), { recursive: true });
+    writeJsonAtomic(regionsFile(id), data);
+  },
+  undo(id) {
+    const last = undoSteps(id).at(-1);
+    if (!last) throw new Error('nothing to take back');
+    writeAtomic(regionsFile(id), readFileSync(last));
+    rmSync(last);
+  },
+};
+
+function inMemory() {
+  const held = new Map();
+  const of = (id) => {
+    if (!held.has(id)) held.set(id, { now: onDisk.read(id), back: undoSteps(id).map((file) => () => readJson(file)) });
+    return held.get(id);
+  };
+  return {
+    read: (id) => of(id).now,
+    write(id, data) {
+      const one = of(id), was = one.now;
+      if (was) one.back.push(() => was);
+      one.now = data;
+    },
+    undo(id) {
+      const one = of(id), step = one.back.pop();
+      if (!step) throw new Error('nothing to take back');
+      one.now = step();
+    },
+  };
 }
 
+const session = { store: onDisk, draw: true };
+
 async function undone(id) {
-  const folder = undoFolder(id), steps = existsSync(folder) ? readdirSync(folder).sort() : [];
-  if (!steps.length) throw new Error('nothing to take back');
-  const last = join(folder, steps.at(-1));
-  writeAtomic(regionsFile(id), readFileSync(last));
-  rmSync(last);
+  session.store.undo(id);
   return corrected(id, { show: true });
 }
 
 function written(id, { mesh, links }, concept, part, regions) {
-  keptForUndo(id);
-  writeJsonAtomic(regionsFile(id), {
+  session.store.write(id, {
     model: { print: mesh.print, triangles: mesh.count },
     concept: { image: concept.image.path, yaw: concept.camera.yaw, pitch: concept.camera.pitch, fit: Number(concept.fit.toFixed(3)) },
     regions,
@@ -144,15 +186,15 @@ function shown(id, { mesh, links }, concept, part, regions) {
     ...(pairs.length ? [`touching with one material: ${pairs.join('  ')} (--merge)`] : []),
     'part material colour share-of-surface box-in-the-model',
   ];
-  const picture = checkSheet(sheetFile(id), mesh, part, regions, concept, { head, rows });
-  return [...head, ...rows.map((row) => row.replace(/ (\d+\.\d)/, ' $1%')), `regions/${id}.json, ${picture}`].join('\n');
+  const picture = session.draw ? `, ${checkSheet(sheetFile(id), mesh, part, regions, concept, { head, rows })}` : '';
+  return [...head, ...rows.map((row) => row.replace(/ (\d+\.\d)/, ' $1%')), `regions/${id}.json${session.store === onDisk ? '' : ' (not written)'}${picture}`].join('\n');
 }
 
 async function cut(id, { again, textured }) {
   const model = modelOf(id), { asset, mesh, face, links } = model;
   if (asset?.painted) return `${id}: is painted (look "painted", or people and animals): drawn with its own texture, it takes no region file`;
   if (mesh.textured && !textured) return `${id}: has a texture and keeps it (--textured cuts it anyway)`;
-  const file = regionsFile(id), before = existsSync(file) ? readJson(file) : null;
+  const before = session.store.read(id);
   if (before?.model?.print === mesh.print && !again) return `${id}: already cut (${before.regions.length} regions; --again cuts it again)`;
   const concept = await conceptOf(asset, mesh);
   concept.image.path = asset.concept.image;
@@ -202,9 +244,8 @@ async function cut(id, { again, textured }) {
 }
 
 async function corrected(id, options) {
-  const model = modelOf(id), { asset, mesh, face, links } = model, file = regionsFile(id);
-  if (!existsSync(file)) throw new Error(`no regions/${id}.json: studio regions ${id}`);
-  const before = readJson(file);
+  const model = modelOf(id), { asset, mesh, face, links } = model, before = session.store.read(id);
+  if (!before) throw new Error(`no regions/${id}.json: studio regions ${id}`);
   if (before.model?.print !== mesh.print) throw new Error(`regions/${id}.json was cut from another model: studio regions ${id} --again`);
   const concept = await conceptOf(asset, mesh);
   concept.image.path = before.concept?.image ?? asset.concept.image;
@@ -224,13 +265,67 @@ async function corrected(id, options) {
   return note + written(id, model, concept, part, regions);
 }
 
+function operation(id, options) {
+  if (options.undo) return undone(id);
+  if (options.show || options.name || options.merge || options.split !== undefined) return corrected(id, options);
+  return cut(id, options);
+}
+
+const wordsOf = (line) => [...line.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((match) => match[1] ?? match[2] ?? match[3]);
+
+function batchOf(file) {
+  if (!existsSync(file)) throw new Error(`no batch file ${file}`);
+  const steps = readFileSync(file, 'utf8').split(/\r?\n/).map((text, n) => ({ line: n + 1, text: text.trim() })).filter(({ text }) => text);
+  if (!steps.length) throw new Error(`${file} holds no operation`);
+  return steps.map((step) => {
+    const said = (words) => new Error(`line ${step.line} (${step.text}): ${words}`);
+    let options;
+    try {
+      options = parseCommand(REGIONS, wordsOf(step.text));
+    } catch (error) {
+      throw said(error.message);
+    }
+    if (options.batch || options.dryRun) throw said('--batch and --dry-run are not operations');
+    return { ...step, options };
+  });
+}
+
+async function batch(file, dryRun) {
+  const steps = batchOf(file), models = [];
+  session.draw = false;
+  if (dryRun) session.store = inMemory();
+  let done = 0;
+  for (const { line, text, options } of steps) {
+    for (const id of options.args) {
+      console.log(`line ${line}: regions ${text}${dryRun ? ' (dry run)' : ''}`);
+      try {
+        console.log(await operation(id, options));
+      } catch (error) {
+        const kept = dryRun ? 'nothing was written' : `${done} operations before it stay applied (--undo takes each back)`;
+        throw new Error(`stopped at line ${line} (regions ${text}): ${id}: ${error.message}; ${kept}`);
+      }
+      if (!models.includes(id)) models.push(id);
+    }
+    done++;
+  }
+  console.log(dryRun ? `${steps.length} operations on ${models.length} models would run; nothing written` : `${steps.length} operations on ${models.length} models applied`);
+  console.log(`check sheet: ${studioCommand(`regions ${models.join(' ')} --show`)}`);
+}
+
 const options = readCommand(REGIONS);
-mkdirSync(join(DESIGN, 'regions'), { recursive: true });
+if (options.batch) {
+  try {
+    await batch(options.batch, options.dryRun);
+  } catch (error) {
+    console.error(`regions: ${error.message}`);
+    process.exit(1);
+  }
+  process.exit(0);
+}
 let failed = 0;
 for (const id of options.args) {
   try {
-    const editing = options.show || options.name || options.merge || options.split !== undefined;
-    console.log(await (options.undo ? undone(id) : editing ? corrected(id, options) : cut(id, options)));
+    console.log(await operation(id, options));
   } catch (error) {
     failed++;
     console.error(`regions: ${id}: ${error.message}`);

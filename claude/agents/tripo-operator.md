@@ -72,7 +72,8 @@ If the key is missing, stop and report: never guess a limit.
    has its own material and none spills onto its neighbour: rename a part (`--name 4=gilt`) or a material
    (`--name cloth=marble`), cut what has no seam with a slab (`--split 0 --plane "x=0.23:0.30" --as iron --band 0.01`,
    positions from the printed part boxes), merge (`--merge <material>`), undo a bad step at once (`--undo`). Part
-   numbers change after every correction: read them again. At most 15 corrections. Every part gets the nearest shared
+   numbers change after every correction: read them again. Several corrections known ahead go in one file run by
+   `regions --batch <file>` (`--dry-run` first). At most 15 corrections. Every part gets the nearest shared
    material; when none fits, the nearest with the right colour, and say so. What the light model cannot carry (thin
    lines, tiny ornaments) stays the plain material of its part: never accept spiky patches.
 8. **Hand over.** `prop-shot <ID> --model --view front --view back --view side --size 448 --name <pass>-<ID>`, read
