@@ -1,0 +1,283 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { basename, extname } from 'node:path';
+import { MeshoptEncoder } from 'meshoptimizer';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { primitiveOf, readGlb } from '../bake/levels.mjs';
+
+const GLB = { magic: 0x46546c67, json: 0x4e4f534a, bin: 0x004e4942 };
+const ARRAY_BUFFER = 34962, ELEMENT_ARRAY_BUFFER = 34963;
+const FLOAT = 5126, UINT = 5125, USHORT = 5123, BYTE = 5120;
+const TYPE = { 1: 'SCALAR', 2: 'VEC2', 3: 'VEC3', 4: 'VEC4' };
+const KEPT = /^(POSITION|NORMAL|TANGENT|TEXCOORD_\d+|COLOR_\d+)$/;
+const MESHOPT = 'EXT_meshopt_compression';
+const QUANTIZED = 'KHR_mesh_quantization';
+const WEBP = 'EXT_texture_webp';
+const UNUSED = 0xffffffff;
+const BITS = JSON.parse(readFileSync(new URL('../bake/lod.json', import.meta.url), 'utf8')).make.bits;
+
+const align = (n) => (n + 3) & ~3;
+
+export const nameOf = (words) => String(words).trim().replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'model';
+
+function localMatrix(node) {
+  if (node.matrix) return new Matrix4().fromArray(node.matrix);
+  return new Matrix4().compose(new Vector3(...(node.translation ?? [0, 0, 0])), new Quaternion(...(node.rotation ?? [0, 0, 0, 1])), new Vector3(...(node.scale ?? [1, 1, 1])));
+}
+
+export function placed(part, matrix) {
+  const m = matrix.elements;
+  if (m.every((value, k) => value === (k % 5 === 0 ? 1 : 0))) return part;
+  const n = [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]];
+  const det = n[0] * (n[4] * n[8] - n[5] * n[7]) - n[3] * (n[1] * n[8] - n[2] * n[7]) + n[6] * (n[1] * n[5] - n[2] * n[4]);
+  const inverse = [
+    n[4] * n[8] - n[5] * n[7], n[2] * n[7] - n[1] * n[8], n[1] * n[5] - n[2] * n[4],
+    n[5] * n[6] - n[3] * n[8], n[0] * n[8] - n[2] * n[6], n[2] * n[3] - n[0] * n[5],
+    n[3] * n[7] - n[4] * n[6], n[1] * n[6] - n[0] * n[7], n[0] * n[4] - n[1] * n[3],
+  ];
+  const attributes = {};
+  for (const [name, { values, width }] of Object.entries(part.attributes)) {
+    const out = Float32Array.from(values);
+    if (name === 'POSITION') {
+      for (let i = 0; i < out.length; i += 3) {
+        const [x, y, z] = [values[i], values[i + 1], values[i + 2]];
+        out[i] = m[0] * x + m[4] * y + m[8] * z + m[12];
+        out[i + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+        out[i + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+      }
+    } else if (name === 'NORMAL' || name === 'TANGENT') {
+      const r = name === 'NORMAL' ? [inverse[0], inverse[3], inverse[6], inverse[1], inverse[4], inverse[7], inverse[2], inverse[5], inverse[8]] : n;
+      for (let i = 0; i < out.length; i += width) {
+        const [x, y, z] = [values[i], values[i + 1], values[i + 2]];
+        const v = [r[0] * x + r[3] * y + r[6] * z, r[1] * x + r[4] * y + r[7] * z, r[2] * x + r[5] * y + r[8] * z];
+        const length = (Math.hypot(...v) || 1) * (name === 'NORMAL' && det < 0 ? -1 : 1);
+        out.set(v.map((c) => c / length), i);
+        if (width === 4) out[i + 3] = values[i + 3] * Math.sign(det || 1);
+      }
+    }
+    attributes[name] = { values: out, width };
+  }
+  const indices = Uint32Array.from(part.indices);
+  if (det < 0) for (let t = 0; t < indices.length; t += 3) [indices[t + 1], indices[t + 2]] = [indices[t + 2], indices[t + 1]];
+  return { ...part, attributes, indices };
+}
+
+function resolvedTextures(json, pictures) {
+  const pictureOf = ({ index, ...rest }) => {
+    const texture = json.textures[index];
+    const source = texture.source ?? texture.extensions?.[WEBP]?.source;
+    return { ...rest, picture: { image: pictures[source], sampler: json.samplers?.[texture.sampler] ?? null } };
+  };
+  const walk = (value) => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, /Texture$/.test(key) && inner?.index !== undefined ? pictureOf(inner) : walk(inner)]));
+  };
+  return walk;
+}
+
+export function readModel(file) {
+  const gltf = readGlb(readFileSync(file));
+  const { json, bin } = gltf;
+  if (json.skins?.length) throw new Error(`${basename(file)} is skinned; only still models are read`);
+  if ((json.extensionsRequired ?? []).length) throw new Error(`${basename(file)} needs ${json.extensionsRequired.join(', ')}`);
+  const pictures = (json.images ?? []).map((image, k) => {
+    if (image.bufferView === undefined) throw new Error(`${basename(file)}: image ${image.name ?? k} is not embedded`);
+    const view = json.bufferViews[image.bufferView];
+    return { bytes: bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength), mimeType: image.mimeType, name: image.name };
+  });
+  const resolve = resolvedTextures(json, pictures);
+  const materials = (json.materials ?? []).map((material, k) => ({ ...resolve(material), name: material.name || `material_${k}` }));
+  const fallback = materials.length;
+  const parts = [];
+  const visit = (index, parent) => {
+    const node = json.nodes[index];
+    const world = parent.clone().multiply(localMatrix(node));
+    const mesh = json.meshes?.[node.mesh];
+    for (const primitive of mesh?.primitives ?? []) {
+      const read = primitiveOf(gltf, primitive);
+      if (!read.indices.length) continue;
+      const attributes = Object.fromEntries(read.attributes.filter((a) => KEPT.test(a.name)).map(({ name, values, width }) => [name, { values, width }]));
+      const material = primitive.material ?? fallback;
+      parts.push(placed({ source: node.name ?? mesh.name ?? `node ${index}`, material, attributes, indices: read.indices }, world));
+    }
+    for (const child of node.children ?? []) visit(child, world);
+  };
+  const scene = json.scenes?.[json.scene ?? 0];
+  const children = new Set((json.nodes ?? []).flatMap((node) => node.children ?? []));
+  for (const root of scene?.nodes ?? (json.nodes ?? []).map((_, k) => k).filter((k) => !children.has(k))) visit(root, new Matrix4());
+  if (parts.some((part) => part.material === fallback)) materials.push({ name: 'default' });
+  return { name: nameOf(basename(file, extname(file))), materials, parts, extras: {} };
+}
+
+export function weld(part) {
+  const names = Object.keys(part.attributes);
+  const count = part.attributes.POSITION.values.length / 3;
+  const keys = new Map(), remap = new Uint32Array(count), kept = [];
+  for (let v = 0; v < count; v++) {
+    const key = names.map((name) => {
+      const { values, width } = part.attributes[name];
+      return Array.from(values.subarray(v * width, v * width + width)).join(',');
+    }).join('|');
+    if (!keys.has(key)) {
+      keys.set(key, kept.length);
+      kept.push(v);
+    }
+    remap[v] = keys.get(key);
+  }
+  const attributes = Object.fromEntries(names.map((name) => {
+    const { values, width } = part.attributes[name];
+    const out = new Float32Array(kept.length * width);
+    kept.forEach((v, i) => out.set(values.subarray(v * width, v * width + width), i * width));
+    return [name, { values: out, width }];
+  }));
+  return { ...part, attributes, indices: part.indices.map((v) => remap[v]) };
+}
+
+function textureWriter(json) {
+  const images = new Map(), textures = new Map(), samplers = new Map();
+  const add = (map, key, make) => {
+    if (!map.has(key)) map.set(key, make(map.size));
+    return map.get(key);
+  };
+  const write = (value) => {
+    if (Array.isArray(value)) return value.map(write);
+    if (!value || typeof value !== 'object') return value;
+    if (value.picture) {
+      const { picture: { image, sampler }, ...rest } = value;
+      const hash = createHash('sha1').update(image.bytes).digest('hex');
+      const imageIndex = add(images, hash, (index) => ({ index, image }));
+      const samplerIndex = sampler ? add(samplers, JSON.stringify(sampler), (index) => ({ index, sampler })).index : undefined;
+      const texture = add(textures, `${imageIndex.index}/${samplerIndex}`, (index) => ({ index, webp: image.mimeType === 'image/webp', source: imageIndex.index, sampler: samplerIndex }));
+      return { ...rest, index: texture.index };
+    }
+    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, write(inner)]));
+  };
+  const finish = (view) => {
+    if (images.size) json.images = [...images.values()].map(({ image }) => ({ ...(image.name && { name: image.name }), mimeType: image.mimeType, bufferView: view(image.bytes) }));
+    if (samplers.size) json.samplers = [...samplers.values()].map(({ sampler }) => sampler);
+    if (textures.size) {
+      json.textures = [...textures.values()].map(({ webp, source, sampler }) => ({ ...(sampler !== undefined && { sampler }), ...(webp ? { extensions: { [WEBP]: { source } } } : { source }) }));
+      if (json.textures.some((texture) => texture.extensions)) json.extensionsUsed = [...new Set([...(json.extensionsUsed ?? []), WEBP])];
+    }
+  };
+  return { write, finish };
+}
+
+function bounds(values) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < values.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      if (values[i + k] < min[k]) min[k] = values[i + k];
+      if (values[i + k] > max[k]) max[k] = values[i + k];
+    }
+  }
+  return { min, max };
+}
+
+function binary() {
+  const chunks = [], bufferViews = [], accessors = [];
+  let length = 0;
+  const put = (bytes) => {
+    const at = length;
+    chunks.push(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), Buffer.alloc(align(bytes.byteLength) - bytes.byteLength));
+    length += align(bytes.byteLength);
+    return at;
+  };
+  const view = (bytes, target) => bufferViews.push({ buffer: 0, byteOffset: put(bytes), byteLength: bytes.byteLength, ...(target && { target }) }) - 1;
+  return { chunks, bufferViews, accessors, put, view, length: () => length };
+}
+
+function plainPacker() {
+  const { chunks, bufferViews, accessors, view, length } = binary();
+  const primitive = ({ attributes, indices }) => ({
+    attributes: Object.fromEntries(Object.entries(attributes).map(([name, { values, width }]) => {
+      const accessor = { bufferView: view(values, ARRAY_BUFFER), componentType: FLOAT, count: values.length / width, type: TYPE[width] };
+      if (name === 'POSITION') Object.assign(accessor, bounds(values));
+      return [name, accessors.push(accessor) - 1];
+    })),
+    indices: accessors.push({ bufferView: view(indices, ELEMENT_ARRAY_BUFFER), componentType: UINT, count: indices.length, type: 'SCALAR' }) - 1,
+  });
+  return { view, primitive, accessors, bufferViews, chunks, buffers: () => [{ byteLength: length() }], extensions: [] };
+}
+
+function meshoptPacker() {
+  const { chunks, bufferViews, accessors, put, view, length } = binary();
+  let fallback = 0;
+  const encoded = (bytes, count, stride, mode, filter, target) => {
+    const byteOffset = put(bytes);
+    bufferViews.push({ buffer: 1, byteOffset: fallback, byteLength: count * stride, ...(mode === 'ATTRIBUTES' && { byteStride: stride }), target, extensions: { [MESHOPT]: { buffer: 0, byteOffset, byteLength: bytes.length, byteStride: stride, count, mode, ...(filter && { filter }) } } });
+    fallback += align(count * stride);
+    return bufferViews.length - 1;
+  };
+  const attribute = (name, { values, width }, count) => {
+    if (name === 'NORMAL') {
+      const four = new Float32Array(count * 4);
+      for (let i = 0; i < count; i++) four.set([values[3 * i], values[3 * i + 1], values[3 * i + 2], 1], 4 * i);
+      const bufferView = encoded(MeshoptEncoder.encodeGltfBuffer(MeshoptEncoder.encodeFilterOct(four, count, 4, BITS.normal), count, 4, 'ATTRIBUTES'), count, 4, 'ATTRIBUTES', 'OCTAHEDRAL', ARRAY_BUFFER);
+      return accessors.push({ bufferView, componentType: BYTE, normalized: true, count, type: 'VEC3' }) - 1;
+    }
+    const stride = width * 4, precision = { POSITION: BITS.position, TEXCOORD_0: BITS.uv, COLOR_0: BITS.color }[name] ?? BITS.position;
+    const bufferView = encoded(MeshoptEncoder.encodeGltfBuffer(MeshoptEncoder.encodeFilterExp(values, count, stride, precision, 'Separate'), count, stride, 'ATTRIBUTES'), count, stride, 'ATTRIBUTES', 'EXPONENTIAL', ARRAY_BUFFER);
+    const accessor = { bufferView, componentType: FLOAT, count, type: TYPE[width] };
+    if (name === 'POSITION') {
+      const { min, max } = bounds(values), slack = 2 ** -(precision - 2);
+      Object.assign(accessor, { min: min.map((m) => m - Math.abs(m) * slack), max: max.map((m) => m + Math.abs(m) * slack) });
+    }
+    return accessors.push(accessor) - 1;
+  };
+  const primitive = (part) => {
+    const order = Uint32Array.from(part.indices);
+    const [remap, count] = MeshoptEncoder.reorderMesh(order, true, false);
+    const attributes = Object.fromEntries(Object.entries(part.attributes).map(([name, { values, width }]) => {
+      const out = new Float32Array(count * width);
+      for (let v = 0; v < remap.length; v++) if (remap[v] !== UNUSED) out.set(values.subarray(v * width, v * width + width), remap[v] * width);
+      return [name, attribute(name, { values: out, width }, count)];
+    }));
+    const wide = count > 65535, list = wide ? order : Uint16Array.from(order), stride = wide ? 4 : 2;
+    const bufferView = encoded(MeshoptEncoder.encodeGltfBuffer(new Uint8Array(list.buffer, list.byteOffset, list.byteLength), list.length, stride, 'TRIANGLES'), list.length, stride, 'TRIANGLES', null, ELEMENT_ARRAY_BUFFER);
+    return { attributes, indices: accessors.push({ bufferView, componentType: wide ? UINT : USHORT, count: list.length, type: 'SCALAR' }) - 1 };
+  };
+  return { view, primitive, accessors, bufferViews, chunks, buffers: () => [{ byteLength: length() }, { byteLength: fallback, extensions: { [MESHOPT]: { fallback: true } } }], extensions: [MESHOPT, QUANTIZED] };
+}
+
+export async function glbOf(model, { packed = false, generator = 'studio' } = {}) {
+  if (packed) await MeshoptEncoder.ready;
+  const pack = packed ? meshoptPacker() : plainPacker();
+  const used = [...new Set(model.parts.map((part) => part.material))].sort((a, b) => a - b);
+  const slot = new Map(used.map((material, k) => [material, k]));
+  const json = { asset: { version: '2.0', generator }, scene: 0, scenes: [{ name: model.name, nodes: [0] }], nodes: [{ name: model.name, mesh: 0 }] };
+  const textures = textureWriter(json);
+  json.materials = used.map((k) => textures.write(model.materials[k]));
+  json.meshes = [{ name: model.name, primitives: model.parts.map((part) => ({ ...pack.primitive(part), material: slot.get(part.material) })) }];
+  textures.finish(pack.view);
+  Object.assign(json, { accessors: pack.accessors, bufferViews: pack.bufferViews, buffers: pack.buffers() });
+  const extensions = new Set([...(json.extensionsUsed ?? []), ...pack.extensions]);
+  const gather = (value) => {
+    if (!value || typeof value !== 'object') return;
+    for (const name of Object.keys(value.extensions ?? {})) extensions.add(name);
+    Object.values(value).forEach(gather);
+  };
+  gather(json.materials);
+  if (extensions.size) json.extensionsUsed = [...extensions];
+  if (pack.extensions.length) json.extensionsRequired = pack.extensions;
+  const text = Buffer.from(JSON.stringify(json), 'utf8');
+  const jsonChunk = Buffer.concat([text, Buffer.alloc(align(text.length) - text.length, 0x20)]);
+  const binChunk = Buffer.concat(pack.chunks);
+  const header = Buffer.alloc(12), jsonHead = Buffer.alloc(8), binHead = Buffer.alloc(8);
+  header.writeUInt32LE(GLB.magic, 0);
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + 8 + jsonChunk.length + 8 + binChunk.length, 8);
+  jsonHead.writeUInt32LE(jsonChunk.length, 0);
+  jsonHead.writeUInt32LE(GLB.json, 4);
+  binHead.writeUInt32LE(binChunk.length, 0);
+  binHead.writeUInt32LE(GLB.bin, 4);
+  return Buffer.concat([header, jsonHead, jsonChunk, binHead, binChunk]);
+}
+
+export const triangleCount = (model) => model.parts.reduce((sum, part) => sum + part.indices.length / 3, 0);
+
+export function modelBounds(model) {
+  const all = model.parts.map((part) => bounds(part.attributes.POSITION.values));
+  return { min: [0, 1, 2].map((k) => Math.min(...all.map((b) => b.min[k]))), max: [0, 1, 2].map((k) => Math.max(...all.map((b) => b.max[k]))) };
+}

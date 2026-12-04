@@ -12,6 +12,8 @@ The game's art pipeline and its viewers, in the browser on three.js: the catalog
 - `render/`: every drawing feature, the drawing switches and the profiles (see its README).
 - `models/`: a catalogue model loaded once, dressed in its look, drawn at its level of detail wherever it is placed; `kit.js` a fighter assembled from the kit's parts (`design/kit/`) on one Mixamo skeleton, with its body's clips and the states its motions file names.
 - `bake/`: `pnpm bake`: the models' levels of detail and compressed textures into `baked/`; `bake/made/` makes the lamps and banners in code.
+- `export/`: one reader and writer of still GLBs, a reader of three.js objects, and the rules of a GLB Unreal imports cleanly (see its README).
+- `probe/`: geometric checks of a model run before any picture, one module each (see its README).
 - `catalogue/`: the one reader of `design/catalogue/<ID>.json` and the list of every asset.
 - `composed/`: props built from parts (`design/composed/<ID>.json`).
 - `plants/`, `pieces/`, `crystals/`, `banners/`: plants grown in code, stone pieces made in code, crystals grown from a recipe and a seed, banners made from design files.
@@ -42,7 +44,8 @@ The game's art pipeline and its viewers, in the browser on three.js: the catalog
 - Agents: `worktree-ready`, `merge-agent`, `claude sync [--check]`, `stats`.
 - `update`: in a project, moves `studio/` to the newest pushed Studio main, installs, syncs the Claude copies if the project has them, verifies, and commits the new pointer; on a failure it puts everything back.
 - `export code <Studio paths>... --to <folder>`: copies Studio code and every file it imports into the game, which then owns it; `--check` reports drift.
-- `probe`, `rig`, `marks`: names kept for tools not built yet.
+- Bake and export: `bake prop` (a generated model to a light game-ready GLB), `export ue` (GLBs or a project's builder module to GLBs Unreal imports cleanly), `probe floating` (parts touching nothing), each in `tools/README.md`.
+- `rig`, `marks`: names kept for tools not built yet.
 
 ## Commands (from `studio/`)
 

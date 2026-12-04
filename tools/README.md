@@ -10,6 +10,14 @@
 - `exportCode.mjs`: Studio paths are from the Studio root, `--to` from the project root; `studio-export.json` keeps per file its Studio commit and a hash of its text with LF line ends, so a Windows checkout reads the same.
 - Exported files are copied unchanged: their JSON imports carry no `with { type: 'json' }`, which bundlers accept and plain Node refuses.
 
+## Bake and export
+
+Node only, no browser; code in `export/` (rules and the builder interface in `export/README.md`).
+
+- `node studio/bin/studio.mjs export ue <model.glb | builder.mjs>... --out <folder> [--flat <m>] [--json] [-- <words for the builder>]`: one GLB per input that Unreal imports cleanly, with `<name>.json` beside it, and one line per mesh: triangles, flat ones dropped, triangles per material, size, bytes; exit 1 when an input fails.
+- `node studio/bin/studio.mjs bake prop <model.glb> <out.glb> [--triangles <n>] [--texture <px>] [--quality <q>] [--maps all|base|none] [--matte]`: a generated model welded, cut by `cut.mjs` to about `<n>` triangles, its maps kept, reduced to the colour (`base`) or dropped (`none`, keeping the UVs), metal set to 0 (`--matte`), textures shrunk to `<px>` (default 1024, JPEG at quality 75 when opaque) and the geometry packed like the bake's; one line: triangles before and after, textures, bytes.
+- `node studio/bin/studio.mjs probe floating <model.glb>... [--tolerance <m>] [--ground <y>] [--most <n>] [--json]`: one line per part that no chain of touching parts links to the ground, with its triangles, size, centre and height; exit 1 when any floats (probes in `probe/README.md`).
+
 ## Motion
 
 - `node tools/marks.mjs <clips.glb> [--clip <name>] [--out <folder>] [--json]`: each clip's marks file `<clip>.marks.json` beside the glb, or in `--out`; `--json` prints them and writes nothing (format in `motion/README.md`).

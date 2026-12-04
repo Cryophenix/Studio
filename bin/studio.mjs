@@ -40,6 +40,7 @@ function claudeSyncArgs(root, rest) {
 
 const VERBS = [
   { verb: 'dev', tool: node('node_modules/vite/bin/vite.js'), cwd: STUDIO, args: (root, rest) => ['--open', ...rest], help: 'the start page and every page with live reload, for people; tools never use it' },
+  { verb: 'bake prop', tool: node('tools/bakeProp.mjs'), help: 'one generated model to a light game-ready GLB: welded, cut, maps chosen, textures shrunk, geometry packed' },
   { verb: 'bake', tool: node('bake/bake.mjs'), help: "every model's levels of detail and compressed textures into baked/" },
   { verb: 'verify', tool: node('tools/verify.mjs'), help: "checks imports, bakes, runs the project's own checks; last line verify: ok" },
   { verb: 'look', tool: node('tools/look.mjs'), help: 'a labelled contact sheet of named views; --tree lists them' },
@@ -72,7 +73,8 @@ const VERBS = [
   { verb: 'claude sync', tool: node('tools/claudeSync.mjs'), args: claudeSyncArgs, help: "copies the Studio's agents and skills into the project; --check reports drift" },
   { verb: 'update', tool: node('tools/update.mjs'), help: 'moves studio/ to the newest Studio main, verifies, commits it in the project' },
   { verb: 'export code', tool: node('tools/exportCode.mjs'), help: 'copies Studio code and what it imports into the game; --check reports drift' },
-  { verb: 'probe', tool: null, help: 'geometric probes of a scene' },
+  { verb: 'export ue', tool: node('tools/exportUe.mjs'), help: 'GLBs, or a project builder, to GLBs Unreal imports cleanly (Nanite-ready), with a report line per mesh' },
+  { verb: 'probe', tool: node('tools/probe.mjs'), help: 'geometric checks of a model before any picture: floating' },
   { verb: 'rig', tool: null, help: 'the Studio skeleton tools' },
   { verb: 'marks', tool: null, help: 'marks on clips' },
 ];
