@@ -142,6 +142,7 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - `rig clips` writes the character's skeleton (no mesh) with the clips; the extra bones of the character hold their rest (springs move them at run time).
 - `rig clips` adds each socket of the source the character lacks, on the same bone (or its nearest kept ancestor), its offset turned into that bone's frame and scaled by the leg length ratio.
 - `rig clips --ground`: where the source's lowest body joint is not a foot or toe and is lower than a quarter of the source's leg (lying, kneeling, a hand down), the hips move up or down so the character's lowest skinned vertex (at most 3000 per primitive, evenly picked) is at height 0, or its lowest joint at the source's height above the floor when it has no mesh; the move fades out over 6 frames on each side; frames where a foot is lowest never change, so standing clips stay as they are. Off by default.
+- `rig clips --ground` is safe to pass always: measured, it never changes a frame where a foot is the lowest joint, so standing clips come out byte-identical with or without it.
 
 ## Chains (`rig chains`)
 
