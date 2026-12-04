@@ -1,0 +1,137 @@
+{
+  "format": "studio-skeleton/1",
+  "unit": "m",
+  "axes": {
+    "up": "+Y",
+    "front": "+Z",
+    "left": "+X"
+  },
+  "rest_pose": "T",
+  "placement": {
+    "hips_x_m": 0,
+    "hips_z_m": 0,
+    "lowest_rest_vertex_y_m": 0,
+    "tolerance_m": 0.01
+  },
+  "node_transforms": {
+    "above_hips": "identity",
+    "scale": 1
+  },
+  "frame": {
+    "y": "aim",
+    "z": "roll",
+    "x": "y_cross_z"
+  },
+  "fixed": ["name", "parent", "required", "aim", "dir", "roll"],
+  "varies": ["joint_positions", "bone_lengths", "height"],
+  "roll_tolerance_deg": 10,
+  "bones": [
+    { "name": "Hips", "parent": null, "required": true, "aim": "Spine", "dir": [0, 1, 0], "roll": [0, 0, 1], "tolerance_deg": 15 },
+    { "name": "Spine", "parent": "Hips", "required": true, "aim": "Spine1", "dir": [0, 1, 0], "roll": [0, 0, 1], "tolerance_deg": 15 },
+    { "name": "Spine1", "parent": "Spine", "required": true, "aim": "Spine2", "dir": [0, 1, 0], "roll": [0, 0, 1], "tolerance_deg": 15 },
+    { "name": "Spine2", "parent": "Spine1", "required": true, "aim": "Neck", "dir": [0, 1, 0], "roll": [0, 0, 1], "tolerance_deg": 15 },
+    { "name": "Neck", "parent": "Spine2", "required": true, "aim": "Head", "dir": [0, 1, 0], "roll": [0, 0, 1], "tolerance_deg": 25 },
+    { "name": "Head", "parent": "Neck", "required": true, "aim": "HeadTop_End", "dir": [0, 1, 0], "roll": [0, 0, 1], "tolerance_deg": 25 },
+    { "name": "HeadTop_End", "parent": "Head", "required": false, "aim": null, "dir": [0, 1, 0], "roll": [0, 0, 1], "tolerance_deg": 25 },
+    { "name": "LeftShoulder", "parent": "Spine2", "required": true, "aim": "LeftArm", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 25 },
+    { "name": "LeftArm", "parent": "LeftShoulder", "required": true, "aim": "LeftForeArm", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 5 },
+    { "name": "LeftForeArm", "parent": "LeftArm", "required": true, "aim": "LeftHand", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 5 },
+    { "name": "LeftHand", "parent": "LeftForeArm", "required": true, "aim": "LeftHandMiddle1", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 10 },
+    { "name": "LeftHandThumb1", "parent": "LeftHand", "required": false, "aim": "LeftHandThumb2", "dir": [0.81, -0.43, 0.4], "roll": [0, -1, 0], "tolerance_deg": 40 },
+    { "name": "LeftHandThumb2", "parent": "LeftHandThumb1", "required": false, "aim": "LeftHandThumb3", "dir": [0.81, -0.43, 0.4], "roll": [0, -1, 0], "tolerance_deg": 40 },
+    { "name": "LeftHandThumb3", "parent": "LeftHandThumb2", "required": false, "aim": "LeftHandThumb4", "dir": [0.81, -0.43, 0.4], "roll": [0, -1, 0], "tolerance_deg": 40 },
+    { "name": "LeftHandThumb4", "parent": "LeftHandThumb3", "required": false, "aim": null, "dir": [0.81, -0.43, 0.4], "roll": [0, -1, 0], "tolerance_deg": 40 },
+    { "name": "LeftHandIndex1", "parent": "LeftHand", "required": false, "aim": "LeftHandIndex2", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandIndex2", "parent": "LeftHandIndex1", "required": false, "aim": "LeftHandIndex3", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandIndex3", "parent": "LeftHandIndex2", "required": false, "aim": "LeftHandIndex4", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandIndex4", "parent": "LeftHandIndex3", "required": false, "aim": null, "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandMiddle1", "parent": "LeftHand", "required": false, "aim": "LeftHandMiddle2", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandMiddle2", "parent": "LeftHandMiddle1", "required": false, "aim": "LeftHandMiddle3", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandMiddle3", "parent": "LeftHandMiddle2", "required": false, "aim": "LeftHandMiddle4", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandMiddle4", "parent": "LeftHandMiddle3", "required": false, "aim": null, "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandRing1", "parent": "LeftHand", "required": false, "aim": "LeftHandRing2", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandRing2", "parent": "LeftHandRing1", "required": false, "aim": "LeftHandRing3", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandRing3", "parent": "LeftHandRing2", "required": false, "aim": "LeftHandRing4", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandRing4", "parent": "LeftHandRing3", "required": false, "aim": null, "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandPinky1", "parent": "LeftHand", "required": false, "aim": "LeftHandPinky2", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandPinky2", "parent": "LeftHandPinky1", "required": false, "aim": "LeftHandPinky3", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandPinky3", "parent": "LeftHandPinky2", "required": false, "aim": "LeftHandPinky4", "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftHandPinky4", "parent": "LeftHandPinky3", "required": false, "aim": null, "dir": [1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightShoulder", "parent": "Spine2", "required": true, "aim": "RightArm", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 25 },
+    { "name": "RightArm", "parent": "RightShoulder", "required": true, "aim": "RightForeArm", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 5 },
+    { "name": "RightForeArm", "parent": "RightArm", "required": true, "aim": "RightHand", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 5 },
+    { "name": "RightHand", "parent": "RightForeArm", "required": true, "aim": "RightHandMiddle1", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 10 },
+    { "name": "RightHandThumb1", "parent": "RightHand", "required": false, "aim": "RightHandThumb2", "dir": [-0.81, -0.43, 0.4], "roll": [0, -1, 0], "tolerance_deg": 40 },
+    { "name": "RightHandThumb2", "parent": "RightHandThumb1", "required": false, "aim": "RightHandThumb3", "dir": [-0.81, -0.43, 0.4], "roll": [0, -1, 0], "tolerance_deg": 40 },
+    { "name": "RightHandThumb3", "parent": "RightHandThumb2", "required": false, "aim": "RightHandThumb4", "dir": [-0.81, -0.43, 0.4], "roll": [0, -1, 0], "tolerance_deg": 40 },
+    { "name": "RightHandThumb4", "parent": "RightHandThumb3", "required": false, "aim": null, "dir": [-0.81, -0.43, 0.4], "roll": [0, -1, 0], "tolerance_deg": 40 },
+    { "name": "RightHandIndex1", "parent": "RightHand", "required": false, "aim": "RightHandIndex2", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandIndex2", "parent": "RightHandIndex1", "required": false, "aim": "RightHandIndex3", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandIndex3", "parent": "RightHandIndex2", "required": false, "aim": "RightHandIndex4", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandIndex4", "parent": "RightHandIndex3", "required": false, "aim": null, "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandMiddle1", "parent": "RightHand", "required": false, "aim": "RightHandMiddle2", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandMiddle2", "parent": "RightHandMiddle1", "required": false, "aim": "RightHandMiddle3", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandMiddle3", "parent": "RightHandMiddle2", "required": false, "aim": "RightHandMiddle4", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandMiddle4", "parent": "RightHandMiddle3", "required": false, "aim": null, "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandRing1", "parent": "RightHand", "required": false, "aim": "RightHandRing2", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandRing2", "parent": "RightHandRing1", "required": false, "aim": "RightHandRing3", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandRing3", "parent": "RightHandRing2", "required": false, "aim": "RightHandRing4", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandRing4", "parent": "RightHandRing3", "required": false, "aim": null, "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandPinky1", "parent": "RightHand", "required": false, "aim": "RightHandPinky2", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandPinky2", "parent": "RightHandPinky1", "required": false, "aim": "RightHandPinky3", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandPinky3", "parent": "RightHandPinky2", "required": false, "aim": "RightHandPinky4", "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "RightHandPinky4", "parent": "RightHandPinky3", "required": false, "aim": null, "dir": [-1, 0, 0], "roll": [0, -1, 0], "tolerance_deg": 30 },
+    { "name": "LeftUpLeg", "parent": "Hips", "required": true, "aim": "LeftLeg", "dir": [0, -1, 0], "roll": [0, 0, 1], "tolerance_deg": 10 },
+    { "name": "LeftLeg", "parent": "LeftUpLeg", "required": true, "aim": "LeftFoot", "dir": [0, -1, 0], "roll": [0, 0, 1], "tolerance_deg": 10 },
+    { "name": "LeftFoot", "parent": "LeftLeg", "required": true, "aim": "LeftToeBase", "dir": [0, -0.6, 0.8], "roll": [0, 1, 0], "tolerance_deg": 25 },
+    { "name": "LeftToeBase", "parent": "LeftFoot", "required": false, "aim": "LeftToe_End", "dir": [0, 0, 1], "roll": [0, 1, 0], "tolerance_deg": 20 },
+    { "name": "LeftToe_End", "parent": "LeftToeBase", "required": false, "aim": null, "dir": [0, 0, 1], "roll": [0, 1, 0], "tolerance_deg": 20 },
+    { "name": "RightUpLeg", "parent": "Hips", "required": true, "aim": "RightLeg", "dir": [0, -1, 0], "roll": [0, 0, 1], "tolerance_deg": 10 },
+    { "name": "RightLeg", "parent": "RightUpLeg", "required": true, "aim": "RightFoot", "dir": [0, -1, 0], "roll": [0, 0, 1], "tolerance_deg": 10 },
+    { "name": "RightFoot", "parent": "RightLeg", "required": true, "aim": "RightToeBase", "dir": [0, -0.6, 0.8], "roll": [0, 1, 0], "tolerance_deg": 25 },
+    { "name": "RightToeBase", "parent": "RightFoot", "required": false, "aim": "RightToe_End", "dir": [0, 0, 1], "roll": [0, 1, 0], "tolerance_deg": 20 },
+    { "name": "RightToe_End", "parent": "RightToeBase", "required": false, "aim": null, "dir": [0, 0, 1], "roll": [0, 1, 0], "tolerance_deg": 20 }
+  ],
+  "extras": { "name": "^(?!socket_)[A-Za-z][A-Za-z0-9_-]*$", "parent": ["body", "extra"] },
+  "sockets": {
+    "name": "^socket_[A-Za-z0-9_]+$",
+    "parent": ["body", "extra"],
+    "weights": "none",
+    "standard": {
+      "socket_weapon_R": "RightHand",
+      "socket_weapon_L": "LeftHand",
+      "socket_weapon_back": "Spine2",
+      "socket_weapon_hip": "Hips"
+    }
+  },
+  "rigid_parts": {
+    "extras_key": "bone",
+    "slots": {
+      "head": "Head",
+      "weapon.right": "RightHand",
+      "weapon.left": "LeftHand"
+    }
+  },
+  "clips": {
+    "container": "glTF animations",
+    "sample_rate": 30,
+    "time_unit": "s",
+    "rotation_tracks": "every bone",
+    "translation_tracks": ["Hips"],
+    "scale_tracks": [],
+    "hips_travel_on_load": {
+      "removed": ["x", "z"],
+      "kept": ["y"],
+      "pinned_to": "first_key"
+    },
+    "motion_json": {
+      "file": "motions/<body>.json",
+      "states": "states",
+      "span": ["clip", "from", "to", "loop", "rate", "marks", "holds", "twos"],
+      "marks": ["contact", "release", "chain"],
+      "holds": "[at, seconds]",
+      "twos_rate": 12,
+      "variant_suffix": "<state>.<weapon family>"
+    }
+  }
+}
