@@ -18,6 +18,6 @@
     { "asset": "BUCKET_WOOD", "at": [10.9, 3.1] },
     { "asset": "LAMP_STREET", "at": [2, 7] },
     { "asset": "TREE_PINE", "at": [10.5, 8] },
-    { "asset": "CHARACTER_ADVENTURER", "at": [4.5, 7.5], "turn": 180 }
+    { "asset": "CHARACTER_ADVENTURER", "at": [8.6, 6.4], "turn": 180 }
   ]
 }
