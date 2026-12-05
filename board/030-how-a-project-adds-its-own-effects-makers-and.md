@@ -18,3 +18,4 @@ Proof on the sample: a vignette effect and a profile from the sample's own folde
 
 ## Log
 - 2026-12-05: added while building place geometry: a project hands a place's own meshes through one more config key, places; meshes only (no model file per layer); a mesh names its look from the Studio's list, and may say it is not drawn (walkable only) or which feature switches it; a geometry effect may hide the layers it replaces; no loading of a place by what is in view yet (the Studio's README says what that would need).
+- 2026-12-05: added: a swap takes four separate options (cut into slabs, shuffled courses, the mesh's own mapping, colour kept from the mesh); 'shuffle' means each band of courses is shifted and mirrored, as in the project it came from; a geometry effect asks for a place's props with props: true and sees only that place; a relief map's height is the red channel of a picture named by the material set.
