@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Matrix4 } from 'three';
-import { placed, placedNodes, primitiveOf, readGlb } from '../../export/glb.mjs';
+import { placed, placedNodes, primitiveOf, readable, readGlb } from '../../export/glb.mjs';
 
 export function geometryPrint(parts) {
   const hash = createHash('sha1');
@@ -20,7 +20,7 @@ function inPlace(part, worlds) {
 }
 
 export function modelMesh(bytes) {
-  const gltf = readGlb(bytes), parts = glbParts(gltf);
+  const gltf = readable(readGlb(bytes)), parts = glbParts(gltf);
   const worlds = new Map(placedNodes(gltf.json).filter(({ node }) => node.mesh !== undefined).reverse().map(({ node, world }) => [node.mesh, world]));
   const textured = (gltf.json.images ?? []).length > 0;
   const vertices = parts.reduce((sum, part) => sum + part.count, 0), corners = parts.reduce((sum, part) => sum + part.indices.length, 0);

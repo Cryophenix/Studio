@@ -10,7 +10,7 @@ import { matches, rulesFor } from './lodrules.js';
 import { catalogueAt, regionsListing } from '../catalogue/files.mjs';
 import { codeFiles, filesPrint } from './inputs.mjs';
 import { geometryPrint } from '../tools/regions/mesh.mjs';
-import { meshoptPacker, primitiveOf, readGlb, viewBytes, writeGlb } from '../export/glb.mjs';
+import { meshoptPacker, primitiveOf, readable, readGlb, viewBytes, writeGlb } from '../export/glb.mjs';
 import { drawnColour, drawnGroups, FINISHES, regionLabels, REGION_WORDS } from '../models/regionWords.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -193,8 +193,7 @@ const isRigged = (bytes) => {
 };
 
 function deriveAsset(id, bytes, rules, listed) {
-  const make = rules.make, gltf = readGlb(bytes), json = gltf.json;
-  if ((json.extensionsRequired ?? []).length) throw new Error(`needs ${json.extensionsRequired.join(', ')}`);
+  const make = rules.make, gltf = readable(readGlb(bytes)), json = gltf.json;
   const images = (json.images ?? []).map((image) => {
     if (image.bufferView === undefined || !IMAGE_KINDS[image.mimeType]) throw new Error(`image ${image.name ?? ''} is not an embedded jpeg, png or webp`);
     const data = viewBytes(gltf, image.bufferView);
@@ -266,7 +265,7 @@ function deriveAsset(id, bytes, rules, listed) {
     ...json,
     asset: { ...json.asset, generator: `${json.asset?.generator ?? 'unknown'}, levels by bake/levels.mjs` },
     extensionsUsed: [...used],
-    extensionsRequired: [MESHOPT, QUANTIZED],
+    extensionsRequired: [...new Set([...(json.extensionsRequired ?? []), MESHOPT, QUANTIZED])],
     images: images.map(({ image, file }) => ({ ...Object.fromEntries(Object.entries(image).filter(([key]) => key !== 'bufferView')), uri: file })),
     ...(nodes && { nodes }),
     meshes: meshes.filter((mesh) => mesh.primitives.length),
@@ -349,7 +348,7 @@ const partsRead = new Map();
 function partModel(asset) {
   const source = sourceOf(asset);
   if (!source) throw new Error(`the part ${asset} has no model in the content's assets`);
-  const gltf = readGlb(readFileSync(source)), position = [], normal = [], indices = [];
+  const gltf = readable(readGlb(readFileSync(source))), position = [], normal = [], indices = [];
   for (const mesh of gltf.json.meshes) {
     for (const one of mesh.primitives) {
       const part = primitiveOf(gltf, one), normals = part.attributes.find((a) => a.name === 'NORMAL'), base = position.length / 3;

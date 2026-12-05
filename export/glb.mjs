@@ -115,6 +115,49 @@ export function viewBytes({ json, bin }, index) {
   return bin.subarray(view.byteOffset || 0, (view.byteOffset || 0) + view.byteLength);
 }
 
+const READ = new Set([MESHOPT, QUANTIZED, WEBP, 'KHR_texture_transform']);
+const PASSED = /^KHR_materials_/;
+const WHY_REFUSED = {
+  KHR_draco_mesh_compression: 'its geometry is Draco-compressed and the Studio has no Draco decoder; pack it with meshopt instead',
+  KHR_texture_basisu: 'its textures are KTX2, and only jpeg, png or webp images are read',
+  EXT_mesh_gpu_instancing: 'its instances are not read, so only one copy would be kept',
+  KHR_materials_variants: 'its variants would be lost',
+};
+
+export function readable(gltf) {
+  const refused = (gltf.json.extensionsRequired ?? []).filter((name) => (!READ.has(name) && !PASSED.test(name)) || WHY_REFUSED[name]);
+  if (refused.length) throw new Error(refused.map((name) => `needs ${name}: ${WHY_REFUSED[name] ?? 'it is not read here, so the result could be wrong'}`).join('; '));
+  return unpacked(gltf);
+}
+
+function unpacked(gltf) {
+  const { json, bin } = gltf;
+  if (!(json.bufferViews ?? []).some((view) => view.extensions?.[MESHOPT])) return gltf;
+  const chunks = [];
+  let length = 0;
+  const bufferViews = json.bufferViews.map((view, index) => {
+    const meshopt = view.extensions?.[MESHOPT];
+    let bytes;
+    if (meshopt) {
+      const source = bin.subarray(meshopt.byteOffset ?? 0, (meshopt.byteOffset ?? 0) + meshopt.byteLength);
+      const target = new Uint8Array(meshopt.count * meshopt.byteStride);
+      MeshoptDecoder.decodeGltfBuffer(target, meshopt.count, meshopt.byteStride, source, meshopt.mode, meshopt.filter ?? 'NONE');
+      bytes = Buffer.from(target.buffer);
+    } else bytes = viewBytes(gltf, index);
+    const others = Object.fromEntries(Object.entries(view.extensions ?? {}).filter(([name]) => name !== MESHOPT));
+    const plain = { ...view, buffer: 0, byteOffset: length, byteLength: bytes.length, ...(meshopt?.mode === 'ATTRIBUTES' && { byteStride: meshopt.byteStride }) };
+    if (Object.keys(others).length) plain.extensions = others;
+    else delete plain.extensions;
+    chunks.push(bytes, Buffer.alloc(align(bytes.length) - bytes.length));
+    length += align(bytes.length);
+    return plain;
+  });
+  const without = (names) => names?.filter((name) => name !== MESHOPT);
+  const out = { ...json, bufferViews, buffers: [{ byteLength: length }], extensionsUsed: without(json.extensionsUsed), extensionsRequired: without(json.extensionsRequired) };
+  for (const key of ['extensionsUsed', 'extensionsRequired']) if (!out[key]?.length) delete out[key];
+  return { json: out, bin: Buffer.concat(chunks) };
+}
+
 function readAccessor(gltf, index, Out = Float32Array) {
   const accessor = gltf.json.accessors[index], width = SIZES[accessor.type];
   const values = new Out(accessor.count * width);
@@ -218,10 +261,14 @@ export function placedNodes(json) {
 }
 
 export function readModel(file) {
-  const gltf = readGlb(readFileSync(file));
+  let gltf;
+  try {
+    gltf = readable(readGlb(readFileSync(file)));
+  } catch (error) {
+    throw new Error(`${basename(file)} ${error.message}`);
+  }
   const { json, bin } = gltf;
   if (json.skins?.length) throw new Error(`${basename(file)} is skinned; only still models are read`);
-  if ((json.extensionsRequired ?? []).length) throw new Error(`${basename(file)} needs ${json.extensionsRequired.join(', ')}`);
   const pictures = (json.images ?? []).map((image, k) => {
     if (image.bufferView === undefined) throw new Error(`${basename(file)}: image ${image.name ?? k} is not embedded`);
     const view = json.bufferViews[image.bufferView];
@@ -399,7 +446,8 @@ export async function glbOf(model, { packed = false, generator = 'studio' } = {}
   };
   gather(json.materials);
   if (extensions.size) json.extensionsUsed = [...extensions];
-  if (pack.extensions.length) json.extensionsRequired = pack.extensions;
+  const required = [...pack.extensions, ...(extensions.has(WEBP) ? [WEBP] : [])];
+  if (required.length) json.extensionsRequired = required;
   return writeGlb(json, pack.chunks);
 }
 

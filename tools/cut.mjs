@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { writeAtomic } from './atomic.mjs';
-import { primitiveOf, readGlb, viewBytes, weld, writeGlb } from '../export/glb.mjs';
+import { primitiveOf, readable, readGlb, viewBytes, weld, writeGlb } from '../export/glb.mjs';
 
 const FLOAT = 5126;
 const UINT = 5125;
@@ -61,7 +61,7 @@ function dropEmpty(json) {
 
 export async function cut(source, target, { triangles = Infinity, error = MOST_ERROR } = {}) {
   await MeshoptSimplifier.ready;
-  const gltf = readGlb(readFileSync(source));
+  const gltf = readable(readGlb(readFileSync(source)));
   const { json } = gltf;
   dropEmpty(json);
   const primitives = json.meshes.flatMap((mesh) => mesh.primitives);

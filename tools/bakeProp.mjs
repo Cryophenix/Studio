@@ -37,7 +37,10 @@ function withMaps(material, maps, matte) {
     for (const key of FIRST_ONLY) delete out[key];
     for (const key of METAL_ONLY) delete pbr[key];
   }
-  if (maps === 'none') delete pbr.baseColorTexture;
+  if (maps === 'none') {
+    delete pbr.baseColorTexture;
+    if (out.extensions) out.extensions = Object.fromEntries(Object.entries(out.extensions).map(([name, value]) => [name, Object.fromEntries(Object.entries(value).filter(([key]) => !/Texture$/.test(key)))]));
+  }
   if (matte) pbr.metallicFactor = 0;
   if (out.extensions && !Object.keys(out.extensions).length) delete out.extensions;
   return { ...out, pbrMetallicRoughness: pbr };
@@ -81,8 +84,8 @@ async function bakeProp(input, output, { triangles, error, texture, quality, map
   let model;
   try {
     const { before } = await cut(input, `${scratch}-cut.glb`, { triangles: triangles ?? (error ? 0 : Infinity), error });
-    await lighten(`${scratch}-cut.glb`, `${scratch}-light.glb`, texture, { quality, opaqueAsJpeg: true });
-    model = { ...readModel(`${scratch}-light.glb`), name, before };
+    if (maps !== 'none') await lighten(`${scratch}-cut.glb`, `${scratch}-light.glb`, texture, { quality, opaqueAsJpeg: true });
+    model = { ...readModel(maps === 'none' ? `${scratch}-cut.glb` : `${scratch}-light.glb`), name, before };
   } finally {
     rmSync(`${scratch}-cut.glb`, { force: true });
     rmSync(`${scratch}-light.glb`, { force: true });

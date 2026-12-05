@@ -6,9 +6,13 @@ from pathlib import Path
 import numpy as np
 from scipy import signal
 
-from dsp import (SR, attack_decay, bandpass, brown, crackles, decode, highpass, limit, loudness_db, lowpass, normalise, phase_of, pink, reverb, saw,
-                 seconds, stereo, timeline, trim_head, trim_tail, white, widen, write_wav)
+from dsp import (SR, attack_decay, bandpass, brown, crackles, decode, echo, highpass, limit, loudness_db, lowpass, normalise, panned, phase_of, pink, reverb,
+                 saw, seconds, stereo, swept, swept_each, timeline, trim_head, trim_tail, white, widen, write_wav)
 
+HORN_ATTACK = 0.12
+HORN_SCOOP = 0.08
+HORN_VIBRATO = 4.1
+ECHO_LOWPASS = 3500
 HOP = 0.05
 CROSSFADE = 0.08
 CHIME = ((1.0, 1.0), (2.0, 0.28), (2.76, 0.22), (5.4, 0.08))
@@ -39,37 +43,77 @@ def sample_layer(spec, sources):
     if spec.get('rate', 1) != 1:
         ratio = Fraction(1 / spec['rate']).limit_denominator(64)
         x = signal.resample_poly(x, ratio.numerator, ratio.denominator, axis=1)
-    x = filtered(x, spec)
+    x = sweep_of(spec, filtered(x, spec), x.shape[1])
     ramp = min(seconds(spec.get('attack', 0.002)), x.shape[1])
     x[:, :ramp] *= np.linspace(0, 1, ramp)
-    return x
+    return panned(x, spec['pan']) if 'pan' in spec else x
+
+
+def wave_of(spec):
+    name = spec.get('wave', 'sine')
+    if name == 'pulse':
+        duty = spec.get('duty', 0.5)
+        return lambda phase: np.where((phase / (2 * np.pi)) % 1.0 < duty, 1.0, -1.0)
+    if name not in WAVES:
+        raise SystemExit(f"audio: a wave is sine, saw, square or pulse, not {name}")
+    return WAVES[name]
+
+
+def glided(spec, t, shift):
+    start = spec['from'] * shift
+    end = spec.get('to', spec['from']) * shift
+    return end + (start - end) * np.exp(-t / spec.get('glide', 0.05))
+
+
+def horn(rng, spec, t, shift, env):
+    attack = spec.get('attack', HORN_ATTACK)
+    base = glided(spec, t, shift) * 2 ** (-HORN_SCOOP * np.exp(-t / 0.35))
+    vibrato = spec.get('vibrato', 0.003) * np.clip((t - attack) / 1.0, 0, 1) * np.sin(2 * np.pi * HORN_VIBRATO * t)
+    wave = wave_of({'wave': 'saw', **spec})
+    voices = []
+    for detune in (0.0, spec.get('detune', 0.09)):
+        drift = lowpass(white(rng, len(t)), 1.5) * 0.06
+        voices.append(wave(phase_of(base * 2 ** (detune / 12) * (1 + vibrato + drift))))
+    raw = voices[0] * 0.55 + voices[1] * 0.45
+    growl = 1 + 0.18 * env * np.sin(phase_of(base * 0.5))
+    brass = swept(raw * growl, spec.get('cutoff', 180) + spec.get('bright', 1200) * env ** 1.5, 1.2) * env
+    return brass + bandpass(brass, 350, 1100) * 0.8
+
+
+def sweep_of(spec, x, n):
+    sweep = spec.get('sweep')
+    if not sweep:
+        return x
+    cutoffs = sweep['from'] * (sweep['to'] / sweep['from']) ** np.linspace(0, 1, n)
+    if sweep.get('filter', 'lowpass') not in ('lowpass', 'bandpass'):
+        raise SystemExit(f"audio: a sweep's filter is lowpass or bandpass, not {sweep['filter']}")
+    return swept_each(x, cutoffs, sweep.get('q', 0.8), sweep.get('filter') == 'bandpass')
 
 
 def made_layer(rng, spec, vary):
-    attack, decay = spec.get('attack', 0.002), spec.get('decay', 0.2)
+    kind = spec['kind']
+    attack, decay = spec.get('attack', HORN_ATTACK if kind == 'horn' else 0.002), spec.get('decay', 0.2)
     t = timeline(spec.get('length', attack + decay * 6))
     n = len(t)
-    kind = spec['kind']
     shift = rng.uniform(1 - vary, 1 + vary)
+    env = attack_decay(t, attack, decay)
     if kind == 'tone':
-        start = spec['from'] * shift
-        end = spec.get('to', spec['from']) * shift
-        freqs = end + (start - end) * np.exp(-t / spec.get('glide', 0.05))
-        mono = WAVES[spec.get('wave', 'sine')](phase_of(freqs))
+        mono = filtered(wave_of(spec)(phase_of(glided(spec, t, shift))) * env, spec)
+    elif kind == 'horn':
+        mono = filtered(horn(rng, spec, t, shift, env), spec)
     elif kind == 'noise':
-        mono = NOISES[spec.get('colour', 'white')](rng, n)
+        mono = filtered(NOISES[spec.get('colour', 'white')](rng, n) * env, spec)
     elif kind == 'chime':
         mono = np.zeros(n)
         for k, note in enumerate(spec['notes']):
             tt = np.maximum(t - k * spec.get('gap', 0.1), 0)
             mono += sum(np.sin(2 * np.pi * note * shift * ratio * tt) * gain * np.exp(-tt / (decay / ratio ** 0.5)) for ratio, gain in CHIME) * np.minimum(tt / 0.002, 1.0) * (tt > 0)
-        return stereo(filtered(mono, spec), spec.get('pan', 0))
+        mono = filtered(mono, spec)
     elif kind == 'crackle':
         mono = crackles(rng, n, spec.get('density', 1000), decay, spec.get('highpass', 1800), spec.get('lowpass', 9000))
-        return stereo(mono, spec.get('pan', 0))
     else:
-        raise SystemExit(f"audio: a layer's kind is tone, noise, chime, crackle or sample, not {kind}")
-    return stereo(filtered(mono * attack_decay(t, attack, decay), spec), spec.get('pan', 0))
+        raise SystemExit(f"audio: a layer's kind is tone, horn, noise, chime, crackle or sample, not {kind}")
+    return stereo(sweep_of(spec, mono, n), spec.get('pan', 0))
 
 
 def mix(parts):
@@ -92,6 +136,8 @@ def synth(job):
         x = mix(parts)
         if recipe.get('width'):
             x = widen(x, recipe['width'])
+        if recipe.get('echo'):
+            x = echo(x, recipe['echo']['taps'], recipe['echo'].get('lowpass', ECHO_LOWPASS))
         if recipe.get('reverb'):
             room = recipe['reverb']
             x = reverb(rng, x, room.get('wet', 0.2), room.get('length', 1.5), room.get('decay', 0.4), room.get('damp', 5000))
@@ -107,6 +153,10 @@ def process(job):
     x = x * 10 ** ((job['loudness'] - loudness_db(x)) / 20)
     if job.get('highpass'):
         x = highpass(x, job['highpass'])
+    if job.get('widen'):
+        x = widen(x, job['widen'])
+    if job.get('echo'):
+        x = echo(x, job['echo'], job.get('echoLowpass') or ECHO_LOWPASS)
     if job.get('reverb'):
         x = reverb(np.random.default_rng(7), x, job['reverb'], 1.4, 0.3, 4500)
     if job.get('lowpass'):

@@ -21,7 +21,7 @@ const ROLES = {
 };
 const SLOTS = [['baseColorTexture', 'colour', true], ['metallicRoughnessTexture', 'data', true], ['normalTexture', 'normal'], ['occlusionTexture', 'data'], ['emissiveTexture', 'colour']];
 
-const compressedFile = (image, role) => image.replace(/\.(jpg|png|webp)$/, `.${ROLES[role].letter}.ktx2`);
+const compressedFile = (image, role) => image.replace(/\.(jpg|png)$/, `.${ROLES[role].letter}.ktx2`);
 
 function glbJson(file) {
   const bytes = readFileSync(file);
@@ -30,7 +30,7 @@ function glbJson(file) {
 }
 
 function imageRoles(json) {
-  const roles = new Map(), uriOf = (slot) => json.images[json.textures[slot.index].source].uri;
+  const roles = new Map(), sourceOf = (texture) => texture.source ?? texture.extensions?.EXT_texture_webp?.source, uriOf = (slot) => json.images[sourceOf(json.textures[slot.index])].uri;
   for (const material of json.materials ?? []) {
     for (const [key, role, metal] of SLOTS) {
       const slot = metal ? material.pbrMetallicRoughness?.[key] : material[key];
@@ -97,7 +97,8 @@ export async function compressTextures(log = console.log) {
   for (const { file } of Object.values(models)) {
     for (const [image, role] of imageRoles(glbJson(join(OUT, file)))) if (!roles.has(image)) roles.set(image, role);
   }
-  const listing = {}, jobs = [];
+  const listing = {}, jobs = [], webp = [...roles.keys()].filter((image) => image.endsWith('.webp'));
+  for (const image of webp) roles.delete(image);
   for (const [image, role] of roles) {
     const file = compressedFile(image, role);
     listing[image] = { file, role };
@@ -114,7 +115,7 @@ export async function compressTextures(log = console.log) {
   for (const name of readdirSync(OUT)) if (COMPRESSED.test(name) && !kept.has(name)) rmSync(join(OUT, name), { force: true });
   writeAtomic(LISTING, JSON.stringify({ version: createHash('sha1').update(JSON.stringify(listing)).digest('hex').slice(0, 12), images: listing }));
   const seconds = ((performance.now() - began) / 1000).toFixed(1);
-  const said = `textures: ${Object.keys(listing).length} compressed, ${jobs.length} made now${failures.length ? `, ${failures.length} failed` : ''} (${seconds} s)`;
+  const said = `textures: ${Object.keys(listing).length} compressed, ${jobs.length} made now${webp.length ? `, ${webp.length} webp kept as webp` : ''}${failures.length ? `, ${failures.length} failed` : ''} (${seconds} s)`;
   log(said);
   return { failures, said };
 }

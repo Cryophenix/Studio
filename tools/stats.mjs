@@ -8,6 +8,23 @@ const HOUR = 3600e3
 const MINUTE = 60e3
 const KIND_WINDOW = 15 * MINUTE
 const QUARTER = 15 * MINUTE
+const TOKEN_KINDS = [
+  ['input', 'input_tokens'],
+  ['output', 'output_tokens'],
+  ['cacheRead', 'cache_read_input_tokens'],
+  ['cacheWrite', 'cache_creation_input_tokens'],
+]
+const hourFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23' })
+const dayFmt = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })
+
+function noTokens() {
+  return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+}
+
+function addCounts(into, from) {
+  for (const [key, value] of Object.entries(from)) into[key] = (into[key] || 0) + value
+  return into
+}
 
 function usage() {
   return [
@@ -272,6 +289,13 @@ function newProject(name) {
     prompts: 0,
     toolCalls: 0,
     hours: 0,
+    activeHours: 0,
+    sessions: 0,
+    turns: 0,
+    tokens: noTokens(),
+    tokensByDay: {},
+    tools: {},
+    models: {},
     kinds: {},
   }
 }
@@ -299,7 +323,6 @@ async function main() {
 
   const projects = new Map()
   const sessionProject = new Map()
-  const models = {}
   const seenMessages = new Set()
   const seenTools = new Set()
   const seenPrompts = new Set()
@@ -332,12 +355,22 @@ async function main() {
     const id = msg.id ? `${msg.id}:${entry.requestId || ''}` : null
     if (id && !seenMessages.has(id)) {
       seenMessages.add(id)
-      const out = msg.usage?.output_tokens || 0
+      const usage = msg.usage || {}
+      const out = usage.output_tokens || 0
       const model = msg.model
-      if (model && model !== '<synthetic>' && out > 0) {
-        models[model] = (models[model] || 0) + out
+      if (model && model !== '<synthetic>') {
+        project.turns++
+        const counted = (project.models[model] ??= { messages: 0, outputTokens: 0 })
+        counted.messages++
+        counted.outputTokens += out
         if (isSub) project.subOut += out
         else project.mainOut += out
+        const t = entry.timestamp ? Date.parse(entry.timestamp) : NaN
+        const byDay = Number.isFinite(t) ? (project.tokensByDay[dayFmt.format(t)] ??= noTokens()) : null
+        for (const [kind, key] of TOKEN_KINDS) {
+          project.tokens[kind] += usage[key] || 0
+          if (byDay) byDay[kind] += usage[key] || 0
+        }
       }
     }
     if (!Array.isArray(msg.content)) return
@@ -346,6 +379,7 @@ async function main() {
       if (block.id && seenTools.has(block.id)) continue
       if (block.id) seenTools.add(block.id)
       project.toolCalls++
+      project.tools[block.name] = (project.tools[block.name] || 0) + 1
       if (signals) addToolSignals(signals, block, roots)
     }
   }
@@ -428,8 +462,10 @@ async function main() {
       }
       return kindOfBlock.get(key)
     }
+    if (times.length) project.sessions++
     let last = null
     for (const [a, b] of activeSegments(times, idle)) {
+      project.activeHours += (b - a) / HOUR
       const kind = kindAt(b - 1)
       if (last && last[1] === a && last[2] === kind) last[1] = b
       else {
@@ -483,8 +519,6 @@ async function main() {
   }
   const byHour = Array(24).fill(0)
   const byDay = {}
-  const hourFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23' })
-  const dayFmt = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })
   let total = 0
   unionInto(allSegments, (a, b, kind) => {
     total += (b - a) / HOUR
@@ -501,7 +535,13 @@ async function main() {
 
   const mainOut = shown.reduce((s, p) => s + p.mainOut, 0)
   const subOut = shown.reduce((s, p) => s + p.subOut, 0)
-  const modelTotal = Object.values(models).reduce((s, v) => s + v, 0)
+  const models = {}
+  for (const p of shown) for (const [model, counted] of Object.entries(p.models)) addCounts((models[model] ??= { messages: 0, outputTokens: 0 }), counted)
+  const modelTotal = Object.values(models).reduce((s, m) => s + m.outputTokens, 0)
+  const tools = shown.reduce((all, p) => addCounts(all, p.tools), {})
+  const tokensByDay = {}
+  for (const p of shown) for (const [day, counted] of Object.entries(p.tokensByDay)) addCounts((tokensByDay[day] ??= noTokens()), counted)
+  const days = [...new Set([...Object.keys(byDay), ...Object.keys(tokensByDay)])].sort()
   const result = {
     from: dayFmt.format(since),
     to: dayFmt.format(Date.now()),
@@ -510,6 +550,12 @@ async function main() {
     unreadableLines: badLines,
     seconds: Math.round((Date.now() - started) / 100) / 10,
     totalHours: total,
+    activeHours: shown.reduce((s, p) => s + p.activeHours, 0),
+    subagentHours: shown.reduce((s, p) => s + p.subHours, 0),
+    sessions: shown.reduce((s, p) => s + p.sessions, 0),
+    subagents: shown.reduce((s, p) => s + p.subCount, 0),
+    turns: shown.reduce((s, p) => s + p.turns, 0),
+    tokens: shown.reduce((all, p) => addCounts(all, p.tokens), noTokens()),
     subagentShareOfOutput: mainOut + subOut ? subOut / (mainOut + subOut) : 0,
     projects: shown
       .filter((p) => p.hours > 0 || p.subCount > 0 || p.prompts > 0)
@@ -518,26 +564,30 @@ async function main() {
         name: p.name,
         hours: p.hours,
         share: total ? p.hours / total : 0,
+        activeHours: p.activeHours,
         subagentHours: p.subHours,
+        sessions: p.sessions,
         subagents: p.subCount,
         subagentShareOfOutput: p.mainOut + p.subOut ? p.subOut / (p.mainOut + p.subOut) : 0,
         outputTokens: p.mainOut + p.subOut,
+        tokens: p.tokens,
+        turns: p.turns,
         prompts: p.prompts,
         toolCalls: p.toolCalls,
         kinds: p.kinds,
       })),
     models: Object.entries(models)
+      .sort((a, b) => b[1].outputTokens - a[1].outputTokens)
+      .map(([model, m]) => ({ model, messages: m.messages, outputTokens: m.outputTokens, share: modelTotal ? m.outputTokens / modelTotal : 0 })),
+    tools: Object.entries(tools)
       .sort((a, b) => b[1] - a[1])
-      .map(([model, out]) => ({ model, outputTokens: out, share: modelTotal ? out / modelTotal : 0 })),
+      .map(([tool, calls]) => ({ tool, calls })),
     kinds: Object.entries(kinds)
       .sort((a, b) => b[1] - a[1])
       .map(([kind, hours]) => ({ kind, hours, share: total ? hours / total : 0 })),
     byHour: byHour.map((hours, hour) => ({ hour, hours, share: total ? hours / total : 0 })),
-    byDay: Object.entries(byDay)
-      .sort()
-      .map(([day, hours]) => ({ day, hours })),
+    byDay: days.map((day) => ({ day, hours: byDay[day] || 0, tokens: tokensByDay[day] || noTokens() })),
   }
-  if (args.project) delete result.models
   if (args.json) console.log(JSON.stringify(result, null, 2))
   else console.log(render(result))
 }
@@ -557,36 +607,45 @@ function render(r) {
   out.push('')
   out.push(
     table(
-      ['Project', 'Your hours', 'Share', 'Subagent hours', 'Subagents', 'Subagent output', 'Prompts', 'Tool calls'],
+      ['Project', 'Wall-clock hours', 'Share', 'Active hours', 'Subagent hours', 'Sessions', 'Subagents', 'Subagent output', 'Prompts', 'Turns', 'Tool calls'],
       [
         ...r.projects.map((p) => [
           p.name,
           h(p.hours),
           pct(p.share),
+          h(p.activeHours),
           h(p.subagentHours),
+          p.sessions,
           p.subagents,
           pct(p.subagentShareOfOutput),
           p.prompts,
+          p.turns,
           p.toolCalls,
         ]),
         [
           'Total',
           h(r.totalHours),
           '',
-          h(r.projects.reduce((s, p) => s + p.subagentHours, 0)),
-          r.projects.reduce((s, p) => s + p.subagents, 0),
+          h(r.activeHours),
+          h(r.subagentHours),
+          r.sessions,
+          r.subagents,
           pct(r.subagentShareOfOutput),
           r.projects.reduce((s, p) => s + p.prompts, 0),
-          r.projects.reduce((s, p) => s + p.toolCalls, 0),
+          r.turns,
+          r.tools.reduce((s, t) => s + t.calls, 0),
         ],
       ],
     ),
   )
-  out.push('Total hours count time spent in two projects at once only once. Subagent hours add up agents running side by side.')
-  if (r.models) {
-    out.push('')
-    out.push(table(['Model', 'Output tokens', 'Share'], r.models.map((m) => [m.model, tokens(m.outputTokens), pct(m.share)])))
-  }
+  out.push('Wall-clock hours count time spent in two sessions or projects at once only once; active hours add up sessions running side by side, subagent hours add up agents. A turn is one answer of the model.')
+  const tokenRow = (t) => [tokens(t.input), tokens(t.output), tokens(t.cacheRead), tokens(t.cacheWrite)]
+  out.push('')
+  out.push(table(['Tokens', 'Input', 'Output', 'Cache read', 'Cache write'], [...r.projects.map((p) => [p.name, ...tokenRow(p.tokens)]), ['Total', ...tokenRow(r.tokens)]]))
+  out.push('')
+  out.push(table(['Model', 'Messages', 'Output tokens', 'Share'], r.models.map((m) => [m.model, m.messages, tokens(m.outputTokens), pct(m.share)])))
+  out.push('')
+  out.push(table(['Tool', 'Calls'], r.tools.map((t) => [t.tool, t.calls])))
   out.push('')
   out.push(table(['Kind of work', 'Hours', 'Share'], r.kinds.map((k) => [k.kind, h(k.hours), pct(k.share)])))
   out.push('')
@@ -598,7 +657,7 @@ function render(r) {
     ),
   )
   out.push('')
-  out.push(table(['Day', 'Hours'], r.byDay.map((d) => [d.day, h(d.hours)])))
+  out.push(table(['Day', 'Hours', 'Input', 'Output', 'Cache read', 'Cache write'], r.byDay.map((d) => [d.day, h(d.hours), ...tokenRow(d.tokens)])))
   return out.join('\n')
 }
 
