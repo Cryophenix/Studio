@@ -344,7 +344,7 @@ async function synth({ args }) {
         encode(wav, join(folders.sound, files[k]));
         console.log(`${files[k]}  ${seconds} s`);
       });
-      const sampled = recipe.layers.filter((layer) => layer.file).map((layer) => ({ file: `sources/${layer.file}` }));
+      const sampled = [...new Set(recipe.layers.flatMap((layer) => layer.file ?? []))].map((file) => ({ file: `sources/${file}` }));
       recordSound(folders, id, { files, made: 'synth', ...(sampled.length ? { from: sampled } : {}) });
     }
   });
