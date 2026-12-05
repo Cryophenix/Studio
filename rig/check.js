@@ -199,7 +199,7 @@ export function checkRig(src) {
       if (channel.target.path === 'scale') once('keys scale');
       if (channel.target.path === 'translation') {
         if (node === hipsIndex) moved = true;
-        else if (kindOf.get(node) !== 'extra') once(`keys translation on ${nodes[node]?.name}, only Hips and extra bones may move`);
+        else if (kindOf.get(node) !== 'extra' && kindOf.get(node) !== 'socket') once(`keys translation on ${nodes[node]?.name}, only Hips, extra bones and sockets may move`);
       }
       if (channel.target.path === 'rotation') rotated.add(node);
       const times = src.read(sampler.input).values;

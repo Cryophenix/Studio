@@ -10,6 +10,8 @@ What the Studio measures on clips. Clips are on the Studio skeleton (`rig/README
 
 A moment is `{ "frame": n, "at": s }`: the frame at 30 a second and its time in seconds of the clip (`frame / 30`). Readers take `at`; when correcting a file by hand, change both.
 
+Every tool here plays a clip at 30 frames a second plus each key between two frames (the half-step keys of `rig clips`) and the clip's true end when it falls between two frames (`rig/README.md`), so its frame number there is fractional (`15.5`, `31.2`); speeds divide by the time between samples, while limits counted in frames count samples.
+
 - `format`: `studio-marks/1`.
 - `clip`, `fps` (30), `frames` (count), `seconds` (length).
 - `marks`: the main blow's `contact` and `chain`, in seconds: the motion json's own `marks`, ready to copy into a span. A projectile clip calls its contact `release`: rename it by hand.

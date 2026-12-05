@@ -57,7 +57,7 @@ One builder at a time, as each ends:
 4. `node studio/bin/studio.mjs verify`, then shoot the same views as the after sheet and compare with `same`. Anything
    changed outside the card's part is a finding.
 5. Only then remove the worktree and delete the branch with `git branch -d`, never `-D`.
-6. Log the result on the card and set its status (`card status <number> <status> --log "..."`), add the builder's README lines, run
+6. Log the result on the card and set its status (`card status <number> <status> --log "..."`), add the builder's README lines (where the project's `CLAUDE.md` keeps such facts), run
    `node studio/bin/studio.mjs board`, commit.
 
 ## 6. Report

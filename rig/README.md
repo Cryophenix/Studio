@@ -34,12 +34,12 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - An extra bone's name is its source name made safe by one rule shared by intake, clips, chains and check: normalised as below, accents dropped, every other run of characters outside `A-Z a-z 0-9 _ -` replaced by `_` with the first 6 hex digits of the original name's FNV-1a hash added (`GENERATED_wep_M_拖我改武器旋转中心` reads `GENERATED_wep_M_f95351`), `x` put before a name that does not start with a letter, `_2`, `_3` added to repeats in file order.
 - An extra bone never takes a body bone's name: a renamed body bone is refused.
 - A socket is a weightless node named `socket_<name>` on a body or extra bone; `sockets.standard` lists the four the maps produce.
-- A socket's local +Y runs along what it holds, grip to tip (Biped's `wep_` nodes do); clips key its rotation, never its translation.
+- A socket's local +Y runs along what it holds, grip to tip (Biped's `wep_` nodes do); clips key its rotation, and its translation in every clip of the file when the source moves it more than `socket_move_m` (5 mm) off its rest place on the Studio bone it hangs on in any clip (measured in that bone's frame, scaled with the character like its rest offset).
 - A helper node (an effect mount, a hit box, a look-at point) is any other node that is not a joint of the skin and not named `socket_`: it keeps its rest place on its bone, socket, helper or the scene, carries no weight and no keys, and `rig check` lists it without fault (it is told from a socket by its name, from an extra bone by not being a joint).
 - A rigid part (head, weapon) hangs on the bone or socket named under `bone` in its root node's glTF extras, or on its slot's bone (`rigid_parts.slots`, named under `slot` in the extras); the name may be the Studio name or the source name; intake keeps the part's place and writes the Studio name back under `bone`, and `rig check` fails when no skeleton node has that name or the part hangs elsewhere.
 - Clips are glTF animations on this skeleton at 30 samples a second, times in seconds; a clip whose length is not a whole number of samples ends on one more key at its true end, so its length and its last pose are the source's.
 - Where the pose halfway between two samples misses the source's by more than `half_key_miss_m` (1 cm) at a body joint or socket, the source's pose there is added as a half-step key (a fast spin of a source keyed 60 times a second).
-- A clip keys rotation on every bone, translation on Hips and on the extra bones its source moves (Biped correctives, face joints), and no scale.
+- A clip keys rotation on every bone, translation on Hips, on the extra bones its source moves (Biped correctives, face joints) and on the sockets it moves (above), and no scale.
 - On load the Hips translation keeps its height and every key's x and z are set to the first key's: the hips' travel across the floor is removed.
 - Which span of which clip plays each state, and its marks, are in the motion json (`clips.motion_json`), the shape of the fighter kit's `motions/<body>.json`.
 - A span has `clip`, `from`, `to` (seconds of the clip), `loop`, `rate`, `marks`, `holds`, `twos`.
@@ -126,7 +126,7 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 9. Set every bone's frame by the rule (Y to aim child, Z from roll, X = Y cross Z) and rewrite local transforms and inverse bind matrices; the mesh does not move.
 10. Scale to the height given at intake when the family is `height_normalised`; place Hips at x = z = 0 and the lowest rest vertex at y = 0.
 11. Clips: each Studio bone keeps the world turn of its source bone (Studio world = source world x inverse source rest world x inverse T-pose turn x Studio rest world); where folded bones sit between two body bones in a chain, the upper body bone takes the turn of the last folded bone of that run.
-12. Clips: Hips translation in metres (scaled by the hips-height ratio when the clip goes to another body), resampled to 30 a second with the true end and half-step keys, tracks of folded and dropped bones removed, extras' tracks re-expressed in their new frames.
+12. Clips: Hips translation in metres (scaled by the hips-height ratio when the clip goes to another body), resampled to 30 a second with the true end and half-step keys, tracks of folded and dropped bones removed, extras' and moving sockets' tracks re-expressed in their new frames.
 13. Write one glb (one skin, Studio names, extra bones, sockets and helper nodes kept, the glTF `extras` of the scene, of kept nodes, meshes and primitives kept, the extras of the nodes above the Hips merged onto Hips), then run `rig check` on it.
 
 ## How the converter does it

@@ -1,11 +1,12 @@
 import { bodyOf, reachOf } from './body.js';
 import { FPS, play, readClips, restPose } from './clip.js';
-import { LIMITS, loopOf, moment, plantsOf, restOf, round, seriesOf, stillnessOf, strikesOf, travelOf } from './measure.js';
+import { LIMITS, loopOf, moment, plantsOf, restOf, round, secondsAt, seriesOf, stillnessOf, strikesOf, travelOf } from './measure.js';
 
-const seconds = (frame) => round(frame / FPS, 3);
 const words = (list) => (list.length ? list.join('; ') : undefined);
 
 function strikeOf(body, series, blow, main, rivals) {
+  const seconds = (f) => secondsAt(series, f);
+  const at = (f) => moment(series, f);
   const notes = [];
   const speed = (b) => round(b.speed[b.peak], 1);
   for (const rival of rivals) notes.push(`another blow of similar speed: ${rival.end.name} at ${seconds(rival.peak)} s (${speed(rival)} m/s against ${speed(blow)})`);
@@ -21,12 +22,12 @@ function strikeOf(body, series, blow, main, rivals) {
     ...(main ? { main: true } : {}),
     limb: blow.end.name,
     timed_on: blow.end.timedOn ?? blow.end.name,
-    anticipation: moment(blow.start),
-    wind_up_top: moment(blow.top),
-    strike: moment(blow.burst),
-    contact: moment(blow.contact),
-    chain: moment(blow.chain),
-    recovery: { from: moment(blow.chain), to: moment(blow.settled) },
+    anticipation: at(blow.start),
+    wind_up_top: at(blow.top),
+    strike: at(blow.burst),
+    contact: at(blow.contact),
+    chain: at(blow.chain),
+    recovery: { from: at(blow.chain), to: at(blow.settled) },
     speed_m_s: speed(blow),
     extension: round(blow.extension),
     ...(notes.length ? { note: words(notes) } : {}),
@@ -36,6 +37,7 @@ function strikeOf(body, series, blow, main, rivals) {
 function marksOf(model, body, clip) {
   const series = seriesOf(body, play(model, clip));
   const { last } = series;
+  const seconds = (f) => secondsAt(series, f);
   const { strikes, passed } = strikesOf(body, series);
   const main = strikes.reduce((best, blow) => (!best || blow.pace > best.pace ? blow : best), null);
   const plants = plantsOf(body, series);
@@ -72,8 +74,8 @@ function marksOf(model, body, clip) {
     hand_plants: plants.hands,
     travel,
     loop: loops,
-    loop_span: { from: moment(loop.best.from), to: moment(loop.best.to), gap: round(loop.best.gap, 3) },
-    holds: still.holds.map(({ from, to }) => [seconds(from), seconds(to - from)]),
+    loop_span: { from: moment(series, loop.best.from), to: moment(series, loop.best.to), gap: round(loop.best.gap, 3) },
+    holds: still.holds.map(({ from, to }) => [seconds(from), round(series.steps(from, to) / FPS, 3)]),
     twos: still.twos,
     ...(Object.keys(notes).length ? { notes } : {}),
   };

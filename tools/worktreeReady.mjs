@@ -8,11 +8,10 @@ import { studioOf } from './checkouts.mjs';
 const WORKTREE_READY = {
   name: 'worktree-ready',
   usage: `usage: studio worktree-ready [ref] [--verify]
-  brings an agent worktree up to a ref (default: the branch the main checkout is on): fast-forwards it, fills and installs its studio/
-  when the Studio is a submodule, bakes when nothing is baked yet; with --verify it also runs verify
-  (the main checkout is verified at every merge, so a builder runs verify once, at the end, when its work is baked).
-  The project's own packages come from the main checkout's node_modules, found by walking up the folders,
-  so the worktree must live under the main checkout (.claude/worktrees/).`,
+  brings any git worktree of the project up to a ref (default: the branch the main checkout is on): fast-forwards it, fills and installs its studio/
+  when the Studio is a submodule, installs the project's own packages with pnpm when it has a pnpm lockfile and no node_modules,
+  bakes when nothing is baked yet; with --verify it also runs verify
+  (the main checkout is verified at every merge, so a builder runs verify once, at the end, when its work is baked).`,
   flags: [flag('--verify', 'runs verify once ready')],
   check: (options) => {
     if (options.args.length > 1) throw new Error('takes one ref');
@@ -22,6 +21,7 @@ const WORKTREE_READY = {
 
 const ROOT = PROJECT.root;
 const MAIN = PROJECT.main;
+const OTHER_LOCKS = ['package-lock.json', 'yarn.lock', 'bun.lockb', 'bun.lock'];
 const began = Date.now();
 const seconds = () => `${((Date.now() - began) / 1000).toFixed(1)} s`;
 
@@ -46,11 +46,6 @@ if (!PROJECT.worktree) {
   console.error('worktree-ready: this is the main checkout; run it inside an agent worktree');
   process.exit(1);
 }
-if (!ROOT.startsWith(MAIN)) {
-  console.error(`worktree-ready: ${ROOT} is not under the main checkout ${MAIN}: keep worktrees under it so they find its packages`);
-  process.exit(1);
-}
-
 const said = [];
 const ref = argument ?? git('main branch', ['rev-parse', '--abbrev-ref', 'HEAD'], MAIN);
 git(`fast-forward to ${ref}`, ['merge', '--ff-only', ref]);
@@ -61,6 +56,12 @@ if (studio.submodule) {
   must('Studio install', 'pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], studio.folder);
   said.push('Studio packages installed from its lockfile');
 }
+const otherLock = OTHER_LOCKS.find((file) => existsSync(join(ROOT, file)));
+if (existsSync(join(ROOT, 'node_modules'))) said.push('project packages already installed');
+else if (existsSync(join(ROOT, 'pnpm-lock.yaml'))) {
+  must('project install', 'pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], ROOT);
+  said.push('project packages installed from its pnpm lockfile');
+} else if (otherLock) said.push(`project packages not installed: the project has ${otherLock}, not a pnpm lockfile, and the Studio installs with pnpm only; install them with the project's own tool`);
 if (!existsSync(join(PROJECT.baked, 'models.json'))) {
   must('bake', process.execPath, [join(studio.folder, 'bake', 'bake.mjs')]);
   said.push(`baked into ${PROJECT.baked}`);

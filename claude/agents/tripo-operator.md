@@ -30,7 +30,7 @@ If the key is missing, stop and report: never guess a limit.
   address, never by its position, and look again just before every click on a list.
 - From the main checkout you run ONLY `node studio/bin/studio.mjs` with `take-download`, `intake`, `regions` and
   `prop-shot`, and you look at pictures with the Read tool. No git, no servers, no other script, no code, no scene, no
-  asset but yours. If the project README names a `DOWNLOADS` folder (WSL reading the Windows Downloads), set it for
+  asset but yours. If the project's `CLAUDE.md` or README names a `DOWNLOADS` folder (WSL reading the Windows Downloads), set it for
   `take-download`.
 
 ## Rules

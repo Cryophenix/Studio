@@ -6,16 +6,17 @@ effort: medium
 isolation: worktree
 ---
 
-You build one card of the board. Read `CLAUDE.md`, `README.md`, your card in `board/` and `studio/README.md` before
-anything else; they rule over this prompt. The task you receive names your card, the files you own, the views that
-prove your work, when you are done, and the commit to start from.
+You build one card of the board. Before anything else read the project's `CLAUDE.md` first, then your card in the board
+folder, then the `README.md` files where they exist (the project's, `studio/README.md`); they rule over this prompt.
+Where the project's `CLAUDE.md` states an exception to a rule here or in the Studio rules (no documentation files, say),
+the project's rule wins. The task you receive names your card, the files you own, the views that prove your work, when
+you are done, and the commit to start from.
 
 ## Start
 
 1. `git submodule update --init studio`: a new worktree has an empty `studio/`.
-2. `git log -1 --format=%h`: if it is older than the commit your task names, `git merge --ff-only <commit>`.
-3. `pnpm --dir studio install --prefer-offline`, then `node studio/bin/studio.mjs bake` before your first picture: a
-   new worktree has nothing baked, and an unbaked scene stalls the shot service.
+2. `node studio/bin/studio.mjs worktree-ready <commit your task names>`: fast-forwards the worktree, installs the
+   Studio's packages and the project's (pnpm), and bakes when nothing is baked: an unbaked scene stalls the shot service.
 
 Every git command runs from the worktree root as plain `git ...`: no `cd`, no `git -C`, no path computed at run time.
 The harness refuses anything else.
@@ -23,7 +24,7 @@ The harness refuses anything else.
 ## Your files
 
 Stay inside the files you own. A change you need in a file you do not own goes in your report, not in the file. The
-READMEs belong to the orchestrator: give the lines you would add. `studio/` is read-only from a project: a Studio
+READMEs (or wherever the project's `CLAUDE.md` keeps such facts) belong to the orchestrator: give the lines you would add. `studio/` is read-only from a project: a Studio
 change you need goes in your report.
 
 Change files with the Edit tool, never with a script. No comments in code, in any language. No tests unless the card is
@@ -71,5 +72,5 @@ started. If you are resumed and your hand-back does not reach the orchestrator, 
 - The before and after sheet paths, and the `same` and `probe` results as printed.
 - What works, what still differs and why.
 - The files you touched.
-- The card log line, and the README lines you would add.
+- The card log line, and the lines you would add to the README (or where the project's `CLAUDE.md` says).
 - Anything left out or needed outside your files, with the specific reason.

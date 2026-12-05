@@ -7,7 +7,7 @@ import numpy as np
 from scipy import signal
 
 from dsp import (SR, attack_decay, bandpass, brown, crackles, decode, echo, highpass, limit, loudness_db, lowpass, normalise, panned, phase_of, pink, reverb,
-                 saw, seconds, stereo, swept, swept_each, timeline, trim_head, trim_tail, white, widen, write_wav)
+                 saw, seconds, stereo, stretched, swept, swept_each, timeline, trim_head, trim_tail, white, widen, write_wav)
 
 HORN_ATTACK = 0.12
 HORN_SCOOP = 0.08
@@ -34,8 +34,13 @@ def filtered(x, spec):
     return x
 
 
-def sample_layer(spec, sources):
-    x = decode(sources / spec['file'])
+def file_of(spec, variant):
+    files = spec['file'] if isinstance(spec['file'], list) else [spec['file']]
+    return files[(variant - 1) % len(files)]
+
+
+def sample_layer(spec, sources, variant):
+    x = decode(sources / file_of(spec, variant))
     start = seconds(spec.get('start', 0))
     x = x[:, start: start + seconds(spec['length']) if 'length' in spec else None].copy()
     if spec.get('reverse'):
@@ -43,6 +48,8 @@ def sample_layer(spec, sources):
     if spec.get('rate', 1) != 1:
         ratio = Fraction(1 / spec['rate']).limit_denominator(64)
         x = signal.resample_poly(x, ratio.numerator, ratio.denominator, axis=1)
+    if spec.get('stretch', 1) != 1:
+        x = stretched(x, spec['stretch'])
     x = sweep_of(spec, filtered(x, spec), x.shape[1])
     ramp = min(seconds(spec.get('attack', 0.002)), x.shape[1])
     x[:, :ramp] *= np.linspace(0, 1, ramp)
@@ -84,7 +91,10 @@ def sweep_of(spec, x, n):
     sweep = spec.get('sweep')
     if not sweep:
         return x
-    cutoffs = sweep['from'] * (sweep['to'] / sweep['from']) ** np.linspace(0, 1, n)
+    points = sweep['points']
+    if not points or any(len(point) != 2 or point[1] <= 0 for point in points) or any(b[0] < a[0] for a, b in zip(points, points[1:])):
+        raise SystemExit("audio: a sweep's points are [seconds, Hz] pairs in time order, every Hz above 0")
+    cutoffs = np.exp(np.interp(np.arange(n) / SR, [t for t, _ in points], [np.log(hz) for _, hz in points]))
     if sweep.get('filter', 'lowpass') not in ('lowpass', 'bandpass'):
         raise SystemExit(f"audio: a sweep's filter is lowpass or bandpass, not {sweep['filter']}")
     return swept_each(x, cutoffs, sweep.get('q', 0.8), sweep.get('filter') == 'bandpass')
@@ -131,7 +141,7 @@ def synth(job):
         rng = np.random.default_rng(seed_of(job['id'], variant + recipe.get('seed', 0)))
         parts = []
         for spec in recipe['layers']:
-            x = sample_layer(spec, sources) if spec['kind'] == 'sample' else made_layer(rng, spec, recipe.get('vary', 0))
+            x = sample_layer(spec, sources, variant) if spec['kind'] == 'sample' else made_layer(rng, spec, recipe.get('vary', 0))
             parts.append((spec.get('at', 0), x * spec.get('gain', 1)))
         x = mix(parts)
         if recipe.get('width'):

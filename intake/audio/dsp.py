@@ -78,6 +78,31 @@ def swept_each(x, cutoffs, q=0.8, band=False):
     return np.stack([swept(side, cutoffs, q, band) for side in x])
 
 
+def vocoded(mono, factor, size=2048):
+    hop = size // 4
+    window = np.hanning(size)
+    padded = np.pad(mono, (size, size))
+    count = (len(padded) - size) // hop + 1
+    frames = np.fft.rfft(padded[np.arange(size)[None, :] + hop * np.arange(count)[:, None]] * window, axis=1)
+    magnitude, angle = np.abs(frames), np.angle(frames)
+    expected = 2 * np.pi * hop * np.arange(size // 2 + 1) / size
+    steps = np.arange(0, count - 1, 1 / factor)
+    out = np.zeros(len(steps) * hop + size)
+    phase = angle[0].copy()
+    for k, step in enumerate(steps):
+        i, share = int(step), step - int(step)
+        level = magnitude[i] * (1 - share) + magnitude[i + 1] * share
+        out[k * hop: k * hop + size] += np.fft.irfft(level * np.exp(1j * phase), size) * window
+        drift = angle[i + 1] - angle[i] - expected
+        phase += expected + drift - 2 * np.pi * np.round(drift / (2 * np.pi))
+    start = int(round(size * factor))
+    return out[start: start + int(round(len(mono) * factor))] / 1.5
+
+
+def stretched(x, factor):
+    return np.stack([vocoded(side, factor) for side in x])
+
+
 def echo(x, taps, cutoff):
     reach = max(seconds(delay) for delay, _ in taps)
     out = np.zeros((2, x.shape[1] + reach))
