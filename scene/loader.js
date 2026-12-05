@@ -6,7 +6,7 @@ import { isProp, isolationOf, openScene, placeOf, placedProp, readAsync } from '
 export const NODE = 'node';
 const DEG = Math.PI / 180;
 
-export const fetchSceneFile = (file) => fetch(designFile(`scenes/${file}`)).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+export const fetchSceneFile = (file) => fetch(designFile(`scenes/${file}`), { cache: 'no-cache' }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
 
 const modelMeshes = async (models) => (await import('../models/placing.js')).modelMeshes(models);
 
