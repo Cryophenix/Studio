@@ -17,3 +17,4 @@ A large project could not delete its old engine copies because the Studio read e
 Proof on the sample: a vignette effect and a profile from the sample's own folders show in 'studio fx list'; a signpost maker with two variants is baked and placed in the yard; a ledge-caps geometry effect is baked on three props and one place; a wall slot swaps between two generated stone sets by profile; verify checks all of it and passes in a fresh clone.
 
 ## Log
+- 2026-12-05: added while building place geometry: a project hands a place's own meshes through one more config key, places; meshes only (no model file per layer); a mesh names its look from the Studio's list, and may say it is not drawn (walkable only) or which feature switches it; a geometry effect may hide the layers it replaces; no loading of a place by what is in view yet (the Studio's README says what that would need).
