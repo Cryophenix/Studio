@@ -50,7 +50,7 @@ const INPUTS = {
   imports: [/\.(m?js|html)$/],
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('scene/'), ...placesModule],
   loader: [contentOf('scenes/'), contentOf('slots.json'), contentOf('materials/'), studioPart('scene/'), studioPart('models/'), studioPart('render/'), studioPart('catalogue/'), ...projectParts([PROJECT.effects]), ...placesModule, ...(PROJECT.props ? [posix(relative(PROJECT.root, PROJECT.props))] : [])],
-  rig: [contentOf('assets/'), contentOf('kit/'), studioPart('rig/')],
+  rig: [contentOf('assets/'), contentOf('kit/'), studioPart('rig/'), studioPart('export/'), 'studio.config.mjs', ...projectParts([PROJECT.benchFolder])],
   bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json'].map(contentOf), studioPart('bake/'), studioPart('export/'), studioPart('banners/'), studioPart('scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;

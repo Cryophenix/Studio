@@ -27,7 +27,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `never`: page files no tool opens (`look` and the shot service refuse them).
 - `forbid`: text that must never be in a file git tracks or would add, as extended regular expressions (`git grep -E`); `verify` fails on a match and prints the lines. The Studio's own config forbids machine paths (Linux, macOS and Windows home folders, WSL mounts of a user folder): about 20 ms on its 545 files.
 - `tripo`: `{ pbr, maxCredits, floor }` for the model intake.
-- `bench`: `{ entry, springed, folder, clips }`: the entries the rig bench, posing and motion bench open by default, the rig bench's folder (entries, rigged models, results, `models.json`, videos), and the globs of extra clips the motion bench lists.
+- `bench`: `{ entry, springed, folder, clips }`: the entries the rig bench, posing and motion bench open by default (verify's `rig` step checks their rigged models on the skeleton; the rest of the folder may hold unconverted study material), the rig bench's folder (entries, rigged models, results, `models.json`, videos), and the globs of extra clips the motion bench lists.
 - `posing`: `{ sam, python, lock, threads, moves, tools }`: where the posing page finds SAM 3D Body, the moves folder, and the folder of the motion tools it runs (`sam3d/lift.py`, `joints-to-clip.mjs`, `kimodo/poses.mjs`, `program/pose-track.mjs`).
 
 `verify` refuses unknown keys and named folders that do not exist.
