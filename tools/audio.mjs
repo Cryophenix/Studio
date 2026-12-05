@@ -24,7 +24,12 @@ const pairOf = (text) => {
   if (pair.length !== 2 || pair.some((n) => !Number.isFinite(n)) || pair[0] >= pair[1]) throw new Error('takes two seconds, the first smaller: a,b');
   return pair;
 };
-const dryRunFlag = flag('--dry-run', 'prints each request that would be sent, its key left out, and sends nothing');
+const tapsOf = (text) => listOf(text).map((tap) => {
+  const [delay, gain] = tap.split(':').map(Number);
+  if (!(delay > 0 && delay <= 5) || !(gain > 0 && gain <= 1)) throw new Error('takes taps as seconds:gain, the seconds above 0 up to 5, the gain above 0 up to 1, joined by commas');
+  return [delay, gain];
+});
+const dryRunFlag =flag('--dry-run', 'prints each request that would be sent, its key left out, and sends nothing');
 const idOf = (id) => need(id, (text) => ID.test(text), `${id}: an id is lower-case words joined by dashes`);
 const ids = (options) => {
   options.args.forEach(idOf);
@@ -290,7 +295,7 @@ async function keep({ args }) {
   writeJson(folders.index, index);
 }
 
-async function processRows({ args, loudness, highpass, lowpass, reverb }) {
+async function processRows({ args, loudness, highpass, lowpass, reverb, widen, echo, echoLowpass }) {
   const folders = soundFolders();
   const index = readJson(folders.index, {});
   for (const row of args) if (!index[row]?.length) throw new Error(`no candidates in row ${row}`);
@@ -300,7 +305,7 @@ async function processRows({ args, loudness, highpass, lowpass, reverb }) {
       for (const [n, entry] of index[row].entries()) {
         const file = `${row}-${n + 1}.ogg`;
         const wav = join(folder, `${row}-${n + 1}.wav`);
-        const { seconds } = runPython(SCRIPT, { job: 'process', file: join(folders.candidates, entry.file), out: wav, loudness, highpass, lowpass, reverb }, MODULES);
+        const { seconds } = runPython(SCRIPT, { job: 'process', file: join(folders.candidates, entry.file), out: wav, loudness, highpass, lowpass, reverb, widen, echo, echoLowpass }, MODULES);
         encode(wav, join(folders.sound, file));
         files.push(file);
         console.log(`${file}  ${seconds} s  from ${entry.code}`);
@@ -437,6 +442,9 @@ const SUBS = {
         flag('--highpass <Hz>', 'removes the bass below (110 takes the booth out of a voice)', { default: '0', as: hertz }),
         flag('--lowpass <Hz>', 'removes the treble above', { default: '0', as: hertz }),
         flag('--reverb <wet>', 'a short open-air room, 0 to 1 (0.1 is faint)', { default: '0', as: numberAs('takes a number from 0 to 1', (n) => n >= 0 && n <= 1) }),
+        flag('--widen <s>', 'the right side delayed by that much, so the sound spreads (0.0006 is a little)', { default: '0', as: numberAs('takes seconds from 0 to 0.05', (n) => n >= 0 && n <= 0.05) }),
+        flag('--echo <s:gain,...>', 'echo taps, each a delay and its loudness (0.038:0.11,0.071:0.07,0.13:0.04 is a valley)', { as: tapsOf }),
+        flag('--echo-lowpass <Hz>', 'how dull the echoes are', { default: '3500', as: hertz }),
       ],
       check: (options) => {
         if (!options.args.length) throw new Error('give the rows to process');

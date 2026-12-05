@@ -60,6 +60,35 @@ def bandpass(x, low, high, order=2):
     return signal.sosfilt(signal.butter(order, [low, min(high, SR * 0.45)], 'bandpass', fs=SR, output='sos'), x)
 
 
+def swept(x, cutoffs, q=0.8, band=False):
+    out = np.zeros(len(x))
+    low = mid = 0.0
+    tune = 2 * np.sin(np.pi * np.minimum(cutoffs, SR * 0.22) / SR)
+    for i, (value, f) in enumerate(zip(x.tolist(), tune.tolist())):
+        high = value - low - mid / q
+        mid += f * high
+        low += f * mid
+        out[i] = mid if band else low
+    return out
+
+
+def swept_each(x, cutoffs, q=0.8, band=False):
+    if x.ndim == 1:
+        return swept(x, cutoffs, q, band)
+    return np.stack([swept(side, cutoffs, q, band) for side in x])
+
+
+def echo(x, taps, cutoff):
+    reach = max(seconds(delay) for delay, _ in taps)
+    out = np.zeros((2, x.shape[1] + reach))
+    out[:, : x.shape[1]] += x
+    dull = lowpass(x, cutoff)
+    for delay, gain in taps:
+        lag = seconds(delay)
+        out[:, lag: lag + x.shape[1]] += dull * gain
+    return out
+
+
 def phase_of(freqs):
     return 2 * np.pi * np.cumsum(freqs) / SR
 
@@ -98,9 +127,18 @@ def reverb(rng, x, wet, duration=2.2, tau=0.5, damp=5000):
     return out
 
 
+def pan_path(pan, n):
+    return np.linspace(pan[0], pan[1], n) if isinstance(pan, (list, tuple)) else pan
+
+
 def stereo(mono, pan=0.0):
-    angle = (pan + 1) * np.pi / 4
+    angle = (pan_path(pan, len(mono)) + 1) * np.pi / 4
     return np.stack([mono * np.cos(angle), mono * np.sin(angle)]) * np.sqrt(2)
+
+
+def panned(x, pan):
+    angle = (pan_path(pan, x.shape[1]) + 1) * np.pi / 4
+    return np.stack([x[0] * np.cos(angle), x[1] * np.sin(angle)]) * np.sqrt(2)
 
 
 def widen(x, spread):

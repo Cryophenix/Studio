@@ -51,7 +51,9 @@ ffmpeg on the PATH; `process`, `loop` and `synth` also need Python 3 with numpy 
 - `studio audio add <row> <file>... [--note "<author, licence>"]`: files of your own made candidates of a row.
 - `studio audio edit <code> "<what changed>" [--cut <a,b>] [--semitones <n>] [--tempo <k>] [--fade <s>]`: a new candidate of the row from one.
 - `studio audio keep <code>...`: every other candidate of those rows moved to `candidates/archive/`.
-- `studio audio process <row>... [--loudness <dB>] [--highpass <Hz>] [--lowpass <Hz>] [--reverb <wet>]`: each candidate left in the row trimmed, levelled and written `<row>-<n>.ogg`, set in `manifest.json`.
+- `studio audio process <row>... [--loudness <dB>] [--highpass <Hz>] [--lowpass <Hz>] [--reverb <wet>] [--widen <s>] [--echo <s:gain,...>] [--echo-lowpass <Hz>]`: each candidate left in the row trimmed, levelled and written `<row>-<n>.ogg`, set in `manifest.json`; the steps run in the order highpass, widen, echo, reverb, lowpass.
+- `--widen <s>`: the right side delayed by that many seconds, so a mono voice spreads across both ears (0.0006 is a little, 0.0013 wide).
+- `--echo <s:gain,...>`: echo taps, each a delay in seconds and its loudness, made duller by `--echo-lowpass` (default 3500 Hz); the sound grows by the longest delay so the last echo is not cut.
 - `studio audio loop <code> <id> [--start <a,b>] [--end <a,b>] [--context <s>]`: a music candidate cut where its end matches an earlier moment, cross-faded, written `<id>-1.ogg`, its loop in `manifest.json`.
 - `studio audio synth [<id>...]`: the recipes of `synth.json` written `<id>-<n>.ogg`, set in `manifest.json`.
 - `studio audio check`: every file of `manifest.json` (and `cues.json`) is there and every sound file of the folder is listed; exit 1 otherwise.
@@ -61,7 +63,12 @@ ffmpeg on the PATH; `process`, `loop` and `synth` also need Python 3 with numpy 
 - `queries.json`: `{ "<row>": { "queries": ["short physical words"], "duration": [min s, max s] } }`.
 - `music.json`: `{ "<brief>": { "model": "<OpenRouter model that makes audio>", "prompt": "<words>" } }`.
 - `voice.json`: `{ "voice": { "id": "<ElevenLabs voice id>", "model": "<ElevenLabs model id>", "name"? }, "lines": { "<row>": { "use": "<when it plays>", "takes": [{ "text", "stability"?, "count"?, "name"? }] } } }`.
-- `synth.json`: `{ "<id>": { "variants"?: n, "vary"?: share of pitch change per variant, "seed"?, "width"?: s, "reverb"?: { "wet", "length", "decay", "damp" }, "layers": [layer] } }`; a layer has `kind` (`tone` with `wave` sine|saw|square, `from`, `to`, `glide`; `noise` with `colour` white|pink|brown; `chime` with `notes` and `gap`; `crackle` with `density`; `sample` with `file` in `sources/`, `start`, `rate`, `reverse`) and `at`, `gain`, `attack`, `decay`, `length`, `highpass`, `lowpass`, `pan`, in seconds and Hz.
+- `synth.json`: `{ "<id>": { "variants"?: n, "vary"?: share of pitch change per variant, "seed"?, "width"?: s, "echo"?: { "taps", "lowpass" }, "reverb"?: { "wet", "length", "decay", "damp" }, "layers": [layer] } }`; a layer has `kind` (`tone` with `wave` sine|saw|square|pulse, `duty`, `from`, `to`, `glide`; `horn`; `noise` with `colour` white|pink|brown; `chime` with `notes` and `gap`; `crackle` with `density`; `sample` with `file` in `sources/`, `start`, `rate`, `reverse`) and `at`, `gain`, `attack`, `decay`, `length`, `highpass`, `lowpass`, `sweep`, `pan`, in seconds and Hz; the steps after the mix run in the order width, echo, reverb.
+- `wave: "pulse"` with `duty` (default 0.5): a square wave high for that share of each cycle; 0.5 is `square`, smaller is thinner and more nasal.
+- `kind: "horn"`: a brass voice: two `wave` voices (default saw; pulse or square too) `detune` semitones apart (default 0.09), pitch from `from` to `to` over `glide` with a short scoop up at the start, `vibrato` (share of pitch, default 0.003) growing in over the second after the attack, through a low-pass that opens from `cutoff` (default 180 Hz) by `bright` (default 1200 Hz) as it gets loud; `attack` defaults to 0.12 s.
+- `sweep`: `{ "from": Hz, "to": Hz, "q"?: 0.8, "filter"?: "lowpass"|"bandpass" }`: a resonant filter whose cutoff moves from `from` to `to` over the layer's whole length, evenly in pitch; any layer kind.
+- `pan`: a number from -1 (left) to 1 (right), or two numbers `[from, to]` for a pan that moves evenly over the layer; on a `sample` layer too.
+- `echo`: `{ "taps": [[s, gain], ...], "lowpass"?: Hz }`: echo taps on the whole mix, each a delay and its loudness, made duller by `lowpass` (default 3500 Hz).
 - `sources/`: recordings the recipes use; a Freesound one carries its id in its file name, which credits it.
 - Every output is Ogg Opus at 128 kbit/s and 48 kHz, peaks at -1 dB.
 
