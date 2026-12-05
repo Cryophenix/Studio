@@ -1,0 +1,46 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { PROJECT, inProject } from '../config.mjs';
+import { boundsOf, placeDataOf, placeGeometryOf, trianglesOf } from './places.js';
+import { scenesOnDisk } from './disk.mjs';
+import { holds, padded, placesOf } from './nodes.js';
+
+async function moduleOf(paths) {
+  if (!paths.places) return {};
+  try {
+    return await import(pathToFileURL(paths.places).href);
+  } catch (error) {
+    throw new Error(`the places module ${inProject(paths, paths.places)} does not load in Node: ${error.message}`);
+  }
+}
+
+const PLACES = await moduleOf(PROJECT);
+
+export function readProjectFile(file) {
+  const bytes = readFileSync(resolve(PROJECT.root, file));
+  return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+}
+
+export const geometryOnDisk = (entry) => placeGeometryOf(PLACES, entry, readProjectFile);
+export const dataOnDisk = (entry) => placeDataOf(PLACES, entry, readProjectFile);
+
+export async function checkPlaceGeometry() {
+  const problems = [], warnings = [], counts = { places: 0, meshes: 0, triangles: 0 };
+  if (!PROJECT.places) return { problems, warnings, counts };
+  for (const { entries } of scenesOnDisk().values()) {
+    for (const place of placesOf(entries)) {
+      try {
+        const meshes = await geometryOnDisk(place);
+        await dataOnDisk(place);
+        if (!meshes.length) continue;
+        Object.assign(counts, { places: counts.places + 1, meshes: counts.meshes + meshes.length, triangles: counts.triangles + trianglesOf(meshes) });
+        const { min, max } = boundsOf(meshes), box = place.written.box;
+        if (box && !holds(padded(box, place.written.open ?? 0), [min[0], min[2], max[0], max[2]])) warnings.push(`${place.path}: its own geometry runs outside its box`);
+      } catch (error) {
+        problems.push(error.message);
+      }
+    }
+  }
+  return { problems, warnings, counts };
+}

@@ -1,5 +1,6 @@
 import { chainScene, useSurfaceEffects } from '../scene/surfacechain.js';
 import { showGeometry } from '../scene/fxgeometry.js';
+import { onPlaceData, placeDataNamed } from '../scene/places.js';
 import { drawnAfter } from '../shared/shot.js';
 import PROJECT_CODE from 'virtual:studio-lazy/{effects}/*.js';
 import { DEFAULT_ON, FEATURES, PROJECT_SOURCE, adoptFeature, drawnOf, everyday, feature, pickFeatures, shortestWords, wordsOf } from './features.js';
@@ -106,9 +107,18 @@ function applyLights() {
   for (const f of units) {
     if (!isOn(f)) continue;
     if (lights.has(f)) lights.get(f).update(valuesFor(f));
-    else lights.set(f, code.get(f.id).attach({ scene: view.scene, renderer: view.renderer, camera: view.camera, frame: plugsFor(f.id), invalidate: () => view?.invalidate() }, valuesFor(f)));
+    else lights.set(f, code.get(f.id).attach({ scene: view.scene, renderer: view.renderer, camera: view.camera, frame: plugsFor(f.id), invalidate: () => view?.invalidate(), data: placeDataNamed }, valuesFor(f)));
   }
 }
+
+onPlaceData(() => {
+  for (const f of [...lights.keys()].filter((one) => one.data)) {
+    lights.get(f).detach();
+    lights.delete(f);
+  }
+  applyLights();
+  view?.invalidate();
+});
 
 function applySurfaces() {
   useSurfaceEffects(ofFamily('surface').filter(isOn).map((f) => {

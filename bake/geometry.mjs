@@ -50,17 +50,22 @@ const meshesOf = (model) => model.parts.map((part) => ({ positions: part.attribu
 const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const factorOf = (hex) => [1, 3, 5].map((at) => linear(parseInt(hex.slice(at, at + 2), 16) / 255));
 
-function modelOfMeshes(name, meshes) {
+export function modelOfMeshes(name, meshes) {
   const materials = meshes.map(({ name: own, material: { colour = '#ffffff', roughness = 0.8, metalness = 0 } }) => ({ name: own, pbrMetallicRoughness: { baseColorFactor: [...factorOf(colour), 1], roughnessFactor: roughness, metallicFactor: metalness } }));
-  const parts = meshes.map(({ positions, normals, indices }, k) => ({ source: name, material: k, attributes: { POSITION: { values: positions, width: 3 }, NORMAL: { values: normals, width: 3 } }, indices }));
+  const parts = meshes.map(({ positions, normals, uvs, indices, source }, k) => ({
+    source: source ?? name,
+    material: k,
+    attributes: { POSITION: { values: positions, width: 3 }, ...(normals && { NORMAL: { values: normals, width: 3 } }), ...(uvs && { TEXCOORD_0: { values: uvs, width: 2 } }) },
+    indices,
+  }));
   return { name, materials, parts, extras: {} };
 }
 
 export const seedOf = (name) => parseInt(createHash('sha1').update(name).digest('hex').slice(0, 8), 16);
 export const stampOf =({ f, print }, version) => createHash('sha1').update(JSON.stringify([print, f.params, version])).digest('hex').slice(0, 16);
 
-export async function bakeGeometry({ f, code }, model, name, seed = 1) {
-  const meshes = code.build({ meshes: meshesOf(model), up: UP, seed, name }, valuesOf(f));
+export async function bakeGeometry({ f, code }, model, name, seed = 1, data = {}) {
+  const meshes = code.build({ meshes: meshesOf(model), up: UP, seed, name, data }, valuesOf(f));
   if (!Array.isArray(meshes)) throw new Error(`${f.id}: build must return a list of meshes`);
   if (!meshes.length) return null;
   return glbOf(modelOfMeshes(`${name} ${f.id}`, meshes), { generator: `studio geometry effect ${f.id}` });

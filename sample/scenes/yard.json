@@ -16,6 +16,7 @@
     {"id":"weather-vane-1","kind":"prop","parent":"yard/court","asset":"WEATHER_VANE","at":[1.2,9]},
     {"id":"signpost-wood-1","kind":"prop","parent":"yard/court","asset":"SIGNPOST_WOOD","at":[4,9.2],"scale":[0.8,1,1.1]},
     {"id":"signpost-wood-2","kind":"prop","parent":"yard/court","asset":"SIGNPOST_WOOD~two","at":[1,5.5],"turn":90},
+    {"id":"bucket-wood-1","kind":"prop","parent":"yard/court","asset":"BUCKET_WOOD","at":[2.2,4.4],"level":0.25,"note":"Stands on the floor of the court's pavilion, built by the places module"},
     {"id":"crate-stack-1","kind":"prop","parent":"yard/court","asset":"CRATE_STACK","at":[8.6,8.8],"seed":7}
   ]
 }

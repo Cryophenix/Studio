@@ -1,4 +1,5 @@
 import { mergedModel, modelReader } from '../bake/nodes.mjs';
+import { modelOfMeshes } from '../bake/geometry.mjs';
 import { PROJECT } from '../config.mjs';
 import { flag, numberAs } from '../tools/cli.mjs';
 import { segmentCrosses } from './floating.mjs';
@@ -13,7 +14,8 @@ export const command = {
   name: 'probe clash',
   usage: `usage: node studio/bin/studio.mjs probe clash <node path>... [--tolerance <m>] [--meshes] [--most <n>] [--json]
   every pair of props of the node and the places under it whose boxes (footprint from the record's size, height from the level up)
-  run into each other deeper than the tolerance on every axis; with --meshes, only the pairs whose surfaces also cross that deep.
+  run into each other deeper than the tolerance on every axis, and every prop whose box the solid geometry of a place reaches into that deep;
+  with --meshes, only the pairs whose surfaces also cross that deep.
   One line per clash, exit 1 when any`,
   flags: [
     flag('--tolerance <m>', `how deep two props may run into each other and still pass (default ${TOLERANCE} m)`, { as: numberAs('takes metres, 0 or more', (n) => n >= 0) }),
@@ -92,12 +94,32 @@ function meshDepth(modelA, modelB, region, tolerance) {
       }
     }
   }
-  return { depth: crossings ? Math.max(0, Math.min(...overlapOf(unionA, unionB))) : 0, crossings };
+  return { depth: crossings ? Math.max(0, Math.min(...overlapOf(unionA, unionB))) : 0, crossings, unionB };
 }
 
-function clashesIn(path, { tolerance, meshes }) {
-  const { top, props, skipped } = propsUnder(path);
-  const pairs = boxPairs(props, tolerance);
+function reachInto(hits, box) {
+  const union = { min: [0, 1, 2].map((k) => Math.min(...hits.map((t) => t.min[k]))), max: [0, 1, 2].map((k) => Math.max(...hits.map((t) => t.max[k]))) };
+  const depth = Math.min(...[0, 1, 2].map((k) => Math.min(union.max[k] - box.min[k], box.max[k] - union.min[k], box.max[k] - box.min[k])));
+  return { depth, region: { min: [0, 1, 2].map((k) => Math.max(union.min[k], box.min[k])), max: [0, 1, 2].map((k) => Math.min(union.max[k], box.max[k])) } };
+}
+
+function solidPairs(props, solids, tolerance) {
+  const pairs = [];
+  props.forEach((prop, a) => {
+    const box = boxOfProp(prop);
+    solids.forEach((solid, s) => {
+      const hits = solid.triangles.filter((t) => [0, 1, 2].every((k) => t.min[k] < box.max[k] - tolerance && t.max[k] > box.min[k] + tolerance));
+      if (!hits.length) return;
+      const { depth, region } = reachInto(hits, box);
+      if (depth > tolerance) pairs.push({ a, s, depth, box: region });
+    });
+  });
+  return pairs;
+}
+
+async function clashesIn(path, { tolerance, meshes }) {
+  const { top, props, solids, skipped } = await propsUnder(path);
+  const pairs = boxPairs(props, tolerance), withSolids = solidPairs(props, solids, tolerance);
   const modelOf = meshes ? modelReader(PROJECT.content) : null;
   const placed = new Map();
   const modelAt = (k) => {
@@ -120,18 +142,34 @@ function clashesIn(path, { tolerance, meshes }) {
     if (mesh.depth > tolerance) clashes.push({ ...found, meshDepth: mesh.depth, crossings: mesh.crossings });
     else cleared.push({ ...found, meshDepth: mesh.depth, crossings: mesh.crossings });
   }
+  const solidModels = solids.map((solid) => modelOfMeshes(solid.name, [solid.mesh]));
+  for (const pair of withSolids) {
+    const found = { a: props[pair.a].path, b: solids[pair.s].name, boxDepth: pair.depth, at: pair.box.min.map((v, k) => (v + pair.box.max[k]) / 2) };
+    if (!meshes) {
+      clashes.push(found);
+      continue;
+    }
+    if (!modelAt(pair.a).parts.length) {
+      clashes.push({ ...found, note: 'a model is missing: judged by the box' });
+      continue;
+    }
+    const crossed = meshDepth(modelAt(pair.a), solidModels[pair.s], pair.box, tolerance);
+    const mesh = { crossings: crossed.crossings, depth: crossed.crossings ? Math.max(0, reachInto([crossed.unionB], boxOfProp(props[pair.a])).depth) : 0 };
+    if (mesh.depth > tolerance) clashes.push({ ...found, meshDepth: mesh.depth, crossings: mesh.crossings });
+    else cleared.push({ ...found, meshDepth: mesh.depth, crossings: mesh.crossings });
+  }
   clashes.sort((p, q) => (q.meshDepth ?? q.boxDepth) - (p.meshDepth ?? p.boxDepth));
-  return { node: top.path, props: props.length, pairs: pairs.length, tolerance, meshes: Boolean(meshes), clashes, cleared, skipped };
+  return { node: top.path, props: props.length, solids: solids.length, pairs: pairs.length + withSolids.length, tolerance, meshes: Boolean(meshes), clashes, cleared, skipped };
 }
 
 const metres = (values) => values.map((v) => v.toFixed(2)).join(', ');
 
 export async function run({ args, tolerance = TOLERANCE, meshes, most, json }) {
-  const found = args.map((path) => clashesIn(path, { tolerance, meshes }));
+  const found = await Promise.all(args.map((path) => clashesIn(path, { tolerance, meshes })));
   if (json) console.log(JSON.stringify(found, null, 2));
   else {
     for (const node of found) {
-      console.log(`${node.node}  ${node.clashes.length ? `${node.clashes.length} clashes` : 'no clash'} among ${node.props} props  (tolerance ${node.tolerance} m, ${node.meshes ? `surfaces tested for the ${node.pairs} pairs whose boxes clash, ${node.cleared.length} cleared` : 'boxes from the records'})`);
+      console.log(`${node.node}  ${node.clashes.length ? `${node.clashes.length} clashes` : 'no clash'} among ${node.props} props${node.solids ? ` and ${node.solids} solid place meshes` : ''}  (tolerance ${node.tolerance} m, ${node.meshes ? `surfaces tested for the ${node.pairs} pairs whose boxes clash, ${node.cleared.length} cleared` : 'boxes from the records'})`);
       for (const clash of node.clashes.slice(0, most)) console.log(`  ${clash.a}  x  ${clash.b}  ${clash.meshDepth !== undefined ? `surfaces cross ${clash.meshDepth.toFixed(3)} m deep (${clash.crossings} crossing triangle pairs)` : `boxes ${clash.boxDepth.toFixed(3)} m deep`}  at (${metres(clash.at)})${clash.note ? `  ${clash.note}` : ''}`);
       if (node.clashes.length > most) console.log(`  and ${node.clashes.length - most} more (--most, --json)`);
       if (node.skipped.length) console.log(`  left out: ${node.skipped.join(', ')}`);

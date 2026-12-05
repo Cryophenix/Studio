@@ -7,8 +7,11 @@ import { drawnAfter } from '../shared/shot.js';
 const holders = new Set();
 const files = new Map();
 const on = new Set();
+const hides = new Map();
+const IN_PLACE = { at: [0, 0, 0], turn: 0, scale: [1, 1, 1] };
 let bound = null;
 let listing = null;
+let placeListing = null;
 
 const listed = () => {
   listing ??= fetch(bakedUrl('models.json')).then((response) => (response.ok ? response.json() : {})).then((read) => read.models ?? {}).catch(() => ({}));
@@ -59,15 +62,43 @@ export async function geometryGroups(model, placements) {
   });
 }
 
+export async function placeGeometryGroups(path, layerMeshes) {
+  placeListing ??= fetch(bakedUrl('places.json')).then((response) => (response.ok ? response.json() : {})).then((read) => read.places ?? {}).catch(() => ({}));
+  const made = wantedGeometry((await placeListing)[path], () => true).map(({ id, file }) => {
+    const holder = new Group();
+    Object.assign(holder.userData, { fxGeometry: id, effect: id, model: path, file, placements: [IN_PLACE], layerMeshes });
+    holder.visible = on.has(id);
+    holders.add(holder);
+    if (holder.visible) drawnAfter(fill(holder));
+    return holder;
+  });
+  hideLayers();
+  return made;
+}
+
+function hideLayers() {
+  const shown = [...holders].filter((holder) => holder.userData.layerMeshes);
+  for (const holder of shown) for (const mesh of holder.userData.layerMeshes) mesh.visible = true;
+  for (const holder of shown) {
+    if (!holder.visible) continue;
+    const hidden = hides.get(holder.userData.effect) ?? [];
+    for (const mesh of holder.userData.layerMeshes) if (hidden.includes(mesh.userData.layer)) mesh.visible = false;
+  }
+}
+
 export function showGeometry(effects, view) {
   bound = view ?? bound;
   on.clear();
-  for (const { effect, on: drawnNow } of effects) if (drawnNow) on.add(effect.id);
+  for (const { effect, on: drawnNow } of effects) {
+    if (drawnNow) on.add(effect.id);
+    hides.set(effect.id, effect.hides ?? []);
+  }
   const loads = [];
   for (const holder of holders) {
     holder.visible = on.has(holder.userData.effect);
     if (holder.visible) loads.push(fill(holder));
   }
+  hideLayers();
   bound?.invalidate();
   return Promise.all(loads);
 }

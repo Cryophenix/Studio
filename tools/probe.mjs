@@ -12,9 +12,10 @@ const PROBES = {
 async function inputOf(arg) {
   if (arg.endsWith('.glb') || existsSync(arg)) return { name: basename(arg), model: readModel(arg), ground: null };
   const { nodeModel } = await import('../bake/nodes.mjs');
-  const found = nodeModel(arg);
+  const found = await nodeModel(arg);
   if (found.skipped.length) console.log(`${found.name}: left out ${found.skipped.join(', ')}`);
-  if (!found.model.parts.length) throw new Error(`${found.name} holds no prop with a still model`);
+  if (found.placeMeshes) console.log(`${found.name}: with ${found.placeMeshes} solid meshes of its places' own geometry`);
+  if (!found.model.parts.length) throw new Error(`${found.name} holds no prop with a still model nor solid place geometry`);
   return found;
 }
 

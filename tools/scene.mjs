@@ -10,6 +10,8 @@ import { checkScene, isProp, levelOf, nameOf } from '../scene/nodes.js';
 import { assetAt, modelOf } from '../catalogue/files.mjs';
 import { assetIdOf } from '../catalogue/piece.js';
 import { codeKindOf } from '../catalogue/source.mjs';
+import { checkPlaceGeometry, dataOnDisk, geometryOnDisk } from '../scene/places.mjs';
+import { layersOf, trianglesOf } from '../scene/places.js';
 
 const said = (file) => (relative(process.cwd(), file).startsWith('..') ? file : relative(process.cwd(), file));
 const kb = (bytes) => `${Math.round(bytes / 1024)} KB`;
@@ -88,10 +90,13 @@ function convert({ args, views, dryRun }) {
   return failed ? 1 : 0;
 }
 
-function check({ quiet }) {
-  const { problems, warnings, counts } = checkScenes();
+async function check({ quiet }) {
+  const { problems, warnings, counts } = checkScenes(), own = await checkPlaceGeometry();
+  problems.push(...own.problems);
+  warnings.push(...own.warnings);
   if (!quiet) {
     for (const { id, nodes, props, files, cameras } of counts) console.log(`${id}: ${nodes} nodes (${props} props) in ${files} file${files === 1 ? '' : 's'}, ${cameras} cameras`);
+    if (own.counts.places) console.log(`place geometry: ${own.counts.places} places, ${own.counts.meshes} meshes, ${own.counts.triangles} triangles`);
     for (const warning of warnings) console.log(`warning: ${warning}`);
   }
   for (const problem of problems) console.log(`problem: ${problem}`);
@@ -106,17 +111,27 @@ const modelFacts = (id) => {
   return { bytes: file ? statSync(file).size : 0, said: file ? kb(statSync(file).size) : pointer ? 'not fetched (a Git LFS pointer)' : made ? 'made by the bake' : codeKindOf(id) ? 'built by the prop source' : 'no model file' };
 };
 
-function load({ args, props: listProps }) {
+async function load({ args, props: listProps }) {
   for (const path of args) {
     const { scene, isolation } = isolationOnDisk(path);
     const { places, props, assets, files, tops, box } = isolation;
+    const geometry = new Map(), data = new Map();
+    for (const place of places) {
+      geometry.set(place.path, await geometryOnDisk(place));
+      data.set(place.path, await dataOnDisk(place));
+    }
+    const meshes = [...geometry.values()].flat();
     const bytes = assets.reduce((sum, id) => sum + modelFacts(id).bytes, 0), unfetched = assets.filter((id) => modelFacts(id).said.startsWith('not fetched')).length;
-    console.log(`${isolation.path}: ${places.length} places, ${props.length} props, ${assets.length} assets (${kb(bytes)} of models${unfetched ? `, ${unfetched} not fetched` : ''}), ${files.length} scene file${files.length === 1 ? '' : 's'} read`);
+    console.log(`${isolation.path}: ${places.length} places, ${props.length} props, ${assets.length} assets (${kb(bytes)} of models${unfetched ? `, ${unfetched} not fetched` : ''}), ${files.length} scene file${files.length === 1 ? '' : 's'} read${meshes.length ? `, ${meshes.length} meshes of place geometry (${trianglesOf(meshes)} triangles)` : ''}`);
     console.log(`  from: ${tops.map((top) => top.path).join(', ')}${box ? `; ground box ${box.join(', ')}` : ''}`);
     console.log(`  files: ${files.join(', ')}`);
     for (const place of places) {
-      const own = place.children.filter(isProp);
-      console.log(`  ${place.path}  (${place.kind}, ${nameOf(place)})  ${own.length} props`);
+      const own = place.children.filter(isProp), mine = geometry.get(place.path), named = Object.keys(data.get(place.path));
+      const layers = layersOf(mine).map((layer) => {
+        const of = mine.filter((mesh) => mesh.layer === layer);
+        return `${layer} ${trianglesOf(of)} triangles${of.some((mesh) => mesh.solid) ? '' : ' (not solid)'} [${[...new Set(of.map((mesh) => mesh.name))].join(', ')}]`;
+      });
+      console.log(`  ${place.path}  (${place.kind}, ${nameOf(place)})  ${own.length} props${layers.length ? `; layers: ${layers.join('; ')}` : ''}${named.length ? `; data: ${named.join(', ')}` : ''}`);
       if (listProps) for (const prop of own) console.log(`    ${prop.id}  ${prop.written.asset} at ${prop.written.at.join(', ')} level ${levelOf(prop) ?? 0}${prop.written.turn ? ` turn ${prop.written.turn}` : ''}`);
     }
     console.log(`  assets: ${assets.map((id) => `${id} ${modelFacts(id).said}`).join(', ') || 'none'}`);
@@ -137,7 +152,7 @@ else if (!SUBS[sub]) {
   process.exitCode = 1;
 } else {
   try {
-    process.exitCode = SUBS[sub].job(readCommand(SUBS[sub].command, rest));
+    process.exitCode = await SUBS[sub].job(readCommand(SUBS[sub].command, rest));
   } catch (error) {
     console.error(`scene ${sub}: ${error.message}`);
     process.exitCode = 1;

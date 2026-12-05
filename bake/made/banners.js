@@ -1,4 +1,4 @@
-import { LEVELS, bannerDesign, makeBanner, regionOf } from '../../banners/banner.js';
+import { LEVELS, bannerDesign, bannerFace, makeBanner, regionOf } from '../../banners/banner.js';
 import { DESIGNS } from '../../banners/designs/index.js';
 
 const STEP = 0.05;
@@ -20,6 +20,7 @@ export function bannerMaker({ assets, designs = {} }) {
   }
   return {
     designs: known,
+    bannerFace: (name, box, picture) => bannerFace(name, box, picture, known),
     isBanner: (asset) => asset in assets,
     bannerBox: (asset) => assets[asset]?.box ?? null,
     defaultPiece: (asset) => [asset, [assets[asset].designs].flat()[0], ...assets[asset].box.map(stepped)].join('~'),

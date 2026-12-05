@@ -9,6 +9,7 @@ import { flag, readCommand } from './cli.mjs';
 const posix = (path) => path.split(sep).join('/');
 import { brokenImports } from './imports.mjs';
 import { checkScenes } from '../scene/disk.mjs';
+import { checkPlaceGeometry } from '../scene/places.mjs';
 import { shaderPatchStep } from './shaderPatches.mjs';
 
 const VERIFY = {
@@ -39,13 +40,14 @@ const changes = since === undefined ? null : (() => {
 const contentOf = (folder) => posix(relative(PROJECT.root, join(PROJECT.content, folder)));
 const studioPart = (folder) => posix(relative(PROJECT.root, join(STUDIO, folder)));
 const projectParts = (folders) => folders.filter(Boolean).map((folder) => `${posix(relative(PROJECT.root, folder))}/`);
+const placesModule = PROJECT.places ? [posix(relative(PROJECT.root, PROJECT.places))] : [];
 const INPUTS = {
   config: ['studio.config.mjs', studioPart('config.mjs'), studioPart('render/'), studioPart('scene/fx/'), contentOf('slots.json'), contentOf('geometry.json'), ...projectParts([PROJECT.effects, PROJECT.features, PROJECT.profiles])],
   shaders: [studioPart('scene/'), studioPart('render/'), studioPart('models/'), ...projectParts([PROJECT.effects])],
   claude: ['.claude/', studioPart('claude/')],
   imports: [/\.(m?js|html)$/],
-  scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('scene/')],
-  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json'].map(contentOf), studioPart('bake/'), studioPart('export/'), studioPart('banners/'), studioPart('scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects])],
+  scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('scene/'), ...placesModule],
+  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json'].map(contentOf), studioPart('bake/'), studioPart('export/'), studioPart('banners/'), studioPart('scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const tail = (text) => text.trim().split('\n').slice(-TAIL_LINES).map((line) => `    ${line}`).join('\n');
@@ -85,8 +87,10 @@ function imports() {
   return { ok: !broken.length, said: broken.length ? `${broken.length} broken` : 'every import resolves', detail: broken.map((line) => `    ${line}`).join('\n') };
 }
 
-function scenes() {
-  const { problems, warnings, counts } = checkScenes();
+async function scenes() {
+  const { problems, warnings, counts } = checkScenes(), own = await checkPlaceGeometry();
+  problems.push(...own.problems);
+  warnings.push(...own.warnings);
   const nodes = counts.reduce((sum, count) => sum + count.nodes, 0), cameras = counts.reduce((sum, count) => sum + count.cameras, 0);
   return { ok: !problems.length, said: problems.length ? `${problems.length} problems (studio scene check)` : `${counts.length} scenes, ${nodes} nodes, ${cameras} cameras${warnings.length ? `, ${warnings.length} warnings (studio scene check)` : ''}`, detail: problems.map((line) => `    ${line}`).join('\n') };
 }

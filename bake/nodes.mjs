@@ -10,7 +10,9 @@ import { onDisk, sceneIds, sceneText } from '../scene/disk.mjs';
 import { codeKindOf } from '../catalogue/source.mjs';
 import { modelOf } from '../catalogue/files.mjs';
 import { assetIdOf } from '../catalogue/piece.js';
-import { bakeGeometry, effectsForPlace, seedOf } from './geometry.mjs';
+import { bakeGeometry, effectsForPlace, modelOfMeshes, seedOf } from './geometry.mjs';
+import { dataOnDisk, geometryOnDisk } from '../scene/places.mjs';
+import { layersOf } from '../scene/places.js';
 import { SCENE_FORMAT, cleanPath, isProp, levelOf, nodeAt, openScene, placedProp, placesOf, sceneIdOf, subtree } from '../scene/nodes.js';
 
 export const NODES = join(PROJECT.out, 'nodes');
@@ -102,11 +104,24 @@ export function openedNode(path) {
   return { scene, top, entries: onDisk(subtree(scene, top)) };
 }
 
-export function nodeModel(path, content = PROJECT.content) {
+export function withPlaceGeometry(model, meshes) {
+  if (!meshes.length) return model;
+  const own = modelOfMeshes(model.name, meshes.map((mesh) => ({ ...mesh, source: `${mesh.path}:${mesh.layer}` }))), base = model.materials.length;
+  return { ...model, materials: [...model.materials, ...own.materials], parts: [...model.parts, ...own.parts.map((part) => ({ ...part, material: part.material + base }))] };
+}
+
+export async function placeGeometryUnder(entries) {
+  const found = [];
+  for (const place of placesOf(entries)) for (const mesh of await geometryOnDisk(place)) found.push({ ...mesh, path: place.path });
+  return found;
+}
+
+export async function nodeModel(path, content = PROJECT.content) {
   const { top, entries } = openedNode(path);
   const props = entries.filter(isProp).map(placedProp).filter((prop) => !codeKindOf(prop.asset));
   const { model, skipped } = mergedModel(top.path.split('/').join('_'), props, modelReader(content));
-  return { name: top.path, model, ground: levelOf(top) ?? 0, props: props.length, skipped };
+  const solid = (await placeGeometryUnder(entries)).filter((mesh) => mesh.solid);
+  return { name: top.path, model: withPlaceGeometry(model, solid), ground: levelOf(top) ?? 0, props: props.length, placeMeshes: solid.length, skipped };
 }
 
 export async function bakeNodes(path, { content = PROJECT.content, out = NODES, log = console.log } = {}) {
@@ -118,18 +133,20 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
   for (const place of placesOf(entries)) {
     const placed = place.children.filter(isProp).map(placedProp), props = placed.filter((prop) => !codeKindOf(prop.asset));
     built.push(...placed.filter((prop) => codeKindOf(prop.asset)));
-    if (!props.length) continue;
-    const { model, skipped: left } = mergedModel(place.path.split('/').join('_'), props, modelOf);
+    const own = (await geometryOnDisk(place)).map((mesh) => ({ ...mesh, path: place.path }));
+    if (!props.length && !own.length) continue;
+    const merged = mergedModel(place.path.split('/').join('_'), props, modelOf), left = merged.skipped, model = withPlaceGeometry(merged.model, own);
     skipped.push(...left);
     if (!model.parts.length) continue;
+    const data = own.length ? await dataOnDisk(place) : {};
     const file = join(out, `${place.path}.glb`);
     mkdirSync(dirname(file), { recursive: true });
     const glb = await glbOf(model, { packed: true, generator: 'studio bake' });
     writeAtomic(file, glb);
     written.set(place.path, posix(relative(dirname(treeFile), file)));
-    lines.push(`  ${place.path}: ${props.length - left.length} props, ${model.parts.length} draws (one per material), ${triangleCount(model)} triangles, ${Math.round(glb.length / 1024)} KB -> ${posix(relative(process.cwd(), file))}`);
+    lines.push(`  ${place.path}: ${props.length - left.length} props, ${own.length ? `${own.length} meshes of its own (${layersOf(own).join(', ')}), ` : ''}${model.parts.length} draws (one per material), ${triangleCount(model)} triangles, ${Math.round(glb.length / 1024)} KB -> ${posix(relative(process.cwd(), file))}`);
     for (const effect of await effectsForPlace(place.path)) {
-      const extra = await bakeGeometry(effect, model, place.path, seedOf(place.path));
+      const extra = await bakeGeometry(effect, model, place.path, seedOf(place.path), data);
       if (!extra) continue;
       const effectFile = join(out, `${place.path}.${effect.f.id}.glb`);
       writeAtomic(effectFile, extra);

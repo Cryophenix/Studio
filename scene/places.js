@@ -1,0 +1,66 @@
+import { isProp, levelOf } from './nodes.js';
+
+const MATERIAL = { colour: '#b4b0a8', roughness: 0.8, metalness: 0 };
+const loadedData = new Map();
+const listeners = new Set();
+
+const isText = (value) => typeof value === 'string' && value.length > 0;
+const isPlain = (value) => value && typeof value === 'object' && !Array.isArray(value);
+
+function meshOf(path, mesh, k) {
+  const fault = (text) => new Error(`the places module: ${path}: mesh ${k} ${text}`);
+  if (!isPlain(mesh)) throw fault('is not { name, layer, material?, solid?, positions, indices, normals?, uvs? }');
+  if (!isText(mesh.name)) throw fault('has no name: the name of its material, which a slot may name');
+  if (!isText(mesh.layer)) throw fault('has no layer: the word effects find it by (floor, walls)');
+  if (mesh.solid !== undefined && typeof mesh.solid !== 'boolean') throw fault('has a solid that is not true or false');
+  if (mesh.material !== undefined && !isPlain(mesh.material)) throw fault('has a material that is not { colour, roughness, metalness }');
+  const positions = Float32Array.from(mesh.positions ?? []);
+  if (!positions.length || positions.length % 3) throw fault('has positions that are not x, y, z threes');
+  const points = positions.length / 3, indices = Uint32Array.from(mesh.indices ?? []);
+  if (!indices.length || indices.length % 3 || indices.some((i) => i >= points)) throw fault('has indices that are not triangles of its points');
+  const normals = mesh.normals ? Float32Array.from(mesh.normals) : null, uvs = mesh.uvs ? Float32Array.from(mesh.uvs) : null;
+  if (normals && normals.length !== positions.length) throw fault('has a normal count unlike its point count');
+  if (uvs && uvs.length !== points * 2) throw fault('has a uv count unlike its point count');
+  return { name: mesh.name, layer: mesh.layer, solid: mesh.solid !== false, material: { ...MATERIAL, ...mesh.material }, positions, normals, indices, uvs };
+}
+
+const askedWith = (entry, read) => [entry.written, { path: entry.path, level: levelOf(entry) ?? 0, read }];
+
+export async function placeGeometryOf(module, entry, read) {
+  if (isProp(entry) || !module.placeGeometry) return [];
+  const given = await module.placeGeometry(...askedWith(entry, read));
+  if (given === null || given === undefined) return [];
+  if (!Array.isArray(given)) throw new Error(`the places module: ${entry.path}: placeGeometry returns a list of meshes, or null`);
+  return given.map((mesh, k) => meshOf(entry.path, mesh, k));
+}
+
+export async function placeDataOf(module, entry, read) {
+  if (isProp(entry) || !module.placeData) return {};
+  const given = await module.placeData(...askedWith(entry, read));
+  if (given === null || given === undefined) return {};
+  if (!isPlain(given)) throw new Error(`the places module: ${entry.path}: placeData returns { <name>: <value> }, or null`);
+  return given;
+}
+
+export const layersOf = (meshes) => [...new Set(meshes.map((mesh) => mesh.layer))];
+export const trianglesOf = (meshes) => meshes.reduce((sum, mesh) => sum + mesh.indices.length / 3, 0);
+
+export function boundsOf(meshes) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const { positions } of meshes) {
+    for (let i = 0; i < positions.length; i++) {
+      const axis = i % 3;
+      if (positions[i] < min[axis]) min[axis] = positions[i];
+      if (positions[i] > max[axis]) max[axis] = positions[i];
+    }
+  }
+  return { min, max };
+}
+
+export function keepPlaceData(byPath) {
+  for (const [path, data] of byPath) loadedData.set(path, data);
+  for (const listener of listeners) listener();
+}
+
+export const placeDataNamed = (name) => [...loadedData].filter(([, data]) => name in data).map(([path, data]) => ({ path, value: data[name] }));
+export const onPlaceData = (listener) => listeners.add(listener);

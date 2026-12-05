@@ -1,4 +1,9 @@
-import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, MeshStandardMaterial } from 'three';
+import * as placeModule from 'virtual:studio-place-geometry';
+import { keepPlaceData, layersOf, placeDataOf, placeGeometryOf, trianglesOf } from './places.js';
+import { placeGeometryGroups } from './fxgeometry.js';
+import { describeSurface } from './surfacechain.js';
+import { projectUrl } from '../shared/project.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { designFile } from '../catalogue/listing.js';
 import { isProp, isolationOf, openScene, placeOf, placedProp, readAsync } from './nodes.js';
@@ -13,6 +18,7 @@ const DEG = Math.PI / 180;
 export const fetchSceneFile = (file) => fetch(designFile(`scenes/${file}`), { cache: 'no-cache' }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
 
 const modelMeshes = async (models) => (await import('../models/placing.js')).modelMeshes(models);
+const dressSlots = async (object, asset) => (await import('../models/slots.js')).dressSlots(object, asset);
 
 export const openSceneFrom = (id, read = fetchSceneFile) => readAsync(openScene(id), read);
 
@@ -78,6 +84,41 @@ export function batched(meshes) {
   return kept;
 }
 
+const readProjectFile = (file) => fetch(projectUrl(file)).then((response) => {
+  if (!response.ok) throw new Error(`${file}: ${response.status} ${response.statusText}`);
+  return response.arrayBuffer();
+}).then((bytes) => new Uint8Array(bytes));
+
+function layerMesh(path, own, materials) {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(own.positions, 3));
+  if (own.uvs) geometry.setAttribute('uv', new BufferAttribute(own.uvs, 2));
+  geometry.setIndex(new BufferAttribute(own.indices, 1));
+  if (own.normals) geometry.setAttribute('normal', new BufferAttribute(own.normals, 3));
+  else geometry.computeVertexNormals();
+  const key = `${own.layer}|${own.name}|${JSON.stringify(own.material)}`;
+  if (!materials.has(key)) {
+    const { colour, roughness, metalness } = own.material;
+    materials.set(key, describeSurface(new MeshStandardMaterial({ name: own.name, color: colour, roughness, metalness }), { layer: own.layer, place: path }));
+  }
+  const mesh = new Mesh(geometry, materials.get(key));
+  mesh.name = `${path}:${own.layer}`;
+  Object.assign(mesh, { castShadow: own.solid, receiveShadow: true });
+  Object.assign(mesh.userData, { node: path, layer: own.layer, solid: own.solid });
+  return mesh;
+}
+
+async function buildPlaceGeometry(place, group, materials) {
+  const own = await placeGeometryOf(placeModule, place, readProjectFile);
+  if (!own.length) return [];
+  const meshes = own.map((mesh) => layerMesh(place.path, mesh, materials)), layers = new Group();
+  layers.name = `${place.path}:layers`;
+  layers.add(...meshes);
+  await dressSlots(layers, '*');
+  group.add(layers, ...(await placeGeometryGroups(place.path, meshes)));
+  return own;
+}
+
 export async function loadPlace(scene, path, { read = fetchSceneFile, batch = false, build = true, meshesOf = modelMeshes } = {}) {
   const isolation = await readAsync(isolationOf(scene, path), read);
   const groups = new Map();
@@ -98,8 +139,11 @@ export async function loadPlace(scene, path, { read = fetchSceneFile, batch = fa
   }
   const repeated = (mesh) => copies.get(mesh.userData.model) > 1;
   if (build) await inSlices(preparingWaterTexture());
+  const materials = new Map(), geometry = new Map(), data = new Map();
   await Promise.all(isolation.places.map(async (place) => {
     const group = groupOf(place), props = place.children.filter(isProp).map((entry) => ({ ...placedProp(entry), copy: copyOf.get(entry.path) }));
+    data.set(place.path, await placeDataOf(placeModule, place, readProjectFile));
+    if (build) geometry.set(place.path, await buildPlaceGeometry(place, group, materials));
     if (!build || !props.length) return;
     const fromSource = props.filter((prop) => codeKindOf(prop.asset));
     const meshes = await meshesOf(placementsOf(props.filter((prop) => !codeKindOf(prop.asset))));
@@ -107,5 +151,7 @@ export async function loadPlace(scene, path, { read = fetchSceneFile, batch = fa
     if (fromSource.length) group.add(...fromSource.map(codeObject));
   }));
   root.updateMatrixWorld(true);
-  return { root, groups, isolation, place: placeOf(scene, isolation) };
+  keepPlaceData(data);
+  const own = [...geometry.values()].flat();
+  return { root, groups, isolation, place: placeOf(scene, isolation), geometry: { places: [...geometry.values()].filter((meshes) => meshes.length).length, meshes: own.length, triangles: trianglesOf(own), layers: layersOf(own) } };
 }

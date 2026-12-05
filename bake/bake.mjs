@@ -5,13 +5,15 @@ import { sweepAside } from '../tools/atomic.mjs';
 import { fileURLToPath } from 'node:url';
 import { bakeLevels } from './levels.mjs';
 import { compressTextures } from './compressed.mjs';
+import { bakePlaceEffects } from './places.mjs';
 import { flag, readCommand } from '../tools/cli.mjs';
 
 export async function bakeAll(log = console.log, { force = false } = {}) {
   if (existsSync(PROJECT.baked)) sweepAside(PROJECT.baked);
   const levels = await bakeLevels(log, { force });
+  const places = await bakePlaceEffects(log, { force });
   const textures = await compressTextures(log);
-  return { failures: [...levels.failures, ...(textures.failures ?? [])], remade: levels.remade, said: [levels.said, textures.said].filter(Boolean).join('; ') };
+  return { failures: [...levels.failures, ...places.failures, ...(textures.failures ?? [])], remade: [...levels.remade, ...places.grown], said: [levels.said, places.said, textures.said].filter(Boolean).join('; ') };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

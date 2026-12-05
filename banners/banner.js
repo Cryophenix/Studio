@@ -16,7 +16,7 @@ const FACE_LIFT = 0.0045;
 export const bannerDesign = (name, designs = DESIGNS) => {
   if (name && typeof name === 'object') return name;
   const design = designs[name];
-  if (!design) throw new Error(`no banner design ${name}: one of ${Object.keys(DESIGNS).join(', ')}`);
+  if (!design) throw new Error(`no banner design ${name}: one of ${Object.keys(designs).join(', ')}`);
   return design;
 };
 
@@ -149,11 +149,11 @@ function built(name, box, q) {
 
 export const makeBanner = (name, box, q) => built(name, box, q).geo;
 
-export function bannerFace(name, box, picture = null) {
-  const design = bannerDesign(name), all = faces(design);
+export function bannerFace(name, box, picture = null, designs = DESIGNS) {
+  const design = bannerDesign(name, designs), all = faces(design);
   const pictured = picture ? all.map((face) => ({ ...face, emblem: { image: picture } })) : all.filter((face) => face.emblem?.image);
   if (!pictured.length) return null;
-  const { surface: S, origin } = built(name, box, 0), face = pictureFace(S, { columns: columnsOf(design, QUALITY[0]), rows: QUALITY[0].rows });
+  const { surface: S, origin } = built(design, box, 0), face = pictureFace(S, { columns: columnsOf(design, QUALITY[0]), rows: QUALITY[0].rows });
   return {
     points: face.points.map((row) => row.map((p) => p.map((v, i) => v + origin[i]))),
     normals: face.normals,
