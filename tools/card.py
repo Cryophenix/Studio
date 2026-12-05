@@ -40,7 +40,7 @@ def split(path):
 
 
 def write(path, front, body):
-    path.write_text('---\n' + '\n'.join(front) + '\n---\n' + body.rstrip() + '\n', encoding='utf-8')
+    path.write_text('---\n' + '\n'.join(front) + '\n---\n' + body.rstrip() + '\n', encoding='utf-8', newline='\n')
 
 
 def with_log(body, text):

@@ -1,0 +1,5 @@
+{
+  "overrides": [
+    { "families": ["street/sign"], "onScreen": { "hiddenBelow": 3 } }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "status": "made",
+  "maker": "signposts",
+  "label": "Wooden signpost",
+  "family": "street/sign",
+  "notes": "A post with painted boards, built from boxes by the sample's maker: ~one board (default) or ~two.",
+  "size": [1.9, 0.2, 2.15],
+  "review": "created"
+}

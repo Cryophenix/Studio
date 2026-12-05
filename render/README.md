@@ -4,7 +4,7 @@ One registry of everything the pages draw, the drawing switches that pick from i
 
 - `features/<id>.json`: the features drawn by default (sun, sky, fog, shadows, textures, relief, glass, panes, water, props, levels, compressed-textures, looks, crystals, smoothing, tone, grass).
 - `../scene/fx/<id>.json` and `.js`: the effects, off by default; adding one is dropping its two files there.
-- `features.js`: the one reader of the feature notes and profiles, for the browser, the bake and the tools.
+- `features.js`: the one reader of the feature notes and profiles, the Studio's and the project's (`effects`, `features`, `profiles` in `studio.config.mjs`, `lab/README.md`), for the browser, the bake and the tools; `NOTE_PROBLEMS` is what `verify` and `studio fx list` report.
 - `registry.js`: the features at work on a page; `adoptEffect` adds a lab's effect at run time as a feature on trial (the lab page, `lab/README.md`); `kit.js`: the helpers every effect shares.
 - `gpumemory.js`: counts the graphics memory the page holds (textures, buffers, render buffers, the window), naming the code that made each; `perf` prints it and the scene page's guard reads it.
 - `glass-probes` captures one cube face a frame, only after the scene's meshes have stayed the same for `quiet` seconds; a dome's glass uses its capture once all six faces are drawn.
@@ -35,7 +35,9 @@ One registry of everything the pages draw, the drawing switches that pick from i
 - The steps `copy` and `see-through` sit inside the scene's draw: one copy of the picture drawn so far is taken before the first see-through thing that reads it (the grown crystals), never a second drawing of the scene. In the plain picture the copy is the screen itself and is turned back into light in the crystal's shader, so highlights brighter than the screen are clipped there.
 - Crystal pools lie on the floor height the bake gives each crystal (`floor`) and multiply the floor's light by the crystal's colour; a crystal without a floor gets no pool.
 - A page names its own profile in `<meta name="profile">`; `?profile=` overrides it (props: `studio`). A feature noted `"page": true` is a page's own light: never on by default, left out of `all` and of group words.
-- A feature note with `swap` draws one material picture in place of another in `scene/materials.js`; no feature uses it now.
+- Surface slots (`slots.js`): `<content>/slots.json`, `{ "<slot>": { "parts": ["<ASSET_ID or *>/<material or node name, or *>"], "set"?: "<material set>" } }`, names parts of models as slots and gives each its default material set (`<content>/materials/<set>.json` and `.png`, as region looks read them); a part with a set is drawn with it, world-tiled.
+- A swap is a feature note with `swap: { "<slot>": { "to": "<set>", "tile"?: metres } }` and `"live": false`: drawn (by default, a profile or `fx`), it draws its slots with its set; of several drawn, the last by `order` wins. `verify` checks the slots, the sets and the swaps.
+- A project's own drawing (a terrain module) gives its materials slots with `dressSlots(object, '*')` of `models/slots.js`; a surface effect acts on slots alone with `slots` in its note.
 - A feature noted `"trial": true` is wired but not yet chosen: off by default, left out of `all`, group words, profiles and `--fx-alone` unless named, listed under "On trial" in the Effects panel.
 - Snow caps, icicles and drifts are seeded from each ledge's own position, so a change in one court moves none elsewhere.
 - `guard.js`, `guard.json`: the shared watch on frames timed by the graphics card, graphics memory and the 10-minute rule; the game imports it and `pace.js` (with `.d.ts` beside them); `live/guard.js` is only the scene page's profile step-down and banner. The arena, both portrait labs and the perf page's measuring draws go through the pace.

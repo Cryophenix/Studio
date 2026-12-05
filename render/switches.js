@@ -90,7 +90,7 @@ function resolveSwitches({ search = '', hash = '', page = PLAIN, profiles = PROF
   const query = new URLSearchParams(search), local = afterAmpersand(hash);
   const profile = local.get(PROFILE) ?? query.get(PROFILE) ?? page;
   const chosen = profiles[profile] ?? (profile === PLAIN ? { switches: {} } : null);
-  if (!chosen) throw new Error(`no rendering profile "${profile}": ${Object.keys(profiles).sort().join(', ') || 'none found'} (studio/render/profiles)`);
+  if (!chosen) throw new Error(`no rendering profile "${profile}": ${Object.keys(profiles).sort().join(', ') || 'none found'} (studio/render/profiles and the project's profiles)`);
   const problems = checkProfile(profile, chosen);
   if (problems.length) throw new Error(`rendering profile ${problems.join('; ')}`);
   const values = structuredClone(DEFAULTS), from = Object.fromEntries(SWITCHES.map((spec) => [spec.name, 'default']));

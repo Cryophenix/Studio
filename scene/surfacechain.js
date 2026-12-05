@@ -134,6 +134,7 @@ function partsOf(chain) {
   if (facts.painted) return { facts, parts };
   for (const effect of effects) {
     if (effect.applies && !effect.applies.test(name)) continue;
+    if (effect.slots && !effect.slots.includes(facts.slot)) continue;
     const key = effect.key(facts);
     if (key !== null) parts.push({ effect, key, acts: true });
     else if (effect.show) parts.push({ effect, key: 'dim', acts: false });

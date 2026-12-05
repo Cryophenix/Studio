@@ -13,8 +13,9 @@ const THICK = 0.012;
 const FINIAL = 0.055;
 const FACE_LIFT = 0.0045;
 
-export const bannerDesign = (name) => {
-  const design = DESIGNS[name];
+export const bannerDesign = (name, designs = DESIGNS) => {
+  if (name && typeof name === 'object') return name;
+  const design = designs[name];
   if (!design) throw new Error(`no banner design ${name}: one of ${Object.keys(DESIGNS).join(', ')}`);
   return design;
 };

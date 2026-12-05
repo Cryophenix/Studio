@@ -4,13 +4,15 @@ One record per asset, `<content>/catalogue/<ID>.json` (`content` in `studio.conf
 
 ## Fields
 
-- `status`: `stand-in` (default: drawn as a grey box of `size`), `wanted` (a stand-in tagged as wanted on the props page), `model` (drawn from its GLB; needs `model.size`), `made` (built in code by a maker of `bake/made/` at bake time; needs `size`), `code` (built by the prop source; the record only adds `label`, `family`, `notes`, `review`, `view`).
+- `status`: `stand-in` (default: drawn as a grey box of `size`), `wanted` (a stand-in tagged as wanted on the props page), `model` (drawn from its GLB; needs `model.size`), `made` (built in code at bake time by the maker `maker` names; needs `size`), `code` (built by the prop source; the record only adds `label`, `family`, `notes`, `review`, `view`).
+- `maker`: for `status: made` only, and needed there: the file name without `.js` of its maker module, in the project's `makers` folder or `bake/made/` (one name in both is refused).
 - `view`: `{ yaw, pitch, distance?, target? }` in degrees and metres, the asset's own camera on the props page (Own); the distance and point looked at default to the fitted front view.
 - `variant`: `{ of: "<ID>", swap: { "<part>": "<ID>/<part>" }, colour: { "<part>": "#rrggbb" } }`: drawn as the model of `of` with those parts swapped for another asset's parts (placed as in that asset) and recoloured; a part is named by its material or node name, case ignored, like `look`. Written by `studio props variant` or the page's Save variant, with `status: model` and the sizes of `of`; it has no file and no levels of its own.
 - `label`: the name shown on the props page and in sheets (default the id).
 - `family`: where it sits in the props page's tree, lower-case words joined by `/` such as `furniture/table` (default `unsorted`); `people/...` and `nature/animal/...` are painted.
 - `notes`: free words shown with the asset.
 - `size`: `[length, depth, height]` in metres, the box it must fill: the stand-in's box, the room `intake` scales a model into, the box `made` makers build in.
+- `ground`: `"water"` draws the asset on a sheet of the Studio's water on the props page and in `prop-shot`.
 - `scaleTo`: `"size"` draws the model scaled evenly so its height is the height of `size`, for a model kept at another height that the game scales when it places it; done when the model loads (`models/model.js` `fitted` in a page, `bake/nodes.mjs` for the node GLBs), so the props page, `prop-shot`, `prop-pictures`, scenes and `bake <node path>` all draw it so, and a scene prop's `scale` multiplies the scaled model. Absent, the model is drawn as delivered.
 - `review`: `created` (default), `pending` or `accepted`, set by `props-pass`.
 - `look`: one word for every part (`ice`, `glass`, `bronze`, `foliage`, `blossom`, `cloth`, `crystal`, `flame`, `glow`, the materials of `models/looks.js`; or `painted`: drawn with its own textures, no regions), or `{ "<material or node name>": word, "*": word }` per part, matched without case, material name first; `ice` also keeps the bake from reordering its triangles.
@@ -24,6 +26,7 @@ One record per asset, `<content>/catalogue/<ID>.json` (`content` in `studio.conf
 - `model.fit`: `{ height }`: `intake` scales the model to this height in metres instead of into `size`.
 - `model.turn`: degrees `intake` turns the model about the vertical before fitting; given, `intake` no longer tries `+Z`.
 - `model.tripo`: the Tripo model id, written by `intake --tripo`.
+- `model.tops`: the flat surfaces things can stand on, each `[x0, z0, x1, z1, height]` in the model's own metres (plan box on its x and z, height on its y), written by a project tool that measures the baked model; read for the project, the Studio draws nothing from it.
 - `model.crystals`: crystals grown on the model, each `{ recipe, seed, tint?, at: [x, y, z], turn?, height }` (recipes in `crystals/recipes.json`).
 
 ## The prop source
@@ -36,6 +39,14 @@ A project whose props are built in code names one module as `props` in `studio.c
 - `sourceFile(kind)` (optional, async): the file shown as the asset's source.
 - A seeded kind is shown at seed 1 and the eight after it; a scene prop of that asset takes `seed`.
 - What applies to files only is skipped with one line: levels of detail (`bake`), the merged node GLBs (`bake <node path>` keeps their nodes in the tree file), `regions`.
+
+## Makers
+
+A maker builds a `made` asset at bake time, in Node, into a GLB with levels of detail (`bake/made/lanterns.js`, `banners.js`; a project's in its `makers` folder, the sample's `sample/makers/signposts.js`). It may import Studio and project code; other modules of the folder are its helpers. When to take a maker or the prop source: the main README.
+
+- `defaultPiece(id, size)`: the piece drawn for the asset's id, `<ID>~<variant>`.
+- `pieceLevels(piece)`: for `<ID>~<variant>` (the default piece or one a scene places), `{ levels: [{ position, normal, index, groups: [{ material, start, count }], grain?, occlusion? }...], errors, regions: { <material>: <region word or { material, colour?, ... }> }, ownLight? }`, the finest level first, `errors` per level against the model's diagonal.
+- The bake writes each piece as `model.<piece>.glb` in `<out>/baked/`, listed under the piece and, for the default, under the asset's id; it remakes a piece when the maker's code or what it imports changes.
 
 ## Proposals
 

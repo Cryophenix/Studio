@@ -15,7 +15,7 @@ export function propsUnder(path, content = PROJECT.content) {
     }
     const placed = placedProp(entry);
     const plan = footprint(entry, size);
-    props.push({ path: entry.path, asset: entry.written.asset, placed, plan, low: placed.level, high: placed.level + size[2] * placed.scale, entry });
+    props.push({ path: entry.path, asset: entry.written.asset, placed, plan, low: placed.level, high: placed.level + size[2] * placed.scale[2], entry });
   }
   const places = entries.filter((entry) => !isProp(entry) && entry !== top && entry.written.box);
   return { top, level: levelOf(top), box: boxOf(top), props, places, skipped };

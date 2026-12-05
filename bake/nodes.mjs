@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { PROJECT } from '../config.mjs';
@@ -8,12 +8,21 @@ import { glbOf, modelBounds, placed, readModel, triangleCount } from '../export/
 import { assetAt } from '../catalogue/files.mjs';
 import { onDisk, sceneIds, sceneText } from '../scene/disk.mjs';
 import { codeKindOf } from '../catalogue/source.mjs';
+import { modelOf } from '../catalogue/files.mjs';
+import { assetIdOf } from '../catalogue/piece.js';
+import { bakeGeometry, effectsForPlace, seedOf } from './geometry.mjs';
 import { SCENE_FORMAT, cleanPath, isProp, levelOf, nodeAt, openScene, placedProp, placesOf, sceneIdOf, subtree } from '../scene/nodes.js';
 
 export const NODES = join(PROJECT.out, 'nodes');
 const UP = new Vector3(0, 1, 0);
 const DEG = Math.PI / 180;
 const posix = (path) => path.split(sep).join('/');
+
+function madeFile(id) {
+  const listing = join(PROJECT.baked, 'models.json');
+  const entry = existsSync(listing) ? JSON.parse(readFileSync(listing, 'utf8')).models?.[id] : null;
+  return entry?.piece ? join(PROJECT.baked, entry.file) : null;
+}
 
 export function fittedModel(model, asset) {
   const { min, max } = modelBounds(model), factor = asset?.drawnScale(max[1] - min[1]) ?? 1;
@@ -26,9 +35,9 @@ export function modelReader(content) {
   const read = new Map();
   return (id) => {
     if (!read.has(id)) {
-      const file = [join(content, 'assets', `${id}.glb`), join(PROJECT.mainContent, 'assets', `${id}.glb`)].find(existsSync);
+      const { file, pointer } = modelOf({ content, mainContent: PROJECT.mainContent }, assetIdOf(id)), made = file ? null : madeFile(id);
       try {
-        read.set(id, file ? { model: fittedModel(readModel(file), assetAt(content, id)) } : { why: 'no model file' });
+        read.set(id, file ? { model: fittedModel(readModel(file), assetAt(content, assetIdOf(id))) } : made ? { model: readModel(made) } : { why: pointer ? 'its model is a Git LFS pointer, not fetched' : 'no model file, nor a made piece in the bake' });
       } catch (error) {
         read.set(id, { why: error.message.replace(/^\S+ /, '') });
       }
@@ -39,8 +48,8 @@ export function modelReader(content) {
 
 const hashed = (value) => JSON.stringify(value, (key, inner) => (inner instanceof Uint8Array ? createHash('sha1').update(inner).digest('hex') : inner));
 
-function placedMatrix({ at: [x, y], level, turn, scale }) {
-  return new Matrix4().compose(new Vector3(x, level ?? 0, y), new Quaternion().setFromAxisAngle(UP, -turn * DEG), new Vector3(scale, scale, scale));
+function placedMatrix({ at: [x, y], level, turn, scale: [length, depth, height] }) {
+  return new Matrix4().compose(new Vector3(x, level ?? 0, y), new Quaternion().setFromAxisAngle(UP, -turn * DEG), new Vector3(length, height, depth));
 }
 
 function joined(parts) {
@@ -105,7 +114,7 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
   if (scene.problems.length) throw new Error(`the scene ${scene.id} has problems: ${scene.problems.join('; ')} (studio scene check)`);
   const modelOf = modelReader(content);
   const treeFile = join(out, `${wanted}.tree.json`);
-  const written = new Map(), lines = [], skipped = [], built = [];
+  const written = new Map(), effectsOf = new Map(), lines = [], skipped = [], built = [];
   for (const place of placesOf(entries)) {
     const placed = place.children.filter(isProp).map(placedProp), props = placed.filter((prop) => !codeKindOf(prop.asset));
     built.push(...placed.filter((prop) => codeKindOf(prop.asset)));
@@ -119,10 +128,18 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
     writeAtomic(file, glb);
     written.set(place.path, posix(relative(dirname(treeFile), file)));
     lines.push(`  ${place.path}: ${props.length - left.length} props, ${model.parts.length} draws (one per material), ${triangleCount(model)} triangles, ${Math.round(glb.length / 1024)} KB -> ${posix(relative(process.cwd(), file))}`);
+    for (const effect of await effectsForPlace(place.path)) {
+      const extra = await bakeGeometry(effect, model, place.path, seedOf(place.path));
+      if (!extra) continue;
+      const effectFile = join(out, `${place.path}.${effect.f.id}.glb`);
+      writeAtomic(effectFile, extra);
+      effectsOf.set(place.path, { ...effectsOf.get(place.path), [effect.f.id]: posix(relative(dirname(treeFile), effectFile)) });
+      lines.push(`    ${effect.f.id}: ${Math.round(extra.length / 1024)} KB -> ${posix(relative(process.cwd(), effectFile))}`);
+    }
   }
   const nodes = entries.map((entry) => {
     const { file: _file, id: nodeId, name, kind, parent, ...kept } = entry.written;
-    return { id: nodeId, ...(name !== undefined && { name }), kind, ...(entry !== top && { parent }), ...kept, ...(written.has(entry.path) && { glb: written.get(entry.path) }) };
+    return { id: nodeId, ...(name !== undefined && { name }), kind, ...(entry !== top && { parent }), ...kept, ...(written.has(entry.path) && { glb: written.get(entry.path) }), ...(effectsOf.has(entry.path) && { effects: effectsOf.get(entry.path) }) };
   });
   mkdirSync(dirname(treeFile), { recursive: true });
   writeAtomic(treeFile, sceneText({ format: SCENE_FORMAT, nodes }));

@@ -2,7 +2,7 @@
   "format": "scene/2",
   "nodes": [
     {"id":"yard","name":"Yard","kind":"scene","box":[0,0,12,10],"note":"A small walled yard: a court with a table, two chairs, a lamp and a traveller, and a store corner with a crate, a bucket and a pine, from the sample props"},
-    {"id":"court","name":"Court","kind":"area","parent":"yard","box":[0,3,9.5,10],"sees":["yard/store"]},
+    {"id":"court","name":"Court","kind":"area","parent":"yard","box":[0,3,9.5,10],"open":1.5,"sees":["yard/store"]},
     {"id":"store","name":"Store","kind":"area","parent":"yard","box":[9.5,0,12,10],"file":"yard/store.json"},
     {"id":"wall-stone-1","kind":"prop","parent":"yard","asset":"WALL_STONE","at":[1,0.2]},
     {"id":"wall-stone-2","kind":"prop","parent":"yard","asset":"WALL_STONE","at":[3,0.2]},
@@ -14,6 +14,8 @@
     {"id":"lamp-street-1","kind":"prop","parent":"yard/court","asset":"LAMP_STREET","at":[2,7]},
     {"id":"character-adventurer-1","kind":"prop","parent":"yard/court","asset":"CHARACTER_ADVENTURER","at":[8.6,6.4],"turn":180},
     {"id":"weather-vane-1","kind":"prop","parent":"yard/court","asset":"WEATHER_VANE","at":[1.2,9]},
+    {"id":"signpost-wood-1","kind":"prop","parent":"yard/court","asset":"SIGNPOST_WOOD","at":[4,9.2],"scale":[0.8,1,1.1]},
+    {"id":"signpost-wood-2","kind":"prop","parent":"yard/court","asset":"SIGNPOST_WOOD~two","at":[1,5.5],"turn":90},
     {"id":"crate-stack-1","kind":"prop","parent":"yard/court","asset":"CRATE_STACK","at":[8.6,8.8],"seed":7}
   ]
 }
