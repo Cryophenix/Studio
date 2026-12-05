@@ -27,6 +27,7 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - `turn`: a prop's turn in degrees.
 - `scale`: a prop's size factor, one number, or three along the asset's own `[length, depth, height]` (its catalogue `size` order), applied before the turn.
 - `open`: on a place, the metres of ground beyond its box, inside its parent's box, that its isolation draws: a room that opens to the outside keeps its pad of ground around it when loaded alone.
+- `stand`: on a place, the plan point `[x, y]` where the character pages stand a character (below); it must be inside the place's box (`scene check`).
 - `file`: a place whose subtree lives in a file of its own, named from this file's folder (`yard/store.json`).
 - `note`: one plain line of what the place is.
 - `terrain`, `light`: scene-wide, on the root node only.
@@ -36,7 +37,7 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 
 - A node's path is its parent's path, `/`, its id: `yard/court/table-pedestal-1`. Pages take it as `?node=`, tools as a word.
 - Every Studio page reads `?node=` and `?camera=` through `address.js` (`askedNode`, `placeAddress`: the place, where a character stands in it, the camera asked) and, on a page, `addressed.js` (`openAddressedPlace`, `placeStage`: the place loaded alone, moved so its stand point is the page's origin). `live/` walks the place; `props/` lists its assets; `lab/` draws it in place of the test scene, seen from `?camera=` or the place's first camera; the character and motion pages (`model-lab/`, `rig-bench/`, `rig-bench/live/`, `motion-bench/`, `motion/graph/`, `posing/`) put it around the character through `stage()` and `placeView()` of `rig-bench/stage.js`, and `?camera=` replaces their own framing (not on `posing/`, whose camera follows the video).
-- A character stands where the place's first own camera looks at its ground, kept 1 m (at most a quarter of the box) inside the place's box, else at the box's centre, on the place's level.
+- A character stands on the place's `stand` point when it names one, else on the spot nearest the box's centre, on a 0.25 m grid kept 1 m (at most a quarter of the box) inside the box, that is 0.4 m clear of every prop's footprint under the place (`standPoint` in `address.js`; a code-built prop counts as a point), else at the centre; always on the place's level.
 - A sub-file reads like a scene file whose top node has no parent and the pointing node's id; the others name full paths. The pointing node keeps `kind` and should keep `box`, so a map and an isolation know the place without reading the file; a field set in both must agree.
 - A prop node may carry more fields (such as `feature`); they are handed on as they are to the project's terrain module.
 - Isolating a node loads the node, every node under it, and the nodes it `sees` with every node under them; it reads only the sub-files on that way and builds only their props. The root's isolation is the whole scene.

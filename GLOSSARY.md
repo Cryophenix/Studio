@@ -37,6 +37,7 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Node path** | The chain of ids from a scene's root to a node, the address every page and tool takes. | `yard/court`, `?node=` |
 | **Sub-file** | A file holding one place's subtree, named by that place's `file`, loadable alone. | `<content>/scenes/<scene>/...` |
 | **Sees** | The places seen from a place; isolating it loads them too. | `sees` |
+| **Stand point** | Where a character page stands its character in a place: the place's `stand`, else the free spot nearest the place's centre. | `stand`, `standPoint` in `scene/address.js` |
 | **Isolation** | What the node loader loads for a path: the node, everything under it, the places it sees and everything under them. | `isolationOf` in `scene/nodes.js` |
 | **Tree file** | The node tree `bake <path>` writes beside the merged GLBs, each place naming its GLB, for a game's own loader. | `<out>/nodes/<path>.tree.json` |
 | **Camera** | A saved eye: where, how high, which way, one line of what it shows, attached to a place by its node path. | `<content>/views/<scene>.json` |
