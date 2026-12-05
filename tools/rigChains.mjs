@@ -9,7 +9,7 @@ import { flag, readCommand } from './cli.mjs';
 const RIG_CHAINS = {
   name: 'rig chains',
   usage: `usage: node tools/rigChains.mjs <character.glb> --spec <chains.json> --out <file.glb>
-  adds tail, hair, coat and sleeve chains (extra bones) to a character on the Studio skeleton, from a short JSON (rig/README.md), then runs rig check on the result`,
+  adds tail, hair, coat and sleeve chains (extra bones) to a character on the Studio skeleton, from a short JSON (its keys are read in rig/chains/chains.js), then runs rig check on the result`,
   flags: [
     flag('--spec <chains.json>', 'which parts get which chains'),
     flag('--out <file.glb>', 'where the character is written'),

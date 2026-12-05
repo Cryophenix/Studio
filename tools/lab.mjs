@@ -6,7 +6,7 @@ const LAB = {
   name: 'lab',
   usage: `usage: node tools/lab.mjs new <name> [--topic "<words>"]
        node tools/lab.mjs list [--json]
-  new: an isolated look lab in <content>/labs/<name>/: the brief, the effects contract, an example effect, its page's address (lab/README.md)
+  new: an isolated look lab in <content>/labs/<name>/: the brief, the effects contract, an example effect, its page's address (contract in lab/contract.md)
   list: every lab, its effects and kept parameter sets`,
   flags: [flag('--topic <words>', 'new: what the lab is for, written into the brief ("frost and snow on stone")'), flag('--json', 'list: as JSON')],
   check: (options) => {

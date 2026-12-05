@@ -5,8 +5,8 @@ import { exportUe } from '../export/ue/unreal.mjs';
 const EXPORT_UE = {
   name: 'export ue',
   usage: `usage: node studio/bin/studio.mjs export ue <model.glb | builder.mjs>... --out <folder> [--flat <m>] [--json] [-- <words for the builder>]
-  one GLB per input that Unreal imports cleanly (rules in studio/export/README.md), and its <name>.json beside it;
-  a builder is a project module whose default export builds a three.js object (interface in studio/export/README.md)`,
+  one GLB per input that Unreal imports cleanly (rules in the Studio's README.md, What a game reads), and its <name>.json beside it;
+  a builder is a project module whose default export builds a three.js object (interface in the same section)`,
   flags: [
     flag('--out <folder>', 'where the GLBs and their JSON go'),
     flag('--flat <m>', 'drops triangles less high than this over their longest side', { default: '0.000001', as: numberAs('takes metres, 0 or more', (n) => n >= 0) }),

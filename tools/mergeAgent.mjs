@@ -7,12 +7,11 @@ import { studioOf } from './checkouts.mjs';
 const MERGE_AGENT = {
   name: 'merge-agent',
   usage: `usage: studio merge-agent <branch> [flags]
-  merges an agent's branch without committing, brings studio/ to the Studio version the merge names when the Studio is a submodule,
+  stages an agent's branch as one squashed change, brings studio/ to the Studio version it names when the Studio is a submodule,
   then verifies it; stops on a conflict with the files listed.
-  When clean, the merge stays staged: git commit to keep it, git merge --abort to drop it.`,
+  When clean, the change stays staged: git commit with a message naming the work to keep it, git reset --merge to drop it.`,
   flags: [
-    flag('--no-verify', 'merges and stages only; run studio verify once after a batch of merges'),
-    flag('--squash', 'stages the branch as one change instead of a merge: git commit with a message naming the work, git reset --merge to drop it'),
+    flag('--no-verify', 'stages only; run studio verify once after a batch of merges'),
   ],
   check: (options) => {
     if (options.args.length !== 1) throw new Error('give one branch');
@@ -20,8 +19,8 @@ const MERGE_AGENT = {
   },
 };
 
-const { args: [branch], noVerify, squash } = readCommand(MERGE_AGENT);
-const drop = squash ? 'git reset --merge' : 'git merge --abort';
+const { args: [branch], noVerify } = readCommand(MERGE_AGENT);
+const drop = 'git reset --merge';
 const ROOT = PROJECT.root;
 
 const git = (...parts) => spawnSync('git', parts, { cwd: ROOT, encoding: 'utf8' });
@@ -32,7 +31,7 @@ if (dirty) {
   process.exit(1);
 }
 
-const merge = squash ? git('merge', '--squash', branch) : git('merge', '--no-ff', '--no-commit', branch);
+const merge = git('merge', '--squash', branch);
 const conflicts = git('diff', '--name-only', '--diff-filter=U').stdout.trim();
 if (conflicts) {
   console.log(`CONFLICT merging ${branch}:\n${conflicts}\nresolve, then git commit; or ${drop}`);

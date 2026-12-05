@@ -20,7 +20,7 @@ export const sorted = (object) => Object.fromEntries(Object.entries(object).sort
 
 export function readData(folders, file) {
   const path = join(folders.sound, file);
-  if (!existsSync(path)) throw new Error(`no ${path}: the format is in the Studio's tools/README.md, section Sounds`);
+  if (!existsSync(path)) throw new Error(`no ${path}: the formats are read in the Studio's intake/audio/`);
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 

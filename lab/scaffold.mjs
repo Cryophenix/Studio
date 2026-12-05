@@ -3,18 +3,10 @@ import { join } from 'node:path';
 import { STUDIO } from '../config.mjs';
 
 const HERE = join(STUDIO, 'lab');
-const CONTRACT_HEADING = '## The effects contract';
 const EXAMPLE = 'example-tint';
 export const LAB_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 export const labsOf = (paths) => join(paths.content, 'labs');
-
-export function contractText() {
-  const text = readFileSync(join(HERE, 'README.md'), 'utf8');
-  const start = text.indexOf(CONTRACT_HEADING);
-  const end = text.indexOf('\n## ', start + CONTRACT_HEADING.length);
-  return `# The effects contract\n${text.slice(start + CONTRACT_HEADING.length, end < 0 ? undefined : end).trimEnd()}\n`;
-}
 
 export function newLab(paths, name, { topic = 'the look named in the folder name' } = {}) {
   if (!LAB_NAME.test(name)) throw new Error(`a lab's name is lower-case letters, digits and dashes: "${name}"`);
@@ -23,8 +15,7 @@ export function newLab(paths, name, { topic = 'the look named in the folder name
   for (const part of ['effects', 'sets', 'reference']) mkdirSync(join(folder, part), { recursive: true });
   const brief = readFileSync(join(HERE, 'brief.md'), 'utf8').replaceAll('{{name}}', name).replaceAll('{{topic}}', topic);
   writeFileSync(join(folder, 'BRIEF.md'), brief);
-  writeFileSync(join(folder, 'CONTRACT.md'), contractText());
-  writeFileSync(join(folder, 'README.md'), `# Lab ${name}\n\nThe page: \`/studio/lab/?lab=${name}\` on the dev server. The brief: \`BRIEF.md\`; the contract: \`CONTRACT.md\`.\n`);
+  copyFileSync(join(HERE, 'contract.md'), join(folder, 'CONTRACT.md'));
   for (const ending of ['.js', '.json']) copyFileSync(join(HERE, 'example', `${EXAMPLE}${ending}`), join(folder, 'effects', `${EXAMPLE}${ending}`));
   return folder;
 }

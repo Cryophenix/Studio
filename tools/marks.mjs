@@ -6,7 +6,7 @@ import { flag, readCommand } from './cli.mjs';
 const MARKS = {
   name: 'marks',
   usage: `usage: node tools/marks.mjs <clips.glb> [flags]
-  measures every clip of a glb on the Studio skeleton and writes <clip>.marks.json beside the glb (format in motion/README.md)`,
+  measures every clip of a glb on the Studio skeleton and writes <clip>.marks.json beside the glb (studio-marks/1, written by motion/marks/marks.js)`,
   flags: [
     flag('--clip <name>', 'measures only this clip'),
     flag('--out <folder>', 'writes the marks files there instead', { as: resolve }),

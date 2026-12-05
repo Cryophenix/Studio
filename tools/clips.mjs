@@ -34,7 +34,7 @@ const COMMANDS = {
   list: {
     name: 'clips list',
     usage: `usage: node tools/clips.mjs list <clips.glb>... [--json]
-  every clip of the files on the Studio skeleton, one line each, from its marks (motion/README.md)`,
+  every clip of the files on the Studio skeleton, one line each, from its marks (motion/marks/marks.js)`,
     flags: [flag('--json', 'prints the rows as JSON')],
     check: filesNeeded,
   },

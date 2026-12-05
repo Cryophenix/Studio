@@ -62,7 +62,7 @@ const VERBS = [
   { verb: 'pbr', tool: node('tools/pbr.mjs'), help: 'build | set | tint | audit: material maps from a colour picture or a CC0 set, and their audit' },
   { verb: 'audio', tool: node('tools/audio.mjs'), help: 'search | music | voice | effects | add | edit | keep | process | loop | synth | check: sounds into the content folder and its manifest' },
   { verb: 'worktree-ready', tool: node('tools/worktreeReady.mjs'), help: 'brings an agent worktree up to a ref' },
-  { verb: 'merge-agent', tool: node('tools/mergeAgent.mjs'), help: "merges an agent's branch without committing and verifies" },
+  { verb: 'merge-agent', tool: node('tools/mergeAgent.mjs'), help: "stages an agent's branch as one squashed change and verifies" },
   { verb: 'board', tool: python('tools/board.py'), args: boardArgs, help: 'rebuilds the board page from the cards' },
   { verb: 'card', tool: python('tools/card.py'), args: cardArgs, help: 'new "<title>" --status <s> | log <n> "<text>" | status <n> <s>' },
   { verb: 'wiki', tool: python('tools/wiki.py'), args: wikiArgs, help: "writes the wiki's gathered pages and checks every page" },

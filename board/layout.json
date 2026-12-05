@@ -7,6 +7,7 @@
   "required": ["status"],
   "finished": ["done", "decided"],
   "tags": ["track"],
+  "folders": {"done": "done", "later": "later"},
   "sections": [
     {"title": "For your eyes", "match": {"status": ["eyes"]}, "empty": "- nothing"},
     {"title": "Decided for you", "match": {"status": ["decided"]}, "empty": "- nothing"},

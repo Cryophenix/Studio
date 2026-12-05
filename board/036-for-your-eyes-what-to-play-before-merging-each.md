@@ -4,7 +4,7 @@ status: eyes
 track: projects
 ---
 One line per project: what to open or play before merging its `studio` branch. Each branch is pushed, its submodule is on the Studio's final commit (bb5d7cc), and `verify` is green there. The before and after pictures of each are kept on the build machine under `.local/evidence/<project>/` (a contact sheet and one line per picture).
-- Placeholder: play one battle on each of the two outdoor maps, then the arena with the stand-in fighters; look at the fighters, their armour and the props. Then open the contact sheet for the grade (a faint shift) and the side panels that now show on the lab pages. Before merging: the old untracked files under `studio/` in the main checkout sit in the way of the submodule, and the converted stand-in model has to be copied beside the game's arena code (it is out of git). The project's remote main moved 18 commits after the branch was made (its READMEs were folded into one, new cards were added, one with the same number as the branch's own card): the merge needs care.
+- Placeholder: merged into main on 2026-12-05, after the user checked it.
 - Floor: merged into main on 2026-12-05, after the user checked it.
 - Claude-maps: merged into dev on 2026-12-05, after the user checked it.
 - Challenge: merged into main on 2026-12-05, after the user checked it.

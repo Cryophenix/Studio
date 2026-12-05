@@ -7,3 +7,4 @@ track: studio
 - Decided for the user on the same ground (his newest rules, written in the first project the day before): a card's branch lands as one squashed commit, not a two-parent merge; the rules about acting only after the user's go and about how a decision card is written follow the first project's text. The first project then takes the Studio's shared rules again, since nothing in them contradicts its own.
 
 ## Log
+- 2026-12-05: done in the Studio: 19 READMEs and 35,400 words became one root README of 5,900 words; rules and agents went from 6,000 words to 2,000; a branch always lands squashed.
