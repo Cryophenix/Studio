@@ -11,7 +11,7 @@ import { scenesOnDisk } from '../scene/disk.mjs';
 import { placesOf } from '../scene/nodes.js';
 import { dataOnDisk } from '../scene/places.mjs';
 
-const FACTS = [{}, { layer: 'glass' }, { layer: 'windows' }, { region: 'gilt' }, { model: true }, { model: true, look: 'stone' }, { place: true }, { show: true }, { slot: 'slot', set: 'set', relief: true }, { slot: 'slot', set: 'set', relief: true, show: true }];
+const FACTS = [{}, { layer: 'glass' }, { layer: 'windows' }, { region: 'gilt' }, { model: true }, { model: true, look: 'stone' }, { place: true }, { show: true }, { slot: 'slot', set: 'set', relief: true }, { slot: 'slot', set: 'set', relief: true, show: true, blocks: true }, { layer: 'floor', slabSeed: true }];
 const WATERS = [{}, { foam: true, clear: true }, { bed: true }];
 const RAISED = { normal: true, orm: true };
 const LAYS = [[{ map: 'uv' }, {}], [{ shuffle: true }, RAISED], [{ cut: { rows: 4, columns: 2 } }, {}], [{ cut: { rows: 4, columns: 2, stagger: 0.5, margin: 0.05 }, shuffle: true }, { ...RAISED, relief: true }], [{}, { relief: true }]];

@@ -395,7 +395,8 @@ uniform sampler2D ${ID}relief;
 #define fxSlotTile ${ID}tile
 vec2 fxSlotUv = vec2(0.0);
 vec2 fxSlotUvDx = vec2(0.0);
-vec2 fxSlotUvDy = vec2(0.0);
+vec2 fxSlotUvDy = vec2(0.0);${cut ? `
+vec2 fxSlotBlock = vec2(0.0);` : ''}
 vec4 fxSlotSample(sampler2D picture, vec2 at) { return textureGrad(picture, at, fxSlotUvDx, fxSlotUvDy); }
 float ${ID}hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`;
 
@@ -407,6 +408,7 @@ const LAY_CUT = `
   if (turn > 0.5) {
     mat2 quarter = turn < 1.5 ? mat2(1.0, 0.0, 0.0, 1.0) : turn < 2.5 ? mat2(0.0, 1.0, -1.0, 0.0) : turn < 3.5 ? mat2(-1.0, 0.0, 0.0, -1.0) : mat2(0.0, -1.0, 1.0, 0.0);
     at = (quarter * ${ID}plan - ${ID}cut.xy) / ${ID}tile + ${ID}cut.zw;
+    fxSlotBlock = floor(${ID}cut.zw * 4096.0 + 0.5);
     dx = quarter * planDx / ${ID}tile;
     dy = quarter * planDy / ${ID}tile;
   } else {
@@ -415,6 +417,7 @@ const LAY_CUT = `
     float column = floor(at.x * cells.x - shift);
     vec2 inside = vec2(at.x * cells.x - shift - column, at.y * cells.y - row);
     vec2 pick = floor(vec2(${ID}hash(vec2(column, row) + ${ID}salt), ${ID}hash(vec2(row, column) + ${ID}salt + 7.0)) * cells);
+    fxSlotBlock = vec2(column, row);
     at = (vec2(pick.x + mod(pick.y, 2.0) * ${ID}grid.z, pick.y) + ${ID}grid.w + inside * keep) / cells;
     dx *= keep;
     dy *= keep;
@@ -474,7 +477,7 @@ export function layPatch(set, chosen, salt) {
     if (shape.normal) fragment = patched(fragment, after('normal_fragment_maps', LAY_NORMAL));
     shader.fragmentShader = fragment;
   };
-  return { key, uniforms, facts: shape.relief ? { relief: true } : {}, patch };
+  return { key, uniforms, facts: { ...(shape.relief && { relief: true }), ...(shape.cut && { blocks: true }) }, patch };
 }
 
 const slotted = new WeakSet();

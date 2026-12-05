@@ -8,7 +8,7 @@ import { drawn } from '../render/switches.js';
 import { projectUrl } from '../shared/project.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { designFile } from '../catalogue/listing.js';
-import { isProp, isolationOf, placeOf, placedProp, readAsync } from './nodes.js';
+import { isProp, isolationOf, levelOf, placeOf, placedProp, readAsync } from './nodes.js';
 import { buildCode, codeKindOf } from '../catalogue/source.js';
 import { placedMatrix } from '../models/frame.js';
 import { preparingWaterTexture } from './water.js';
@@ -89,7 +89,7 @@ const readProjectFile = (file, range) => fetch(projectUrl(file), range ? { heade
   return response.arrayBuffer();
 }).then((bytes) => new Uint8Array(bytes));
 
-function layerMesh(path, own, materials) {
+function layerMesh(path, level, own, materials) {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(own.positions, 3));
   if (own.uvs) geometry.setAttribute('uv', new BufferAttribute(own.uvs, 2));
@@ -99,9 +99,9 @@ function layerMesh(path, own, materials) {
   if (own.colours) geometry.setAttribute('color', new BufferAttribute(own.colours, 3));
   for (const [name, { values, width }] of Object.entries(own.attributes)) geometry.setAttribute(name, new BufferAttribute(values, width));
   const facts = Object.fromEntries(Object.keys(own.attributes).map((name) => [name, true]));
-  const key = `${own.layer}|${own.name}|${own.look}|${JSON.stringify(own.material)}|${Boolean(own.colours)}|${Object.keys(facts).sort()}`;
+  const key = `${path}|${own.layer}|${own.name}|${own.look}|${JSON.stringify(own.material)}|${Boolean(own.colours)}|${Object.keys(facts).sort()}`;
   if (!materials.has(key)) {
-    const { colour, roughness, metalness } = own.material, said = { layer: own.layer, place: path, ...facts };
+    const { colour, roughness, metalness } = own.material, said = { layer: own.layer, place: path, level, ...facts };
     const plain = describeSurface(new MeshStandardMaterial({ name: own.name, color: colour, roughness, metalness, vertexColors: Boolean(own.colours) }), said);
     const looked = own.look ? lookMaterial(own.look, plain, geometry) : { material: plain, cast: own.solid };
     materials.set(key, { material: describeSurface(looked.material, said), cast: looked.cast });
@@ -121,7 +121,7 @@ async function buildPlaceGeometry(place, group, materials) {
     if (placeModule.placeGeometry) group.add(...(await placeGeometryGroups(place.path, [])));
     return [];
   }
-  const meshes = own.map((mesh) => layerMesh(place.path, mesh, materials)), layers = new Group();
+  const meshes = own.map((mesh) => layerMesh(place.path, levelOf(place) ?? 0, mesh, materials)), layers = new Group();
   layers.name = `${place.path}:layers`;
   layers.add(...meshes);
   await dressSlots(layers, '*');
