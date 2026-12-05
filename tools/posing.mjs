@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT, inProject, studioCommand } from '../config.mjs';
-import { openGlb } from '../export/glb.mjs';
-import { checkRig } from '../rig/check.js';
-import { body } from '../rig/contract.js';
-import { MOVES, describe, folderOf, moves, readJson, save } from '../posing/store.mjs';
+import { openGlb } from '../pipeline/export/glb.mjs';
+import { checkRig } from '../pipeline/rig/check.js';
+import { body } from '../pipeline/rig/contract.js';
+import { MOVES, describe, folderOf, moves, readJson, save } from '../pages/posing/store.mjs';
 import { flag, readCommand } from './cli.mjs';
 
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
@@ -115,7 +115,7 @@ async function saveMove({ args: [name] }) {
 function shot({ args: [name], mark = 1, joint }) {
   folderOf(name);
   const hash = [`mark=${mark}`, ...(joint ? [`joint=${joint}`] : [])].join('&');
-  console.log(`${studioCommand('look')} "page:posing/?move=${name}#${hash}"`);
+  console.log(`${studioCommand('look')} "page:pages/posing/?move=${name}#${hash}"`);
   return 0;
 }
 

@@ -1,17 +1,17 @@
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { readCommand } from './cli.mjs';
-import { readModel } from '../export/glb.mjs';
+import { readModel } from '../pipeline/export/glb.mjs';
 
 const PROBES = {
-  floating: { module: '../probe/floating.mjs', help: 'parts of a model, or of the props of a node, that touch neither the ground nor a part that does' },
-  clash: { module: '../probe/clash.mjs', help: "pairs of a node's props whose boxes, or with --meshes whose surfaces, run into each other beyond a tolerance" },
-  reach: { module: '../probe/reach.mjs', help: "places and props of a node a person cannot walk to from where its cameras stand, and cameras standing inside a prop" },
+  floating: { module: '../pipeline/probe/floating.mjs', help: 'parts of a model, or of the props of a node, that touch neither the ground nor a part that does' },
+  clash: { module: '../pipeline/probe/clash.mjs', help: "pairs of a node's props whose boxes, or with --meshes whose surfaces, run into each other beyond a tolerance" },
+  reach: { module: '../pipeline/probe/reach.mjs', help: "places and props of a node a person cannot walk to from where its cameras stand, and cameras standing inside a prop" },
 };
 
 async function inputOf(arg) {
   if (arg.endsWith('.glb') || existsSync(arg)) return { name: basename(arg), model: readModel(arg), ground: null };
-  const { nodeModel } = await import('../bake/nodes.mjs');
+  const { nodeModel } = await import('../pipeline/bake/nodes.mjs');
   const found = await nodeModel(arg);
   if (found.skipped.length) console.log(`${found.name}: left out ${found.skipped.join(', ')}`);
   if (found.placeMeshes) console.log(`${found.name}: with ${found.placeMeshes} solid meshes of its places' own geometry`);

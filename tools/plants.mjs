@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { PROJECT, inProject } from '../config.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { checkoutFile, readJson } from './files.mjs';
-import { BARKS, growPlant } from '../plants/grow.js';
-import { plantGlb } from '../plants/glb.js';
-import { PLANTS } from '../plants/species.js';
+import { BARKS, growPlant } from '../made/plants/grow.js';
+import { plantGlb } from '../made/plants/glb.js';
+import { PLANTS } from '../made/plants/species.js';
 
 const PLANTS_FOLDER = join(inProject(PROJECT, PROJECT.content), 'plants');
 const OWN_SPECIES = join(PROJECT.root, PLANTS_FOLDER, 'species.json');
@@ -16,11 +16,11 @@ const SPECIES = { ...PLANTS, ...(existsSync(OWN_SPECIES) ? readJson(OWN_SPECIES)
 const PLANTS_COMMAND = {
   name: 'plants',
   usage: `usage: studio plants [<id>...] [flags]
-  <id>  a plant of plants/species.js or of the project's <content>/plants/species.json (default every plant); grows it, writes its model to the main checkout and runs the intake`,
+  <id>  a plant of made/plants/species.js or of the project's <content>/plants/species.json (default every plant); grows it, writes its model to the main checkout and runs the intake`,
   flags: [flag('--out <folder>', 'writes the grown models into that folder instead, and takes none in', { as: resolve })],
   check: (options) => {
     const unknown = options.args.filter((id) => !SPECIES[id]);
-    if (unknown.length) throw new Error(`${unknown.join(', ')} is a plant of neither plants/species.js nor ${OWN_SPECIES}`);
+    if (unknown.length) throw new Error(`${unknown.join(', ')} is a plant of neither made/plants/species.js nor ${OWN_SPECIES}`);
     return { ...options, ids: options.args.length ? options.args : Object.keys(SPECIES) };
   },
 };

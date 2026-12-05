@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeAtomic, writeJsonAtomic } from '../atomic.mjs';
-import { reviewWords } from '../../catalogue/review.js';
+import { reviewWords } from '../../engine/catalogue/review.js';
 import { PASS } from './batches.mjs';
 
 const ROOMS_SHOWN = 4;

@@ -1,4 +1,4 @@
-import { bannerMaker } from '../../bake/made/banners.js';
+import { bannerMaker } from '../../pipeline/bake/made/banners.js';
 
 const FLAGS = bannerMaker({
   assets: {

@@ -1,7 +1,7 @@
-import { BODY } from '../live/body.js';
-import { assetAt } from '../catalogue/files.mjs';
+import { BODY } from '../pages/scene/body.js';
+import { assetAt } from '../engine/catalogue/files.mjs';
 import { PROJECT } from '../config.mjs';
-import { propsOnDisk } from '../scene/disk.mjs';
+import { propsOnDisk } from '../engine/scene/disk.mjs';
 
 const DESIGN = PROJECT.content;
 

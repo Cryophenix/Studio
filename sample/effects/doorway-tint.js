@@ -1,5 +1,5 @@
 import { Color, Vector4 } from 'three';
-import { insertAfter } from '../../render/kit.js';
+import { insertAfter } from '../../engine/render/kit.js';
 
 const ID = 'fx_doorway_tint_';
 let doors = [];

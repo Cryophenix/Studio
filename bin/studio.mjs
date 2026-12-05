@@ -18,7 +18,7 @@ const pathsOf = async (root) => (await config()).projectPaths(root);
 async function boardArgs(root, rest) {
   const paths = await pathsOf(root);
   const { board } = paths;
-  return ['--cards', board.cards, '--out', board.out, '--scene-page', (await config()).devPage(paths, 'live'), ...(board.later ? ['--later', board.later] : []), ...rest];
+  return ['--cards', board.cards, '--out', board.out, '--scene-page', (await config()).devPage(paths, 'pages/scene'), ...(board.later ? ['--later', board.later] : []), ...rest];
 }
 
 async function cardArgs(root, rest) {
@@ -34,7 +34,7 @@ async function wikiArgs(root, rest) {
 const VERBS = [
   { verb: 'dev', tool: node('vite.mjs'), help: 'the start page and every page with live reload, for people; tools never use it' },
   { verb: 'bake prop', tool: node('tools/bakeProp.mjs'), help: 'one generated model to a light game-ready GLB: welded, cut, maps chosen, textures shrunk, geometry packed' },
-  { verb: 'bake', tool: node('bake/bake.mjs'), help: "every model's levels of detail and compressed textures into <out>/baked/" },
+  { verb: 'bake', tool: node('pipeline/bake/bake.mjs'), help: "every model's levels of detail and compressed textures into <out>/baked/" },
   { verb: 'verify', tool: node('tools/verify.mjs'), help: "checks imports, bakes, runs the project's own checks; last line verify: ok" },
   { verb: 'look', tool: node('tools/look.mjs'), help: 'a labelled contact sheet of named views; --tree lists them' },
   { verb: 'shots serve', tool: node('tools/service.mjs'), help: 'the shot service; --stop stops it' },
@@ -44,6 +44,7 @@ const VERBS = [
   { verb: 'sheet', tool: node('tools/sheet.mjs'), help: 'one contact sheet of pictures already taken' },
   { verb: 'prop-shot', tool: node('tools/propShot.mjs'), help: 'a contact sheet of assets from the props page' },
   { verb: 'prop-pictures', tool: node('tools/propPictures.mjs'), help: "the props page's small pictures" },
+  { verb: 'scene-pictures', tool: node('tools/scenePictures.mjs'), help: "the scenes page's small pictures: each place from its first camera, each saved camera" },
   { verb: 'scene', tool: node('tools/scene.mjs'), help: 'convert | check | load | at: scene/1 files to scene/2 once, the check of every scene and its cameras, what the node loader builds for a path, what stands at a point or under a pixel' },
   { verb: 'posing', tool: node('tools/posing.mjs'), help: "list | check | save | shot: the posing page's moves, their marks against the skeleton, its Save without the page, the look command of a mark" },
   { verb: 'showroom', tool: node('tools/showroom.mjs'), help: 'rewrites the showroom scene, every modelled prop by family' },
@@ -83,6 +84,7 @@ const VERBS = [
   { verb: 'marks', tool: node('tools/marks.mjs'), help: "each clip's blows, plants, travel, loop, holds and twos into <clip>.marks.json" },
   { verb: 'clips', tool: node('tools/clips.mjs'), help: 'list | merge | distance | teardown: an index of clips, clips into one file, which clip can follow which, the timing figures of one clip' },
   { verb: 'fx list', tool: node('tools/fx.mjs'), args: async (root, rest) => ['list', ...rest], help: "every feature, effect and profile, the Studio's and the project's, and the problems of their notes" },
+  { verb: 'lab serve', tool: node('tools/labServe.mjs'), help: "one lab of <content>/labs/ on a server of its own, on the port given as PORT; the Studio's page starts it when the lab is opened" },
   { verb: 'lab', tool: node('tools/lab.mjs'), help: 'new | list: an isolated look lab with its brief, the effects contract and its page; the labs and their kept sets' },
   { verb: 'motion graph', tool: node('tools/motionGraph.mjs'), help: 'check | case: a graph of states checked (clips, reach, every blend through the pop test), one of its cases printed as a sequence' },
   { verb: 'motion audit', tool: node('tools/motionAudit.mjs'), help: 'plays a sequence of clips through its blends; exit 1 when a change pops' },

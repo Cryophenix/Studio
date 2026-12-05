@@ -1,5 +1,5 @@
-import { FEATURES, NOTE_PROBLEMS, PROFILES, PROFILE_FILES, PROJECT_SOURCE } from '../render/features.js';
-import { profileProblems } from '../render/switches.js';
+import { FEATURES, NOTE_PROBLEMS, PROFILES, PROFILE_FILES, PROJECT_SOURCE } from '../engine/render/features.js';
+import { profileProblems } from '../engine/render/switches.js';
 import { flag, readCommand } from './cli.mjs';
 
 const FX = {
@@ -19,7 +19,7 @@ const rows = (list) => list.map((f) => ({ id: f.id, family: f.family, group: f.g
 const listed = {
   features: rows(FEATURES.filter((f) => !f.effect)),
   effects: rows(FEATURES.filter((f) => f.effect)),
-  profiles: Object.entries(PROFILES).map(([name, profile]) => ({ name, whose: PROFILE_FILES[name].startsWith('render/profiles/') ? 'studio' : 'project', file: PROFILE_FILES[name], label: profile.label ?? name, ...(profile.override && { override: true }) })),
+  profiles: Object.entries(PROFILES).map(([name, profile]) => ({ name, whose: PROFILE_FILES[name].startsWith('engine/render/profiles/') ? 'studio' : 'project', file: PROFILE_FILES[name], label: profile.label ?? name, ...(profile.override && { override: true }) })),
   problems: [...NOTE_PROBLEMS, ...profileProblems()],
 };
 

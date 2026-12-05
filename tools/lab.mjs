@@ -1,12 +1,12 @@
 import { PROJECT, inProject } from '../config.mjs';
-import { labsOf, listLabs, newLab } from '../lab/scaffold.mjs';
+import { labsOf, listLabs, newLab } from '../labs/lab/scaffold.mjs';
 import { flag, readCommand } from './cli.mjs';
 
 const LAB = {
   name: 'lab',
   usage: `usage: node tools/lab.mjs new <name> [--topic "<words>"]
        node tools/lab.mjs list [--json]
-  new: an isolated look lab in <content>/labs/<name>/: the brief, the effects contract, an example effect, its page's address (contract in lab/contract.md)
+  new: an isolated look lab in <content>/labs/<name>/: the brief, the effects contract, an example effect, its page's address (contract in labs/lab/contract.md)
   list: every lab, its effects and kept parameter sets`,
   flags: [flag('--topic <words>', 'new: what the lab is for, written into the brief ("frost and snow on stone")'), flag('--json', 'list: as JSON')],
   check: (options) => {
@@ -20,7 +20,7 @@ const LAB = {
 const options = readCommand(LAB);
 if (options.what === 'new') {
   const folder = newLab(PROJECT, options.name, { topic: options.topic });
-  console.log(`made ${inProject(PROJECT, folder)}: BRIEF.md, CONTRACT.md, effects/example-tint, sets/, reference/; the page: /studio/lab/?lab=${options.name}`);
+  console.log(`made ${inProject(PROJECT, folder)}: BRIEF.md, CONTRACT.md, effects/example-tint, sets/, reference/; the page: /studio/labs/lab/?lab=${options.name}`);
 } else {
   const labs = listLabs(PROJECT);
   if (options.json) console.log(JSON.stringify(labs.map(({ folder, ...lab }) => ({ ...lab, folder: inProject(PROJECT, folder) })), null, 1));

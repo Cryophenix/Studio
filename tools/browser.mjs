@@ -81,6 +81,9 @@ export async function launchBrowser(plan = chromePlan({ shots: PROJECT.config.sh
 
 export async function openPage(browser, origin, { width, height, dpr = 1 }, { tolerant = false, outside = false } = {}) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
+  await page.addInitScript(() => {
+    window.studioTool = true;
+  });
   const errors = [], warnings = [];
   let fail;
   const failed = new Promise((_, reject) => { fail = reject; });

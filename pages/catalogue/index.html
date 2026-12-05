@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Props · Studio</title>
+<link rel="stylesheet" href="../shell/shell.css">
+<style>
+body{overflow:hidden}
+.top #search{width:220px}
+.cards .facts i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.cards .facts i.accepted{background:var(--good)}
+.cards .facts i.pending{background:var(--accent)}
+#empty{color:var(--soft);padding:24px 0}
+</style>
+</head>
+<body>
+<div class="split">
+  <nav id="tree" aria-label="Families"></nav>
+  <main id="main">
+    <div class="top">
+      <span id="path"></span>
+      <span class="mono soft" id="count"></span>
+      <select class="input" id="review" aria-label="Review state"></select>
+      <input class="input" type="search" id="search" placeholder="Search" aria-label="Search">
+    </div>
+    <div id="cards" class="cards"></div>
+    <div id="empty" hidden>Nothing here.</div>
+  </main>
+</div>
+<script type="module" src="../shell/shell.js"></script>
+<script type="module" src="./catalogue.js"></script>
+</body>
+</html>

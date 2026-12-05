@@ -1,12 +1,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { marksText, measureFile } from '../motion/marks/marks.js';
+import { marksText, measureFile } from '../pipeline/motion/marks/marks.js';
 import { flag, readCommand } from './cli.mjs';
 
 const MARKS = {
   name: 'marks',
   usage: `usage: node tools/marks.mjs <clips.glb> [flags]
-  measures every clip of a glb on the Studio skeleton and writes <clip>.marks.json beside the glb (studio-marks/1, written by motion/marks/marks.js)`,
+  measures every clip of a glb on the Studio skeleton and writes <clip>.marks.json beside the glb (studio-marks/1, written by pipeline/motion/marks/marks.js)`,
   flags: [
     flag('--clip <name>', 'measures only this clip'),
     flag('--out <folder>', 'writes the marks files there instead', { as: resolve }),

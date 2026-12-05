@@ -16,10 +16,10 @@ import { flag, listOf, millisecondsOf, need, numberAs, oneOf, readCommand } from
 import { LIVE, shootSheets, shotAspect } from './sheets.mjs';
 import { ASSET_VIEW, PAGE_VIEW, cameraLines, liveViews, pageView, placeNamed, saveView } from './views.mjs';
 import { whereLines } from './inPlace.mjs';
-import { assetNoteLines } from '../feedback/lines.mjs';
-import { assetAt } from '../catalogue/files.mjs';
-import { PLAIN, SWITCHES, checkProfile, lightestProfile } from '../render/switches.js';
-import { DEFAULT_ON, FEATURES, GROUPS, PROFILES, everyday, feature, featuresFrom, groupEffects, wordsOf } from '../render/features.js';
+import { assetNoteLines } from '../pages/feedback/lines.mjs';
+import { assetAt } from '../engine/catalogue/files.mjs';
+import { PLAIN, SWITCHES, checkProfile, lightestProfile } from '../engine/render/switches.js';
+import { DEFAULT_ON, FEATURES, GROUPS, PROFILES, everyday, feature, featuresFrom, groupEffects, wordsOf } from '../engine/render/features.js';
 
 const SWITCH_OPTIONS = { show: 'show', far: 'far', lod: 'lod', shadow: 'shadow', crystal: 'crystal' };
 const SHORTHANDS = { standIns: '-props', lodOff: '-levels' };
@@ -84,8 +84,8 @@ const LOOK = {
     flag('--near <x,y>', 'with --asset, the copies nearest that plan point', { as: (text) => need(text.split(',').map(Number), (at) => at.length === 2 && at.every(Number.isFinite), 'takes x,y in plan metres') }),
     flag('--scene <path>', 'a scene of the content\'s scenes, or a place in one by its node path, that the raw views and --asset look in; alone, its cameras'),
     ISOLATE_FLAG,
-    flag('--profile <name>', 'a named set of drawing switches from studio/render/profiles (?profile=<name>); the flags given beside it win over it; without it, a --fx that adds effects of one group only (stone, frost, light) takes that group\'s profile with only the effects asked'),
-    flag('--fx <list>', 'the features drawn, words applied to those drawn by default (render/features and scene/fx): a,-b | all,-b | none,a | default'),
+    flag('--profile <name>', 'a named set of drawing switches from studio/engine/render/profiles (?profile=<name>); the flags given beside it win over it; without it, a --fx that adds effects of one group only (stone, frost, light) takes that group\'s profile with only the effects asked'),
+    flag('--fx <list>', 'the features drawn, words applied to those drawn by default (engine/render/features and engine/scene/fx): a,-b | all,-b | none,a | default'),
     flag('--show <id>', "draws one surface effect's mask"),
     ...SWITCH_FLAGS,
     flag('--fx-alone', 'each view as drawn by default, then each feature alone: an effect beside the defaults, a default feature with no other optional one (only those of --fx when given, else every effect)'),
@@ -101,6 +101,7 @@ const LOOK = {
     flag('--view <name>', "a named view of a project page (pages.<name>.views in studio.config.mjs), repeatable; default every view the page names", { many: true }),
     flag('--query <query>', "words added to the page's address after its base query and the view's own (a=1&b=2)"),
     flag('--ready <signal>', "when the page is ready, in place of its pages entry's ready: a window word (drawnFrames), body.<class>, gone <selector>, or any expression of the page"),
+    flag('--interface', "keeps the page's whole interface in the picture, for a page: view"),
     flag('--plain', 'one unlabelled full-size picture per view (or per shoot step) into --out, no sheet'),
     flag('--out <folder>', 'where --plain and --frames write their pictures (default <out>/shots/<name>/), or where the sheet is written (default <out>/shots/); made when missing'),
     flag('--steps <file.json>', 'plays the page before shooting: a JSON list of steps (press, hold, click, wait, eval, time, shoot, frames; format in tools/steps.mjs), on each view'),
@@ -210,7 +211,7 @@ function namedFeatures(words, fallback) {
   if (!words) return fallback;
   const named = wordsOf(words).flatMap((word) => (word === 'all' ? FEATURES.filter((f) => f.effect && everyday(f)).map((f) => f.id) : word in GROUPS ? groupEffects(word) : [word]));
   const unknown = named.filter((id) => !feature(id));
-  if (unknown.length) throw new Error(`no feature ${unknown.join(', ')} in studio/render/features nor studio/scene/fx`);
+  if (unknown.length) throw new Error(`no feature ${unknown.join(', ')} in studio/engine/render/features nor studio/engine/scene/fx`);
   return named;
 }
 
@@ -233,7 +234,7 @@ export function lightestOf(words) {
 const profilesOnDisk = () => Object.fromEntries(Object.entries(PROFILES).filter(([name, profile]) => !checkProfile(name, profile).length));
 
 export function profileOf(name) {
-  if (!PROFILES[name]) throw new Error(`no profile "${name}" in studio/render/profiles nor the project's: ${Object.keys(PROFILES).sort().join(', ') || 'none'}`);
+  if (!PROFILES[name]) throw new Error(`no profile "${name}" in studio/engine/render/profiles nor the project's: ${Object.keys(PROFILES).sort().join(', ') || 'none'}`);
   const problems = checkProfile(name, PROFILES[name]);
   if (problems.length) throw new Error(`profile ${problems.join('; ')} (studio fx list)`);
   return PROFILES[name];

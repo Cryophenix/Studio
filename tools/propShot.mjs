@@ -4,16 +4,16 @@ import { PROJECT, inProject, studioUrl } from '../config.mjs';
 import { flag, need, numberAs, readCommand } from './cli.mjs';
 import { CLOCK_FLAG, MOMENT_FLAG, clockOf } from './clock.mjs';
 import { shoot } from './shoot.mjs';
-import { assetAt, catalogueAt } from '../catalogue/files.mjs';
-import { assetNoteLines } from '../feedback/lines.mjs';
+import { assetAt, catalogueAt } from '../engine/catalogue/files.mjs';
+import { assetNoteLines } from '../pages/feedback/lines.mjs';
 import { whereLines } from './inPlace.mjs';
-import { assetsUnder } from '../scene/disk.mjs';
-import { codeKindOf } from '../catalogue/source.mjs';
-import { stagedQuery } from '../catalogue/stage.js';
+import { assetsUnder } from '../engine/scene/disk.mjs';
+import { codeKindOf } from '../engine/catalogue/source.mjs';
+import { stagedQuery } from '../engine/catalogue/stage.js';
 
 const DESIGN = PROJECT.content;
 const CONTENT = inProject(PROJECT, DESIGN);
-const PAGE = `${studioUrl(PROJECT)}props/`;
+const PAGE = `${studioUrl(PROJECT)}pages/props/`;
 const READY = 'propsReady';
 const FACTS = 'propsFacts';
 const VIEWS = ['front', 'back', 'side', 'close', 'top', 'own'];
@@ -37,7 +37,7 @@ const PROP_SHOT = {
     flag('--compare', "stand-in and model side by side when <content>/assets/<id>.glb exists (the page's default)", { set: true }),
     flag('--no-compare', 'the stand-in alone', { key: 'compare', set: false }),
     flag('--model', 'the model alone, at full detail, when <content>/assets/<id>.glb exists'),
-    flag('--profile <name>', 'draws with a rendering profile of studio/render/profiles, such as full for the scene page\'s look (default: the page\'s studio light)'),
+    flag('--profile <name>', 'draws with a rendering profile of studio/engine/render/profiles, such as full for the scene page\'s look (default: the page\'s studio light)'),
     flag('--camera <yaw,pitch,distance,x,y,z>', 'one more view from that camera (degrees, metres, the point looked at), repeatable: close-ups of joints and materials', { key: 'cameras', many: true, as: (text) => need(text.split(',').map(Number), (n) => n.length === 6 && n.every(Number.isFinite), 'takes six numbers: yaw,pitch,distance,x,y,z') }),
     flag('--walk <x,z,feet,heading,pitch>', 'one more view at eye height, standing as the walk mode does (?walk=: metres, degrees, heading 0 looks to -z), repeatable', { key: 'walks', many: true, as: (text) => need(text, (t) => t.split(',').length === 5 && t.split(',').every((n) => Number.isFinite(Number(n))), 'takes five numbers: x,z,feet,heading,pitch') }),
     flag('--seed <n>', 'the seed given to every seeded asset built by the prop source (?seed=)', { as: numberAs('takes a whole number from 1', (n) => Number.isInteger(n) && n >= 1) }),

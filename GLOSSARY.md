@@ -10,14 +10,14 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Prop** | An asset placed in a scene: a node of kind `prop`, a leaf of the tree; the props page shows every asset alone. | `kind: "prop"` nodes |
 | **Family** | Where an asset sits in the tree of the props page, general to particular (`furniture/table`); the last word is the kind. | `family` |
 | **Status** | How an asset is drawn: `model` (a glb), `made` (built in code by the bake), `code` (built by the prop source), `stand-in` (a box), `wanted` (requested). | `status` |
-| **Maker** | A module that builds a `made` asset at bake time into a GLB. | `bake/made/`, `makers` in `studio.config.mjs` |
+| **Maker** | A module that builds a `made` asset at bake time into a GLB. | `pipeline/bake/made/`, `makers` in `studio.config.mjs` |
 | **Piece** | One build of a made asset, `<ID>~<variant>`, placed in a scene as its `asset`. | `defaultPiece`, `pieceLevels` |
 | **Prop source** | A project module that builds props in code from a kind and a seed. | `props` in `studio.config.mjs` |
 | **Proposal** | A candidate for an asset, shown beside the current one until accepted or dropped. | `<content>/proposals/<ID>.glb`, `proposals()` |
 | **Variant** | An asset drawn as another's model with parts swapped or recoloured. | `variant` |
 | **Comment** | A note about one asset, kept with its seed and camera. | `asset` of a note |
 | **Review** | Where the user's judgement stands: `created`, `pending`, `accepted`. | `review` |
-| **Stand-in** | The plain box of an asset's size, drawn when it has no model and kept as the shape walkers feel. | `bakeAlone` in `catalogue/bake.js` |
+| **Stand-in** | The plain box of an asset's size, drawn when it has no model and kept as the shape walkers feel. | `bakeAlone` in `engine/catalogue/bake.js` |
 | **Concept** | The isolated picture a model was made from. | `concept` |
 | **Region** | One part of a shape-only model with its shared material. | `<content>/regions/<ID>.json` |
 | **Composed** | A prop built from parts in code. | `<content>/composed/<ID>.json` |
@@ -37,25 +37,25 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Node path** | The chain of ids from a scene's root to a node, the address every page and tool takes. | `yard/court`, `?node=` |
 | **Sub-file** | A file holding one place's subtree, named by that place's `file`, loadable alone. | `<content>/scenes/<scene>/...` |
 | **Sees** | The places seen from a place; isolating it loads them too. | `sees` |
-| **Stand point** | Where a character page stands its character in a place: the place's `stand`, else the free spot nearest the place's centre. | `stand`, `standPoint` in `scene/address.js` |
-| **Isolation** | What the node loader loads for a path: the node, everything under it, the places it sees and everything under them. | `isolationOf` in `scene/nodes.js` |
+| **Stand point** | Where a character page stands its character in a place: the place's `stand`, else the free spot nearest the place's centre. | `stand`, `standPoint` in `engine/scene/address.js` |
+| **Isolation** | What the node loader loads for a path: the node, everything under it, the places it sees and everything under them. | `isolationOf` in `engine/scene/nodes.js` |
 | **Tree file** | The node tree `bake <path>` writes beside the merged GLBs, each place naming its GLB, for a game's own loader. | `<out>/nodes/<path>.tree.json` |
 | **Camera** | A saved eye: where, how high, which way, one line of what it shows, attached to a place by its node path. | `<content>/views/<scene>.json` |
-| **Stand-in camera** | The aerial camera a place with a box and no camera of its own gets. | `standIn` in `shared/cameras.js` |
+| **Stand-in camera** | The aerial camera a place with a box and no camera of its own gets. | `standIn` in `engine/shared/cameras.js` |
 
 ## Rendering
 
 | Term | Meaning | In the code today |
 |---|---|---|
-| **Feature** | Something the pages can draw, on by default or not. | `render/features/<id>.json` |
-| **Effect** | A feature off by default, in its own two files. | `scene/fx/<id>.js`, `.json`; a project's `effects` folder |
-| **Switch** | One choice about how a page draws, with a name, a default and words the address and the tools use. | `SWITCHES` in `render/switches.js` |
-| **Slot** | A named surface of models, drawn with a material set. | `<content>/slots.json`, `render/slots.js` |
+| **Feature** | Something the pages can draw, on by default or not. | `engine/render/features/<id>.json` |
+| **Effect** | A feature off by default, in its own two files. | `engine/scene/fx/<id>.js`, `.json`; a project's `effects` folder |
+| **Switch** | One choice about how a page draws, with a name, a default and words the address and the tools use. | `SWITCHES` in `engine/render/switches.js` |
+| **Slot** | A named surface of models, drawn with a material set. | `<content>/slots.json`, `engine/render/slots.js` |
 | **Swap** | A feature note that draws a slot with another material set, laid as it says (texture coordinates, shuffled courses, one stone per slab, the mesh's colour). | `swap` of a feature note: `to`, `tile`, `map`, `shuffle`, `cut`, `colour` |
 | **Relief** | A height map beside a material set's picture, laid like it, that surface effects read on the set's slot. | `relief` of `<content>/materials/<set>.json`, `fxSlotRelief` |
 | **Slab** | One piece of a floor or wall the geometry tells apart, by the points sharing a seed. | the `slabSeed` attribute |
 | **Geometry effect** | An effect that adds meshes to a model or place at bake time; one may hide layers of a place geometry it replaces. | `family: geometry`, `<content>/geometry.json`, `hides` |
-| **Profile** | A named set of switches, picked with `profile=<name>` or `--profile <name>`; a switch given beside it wins over it. | `render/profiles/<name>.json`; a project's `profiles` folder |
+| **Profile** | A named set of switches, picked with `profile=<name>` or `--profile <name>`; a switch given beside it wins over it. | `engine/render/profiles/<name>.json`; a project's `profiles` folder |
 
 ## Motion
 

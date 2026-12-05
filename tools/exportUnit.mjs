@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { KEY_BITS, packUnit } from '../export/unit.mjs';
+import { KEY_BITS, packUnit } from '../pipeline/export/unit.mjs';
 import { flag, listOf, readCommand } from './cli.mjs';
 
 const GAP_BOUND = 0.01;

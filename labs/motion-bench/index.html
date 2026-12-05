@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Motion bench · Studio</title>
+<link rel="stylesheet" href="../../pages/shell/shell.css">
+<style>
+body{overflow:hidden}
+canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}
+#bar{position:fixed;left:0;right:0;top:0;height:40px;display:flex;align-items:center;gap:14px;padding:0 10px;background:var(--rail);border-bottom:1px solid var(--line);z-index:2;white-space:nowrap;overflow-x:auto;font:400 12px/1.4 var(--mono)}
+#bar .group{display:flex;gap:3px;align-items:center}
+#bar .name{color:var(--dim);margin-right:3px}
+#bar input{width:220px;accent-color:var(--accent)}
+#clock{color:var(--accent);min-width:120px}
+#bar button{background:var(--chip);border:1px solid var(--edge);border-radius:6px;padding:3px 9px;cursor:pointer}
+#bar button:hover{border-color:#566070}
+#bar button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+#help{position:fixed;right:10px;bottom:8px;z-index:2;color:var(--soft);background:var(--float);border:1px solid var(--edge);padding:3px 9px;border-radius:8px;pointer-events:none;font-size:11.5px}
+#wall{position:fixed;left:0;right:0;top:40px;bottom:0;display:grid;gap:4px;z-index:1;touch-action:none;cursor:grab}
+.cell{position:relative;min-width:0;min-height:0}
+.cell .label{position:absolute;left:0;top:0;padding:4px 8px;background:rgb(13 15 18/.72);pointer-events:none;font-family:var(--mono)}
+.cell .label b{font-size:13px;font-weight:600}
+.cell .label i{display:block;font-style:normal;color:var(--soft);font-size:11.5px}
+.cell.waiting{background:var(--panel)}
+body.bare #bar,body.bare #help,body.bare .label{display:none}
+body.bare #wall{top:0;gap:0}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="wall"></div>
+<div id="help">drag: turn · wheel: zoom · space: pause · arrows: step frame by frame</div>
+<script type="module" src="../../pages/shell/shell.js"></script>
+<script type="module" src="./bench.js"></script>
+</body>
+</html>

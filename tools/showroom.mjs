@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { writeAtomic } from './atomic.mjs';
 import { PROJECT, inProject } from '../config.mjs';
 import { readCommand } from './cli.mjs';
-import { catalogueAt } from '../catalogue/files.mjs';
-import { PROP, SCENE_FORMAT, SCENE_KIND, pathOf } from '../scene/nodes.js';
-import { sceneText } from '../scene/disk.mjs';
-import { slugOf } from '../shared/cameras.js';
+import { catalogueAt } from '../engine/catalogue/files.mjs';
+import { PROP, SCENE_FORMAT, SCENE_KIND, pathOf } from '../engine/scene/nodes.js';
+import { sceneText } from '../engine/scene/disk.mjs';
+import { slugOf } from '../engine/shared/cameras.js';
 
 const ID = 'showroom';
 const GAP = 1.5;

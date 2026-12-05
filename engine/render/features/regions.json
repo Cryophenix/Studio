@@ -1,0 +1,14 @@
+{
+  "id": "regions",
+  "label": "Models drawn by material regions",
+  "family": "surface",
+  "group": "things",
+  "default": true,
+  "live": false,
+  "order": 9,
+  "needs": [
+    "props"
+  ],
+  "plugs": { "scene": "engine/models/regionLook.js: a model with a regions/<id>.json in the content is drawn region by region with the shared region materials; off, it keeps the plain material it was delivered with" },
+  "cost": ""
+}

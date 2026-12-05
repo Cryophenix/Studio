@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { writeAtomic } from './atomic.mjs';
-import { primitiveOf, readable, readGlb, viewBytes, weld, writeGlb } from '../export/glb.mjs';
+import { primitiveOf, readable, readGlb, viewBytes, weld, writeGlb } from '../pipeline/export/glb.mjs';
 
 const FLOAT = 5126;
 const UINT = 5125;

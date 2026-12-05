@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { PROJECT, inProject } from '../config.mjs';
 import { checkoutFile } from './files.mjs';
 import { readCommand } from './cli.mjs';
-import { glbFile } from '../shared/glb.js';
-import { PIECES as COLUMN } from '../pieces/column.js';
-import { PIECES as STONE } from '../pieces/stone.js';
+import { glbFile } from '../engine/shared/glb.js';
+import { PIECES as COLUMN } from '../made/pieces/column.js';
+import { PIECES as STONE } from '../made/pieces/stone.js';
 
 const PIECES = { ...COLUMN, ...STONE };
 const SOURCES = PROJECT.sources;

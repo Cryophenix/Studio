@@ -1,0 +1,11 @@
+{
+  "id": "people",
+  "label": "People baked into places (a crowd)",
+  "family": "scene",
+  "group": "things",
+  "default": true,
+  "live": false,
+  "order": 7,
+  "plugs": { "scene": "engine/scene/loader.js: the place meshes whose feature is people; off, they are not built" },
+  "cost": ""
+}

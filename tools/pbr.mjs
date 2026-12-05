@@ -3,9 +3,9 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flag, listOf, need, numberAs, oneOf, readCommand } from './cli.mjs';
 import { PROJECT } from '../config.mjs';
-import { failing, runPython } from '../intake/run.mjs';
+import { failing, runPython } from '../pipeline/intake/run.mjs';
 
-const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'intake', 'pbr', 'pbr.py');
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'pipeline', 'intake', 'pbr', 'pbr.py');
 const MODULES = ['numpy', 'scipy', 'PIL'];
 const MATERIALS = join(PROJECT.content, 'materials');
 const NAME = /^[a-z0-9][a-z0-9_]*$/;

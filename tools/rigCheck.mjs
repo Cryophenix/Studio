@@ -1,11 +1,11 @@
 import { flag, readCommand } from './cli.mjs';
-import { openGlb } from '../export/glb.mjs';
-import { checkRig } from '../rig/check.js';
+import { openGlb } from '../pipeline/export/glb.mjs';
+import { checkRig } from '../pipeline/rig/check.js';
 
 const RIG_CHECK = {
   name: 'rig check',
   usage: `usage: node tools/rigCheck.mjs <file.glb>... [--json]
-  passes only when each file is on the Studio skeleton (rig/skeleton.json), or is a part skinned to it: one line per fault and per clip keyed mostly between samples (a warning), exit 1 on any fault`,
+  passes only when each file is on the Studio skeleton (pipeline/rig/skeleton.json), or is a part skinned to it: one line per fault and per clip keyed mostly between samples (a warning), exit 1 on any fault`,
   flags: [flag('--json', 'prints the faults and facts of each file as JSON')],
   check: (options) => {
     if (!options.args.length) throw new Error('takes at least one .glb');

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { blank, fit, paste, shade, text, textWidth, writePng } from '../png.mjs';
-import { drawnColour } from '../../models/regionWords.js';
+import { drawnColour } from '../../engine/models/regionWords.js';
 import { bounds } from './mesh.mjs';
 import { raster, screenOf, viewBasis } from './seen.mjs';
 

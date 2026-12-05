@@ -4,11 +4,11 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROJECT } from '../config.mjs';
 import { flag, listOf, need, numberAs, readCommand } from './cli.mjs';
-import { failing, runPython } from '../intake/run.mjs';
-import { elevenLabsCredits, elevenLabsEffect, elevenLabsSpeech, extensionOf, freesoundSearch, openRouterAudio, send, shown, streamedAudio } from '../intake/services.mjs';
-import { encode, entryOf, ffmpeg, logSpending, nextCode, probe, readData, readJson, rowOf, soundFolders, sorted, writeJson } from '../intake/audio/store.mjs';
+import { failing, runPython } from '../pipeline/intake/run.mjs';
+import { elevenLabsCredits, elevenLabsEffect, elevenLabsSpeech, extensionOf, freesoundSearch, openRouterAudio, send, shown, streamedAudio } from '../pipeline/intake/services.mjs';
+import { encode, entryOf, ffmpeg, logSpending, nextCode, probe, readData, readJson, rowOf, soundFolders, sorted, writeJson } from '../pipeline/intake/audio/store.mjs';
 
-const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'intake', 'audio', 'audio.py');
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'pipeline', 'intake', 'audio', 'audio.py');
 const MODULES = ['numpy', 'scipy'];
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 const END_FADE = 0.08;

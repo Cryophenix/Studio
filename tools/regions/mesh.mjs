@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Matrix4 } from 'three';
-import { placed, placedNodes, primitiveOf, readable, readGlb } from '../../export/glb.mjs';
+import { placed, placedNodes, primitiveOf, readable, readGlb } from '../../pipeline/export/glb.mjs';
 
 export function geometryPrint(parts) {
   const hash = createHash('sha1');

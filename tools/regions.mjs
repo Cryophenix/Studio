@@ -2,18 +2,18 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync 
 import { join, resolve } from 'node:path';
 import { PROJECT, studioCommand } from '../config.mjs';
 import { flag, listOf, numberAs, parseCommand, readCommand } from './cli.mjs';
-import { codeKindOf } from '../catalogue/source.mjs';
+import { codeKindOf } from '../engine/catalogue/source.mjs';
 import { readJson, wholeFile } from './files.mjs';
 import { writeAtomic, writeJsonAtomic } from './atomic.mjs';
 import { readPicture } from './lighten.mjs';
-import { assetAt } from '../catalogue/files.mjs';
+import { assetAt } from '../engine/catalogue/files.mjs';
 import { adjacency, bounds, faces, modelMesh } from './regions/mesh.mjs';
 import { foreground, matchView, samplesOf } from './regions/seen.mjs';
 import { dataCost, edgeWeights, partsOf, pinned, smoothestLabels, sureSamples } from './regions/parts.mjs';
 import { materialsSeen } from './regions/names.mjs';
 import { colourHex, isChosen, merged, renamed, renumbered, splitByColours, splitPart } from './regions/edit.mjs';
 import { checkSheet } from './regions/sheet.mjs';
-import { REGION_WORDS, WORDS, regionLabels } from '../models/regionWords.js';
+import { REGION_WORDS, WORDS, regionLabels } from '../engine/models/regionWords.js';
 
 const LIFT = 1.15;
 const DESIGN = PROJECT.content;

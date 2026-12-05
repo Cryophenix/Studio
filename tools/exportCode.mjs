@@ -32,7 +32,7 @@ const options = readCommand({
     flag('--check', 'copies nothing: says per file whether the game changed its copy and whether the Studio file is newer'),
     flag('--force', 'overwrites copies the game changed, and files of the game not from an export'),
   ],
-  notes: `Studio paths are from the Studio root (render/pace.js). Relative imports are followed and copied with the same layout; package imports stay as they are. ${MANIFEST} in the target folder records each file's Studio commit and content hash.`,
+  notes: `Studio paths are from the Studio root (engine/render/pace.js). Relative imports are followed and copied with the same layout; package imports stay as they are. ${MANIFEST} in the target folder records each file's Studio commit and content hash.`,
   check(given) {
     if (!given.to) throw new Error('needs --to <folder>');
     if (Boolean(given.check) === Boolean(given.args.length)) throw new Error('takes Studio paths, or --check alone');

@@ -1,8 +1,8 @@
 import { relative } from 'node:path';
 import { PROJECT } from '../config.mjs';
 import { readCommand } from './cli.mjs';
-import { catalogueAt } from '../catalogue/files.mjs';
-import { REVIEWS, reviewWords } from '../catalogue/review.js';
+import { catalogueAt } from '../engine/catalogue/files.mjs';
+import { REVIEWS, reviewWords } from '../engine/catalogue/review.js';
 import { inventory } from './propsPass/inventory.mjs';
 import { proposeBatches } from './propsPass/proposal.mjs';
 import { writeInventory } from './propsPass/report.mjs';

@@ -5,7 +5,7 @@ import { writeAtomic } from './atomic.mjs';
 import { flag, numberAs, oneOf, readCommand } from './cli.mjs';
 import { MOST_ERROR, cut } from './cut.mjs';
 import { decodePicture, lighten } from './lighten.mjs';
-import { glbOf, nameOf, readModel, triangleCount } from '../export/glb.mjs';
+import { glbOf, nameOf, readModel, triangleCount } from '../pipeline/export/glb.mjs';
 
 const UV = /^TEXCOORD_(\d+)$/;
 const FIRST_ONLY = ['normalTexture', 'occlusionTexture', 'emissiveTexture'];

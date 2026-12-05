@@ -5,13 +5,13 @@ import { flag, readCommand } from './cli.mjs';
 import { fileName, readJson } from './files.mjs';
 import { writeAtomic } from './atomic.mjs';
 import { propShot } from './propShot.mjs';
-import { assetAt } from '../catalogue/files.mjs';
+import { assetAt } from '../engine/catalogue/files.mjs';
 
 const DESIGN = PROJECT.content;
 const SHOTS = PROJECT.shots;
 const VIEWS = ['front', 'back', 'side'];
 const SIZE = 448;
-const PROPS_PAGE = devPage(PROJECT, 'props');
+const PROPS_PAGE = devPage(PROJECT, 'pages/props');
 
 const BEFORE_AFTER = {
   name: 'before-after',

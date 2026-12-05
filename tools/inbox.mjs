@@ -1,6 +1,6 @@
 import { readCommand } from './cli.mjs';
-import { notesAbout, removeNote, waitingNotes } from '../feedback/entries.mjs';
-import { noteLines } from '../feedback/lines.mjs';
+import { notesAbout, removeNote, waitingNotes } from '../pages/feedback/entries.mjs';
+import { noteLines } from '../pages/feedback/lines.mjs';
 
 const DONE = 'done', ALL = 'all', ABOUT = 'about';
 

@@ -8,13 +8,13 @@ import { replaceWith, temporaryName, writeAtomic, writeJsonAtomic } from './atom
 import { PROJECT } from '../config.mjs';
 import { flag, numberAs, readCommand } from './cli.mjs';
 import { checkoutFile, readJson } from './files.mjs';
-import { readGlb, writeGlb } from '../export/glb.mjs';
-import { buildCatalogue } from '../catalogue/index.js';
-import { sceneNodesOnDisk } from '../scene/disk.mjs';
-import { Asset } from '../catalogue/asset.js';
+import { readGlb, writeGlb } from '../pipeline/export/glb.mjs';
+import { buildCatalogue } from '../engine/catalogue/index.js';
+import { sceneNodesOnDisk } from '../engine/scene/disk.mjs';
+import { Asset } from '../engine/catalogue/asset.js';
 import { cut } from './cut.mjs';
 import { lighten, pictureAsPng, readPicture } from './lighten.mjs';
-import { assetAt, assetFile, catalogueAt } from '../catalogue/files.mjs';
+import { assetAt, assetFile, catalogueAt } from '../engine/catalogue/files.mjs';
 
 const DESIGN = PROJECT.content;
 const SOURCES = PROJECT.sources;

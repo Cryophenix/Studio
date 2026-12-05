@@ -1,8 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { PROJECT, inProject, studioCommand } from '../config.mjs';
-import { labReport } from '../model-lab/report.mjs';
-import { HUMANOID_REQUIRED } from '../rig/fit.js';
+import { labReport } from '../labs/model-lab/report.mjs';
+import { HUMANOID_REQUIRED } from '../pipeline/rig/fit.js';
 import { flag, readCommand } from './cli.mjs';
 
 const RIG_REPORT = {

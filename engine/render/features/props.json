@@ -1,0 +1,11 @@
+{
+  "id": "props",
+  "label": "Props (the models)",
+  "family": "scene",
+  "group": "things",
+  "default": true,
+  "live": false,
+  "order": 6,
+  "plugs": { "scene": "engine/models/placing.js: the models placed by the bake; off, their stand-ins are drawn" },
+  "cost": ""
+}

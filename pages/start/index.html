@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio</title>
+<link rel="stylesheet" href="../shell/shell.css">
+<style>
+.two{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.two>*{flex:1 1 360px}
+.line .number{flex:none;width:36px;font:400 12px/1.5 var(--mono);color:var(--soft)}
+.line .title{flex:1}
+#first .number{color:var(--accent)}
+#scenes{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:4px 14px 14px}
+#scenes a{display:block;padding:12px 14px;border:1px solid var(--edge);border-radius:8px;background:var(--chip);color:var(--ink);text-decoration:none}
+#scenes a:hover{border-color:#566070}
+#scenes .head{display:flex;align-items:center;gap:12px}
+#scenes strong{flex:1;font-weight:600}
+#scenes .count{display:inline-flex;align-items:center;gap:4px;font:400 12px/1 var(--mono);color:#C9CFD8}
+#scenes svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#scenes small{display:block;margin-top:6px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
+<body>
+<main class="doc">
+  <div class="two">
+    <section class="box" id="first"><header><h2></h2><span class="mono soft"></span></header></section>
+    <section class="box" id="doing"><header><h2></h2><span class="mono soft"></span></header></section>
+  </div>
+  <section class="box"><header><h2>Scenes</h2><span class="mono soft" id="sceneCount"></span></header><div id="scenes"></div></section>
+</main>
+<script type="module" src="../shell/shell.js"></script>
+<script type="module" src="./start.js"></script>
+</body>
+</html>

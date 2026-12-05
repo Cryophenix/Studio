@@ -56,7 +56,7 @@ async function benchOne(id) {
   for (const side of SIDES) {
     const reply = await shoot({
       root: PROJECT.root,
-      path: `${studioUrl(PROJECT)}rig-bench/`,
+      path: `${studioUrl(PROJECT)}labs/rig-bench/`,
       query: `entry=${id}`,
       views: moves.map((move) => ({ name: `${move} ${side}`, hash: `move=${move}&side=${side}` })),
       size: CELL,

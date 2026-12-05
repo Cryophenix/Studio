@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { flag, oneOf, readCommand } from './cli.mjs';
 import { PROJECT } from '../config.mjs';
-import { failing } from '../intake/run.mjs';
-import { openRouterPicture, send, shown } from '../intake/services.mjs';
+import { failing } from '../pipeline/intake/run.mjs';
+import { openRouterPicture, send, shown } from '../pipeline/intake/services.mjs';
 
 const ROOT = PROJECT.root;
 const GPT = join(PROJECT.content, 'gpt');

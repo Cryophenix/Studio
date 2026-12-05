@@ -1,4 +1,4 @@
-import { REGION_WORDS, WILDCARDS } from '../../models/regionWords.js';
+import { REGION_WORDS, WILDCARDS } from '../../engine/models/regionWords.js';
 
 const WILDCARD_DISTANCE = 26;
 const SMALL_SHARE = 0.06;

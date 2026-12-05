@@ -1,0 +1,11 @@
+{
+  "id": "textures",
+  "label": "Stone and other textures",
+  "family": "surface",
+  "group": "stone",
+  "default": true,
+  "live": false,
+  "order": 1,
+  "plugs": { "scene": "engine/models/regionLook.js and engine/models/slots.js: the images of the material sets on region and slot materials; off, every surface shows its flat colour" },
+  "cost": ""
+}

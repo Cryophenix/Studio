@@ -3,10 +3,10 @@ import { dirname, join } from 'node:path';
 import { PROJECT } from '../config.mjs';
 import { readCommand } from './cli.mjs';
 import { sweepAside, writeJsonAtomic } from './atomic.mjs';
-import { assetFile } from '../catalogue/files.mjs';
-import { composed } from '../composed/compose.js';
+import { assetFile } from '../engine/catalogue/files.mjs';
+import { composed } from '../made/composed/compose.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { compositionFile, partTriangles } from '../bake/levels.mjs';
+import { compositionFile, partTriangles } from '../pipeline/bake/levels.mjs';
 
 const FOOT_SLACK = 0.002;
 const DESIGN = PROJECT.content;

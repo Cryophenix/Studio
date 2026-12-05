@@ -1,0 +1,14 @@
+{
+  "id": "relief",
+  "label": "Relief of the textures (normal and occlusion maps)",
+  "family": "surface",
+  "group": "stone",
+  "default": true,
+  "live": false,
+  "order": 2,
+  "needs": [
+    "textures"
+  ],
+  "plugs": { "scene": "engine/models/regionLook.js (textured): the normal and occlusion images of a material set; no code reads this switch yet, so the images follow textures alone" },
+  "cost": ""
+}

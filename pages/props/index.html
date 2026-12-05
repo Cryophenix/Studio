@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="profile" content="studio">
+<title>Props · Studio</title>
+<link rel="stylesheet" href="../shell/shell.css">
+<style>
+body{overflow:hidden}
+.app{display:grid;grid-template-columns:minmax(0,1fr);height:100vh}
+.app>*{grid-area:1/1}
+.stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#1D2430,var(--view) 85%)}
+#view{position:absolute;inset:0}
+#view canvas{display:block;width:100%;height:100%;touch-action:none}
+#view .labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.label{font:500 11px/1.3 var(--mono);color:var(--ink);background:var(--float);border:1px solid var(--edge);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.label.cell{color:var(--soft)}
+.label.cell.on{color:var(--on-accent);background:var(--accent);border-color:var(--accent)}
+.stage>.bar{right:356px}
+.app.panel-closed .stage>.bar{right:12px}
+#facts{left:12px;bottom:12px;width:min(360px,calc(100% - 24px));max-height:52%;overflow:auto}
+#facts summary{cursor:pointer;font-weight:600;color:var(--soft);list-style-position:inside}
+#facts details[open] summary{margin-bottom:6px}
+#facts .warn{color:var(--warn);margin:6px 0 0;font-weight:500}
+#facts .ok{color:var(--soft);margin:6px 0 0}
+#facts small{color:var(--soft)}
+#concept{left:12px;top:98px;margin:0;padding:6px;cursor:zoom-in}
+#concept canvas{display:block;width:auto;height:auto;max-width:220px;max-height:260px;border-radius:6px}
+#concept.big{cursor:zoom-out}
+#concept.big canvas{max-width:min(560px,60vw);max-height:calc(100vh - 160px)}
+#concept figcaption{color:var(--soft);font-size:11px;margin-top:4px}
+#status{left:50%;bottom:14px;translate:-50% 0;max-width:40%;text-align:center}
+aside{justify-self:end;align-self:start;z-index:4;width:332px;max-height:calc(100vh - 24px);margin:12px;display:flex;flex-direction:column;gap:10px;overflow:hidden;padding:10px 12px;background:var(--float);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:10px}
+aside summary{cursor:pointer;color:var(--soft);font:600 10.5px/1.6 var(--ui);letter-spacing:.08em;text-transform:uppercase}
+aside summary small{float:right;font:400 11px/1.6 var(--mono);letter-spacing:0;text-transform:none}
+#browse{display:flex;flex-direction:column;min-height:0}
+#browse[open]{flex:1 1 auto}
+#browse .inside{display:flex;flex-direction:column;gap:8px;min-height:0;max-height:46vh;padding-top:8px}
+#search,.filters select,#variant,.seedrow input,.seedrow select,#commentText,#partList input[type=text],#regionList select{padding:5px 8px;border:1px solid var(--edge);border-radius:7px;background:#0F1216;color:inherit;font:inherit}
+#search,#variant,#commentText{width:100%}
+.filters{display:flex;gap:6px}
+.filters select{flex:1;font-size:12px}
+#pictures,.seedrow button,#commentList button,#regionMenu button{border:1px solid var(--edge);background:var(--chip);color:inherit;border-radius:7px;padding:4px 10px;font:500 12px/1.3 var(--ui);cursor:pointer}
+#pictures{align-self:flex-start}
+#pictures:disabled{opacity:.6;cursor:default}
+#chips{display:flex;flex-wrap:wrap;gap:4px;max-height:56px;overflow-y:auto}
+#chips button{border:1px solid var(--edge);background:none;color:var(--soft);border-radius:999px;padding:1px 8px;font:500 11px/1.5 var(--ui);cursor:pointer}
+#chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+#chips button.family{color:var(--ink)}
+#list{list-style:none;margin:0 -6px;padding:0;overflow-y:auto;flex:1;min-height:120px;border-top:1px solid var(--line)}
+#list ul{list-style:none;margin:0;padding:0}
+#list button{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;border-radius:6px;cursor:pointer;padding-left:calc(8px + var(--depth,0) * 14px)}
+#list button:hover{background:#1A1E25}
+#list .folder{display:flex;align-items:center;gap:6px;padding-top:4px;padding-bottom:4px;font:400 12px/1.4 var(--mono);color:var(--soft)}
+#list .folder em{margin-left:auto;font-style:normal;padding-right:8px;color:var(--dim)}
+#list .caret{width:0;height:0;border:4px solid transparent;border-left:5px solid currentColor;border-right:0}
+#list .folder[aria-expanded=true] .caret{rotate:90deg}
+#list .asset{display:grid;grid-template-columns:36px 1fr auto;grid-template-rows:auto auto;gap:0 8px;align-items:center;padding-top:3px;padding-bottom:3px;padding-right:8px}
+#list .asset[aria-selected=true]{background:#2A2114;box-shadow:inset 2px 0 0 var(--accent)}
+#list .asset img,#list .nopicture{grid-row:1/3;width:36px;height:36px;border-radius:6px;background:var(--view);object-fit:cover;display:block}
+#list .nopicture{background:repeating-linear-gradient(45deg,var(--line) 0 4px,transparent 4px 8px)}
+#list .asset img.stale{opacity:.55}
+#list b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list .asset em{font:400 11px/1 var(--mono);font-style:normal;color:var(--soft)}
+#list small{color:var(--soft);font:400 11px/1.4 var(--mono);grid-column:2/4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list .tag{font-style:normal;margin-left:5px;padding:0 5px;border:1px solid var(--edge);border-radius:999px;font-size:10px}
+#list .tag.model{color:var(--gold);border-color:var(--gold)}
+#list .tag.wanted{color:var(--warn);border-color:var(--warn)}
+#list .tag.pending{color:var(--accent);border-color:var(--accent)}
+#list .tag.accepted{color:var(--good);border-style:dashed}
+#selected{display:flex;flex-direction:column;gap:8px;flex:0 1 auto;overflow-y:auto;min-height:0}
+#regionList{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:220px;overflow-y:auto}
+#regionList li{display:grid;grid-template-columns:18px 22px 1fr auto;gap:6px;align-items:center;padding:1px 4px;border-radius:6px}
+#regionList li.on{background:#2A2114;box-shadow:inset 2px 0 0 var(--accent)}
+#regionList .swatch{width:16px;height:16px;border-radius:4px;border:1px solid var(--edge)}
+#regionList small{color:var(--soft);font:400 11px/1.4 var(--mono)}
+#regionMenu{display:grid;grid-template-columns:repeat(3,auto);gap:3px;padding:6px;z-index:5}
+#regionMenu button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+#regionMenu b{grid-column:1/-1;font-size:12px;color:var(--soft);font-weight:500}
+label.field,div.field{color:var(--soft);font-size:12px;display:flex;flex-direction:column;gap:3px}
+.seedrow{display:flex;gap:6px}
+.seedrow input,.seedrow select{flex:1}
+#partList{list-style:none;margin:4px 0;padding:0;display:flex;flex-direction:column;gap:3px;font-size:12px}
+#partList li{display:grid;grid-template-columns:1fr 1.3fr auto auto;gap:4px;align-items:center}
+#partList input[type=color]{width:28px;height:22px;padding:0;border:1px solid var(--edge);border-radius:4px}
+#commentText{margin-top:4px;resize:vertical}
+#commentList{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:180px;overflow-y:auto;font-size:12px}
+#commentList li{border-left:2px solid var(--edge);padding-left:8px}
+#commentList li.done{opacity:.7}
+#commentList small{color:var(--soft);display:block}
+body.shot .bar,body.shot aside,body.shot .card,body.shot #status,body.shot #panelToggle,body.shot .labels{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage">
+    <div id="view"></div>
+    <div class="bar">
+      <a href="../catalogue/" title="Back to the catalogue">&lsaquo; Props</a>
+      <span id="name" class="title"></span>
+      <div class="group" id="views">
+        <button type="button" data-view="front">Front</button>
+        <button type="button" data-view="back">Back</button>
+        <button type="button" data-view="side">Side</button>
+        <button type="button" data-view="close">Close</button>
+        <button type="button" data-view="top">Top</button>
+        <button type="button" data-view="own" id="ownView" hidden title="The view the asset suggests: its record's view, or the one its builder gives">Own</button>
+      </div>
+      <button id="turntable" type="button" aria-pressed="false">Turntable</button>
+      <button id="walk" type="button" aria-pressed="false" title="Walk at eye height (V): click the view to look around, Esc frees the mouse, W A S D to walk, Shift to run, F to fly; V again to orbit">Walk</button>
+      <button id="fly" type="button" aria-pressed="false" hidden title="Fly (F): you go where you look, through anything; F again lands on what is under you">Fly</button>
+      <button id="grid" type="button" aria-pressed="false" hidden title="The variants the exports and plans really use, most used first">Variations</button>
+      <button id="compare" type="button" aria-pressed="false" hidden title="The stand-in and the model side by side">Compare</button>
+      <button id="alone" type="button" aria-pressed="false" hidden title="The model alone, at full detail">Model</button>
+      <button id="proposal" type="button" aria-pressed="false" hidden title="The current asset and its proposal side by side; studio props proposals lists them, accept and drop settle one">Proposal</button>
+      <button id="fullLook" type="button" aria-pressed="false" title="Draw it as the scene page does in the full profile, every effect on (reloads the page)">Full look</button>
+    </div>
+    <div id="facts" class="card"></div>
+    <figure id="concept" class="card" hidden><canvas></canvas><figcaption></figcaption></figure>
+    <div id="regionMenu" class="card" hidden></div>
+    <div id="status" role="status"></div>
+  </div>
+  <aside>
+    <details id="browse"><summary title="Every asset the scenes and the catalogue name, by family">Browse <small id="count"></small></summary>
+      <div class="inside">
+        <input id="search" type="search" placeholder="Search by name, id, family or tag (/ to focus)" autocomplete="off">
+        <div class="filters"><select id="review" title="Show only the props in this review state of the props pass"></select><select id="batch" title="Show only the props of one batch of the props pass"></select></div>
+        <div id="chips" title="Show only the assets with this family or tag; studio props list --tag does the same"></div>
+        <button id="pictures" type="button" hidden title="Shoots a small picture of each asset that has none or has changed; studio prop-pictures does the same">Make missing pictures</button>
+        <ul id="list"></ul>
+      </div>
+    </details>
+    <section id="selected">
+      <label class="field" id="variantField" hidden>Variant<select id="variant"></select></label>
+      <div class="field" id="seedField" hidden><span>Seed</span><div class="seedrow"><input id="seed" type="number" min="1" step="1" title="The seed the builder is given; Variations shows this seed and the eight after it"><button id="reroll" type="button" title="A random seed from 1 to 1,000,000">Reroll</button></div></div>
+      <details id="parts" open hidden><summary title="Swap a part for another asset's part, recolour a part, and save it as a variant record; studio props variant does the same">Parts and variant</summary>
+        <ol id="partList"></ol>
+        <div class="seedrow"><input id="variantId" placeholder="New id, such as CHAIR_BENTWOOD_RED" autocomplete="off"><button id="variantSave" type="button">Save variant</button></div>
+      </details>
+      <details id="comments" open><summary title="Comments about this asset, kept in the inbox with the seed and the camera; studio inbox about <id> lists them">Comments</summary>
+        <textarea id="commentText" rows="2" placeholder="What to change, seen from this view"></textarea>
+        <div class="seedrow"><select id="commentAbout" hidden><option value="current">About the current asset</option><option value="proposal">About the proposal</option><option value="both">About both</option></select><button id="commentSend" type="button">Send</button></div>
+        <ol id="commentList"></ol>
+      </details>
+      <details id="regions" open hidden><summary title="Each part of the model and the shared material it is drawn with; click a part on the model to change it">Materials</summary><ol id="regionList"></ol></details>
+    </section>
+  </aside>
+</div>
+<script type="module" src="../shell/shell.js"></script>
+<script type="module" src="./props.js"></script>
+</body>
+</html>

@@ -69,7 +69,7 @@ else if (existsSync(join(ROOT, 'pnpm-lock.yaml'))) {
   said.push('project packages installed from its pnpm lockfile');
 } else if (otherLock) said.push(`project packages not installed: the project has ${otherLock}, not a pnpm lockfile, and the Studio installs with pnpm only; install them with the project's own tool`);
 if (!existsSync(join(PROJECT.baked, 'models.json'))) {
-  must('bake', process.execPath, [join(studio.folder, 'bake', 'bake.mjs')]);
+  must('bake', process.execPath, [join(studio.folder, 'pipeline', 'bake', 'bake.mjs')]);
   said.push(`baked into ${PROJECT.baked}`);
 }
 

@@ -1,0 +1,11 @@
+{
+  "id": "glass-sky",
+  "family": "surface",
+  "group": "glass",
+  "label": "Glass reflects the real sky: clouds and the sun",
+  "order": 6,
+  "needs": ["glass"],
+  "params": {},
+  "input": "Every reflection of the sky drawn by glass.js, panes.js and the models' looks (glass, ice, crystal): the sky map that sky-clouds draws once (engine/scene/skymap.js) and the sun disc; without sky-clouds, the three-colour sky with the sun disc.",
+  "cost": "within the noise of perf on the shot service (frame 46 ms at 800x500, timed on the CPU), 0 draws: one read of the sky map per pixel of glass"
+}

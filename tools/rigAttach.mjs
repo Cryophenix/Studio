@@ -1,8 +1,8 @@
 import { basename, extname, resolve } from 'node:path';
-import { openGlb } from '../export/glb.mjs';
-import { attach } from '../rig/attach.js';
-import { checkRig } from '../rig/check.js';
-import { modelOf, writeModel } from '../rig/gltf.js';
+import { openGlb } from '../pipeline/export/glb.mjs';
+import { attach } from '../pipeline/rig/attach.js';
+import { checkRig } from '../pipeline/rig/check.js';
+import { modelOf, writeModel } from '../pipeline/rig/gltf.js';
 import { flag, readCommand } from './cli.mjs';
 
 const triple = (text) => {

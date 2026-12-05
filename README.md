@@ -49,9 +49,10 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 
 ### Project pages (`pages`)
 
-- `name: '<folder>'`, or `name: { folder, group?, title?, note?, interface?, notes?, mounted?, ready?, failed?, query?, views?, size?, hooks? }`, or `name: { link, group, title, note }` for a start-page entry that opens an address. A page with a title is listed on the start page.
+- `name: '<folder>'`, or `name: { folder, group?, title?, note?, lab?, icon?, interface?, notes?, mounted?, ready?, failed?, query?, views?, size?, hooks? }`, or `name: { link, group, title, note }` for a sidebar entry that opens an address. A page with a title is listed in the Studio's sidebar, under its `group`: `Library` or `Motion` puts it first in the Studio's own group of that name (the project's motion studio is `group: 'Motion'`), `lab: true` lists it under Labs, `icon` names one of `ICONS` in `pages/shell/frame.js`.
+- A lab is a throwaway experiment that answers one question: a folder of `<content>/labs/` with its own files, deleted once the answer is kept. A folder holding `lab.json` (`{ title, note?, start }`) is an isolated lab: `dev` starts it as its own process when its sidebar entry is opened (on a free port given as `PORT`, in the lab's folder), shows it in the frame once its first page answers, and stops it from the sidebar, after 15 minutes unseen, or when `dev` ends; the frame says Starting with a clock until then, and shows the reason and the end of `<out>/labs/<name>.log` when it does not start or stops by itself. `start` is the lab's own command, or `"studio"` for `lab serve`: a server of its own with the Studio code, the project's modules and desks, and the lab's `server.js`.
 - A project page is at `/<name>/` in `dev` and at its real path everywhere; `look page:<name>/` and `page:<folder>/` both work.
-- `interface`: a selector, or a list, hidden in `look` pictures; `true` keeps the whole interface. A page with no entry has the Studio's panels hidden; an entry without `interface` hides nothing.
+- `interface`: a selector, or a list, hidden in `look` pictures; `true` keeps the whole interface, as `look --interface` does for one picture. A page with no entry has the Studio's panels hidden; an entry without `interface` hides nothing.
 - `notes: false` keeps the note tool off a page whose keyboard is taken. `mounted: true`: the folder reaches its code through the desks, so verify's import check skips it.
 - A folder of plain html files is one entry: `look page:<folder>/<file>.html` takes that entry's settings, its sheet named after the file.
 - `ready`: a signal, or a list that must all hold (default `window.drawnFrames || window.propsReady`). A bare word is `window.<word>`, `body.<class>` a class on the body, `gone <selector>` nothing shown by that selector, anything else an expression of the page.
@@ -66,52 +67,57 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - `bin/studio.mjs`: the one table of verbs; a new verb is one entry there. A tool's flags are one table in its own file, read by `tools/cli.mjs`, and `--help` prints them.
 - `config.mjs`: the project root, its config and paths, the `virtual:studio-` modules pages import, the Vite plugins that serve the project. `vite.mjs`: the dev server (`dev`, for people; tools never use it).
 - `tools/`: everything run from the terminal. `tools/service.mjs` is the shot service; `tools/chrome.mjs` alone starts Chrome.
-- `scene/`: the drawing engine every page shares. `nodes.js` is the one reader of scene files, `places.js` of the places module, `loader.js` builds a place on a page, `fx/` holds the Studio's effects.
-- `render/`: the feature notes (`features/`), profiles (`profiles/`), drawing switches (`switches.js`), the registry (`features.js`, `registry.js`), the frame as timed steps (`frame.js`), every page's frame loop (`pace.js`), the frame and memory guard (`guard.js`).
-- `models/`: a catalogue model loaded, dressed in its look and drawn at its level of detail. `kit.js`: a fighter assembled from the content's `kit/` parts.
-- `catalogue/`: the one reader of records (`asset.js`) and of the prop source. `composed/`, `plants/`, `pieces/`, `crystals/`, `banners/`: props made in code.
-- `bake/`: levels of detail, compressed textures and node GLBs. `bake/made/`: the Studio's makers (lamps, banners).
-- `export/`: the one GLB reader and writer (`glb.mjs`), three.js objects read (`object.mjs`), the Unreal export (`ue/`).
-- `probe/`: geometric checks, one module each, listed in `PROBES` of `tools/probe.mjs`.
-- `rig/`: the Studio skeleton, the maps of outside rigs, the rig tools' code. `motion/`: marks, clips, the audit and the motion graph.
-- `intake/`: the model intake, materials (`pbr/`), sounds (`audio/`), the paid services (`services.mjs`).
-- `shared/`: what every page and tool uses: cameras, shot helpers, the side panel, `project.js` (project addresses), `gltf.js` (a body's skeleton by name).
-- Pages: `props/`, `live/` (the scene page), `lab/`, `rig-bench/`, `motion-bench/`, `model-lab/`, `posing/`, `motion/graph/`. `feedback/`: the note tool and the inbox.
+- Five folders group the code by role: `engine/` (what every page and tool draws and loads with), `made/` (props made in code), `pipeline/` (what transforms or checks content), `pages/` (the standard pages), `labs/` (temporary pages, each with an interface of its own).
+- `engine/scene/`: the drawing engine every page shares. `nodes.js` is the one reader of scene files, `places.js` of the places module, `loader.js` builds a place on a page, `fx/` holds the Studio's effects.
+- `engine/render/`: the feature notes (`features/`), profiles (`profiles/`), drawing switches (`switches.js`), the registry (`features.js`, `registry.js`), the frame as timed steps (`frame.js`), every page's frame loop (`pace.js`), the frame and memory guard (`guard.js`).
+- `engine/models/`: a catalogue model loaded, dressed in its look and drawn at its level of detail. `kit.js`: a fighter assembled from the content's `kit/` parts.
+- `engine/catalogue/`: the one reader of records (`asset.js`) and of the prop source. `made/composed/`, `made/plants/`, `made/pieces/`, `made/crystals/`, `made/banners/`: props made in code.
+- `pipeline/bake/`: levels of detail, compressed textures and node GLBs. `pipeline/bake/made/`: the Studio's makers (lamps, banners).
+- `pipeline/export/`: the one GLB reader and writer (`glb.mjs`), three.js objects read (`object.mjs`), the Unreal export (`ue/`).
+- `pipeline/probe/`: geometric checks, one module each, listed in `PROBES` of `tools/probe.mjs`.
+- `pipeline/rig/`: the Studio skeleton, the maps of outside rigs, the rig tools' code. `pipeline/motion/`: marks, clips, the audit and the motion graph's format and check.
+- `pipeline/intake/`: the model intake, materials (`pbr/`), sounds (`audio/`), the paid services (`services.mjs`).
+- `engine/shared/`: what every page and tool uses: cameras, shot helpers, the side panel, `project.js` (project addresses), `gltf.js` (a body's skeleton by name).
+- `pages/`: `start/` (the overview), `catalogue/` (every record by family), `props/` (the viewer of one prop), `scenes/` (the tree of places, with a picture of each place and camera), `scene/` (the scene page), `posing/`. `pages/feedback/`: the note tool every page loads, and the inbox.
+- `pages/shell/`: the page `dev` opens: the sidebar and a frame that holds one page, so a sidebar click changes only the frame; its address is `pages/shell/#<the framed page's address>` or `#lab:<name>`. Also the one stylesheet (colours, fonts, the floating bar and cards, the tree and cards of the two browsers) and `shell.js`, which every Studio page loads: a page opened on its own moves into the frame, except with `?alone` or when a tool opened it.
+- `labs/`: `lab/` (the look lab and the kit that scaffolds one), `rig-bench/`, `motion-bench/`, `model-lab/`, `motion-graph/` (listed when the project has `graphs/`).
 - `claude/`: the Claude layer. `vscode/`: the board and wiki panels. `sample/`: the sample content. `board/` and `BOARD.md`: the Studio's own board. `GLOSSARY.md`: the agreed words.
 
 ## Page addresses
 
-- Every Studio page reads `?node=<node path>` (that place loaded alone) and `?camera=<path>` (one of its views). Character pages stand the character on the place's `stand` point, else on a clear spot near the box's centre (`standPoint` in `scene/address.js`). `posing/` ignores `?camera=`.
-- `live/?node=<path>`: the scene page (the `showroom` scene by default, else the first by name). Hash `#x,y,level,heading,pitch` is where you stand; `?batch` merges an asset placed more than once into one mesh per material (no levels of detail); `?shot` hides the interface.
-- `props/?id=<ID>&view=front`, with `seed=`, `grid=1`, `tag=`, `proposal=0`, `view=own`.
-- `lab/?lab=<name>`, hash `fx=<id>`, `b=<id or set>`, `split`, `paused`.
-- `rig-bench/?entry=<technique>/<model>`, hash `move=<move>&side=front|side|back|three&at=<s>`. `rig-bench/live/` shows every entry of a model: shoot it with `paused&at=`, since a playing page never settles.
-- `motion-bench/?key=<path>&try=<path>`: a clip inside a glb is `<path>%23<clip>`; `study/` paths read the folder linked at `<out>/shots/motion-study`.
-- `model-lab/?file=<path>`, hash `clip`, `second`, `mode=after|side`, `blend`, `part`, `on=<socket>`, `paused&at=<s>`.
-- `posing/?move=<name>`, hash `mark=<k>&joint=<Bone>&pose=off`.
-- `motion/graph/?graph=<name>&case=<case>`, hash `paused&at=<s>`.
+- Every Studio page reads `?node=<node path>` (that place loaded alone) and `?camera=<path>` (one of its views). Character pages stand the character on the place's `stand` point, else on a clear spot near the box's centre (`standPoint` in `engine/scene/address.js`). `pages/posing/` ignores `?camera=`.
+- `pages/scene/?node=<path>`: the scene page (the `showroom` scene by default, else the first by name). Hash `#x,y,level,heading,pitch` is where you stand; `?batch` merges an asset placed more than once into one mesh per material (no levels of detail); `?shot` hides the interface.
+- `pages/catalogue/?family=<path>&review=<state>&q=<words>`: the records as cards; a card opens the viewer.
+- `pages/scenes/?place=<node path>`: the places as a tree; a place's picture looks inside it, Open and a camera's card open the scene page there. `scene-pictures` (or the page's button) makes the pictures in `<out>/pictures/places/`.
+- `pages/props/?id=<ID>&view=front`, with `seed=`, `grid=1`, `tag=`, `proposal=0`, `view=own`.
+- `labs/lab/?lab=<name>`, hash `fx=<id>`, `b=<id or set>`, `split`, `paused`.
+- `labs/rig-bench/?entry=<technique>/<model>`, hash `move=<move>&side=front|side|back|three&at=<s>`. `labs/rig-bench/live/` shows every entry of a model: shoot it with `paused&at=`, since a playing page never settles.
+- `labs/motion-bench/?key=<path>&try=<path>`: a clip inside a glb is `<path>%23<clip>`; `study/` paths read the folder linked at `<out>/shots/motion-study`.
+- `labs/model-lab/?file=<path>`, hash `clip`, `second`, `mode=after|side`, `blend`, `part`, `on=<socket>`, `paused&at=<s>`.
+- `pages/posing/?move=<name>`, hash `mark=<k>&joint=<Bone>&pose=off`.
+- `labs/motion-graph/?graph=<name>&case=<case>`, hash `paused&at=<s>`.
 - The shot service serves no desk: the model lab reads the report `rig report --save` wrote, the posing page is read only, and saving from the lab and motion graph pages needs `dev`.
 
 ## The contracts of a project's files
 
 ### Catalogue records
 
-`<content>/catalogue/<ID>.json`; the file name is the id. `catalogue/asset.js` is the one reader: a field that does not read is ignored and listed in the asset's problems.
+`<content>/catalogue/<ID>.json`; the file name is the id. `engine/catalogue/asset.js` is the one reader: a field that does not read is ignored and listed in the asset's problems.
 
 - `status`: `stand-in` (default: a grey box of `size`), `wanted`, `model` (drawn from `assets/<ID>.glb`; needs `model.size`), `made` (built at bake time by the maker named in `maker`; needs `size`), `code` (built by the prop source; the record adds only `label`, `family`, `notes`, `review`, `view`).
 - `size`: `[length, depth, height]` in metres, the box the asset fills. `family`: a lower-case path (`furniture/table`).
 - `label`, `notes`, `view` (`{ yaw, pitch, distance?, target? }`), `review` (set by `props-pass`), `ground: "water"`, `scaleTo: "size"` (scaled evenly to the height of `size` when loaded).
-- `look`: one word for every part, or `{ "<material or node name>": word, "*": word }`. The words are the looks of `models/looks.js`, or `painted`: drawn with its own textures, no region file, no surface effect.
+- `look`: one word for every part, or `{ "<material or node name>": word, "*": word }`. The words are the looks of `engine/models/looks.js`, or `painted`: drawn with its own textures, no region file, no surface effect.
 - Families `people/...` and `nature/animal/...` are painted.
 - `gilt: false`: its warm colours are wood, fur or cloth, not gold leaf.
 - `variant`: `{ of, swap: { <part>: "<ID>/<part>" }, colour: { <part>: "#rrggbb" } }`, drawn as the model of `of`; written by `props variant`.
 - `request` (`prompt`, `reference`, `triangles`: the intake's budget) and `concept` (`{ image, crop }`).
-- `model` is written by `intake` (`size`, `front`, `scale`, `triangles`, `tripo`), except `fit: { height }` (fit to this height instead of `size`), `turn` (degrees before fitting), `tops` (for the project; the Studio draws nothing from it) and `crystals` (recipes in `crystals/recipes.json`).
+- `model` is written by `intake` (`size`, `front`, `scale`, `triangles`, `tripo`), except `fit: { height }` (fit to this height instead of `size`), `turn` (degrees before fitting), `tops` (for the project; the Studio draws nothing from it) and `crystals` (recipes in `made/crystals/recipes.json`).
 - An id's other files: `assets/source/<ID>.glb` (the heavy model, main checkout only), `composed/<ID>.json` (built from parts by `compose`), `regions/<ID>.json` (written by `regions`), `proposals/<ID>.glb` (settled by `props accept` or `props drop`).
 
 ### Scene files and cameras
 
-`<content>/scenes/<scene>.json` is `{ "format": "scene/2", "nodes": [...] }`, read and checked by `scene/nodes.js` (`scene check`; `verify` runs it).
+`<content>/scenes/<scene>.json` is `{ "format": "scene/2", "nodes": [...] }`, read and checked by `engine/scene/nodes.js` (`scene check`; `verify` runs it).
 
 - A tree of nodes with props as leaves. Plan metres, x east, y south. Plan (x, y, level) is three.js (x, level, y).
 - A node's path is the ids from the root joined by `/` (`yard/court/table-1`); `parent` is the parent's path. Pages take it as `?node=`, tools as a word.
@@ -131,7 +137,7 @@ A place may have meshes of its own beside its props (floor, walls, glass). The m
 - `placeGeometry(node, { path, level, read })` returns `null` or meshes `{ name, layer, material?, look?, solid?, drawn?, feature?, positions, indices, normals?, uvs?, colours?, attributes? }`. `read(file, { start, length }?)` gives a project file's bytes.
 - Positions are in world placement (plan x, height, plan y as x, y, z), triangles counter-clockwise from outside. `colours` are linear r, g, b per point.
 - `name`: the material name; a slot part `*/<name>` in `slots.json` matches it. `layer`: the word effects find it by (`floor`, `walls`, `glass`). `material`: `{ colour, roughness, metalness }`.
-- `look`: one of `scene/placemesh.js` (`ground`, `floor`, `solid`, `glass`, `clear`, `windows`, `panes`, `water`, `crowd`). `solid: false`: walked through, nothing stands on it. `drawn: false`: only the probes read it. `feature`: built only while that feature is drawn.
+- `look`: one of `engine/scene/placemesh.js` (`ground`, `floor`, `solid`, `glass`, `clear`, `windows`, `panes`, `water`, `crowd`). `solid: false`: walked through, nothing stands on it. `drawn: false`: only the probes read it. `feature`: built only while that feature is drawn.
 - `attributes`: `{ <name>: { values, width } }`, extra numbers per point, given to surface effects as the fact `<name>: true`.
 - Optional exports: `placeData(node, ctx)` (data the project's bake wrote, read by effects), `placeBox(node, ctx)` (lets checks test the box without the triangles), `reach` (metres the geometry may pass its box without a warning).
 - The loader asks for a whole place. Nothing streams, nothing loaded is freed, and every loaded place is drawn whatever room the camera is in.
@@ -148,36 +154,36 @@ Props built in code at view time. The module imports `three` and nothing of the 
 
 ### Makers: the `makers` folder
 
-A maker builds a `made` asset at bake time, in Node, into a GLB with levels of detail. It may import Studio and project code. The Studio's are in `bake/made/`; one name in both folders is refused.
+A maker builds a `made` asset at bake time, in Node, into a GLB with levels of detail. It may import Studio and project code. The Studio's are in `pipeline/bake/made/`; one name in both folders is refused.
 
 - `defaultPiece(id, size)`: the piece drawn for the asset's id, `<ID>~<variant>`.
 - `pieceLevels(piece)`: `{ levels: [{ position, normal, index, groups: [{ material, start, count }], grain?, occlusion? }], errors, regions, ownLight? }`, the finest level first.
-- A project's banners: `export const { defaultPiece, pieceLevels, designs, isBanner, bannerBox, bannerFace } = bannerMaker({ assets, designs })` from `bake/made/banners.js`, designs shaped like `banners/designs/`.
+- A project's banners: `export const { defaultPiece, pieceLevels, designs, isBanner, bannerBox, bannerFace } = bannerMaker({ assets, designs })` from `pipeline/bake/made/banners.js`, designs shaped like `made/banners/designs/`.
 
 ### Effects, features, profiles, slots
 
-- The effects contract is `lab/contract.md`, the one for `scene/fx/`, a project's `effects` folder and every lab. Feature notes are shaped like `render/features/<id>.json`, profiles like `render/profiles/<name>.json`. `fx list` lists all of them and their problems.
+- The effects contract is `labs/lab/contract.md`, the one for `engine/scene/fx/`, a project's `effects` folder and every lab. Feature notes are shaped like `engine/render/features/<id>.json`, profiles like `engine/render/profiles/<name>.json`. `fx list` lists all of them and their problems.
 - A project effect, feature or profile with the id of a Studio one is refused unless its json says `"override": true`. An overriding effect with no `.js` of its own runs the Studio's code with its json.
 - `<content>/geometry.json`: `{ "<effect id>": { assets?, families?, places? } }`, globs saying where the bake runs each geometry effect. An item of `places` may be `{ glob, props }`.
-- `<content>/lod.json`: `{ "overrides": [{ ids?, families?, onScreen?, make? }] }`, applied after `bake/lod.json`.
-- `<content>/slots.json`: `{ "<slot>": { "parts": ["<ID or *>/<material or node name, or *>"], "set"? } }`. A set is `<content>/materials/<set>.json` and `.png`, drawn world-tiled. Read by `render/slots.js`.
+- `<content>/lod.json`: `{ "overrides": [{ ids?, families?, onScreen?, make? }] }`, applied after `pipeline/bake/lod.json`.
+- `<content>/slots.json`: `{ "<slot>": { "parts": ["<ID or *>/<material or node name, or *>"], "set"? } }`. A set is `<content>/materials/<set>.json` and `.png`, drawn world-tiled. Read by `engine/render/slots.js`.
 - A swap is a feature note with `"live": false` and `swap: { "<slot>": { to, tile?, map?, shuffle?, cut?, colour? } }`. Of several drawn, the last by `order` wins.
-- A project's own drawing gives its materials slots with `dressSlots(object, '*')` of `models/slots.js`.
+- A project's own drawing gives its materials slots with `dressSlots(object, '*')` of `engine/models/slots.js`.
 - A material: `<name>.png` (colour, sRGB), `<name>_normal.png` (OpenGL, green up), `<name>_orm.png` (red occlusion, green roughness, blue 0), `<name>.json` (`tile` in metres, `normal`, `orm`, `metal`, `source`: how to make the maps again; optional `relief`: a height map in the red channel).
 
 ### Characters and clips
 
-- One humanoid skeleton. `rig/skeleton.json` is the contract: Mixamo's names without the prefix, metres, Y up, facing +Z with its left hand on +X, a T-pose at rest, clips at 30 samples a second.
+- One humanoid skeleton. `pipeline/rig/skeleton.json` is the contract: Mixamo's names without the prefix, metres, Y up, facing +Z with its left hand on +X, a T-pose at rest, clips at 30 samples a second.
 - `Hips` is the top bone: no root bone, and root motion is the Hips translation. `rig check` is the contract's test, and `verify` runs it on every character of the content.
-- An outside rig is converted once, at intake: `rig intake` for the character, `rig clips` for its clips, through a family map of `rig/maps/`. A map's fields and the order bones are decided in are in `rig/contract.js`. `rig report` says which map fits; there is no `rig intake --dry-run`.
+- An outside rig is converted once, at intake: `rig intake` for the character, `rig clips` for its clips, through a family map of `pipeline/rig/maps/`. A map's fields and the order bones are decided in are in `pipeline/rig/contract.js`. `rig report` says which map fits; there is no `rig intake --dry-run`.
 - An extra bone (cloth, hair, tail) has any name the body lacks. A socket is a weightless node `socket_<name>`, its +Y running along what it holds, grip to tip. A rigid part names its bone or socket under `bone` in its root node's glTF extras.
 - A kit part (a head piece, a boot) is a mesh skinned to the skeleton and under half its height: it is judged by the skeleton's height and not set on the ground.
-- Formats, each defined in one file: marks `studio-marks/1` (`motion/marks/marks.js`), sequence `studio-sequence/1` (`motion/audit.js`), motion graph `studio-graph/1` (`motion/graph.js`, kept in `<content>/graphs/`).
-- Also: the chains spec (`rig/chains/chains.js`) and the fighter kit's motion json (`clips.motion_json` in `rig/skeleton.json`).
+- Formats, each defined in one file: marks `studio-marks/1` (`pipeline/motion/marks/marks.js`), sequence `studio-sequence/1` (`pipeline/motion/audit.js`), motion graph `studio-graph/1` (`pipeline/motion/graph.js`, kept in `<content>/graphs/`).
+- Also: the chains spec (`pipeline/rig/chains/chains.js`) and the fighter kit's motion json (`clips.motion_json` in `pipeline/rig/skeleton.json`).
 
 ### Sounds
 
-- In `<content>/sound/`; `candidates/` is for listening and is not committed. Formats are read in `intake/audio/` (`queries.json`, `music.json`, `voice.json`, `cues.json`, `synth.json`, `candidates/index.json`).
+- In `<content>/sound/`; `candidates/` is for listening and is not committed. Formats are read in `pipeline/intake/audio/` (`queries.json`, `music.json`, `voice.json`, `cues.json`, `synth.json`, `candidates/index.json`).
 - `manifest.json` is what a game reads: `{ "<id>": { files, made, loop?: { start, end }, from? } }`. A looped file ends at `loop.end` and plays on from `loop.start`.
 - `sources/`: recordings the recipes use; a Freesound one keeps its id in its file name, which credits it.
 - Every output is Ogg Opus at 128 kbit/s and 48 kHz, peaks at -1 dB.
@@ -221,7 +227,7 @@ A game imports no Studio code; it reads files, or owns copies.
 
 ### Pages and the dev server
 
-- A Studio page reaches project files only through `shared/project.js` (`projectUrl`, `outUrl`) or the `api/props/` routes. The dev server, the shot service and a game's own dev server all answer them.
+- A Studio page reaches project files only through `engine/shared/project.js` (`projectUrl`, `outUrl`) or the `api/props/` routes. The dev server, the shot service and a game's own dev server all answer them.
 - One three.js per page: Studio pages resolve `three` from the Studio. A project page that imports no Studio code keeps the project's own three; one that imports Studio code gets the Studio's.
 - A game's own dev server that imports Studio code sets `resolve.dedupe: ['three']` and adds `projectModules()` of `config.mjs`, which serve the project's effects, features, profiles and `lod.json`.
 - A game's exported copy of a Studio file whose hash still matches `studio-export.json` loads as the Studio's own module, so the two share state. A copy the game changed loads as the game's.
@@ -229,7 +235,7 @@ A game imports no Studio code; it reads files, or owns copies.
 - No page imports the note tool (N): the dev server adds it to every page it serves, so a game's build never sees it. The shot service does not add it.
 - A page with a scene offers the note tool `window.studioNote = { page, snapshot, seen, letGo }`; without it the note takes the largest canvas.
 - Side panels hold only what is acted on; explanations are tooltips.
-- Loading work runs as generators: `drain` in Node, `inSlices` in the browser (`shared/slices.js`).
+- Loading work runs as generators: `drain` in Node, `inSlices` in the browser (`engine/shared/slices.js`).
 
 ### Drawing
 
@@ -239,21 +245,21 @@ A game imports no Studio code; it reads files, or owns copies.
 - A feature that is off is not fetched. A feature asked for without what it `needs` is refused; a default feature that loses what it needs is quietly not drawn.
 - `"trial": true`: wired, not yet chosen. Off by default and left out of `all`, groups and profiles unless named. `"page": true`: a page's own light, never on by default.
 - A page names its profile in `<meta name="profile">`; `?profile=` overrides it.
-- Every patch of a three.js shader goes through `patched` (`render/kit.js`), which throws when the text it replaces is gone, so a three.js upgrade cannot drop a patch silently. `shader-patches` runs them all in Node.
-- Every renderer uses `reversedDepthBuffer: true`: depth 0 is far. Test the sky with `fx_isSky` or `USE_REVERSED_DEPTH_BUFFER`, never against 1.0. CSS2DRenderer does not flip, so `scene/stage.js` places tags with a forward-depth copy of the camera.
+- Every patch of a three.js shader goes through `patched` (`engine/render/kit.js`), which throws when the text it replaces is gone, so a three.js upgrade cannot drop a patch silently. `shader-patches` runs them all in Node.
+- Every renderer uses `reversedDepthBuffer: true`: depth 0 is far. Test the sky with `fx_isSky` or `USE_REVERSED_DEPTH_BUFFER`, never against 1.0. CSS2DRenderer does not flip, so `engine/scene/stage.js` places tags with a forward-depth copy of the camera.
 - A surface effect's `key` must hold every parameter compiled in and every fact its code reads, or a switch will not recompile what changed.
 - Take `dFdx` and `fwidth` outside any branch, or shots stop repeating. Round a value carried from the vertices before hashing it: the card does not keep it bit for bit across a triangle.
-- The costs in `scene/fx/*.json` were measured in an earlier project and have not been measured again.
+- The costs in `engine/scene/fx/*.json` were measured in an earlier project and have not been measured again.
 - A model's parts keep `matrixAutoUpdate` off and always recompute their world matrix when asked: since r185 three.js skips that when only the parent moved.
 - After a jump to a view, `jumped()` must run so walking history (levels, the sun's shadow box) is forgotten.
-- Shaders get at most 5 s to compile (`compiledWithin` in `render/frame.js`), then the page draws and warns.
+- Shaders get at most 5 s to compile (`compiledWithin` in `engine/render/frame.js`), then the page draws and warns.
 - The ground's edge and the sun's shadow box follow the whole scene's box even when one node is isolated, so an isolated view shows the same horizon and shadows.
 - Water redraws only while a water mesh was in the last frame; its `speed` and `flow` are read when the material is made.
 - `grade` draws the identity colour table made in code unless the project's effects folder holds `grade/table.png` and a `grade.json` with `"override": true`.
 
 ### Bake and models
 
-- A baked model is remade only when what shapes it changes: its source, its rules, looks, regions and composition, its maker and what it imports, and the bake's own code listed in `BAKING_CODE` of `bake/levels.mjs`. A new file the bake's output depends on goes in that list.
+- A baked model is remade only when what shapes it changes: its source, its rules, looks, regions and composition, its maker and what it imports, and the bake's own code listed in `BAKING_CODE` of `pipeline/bake/levels.mjs`. A new file the bake's output depends on goes in that list.
 - The bake hashes a model source, a composed prop's part model or a place input again only when its size or modified time moved.
 - `bake --jobs <n>` gives byte for byte the results of `--jobs 1`.
 - `--jobs` defaults to the cores less one, at most 8; a worker thread starts only for each 8 models or 2 places to remake, so a warm bake starts none.
@@ -264,13 +270,13 @@ A game imports no Studio code; it reads files, or owns copies.
 - Heavy models are always written to the main checkout; light models and records where the intake runs. A worktree reads models the main checkout has; `worktree-ready` leaves `<content>/assets/` as LFS pointers.
 - Lamps and banners are makers, never catalogue models.
 - A composed prop keeps the `front` of the model it replaces. Its kinds and finishes are in `composed/`.
-- A model's level of detail is the coarsest whose measured error stays under `errorPixels` of `bake/lod.json` on screen. Place geometry and `?batch` meshes have one level only.
+- A model's level of detail is the coarsest whose measured error stays under `errorPixels` of `pipeline/bake/lod.json` on screen. Place geometry and `?batch` meshes have one level only.
 - Concept pictures are webp (Tripo's format) or PNG; tools read either with `readPicture` (`tools/lighten.mjs`).
 - A region file's model axes run 0 to 1 across the model: x left to right, y bottom to top, z back to front. Region `glass` is see-through, `flame` glows and casts no shadow, `wax` glows faintly.
 - Never cut a painted model into regions.
 - If an intake comes in sideways, set `model.turn` in the record and run the intake again.
 - Tripo's image tab refuses some prompts without saying why. `picture` (paid, OpenRouter) is the backup.
-- A project's plant recipes are `<content>/plants/species.json`, shaped like `plants/species.js`.
+- A project's plant recipes are `<content>/plants/species.json`, shaped like `made/plants/species.js`.
 
 ### Rig and motion
 
@@ -286,7 +292,7 @@ A game imports no Studio code; it reads files, or owns copies.
 
 `sample/` is a small content set laid out like a project's content folder; the Studio's own `studio.config.mjs` names it, so every page and tool runs without a game.
 
-- Every model in `sample/assets/` is by Quaternius, CC0 1.0, from Poly Pizza, kept byte for byte, except the character, converted with `rig intake --keep-clips` (map `rig/maps/quaternius.json`).
+- Every model in `sample/assets/` is by Quaternius, CC0 1.0, from Poly Pizza, kept byte for byte, except the character, converted with `rig intake --keep-clips` (map `pipeline/rig/maps/quaternius.json`).
 - Sources: `CHARACTER_ADVENTURER` https://poly.pizza/m/ZwF0K7WBmu (pack Ultimate Modular Women), `TABLE_PEDESTAL` https://poly.pizza/m/yYEEJzKxb4, `CHAIR_BENTWOOD` https://poly.pizza/m/kLViSk9EhX, `CRATE_WOOD` https://poly.pizza/m/NlXe0ZJGUd.
 - `LAMP_STREET` https://poly.pizza/m/Bq1Qj4DAre, `TREE_PINE` https://poly.pizza/m/gX8WmgkeEm, `WALL_STONE` https://poly.pizza/m/CkF171SeTV, `BUCKET_WOOD` https://poly.pizza/m/83obI9bNun.
 - Everything else in `sample/` was written for this repo, CC0.

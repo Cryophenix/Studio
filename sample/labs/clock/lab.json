@@ -1,0 +1,5 @@
+{
+  "title": "Clock lab",
+  "note": "The smallest isolated lab: its own server, no Studio code",
+  "start": "node server.mjs"
+}

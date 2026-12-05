@@ -1,8 +1,8 @@
-import { FAMILIES } from '../rig/contract.js';
-import { brokenIndices, glbJsonOf, openGlb } from '../export/glb.mjs';
-import { writeModel } from '../rig/gltf.js';
-import { intake } from '../rig/intake.js';
-import { checkRig } from '../rig/check.js';
+import { FAMILIES } from '../pipeline/rig/contract.js';
+import { brokenIndices, glbJsonOf, openGlb } from '../pipeline/export/glb.mjs';
+import { writeModel } from '../pipeline/rig/gltf.js';
+import { intake } from '../pipeline/rig/intake.js';
+import { checkRig } from '../pipeline/rig/check.js';
 import { flag, numberAs, oneOf, readCommand } from './cli.mjs';
 
 const RIG_INTAKE = {

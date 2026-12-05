@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clock lab</title>
+<style>
+html,body{height:100%;margin:0}
+body{display:grid;place-content:center;gap:10px;background:#0D0F12;color:#E9ECF1;font:400 14px/1.5 ui-monospace,monospace;text-align:center}
+#now{font-size:40px;color:#F2A33A}
+</style>
+</head>
+<body>
+<div id="now">…</div>
+<div id="who"></div>
+<script type="module">
+async function tick() {
+  const { now, pid } = await (await fetch('/now')).json();
+  document.getElementById('now').textContent = now.slice(11, 19);
+  document.getElementById('who').textContent = `served by its own process ${pid} on port ${location.port}`;
+}
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

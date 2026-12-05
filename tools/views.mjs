@@ -1,15 +1,15 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { BODY } from '../live/body.js';
-import { allCameras, cameraTree, camerasFor, firstScene, nodeAt, sceneOf, slugOf, treeLines } from '../shared/cameras.js';
-import { PROJECT, STUDIO, inProject, studioUrl } from '../config.mjs';
+import { BODY } from '../pages/scene/body.js';
+import { allCameras, cameraTree, camerasFor, firstScene, nodeAt, sceneOf, slugOf, treeLines } from '../engine/shared/cameras.js';
+import { PROJECT, START_PAGE, STUDIO, inProject, studioUrl } from '../config.mjs';
 import { writeJsonAtomic } from './atomic.mjs';
 import { assetViews } from './inPlace.mjs';
-import { SCENES, VIEWS, sceneIds, scenesOnDisk, viewsOnDisk } from '../scene/disk.mjs';
-import { cleanPath, sceneIdOf } from '../scene/nodes.js';
+import { SCENES, VIEWS, sceneIds, scenesOnDisk, viewsOnDisk } from '../engine/scene/disk.mjs';
+import { cleanPath, sceneIdOf } from '../engine/scene/nodes.js';
 
 export const PAGE_VIEW = 'page:';
-const PAGE_HIDDEN_UI = '.app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}.app>aside,#panelToggle,.bar,.tools,.note,#status,#view .tags{display:none!important}.stage{height:100vh!important}';
+const PAGE_HIDDEN_UI = '.app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}.app>aside,#panelToggle,.bar,.tools,.note,.stage .lab,#status,#view .tags{display:none!important}.stage{height:100vh!important}';
 export const hiddenUi = (shown) => (shown === true ? '' : typeof shown === 'string' || Array.isArray(shown) ? `${[shown].flat().join(',')}{display:none!important}` : PAGE_HIDDEN_UI);
 export const ASSET_VIEW = 'asset:';
 export const ASPECT = 0.625;
@@ -34,7 +34,7 @@ export function cameraLines(path = '') {
   return treeLines(found);
 }
 
-const asLookView = (view, name = view.path ?? view.name) => ({ name, scene: sceneOf(view), node: view.node.path, at: [view.at[0], view.at[1], round(view.z - BODY.eye), (Math.round(view.yaw) + 360) % 360, view.pitch] });
+export const asLookView = (view, name = view.path ?? view.name) => ({ name, scene: sceneOf(view), node: view.node.path, at: [view.at[0], view.at[1], round(view.z - BODY.eye), (Math.round(view.yaw) + 360) % 360, view.pitch] });
 
 function camerasOfSpec(spec, tree = worldCameras()) {
   if (spec.endsWith(EVERY)) {
@@ -96,7 +96,7 @@ function pagePath(asked) {
     const path = `${[inProject(PROJECT, PROJECT.pageFolders[first]), ...rest].filter(Boolean).join('/')}${namesFile ? '' : '/'}`;
     return { path: path === '/' ? '' : path, interface: page.interface ?? false };
   }
-  if (!asked || existsSync(join(STUDIO, first))) return { path: `${studioUrl(PROJECT)}${asked}`, interface: false };
+  if (!asked || existsSync(join(STUDIO, first))) return { path: `${studioUrl(PROJECT)}${asked || START_PAGE}`, interface: false };
   return { path: asked, interface: false };
 }
 
@@ -108,7 +108,7 @@ export function pageView(spec) {
   return { name: `${asked || 'start'}${query ? `?${query}` : ''}${hash ? `#${hash}` : ''}`, ...pagePath(asked), query, hash };
 }
 
-const hashOf = (view) => view.at.map((n) => (Number.isFinite(n) ? n : 'NaN')).join(',');
+export const hashOf = (view) => view.at.map((n) => (Number.isFinite(n) ? n : 'NaN')).join(',');
 
 export const loadedNode = (view, isolate) => (isolate ? view.node ?? view.scene : view.scene);
 

@@ -75,21 +75,25 @@ function serveFolder(folder) {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
       return res.end(`no ${asked} in ${folder}`);
     }
-    const range = rangeOf(req.headers.range, found.size);
     res.setHeader('Content-Type', TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream');
-    res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Last-Modified', found.mtime.toUTCString());
-    if (range && range.start >= found.size) {
-      res.writeHead(416, { 'Content-Range': `bytes */${found.size}`, 'Content-Length': 0 });
-      return res.end();
-    }
-    const { start, end } = range ?? { start: 0, end: found.size - 1 };
-    res.writeHead(range ? 206 : 200, { 'Content-Length': end - start + 1, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${found.size}` } : {}) });
-    if (req.method === 'HEAD' || end < start) return res.end();
-    const stream = createReadStream(file, { start, end });
-    stream.on('error', () => res.destroy());
-    stream.pipe(res);
+    sendInRanges(req, res, file, found);
   });
+}
+
+export function sendInRanges(req, res, file, found = statSync(file)) {
+  const range = rangeOf(req.headers.range, found.size);
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Last-Modified', found.mtime.toUTCString());
+  if (range && range.start >= found.size) {
+    res.writeHead(416, { 'Content-Range': `bytes */${found.size}`, 'Content-Length': 0 });
+    return res.end();
+  }
+  const { start, end } = range ?? { start: 0, end: found.size - 1 };
+  res.writeHead(range ? 206 : 200, { 'Content-Length': end - start + 1, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${found.size}` } : {}) });
+  if (req.method === 'HEAD' || end < start) return res.end();
+  const stream = createReadStream(file, { start, end });
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
 }
 
 export function staticFolders(rootOf) {

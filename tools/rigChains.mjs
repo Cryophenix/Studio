@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { openGlb } from '../export/glb.mjs';
-import { modelOf, writeModel } from '../rig/gltf.js';
-import { addChains, labelsFromMeshes, labelsFromSegments, segmentsOf } from '../rig/chains/chains.js';
-import { checkRig } from '../rig/check.js';
+import { openGlb } from '../pipeline/export/glb.mjs';
+import { modelOf, writeModel } from '../pipeline/rig/gltf.js';
+import { addChains, labelsFromMeshes, labelsFromSegments, segmentsOf } from '../pipeline/rig/chains/chains.js';
+import { checkRig } from '../pipeline/rig/check.js';
 import { flag, readCommand } from './cli.mjs';
 
 const RIG_CHAINS = {
   name: 'rig chains',
   usage: `usage: node tools/rigChains.mjs <character.glb> --spec <chains.json> --out <file.glb>
-  adds tail, hair, coat and sleeve chains (extra bones) to a character on the Studio skeleton, from a short JSON (its keys are read in rig/chains/chains.js), then runs rig check on the result`,
+  adds tail, hair, coat and sleeve chains (extra bones) to a character on the Studio skeleton, from a short JSON (its keys are read in pipeline/rig/chains/chains.js), then runs rig check on the result`,
   flags: [
     flag('--spec <chains.json>', 'which parts get which chains'),
     flag('--out <file.glb>', 'where the character is written'),

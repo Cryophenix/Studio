@@ -1,4 +1,4 @@
-import { REGION_WORDS, WORDS, hexOf } from '../../models/regionWords.js';
+import { REGION_WORDS, WORDS, hexOf } from '../../engine/models/regionWords.js';
 import { Flow } from './flow.mjs';
 import { bounds } from './mesh.mjs';
 import { LEAST_SHARE, crossing, dataCost, edgeWeights, smoothestLabels, sureSamples } from './parts.mjs';

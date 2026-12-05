@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scene · Studio</title>
+<link rel="stylesheet" href="../shell/shell.css">
+<style>
+body{overflow:hidden}
+.stage{position:relative;height:100vh;overflow:hidden;background:var(--view)}
+#view{position:absolute;inset:0}
+#view canvas{display:block;width:100%;height:100%;touch-action:none}
+#view .tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.bar #copyLook{margin-left:auto}
+.float{position:absolute;z-index:2;background:var(--float);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:10px;font-size:12.5px}
+#fx{right:12px;top:56px;width:300px;max-height:calc(100vh - 68px);overflow:auto;padding:8px 12px}
+#fx h2{margin:6px 0;font:600 10.5px/1.2 var(--ui);text-transform:uppercase;letter-spacing:.08em;color:var(--soft)}
+#fx .effect{border-top:1px solid var(--line);padding:6px 0}
+#fx .effect.off .param{opacity:.5}
+#fx label{display:flex;gap:8px;align-items:center}
+#fx .switch{font-weight:500}
+#fx .cost{margin-left:auto;color:var(--soft);font:400 11.5px/1.4 var(--mono)}
+#fx .alone{color:var(--soft)}
+#fx .param{display:grid;grid-template-columns:90px 1fr 64px;gap:6px}
+#fx .param output{text-align:right;color:var(--soft);font:400 11.5px/1.4 var(--mono)}
+#fx input[type=range],#fx input[type=checkbox]{accent-color:var(--accent)}
+#fx .none{color:var(--soft);margin:4px 0}
+#fx .profile{padding:4px 0 6px}
+#fx .profile output{color:var(--soft);font:400 11.5px/1.4 var(--mono);white-space:nowrap}
+#fx .profile select{flex:1;min-height:26px;border:1px solid var(--edge);border-radius:6px;background:#0F1216;color:inherit;font:inherit}
+#fx button{margin:8px 0 4px;min-height:28px;padding:0 12px;border:1px solid var(--edge);border-radius:7px;background:var(--chip);color:inherit;font:inherit;cursor:pointer}
+#fx .meters{padding-bottom:6px}
+#fx .meter{display:flex;gap:8px;align-items:center}
+#fx .meter output{margin-left:auto;color:var(--ink);font:400 11.5px/1.4 var(--mono)}
+#status{left:14px;top:56px}
+#camera{left:50%;top:56px;translate:-50% 0;max-width:calc(100% - 680px);padding:5px 12px;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#guard{left:50%;bottom:16px;translate:-50% 0;max-width:min(640px,calc(100% - 24px));display:flex;gap:10px;align-items:center;border-color:var(--warn);border-radius:8px;padding:6px 8px 6px 12px;color:var(--warn)}
+#guard button{border:0;background:none;color:inherit;font:inherit;font-size:16px;cursor:pointer;padding:0 4px}
+#cameralist{left:12px;top:56px;width:300px;max-height:calc(100vh - 68px);display:flex;flex-direction:column;overflow:hidden}
+#cameralist button{border:1px solid transparent;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer}
+#cameralist .plan{position:relative;flex:none}
+#cameralist canvas{display:block;width:100%;height:190px}
+#cameralist .hide{position:absolute;top:6px;right:6px;width:26px;height:26px;padding:0;background:rgb(15 17 21/.7);color:var(--ink);font-size:16px;line-height:1}
+#cameralist ol{list-style:none;margin:0;padding:4px;overflow:auto;font:400 12px/1.4 var(--mono)}
+#cameralist li button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:2px 6px;min-height:24px;white-space:nowrap}
+#cameralist li span{overflow:hidden;text-overflow:ellipsis}
+#cameralist li button[aria-current=true]{background:#2A2114;box-shadow:inset 2px 0 0 var(--accent);color:#fff}
+#cameralist kbd{flex:none;width:16px;font:500 11px/1 var(--mono);color:var(--soft);text-align:center}
+#cameralist .reopen{display:none}
+#cameralist.closed{width:auto;border:0;background:none;backdrop-filter:none}
+#cameralist.closed>:not(.reopen){display:none}
+#cameralist.closed .reopen{display:flex;align-items:center;min-height:32px;padding:0 10px;background:var(--float);border-color:var(--edge);border-radius:8px;font:500 12.5px/1 var(--ui)}
+#inspector{left:12px;bottom:12px;width:min(360px,calc(100% - 24px));max-height:50vh;overflow:auto;padding:8px 12px}
+#inspector h2{margin:4px 0;font:600 14px/1.2 var(--mono)}
+#inspector h3{margin:8px 0 2px;font:600 10.5px/1.2 var(--ui);text-transform:uppercase;letter-spacing:.08em;color:var(--soft)}
+#inspector dl{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;margin:0}
+#inspector dt,#inspector .soft{color:var(--soft)}
+#inspector dd{margin:0;font:400 12px/1.5 var(--mono)}
+#inspector ul{margin:0;padding-left:16px}
+body.shot .bar,body.shot #camera,body.shot #cameralist,body.shot #status,body.shot #fx,body.shot #guard,body.shot #inspector{display:none!important}
+</style>
+<script>if (new URLSearchParams(location.search).has('perf')) performance.setResourceTimingBufferSize(100000);</script>
+</head>
+<body>
+<div class="stage">
+  <div id="view"></div>
+  <div class="bar">
+    <span id="where" class="title"></span>
+    <button id="copyLook" type="button" title="Copies the look command that shoots this view; the address always holds where you stand">Copy look</button>
+    <button id="effects" type="button" aria-pressed="false" title="Meters and effects (M): frame time, graphics card time, draws, triangles, GL calls, then the profile and every effect">Effects</button>
+    <button id="cameras" type="button" aria-pressed="false" title="Named cameras (C): left and right on the same level, up into an area, down back out, L the panel (map and list, number keys to jump, Enter goes in), [ and ] change the profile; walking or turning leaves them">Cameras</button>
+    <button id="walk" type="button" aria-pressed="false" title="Walk (V): W A S D, Shift to run, F to fly; V again orbits">Walk</button>
+  </div>
+  <div id="camera" class="float" role="status" hidden></div>
+  <nav id="cameralist" class="float" aria-label="Cameras" hidden></nav>
+  <aside id="fx" class="float" hidden></aside>
+  <aside id="inspector" class="float" hidden></aside>
+  <div id="status" role="status"></div>
+  <div id="guard" class="float" role="alert" hidden><span></span><button type="button" aria-label="Close">&times;</button></div>
+</div>
+<script type="module" src="../shell/shell.js"></script>
+<script type="module" src="./live.js"></script>
+</body>
+</html>

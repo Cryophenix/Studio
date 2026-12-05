@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, globSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 
@@ -11,7 +11,7 @@ const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'props', 'places', 'effects',
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
 const POSING_KEYS = ['sam', 'python', 'lock', 'threads', 'moves', 'tools'];
-const PAGE_KEYS = ['folder', 'link', 'group', 'title', 'note', 'interface', 'notes', 'ready', 'failed', 'query', 'views', 'size', 'hooks', 'mounted'];
+const PAGE_KEYS = ['folder', 'link', 'group', 'title', 'note', 'lab', 'icon', 'interface', 'notes', 'ready', 'failed', 'query', 'views', 'size', 'hooks', 'mounted'];
 export const PAGE_HOOKS = ['bench', 'state', 'spend', 'time', 'frame', 'uncap', 'moves'];
 const TRIPO_KEYS = ['pbr', 'maxCredits', 'floor'];
 const SHOTS_KEYS = ['gpu', 'chrome', 'adapter'];
@@ -114,6 +114,8 @@ export const studioUrl = (paths) => {
   return withinFolder(paths.root, copy) ? `${fromRoot(paths.root, copy)}/` : `${FS.slice(1)}${posixPath(copy)}/`;
 };
 export const DEV_SERVER = { host: '127.0.0.1', port: 5173 };
+export const START_PAGE = 'pages/start/';
+export const SHELL_PAGE = 'pages/shell/';
 export const devPage = (paths, page) => `http://${DEV_SERVER.host}:${DEV_SERVER.port}/${studioUrl(paths)}${page}/`;
 export const inProject = (paths, file) => fromRoot(paths.root, file);
 export const pageFile = (path) => (path.endsWith('/') || path === '' ? join(path, 'index.html') : path);
@@ -155,7 +157,7 @@ export async function configProblems(root = projectRoot()) {
     ...(written.desks ?? []).map((desk, n) => [`desks[${n}]`, desk]),
   ];
   for (const [name, path] of named) if (path !== undefined && !existsSync(resolve(root, path))) problems.push(`${FILE}: ${name} names ${path}, which does not exist`);
-  if (root === PROJECT.root) problems.push(...(await import('./render/features.js')).NOTE_PROBLEMS, ...(await import('./render/switches.js')).profileProblems(), ...(await import('./bake/geometry.mjs')).geometryTable().problems, ...(await import('./render/slots.js')).slotProblems());
+  if (root === PROJECT.root) problems.push(...(await import('./engine/render/features.js')).NOTE_PROBLEMS, ...(await import('./engine/render/switches.js')).profileProblems(), ...(await import('./pipeline/bake/geometry.mjs')).geometryTable().problems, ...(await import('./engine/render/slots.js')).slotProblems());
   return problems;
 }
 
@@ -182,10 +184,44 @@ function filesModule(paths, kind, pattern) {
   return `${files.map((file, n) => `import f${n} from ${JSON.stringify(`${posixPath(file)}${query}`)};`).join('\n')}\nexport default {\n${files.map((file, n) => `  ${key(file)}: f${n},`).join('\n')}\n};`;
 }
 
+const countOf = (paths, folder) => (existsSync(join(paths.content, folder)) ? globSync('*.json', { cwd: join(paths.content, folder) }).length : 0);
+
+function gitWord(root, args) {
+  const run = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  return run.status === 0 ? run.stdout.trim() : '';
+}
+
+const BOARD_LAYOUT = 'layout.json';
+const BOARD_DOING = 'doing';
+const unquoted = (value) => (/^".*"$/.test(value) ? JSON.parse(value) : value);
+const fitsRule = (card, rule = {}) => Object.entries(rule).every(([field, values]) => values.includes(card[field]));
+
+function boardCards(folder) {
+  return globSync('*.md', { cwd: folder }).sort().flatMap((file) => {
+    const head = /^---\n([\s\S]*?)\n---/.exec(readFileSync(join(folder, file), 'utf8'))?.[1];
+    if (!head) return [];
+    const fields = Object.fromEntries([...head.matchAll(/^([a-z]+):[ \t]*(.*)$/gm)].map(([, field, value]) => [field, unquoted(value.trim())]));
+    return [{ ...fields, number: Number.parseInt(file, 10) }];
+  });
+}
+
+function boardSummary(paths) {
+  const folder = paths.board.cards, layoutFile = join(folder, BOARD_LAYOUT);
+  if (!existsSync(layoutFile)) return { first: null, doing: [] };
+  const cards = boardCards(folder), first = JSON.parse(readFileSync(layoutFile, 'utf8')).sections?.find((section) => section.match && !section.kind);
+  const brief = ({ number, title, track }) => ({ number, title, track });
+  return {
+    first: first ? { title: first.title, cards: cards.filter((card) => fitsRule(card, first.match) && !(first.exclude && fitsRule(card, first.exclude))).map(brief) } : null,
+    doing: cards.filter((card) => card.status === BOARD_DOING).map(brief),
+  };
+}
+
 async function virtualModule(name, root) {
   const paths = await projectPaths(root);
   const { config } = paths;
-  if (name === 'pages') return `export default ${JSON.stringify(Object.entries(config.pages).filter(([, page]) => page.title).map(([page, { folder, link, group, title, note }]) => ({ name: page, folder: folder && fromRoot(root, resolve(root, folder)), link, group, title, note })))};`;
+  if (name === 'pages') return `export default ${JSON.stringify(Object.entries(config.pages).filter(([, page]) => page.title).map(([page, { folder, link, group, title, note, lab, icon }]) => ({ name: page, folder: folder && fromRoot(root, resolve(root, folder)), link, group, title, note, lab, icon })))};`;
+  if (name === 'shell') return `export default ${JSON.stringify({ project: basename(root), branch: gitWord(root, ['rev-parse', '--abbrev-ref', 'HEAD']), commit: gitWord(root, ['rev-parse', '--short', 'HEAD']), counts: { props: countOf(paths, 'catalogue'), scenes: countOf(paths, 'scenes'), graphs: countOf(paths, 'graphs') } })};`;
+  if (name === 'board') return `export default ${JSON.stringify(boardSummary(paths))};`;
   if (name === 'bench') return `export default ${JSON.stringify({ entry: config.bench.entry, springed: config.bench.springed })};`;
   if (name === 'places') return `export default ${JSON.stringify({ root: fromRoot(studioCopyOf(root), root), studio: studioUrl(paths), content: fromRoot(root, paths.content), out: fromRoot(root, paths.out), bench: paths.benchFolder && fromRoot(root, paths.benchFolder), moves: paths.moves && fromRoot(root, paths.moves) })};`;
   if (name === `terrain-${NO_TERRAIN}`) return `const none = () => { throw new Error('this project names no terrain module in ${FILE}'); };\nexport { none as loadDiorama, none as showMapLayers };`;

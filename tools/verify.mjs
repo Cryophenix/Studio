@@ -1,18 +1,18 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { bakeAll } from '../bake/bake.mjs';
-import { defaultJobs, jobsFlag } from '../bake/pool.mjs';
+import { bakeAll } from '../pipeline/bake/bake.mjs';
+import { defaultJobs, jobsFlag } from '../pipeline/bake/pool.mjs';
 import { PROJECT, STUDIO, configProblems, projectFolders } from '../config.mjs';
 import { changedSince, touches } from './changed.mjs';
 import { flag, readCommand } from './cli.mjs';
 
 const posix = (path) => path.split(sep).join('/');
 import { brokenImports } from './imports.mjs';
-import { checkScenes } from '../scene/disk.mjs';
-import { checkPlaceGeometry } from '../scene/places.mjs';
-import { loadEveryPlace } from '../scene/pageload.mjs';
-import { checkCharacters } from '../rig/characters.mjs';
+import { checkScenes } from '../engine/scene/disk.mjs';
+import { checkPlaceGeometry } from '../engine/scene/places.mjs';
+import { loadEveryPlace } from '../engine/scene/pageload.mjs';
+import { checkCharacters } from '../pipeline/rig/characters.mjs';
 import { shaderPatchStep } from './shaderPatches.mjs';
 
 const VERIFY = {
@@ -46,14 +46,14 @@ const studioPart = (folder) => posix(relative(PROJECT.root, join(STUDIO, folder)
 const projectParts = (folders) => folders.filter(Boolean).map((folder) => `${posix(relative(PROJECT.root, folder))}/`);
 const placesModule = PROJECT.places ? [posix(relative(PROJECT.root, PROJECT.places))] : [];
 const INPUTS = {
-  config: ['studio.config.mjs', studioPart('config.mjs'), studioPart('render/'), studioPart('scene/fx/'), contentOf('slots.json'), contentOf('geometry.json'), ...projectParts([PROJECT.effects, PROJECT.features, PROJECT.profiles])],
-  shaders: [studioPart('scene/'), studioPart('render/'), studioPart('models/'), studioPart('tools/shaderPatches.mjs'), contentOf('scenes/'), contentOf('materials/'), ...projectParts([PROJECT.effects]), ...placesModule],
+  config: ['studio.config.mjs', studioPart('config.mjs'), studioPart('engine/render/'), studioPart('engine/scene/fx/'), contentOf('slots.json'), contentOf('geometry.json'), ...projectParts([PROJECT.effects, PROJECT.features, PROJECT.profiles])],
+  shaders: [studioPart('engine/scene/'), studioPart('engine/render/'), studioPart('engine/models/'), studioPart('tools/shaderPatches.mjs'), contentOf('scenes/'), contentOf('materials/'), ...projectParts([PROJECT.effects]), ...placesModule],
   claude: ['.claude/', studioPart('claude/')],
   imports: [/\.(m?js|html)$/],
-  scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('scene/'), ...placesModule],
-  loader: [contentOf('scenes/'), contentOf('slots.json'), contentOf('materials/'), studioPart('scene/'), studioPart('models/'), studioPart('render/'), studioPart('catalogue/'), ...projectParts([PROJECT.effects]), ...placesModule, ...(PROJECT.props ? [posix(relative(PROJECT.root, PROJECT.props))] : [])],
-  rig: [/\.glb$/i, contentOf('assets/'), contentOf('kit/'), studioPart('rig/'), studioPart('export/'), 'studio.config.mjs', ...projectParts([PROJECT.benchFolder])],
-  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json'].map(contentOf), studioPart('bake/'), studioPart('export/'), studioPart('banners/'), studioPart('scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
+  scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('engine/scene/'), ...placesModule],
+  loader: [contentOf('scenes/'), contentOf('slots.json'), contentOf('materials/'), studioPart('engine/scene/'), studioPart('engine/models/'), studioPart('engine/render/'), studioPart('engine/catalogue/'), ...projectParts([PROJECT.effects]), ...placesModule, ...(PROJECT.props ? [posix(relative(PROJECT.root, PROJECT.props))] : [])],
+  rig: [/\.glb$/i, contentOf('assets/'), contentOf('kit/'), studioPart('pipeline/rig/'), studioPart('pipeline/export/'), 'studio.config.mjs', ...projectParts([PROJECT.benchFolder])],
+  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json'].map(contentOf), studioPart('pipeline/bake/'), studioPart('pipeline/export/'), studioPart('made/banners/'), studioPart('engine/scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const tail = (text) => text.trim().split('\n').slice(-TAIL_LINES).map((line) => `    ${line}`).join('\n');

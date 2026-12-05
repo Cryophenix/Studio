@@ -10,7 +10,7 @@ import { WORKTREE_VIEWS } from './service.mjs';
 import { ASPECT, ASSET_VIEW, hiddenUi } from './views.mjs';
 
 const WORKTREE = PROJECT.worktree;
-export const LIVE = `${studioUrl(PROJECT)}live/`;
+export const LIVE = `${studioUrl(PROJECT)}pages/scene/`;
 export const LIVE_HIDDEN_UI = '.bar,.note,#map,#status,#fx,#guard{display:none!important}';
 const READY = 'drawnFrames';
 const PROPS_READY = 'propsReady';
@@ -58,7 +58,7 @@ function sheetRequests(options, { views, sheet }, query) {
       size: grid.shot,
       cell: grid.cell,
       columns: parted ? 1 : grid.columns,
-      ready: path === `${studioUrl(PROJECT)}props/` ? PROPS_READY : READY,
+      ready: path === `${studioUrl(PROJECT)}pages/props/` ? PROPS_READY : READY,
       facts: 'shotFacts',
       hide: live ? LIVE_HIDDEN_UI : hiddenUi(views[at[0]].interface),
       sheet: parted ? `${sheet}--part-${p + 1}` : sheet,

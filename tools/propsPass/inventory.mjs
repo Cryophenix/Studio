@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { catalogueAt } from '../../catalogue/files.mjs';
+import { catalogueAt } from '../../engine/catalogue/files.mjs';
 import { PROJECT } from '../../config.mjs';
-import { propsOnDisk, scenesOnDisk } from '../../scene/disk.mjs';
-import { clashesIn } from '../../probe/clash.mjs';
+import { propsOnDisk, scenesOnDisk } from '../../engine/scene/disk.mjs';
+import { clashesIn } from '../../pipeline/probe/clash.mjs';
 
 const BAKED = PROJECT.baked;
 const DESIGN = PROJECT.content;

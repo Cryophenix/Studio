@@ -12,14 +12,14 @@ import { clockKey, clockScript } from './clock.mjs';
 import { studioOf, worktreesOf } from './checkouts.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { codePrint, filesPrint, serverCode } from './codePrint.mjs';
-import { codeFiles } from '../bake/inputs.mjs';
+import { codeFiles } from '../pipeline/bake/inputs.mjs';
 import { EDITS_ROUTE, EVERY_OWNER, WRITING, moduleEdits } from './edits.mjs';
 import { staticFolders } from './staticFiles.mjs';
 import { runPageJob } from './pageJob.mjs';
 import { propsApi } from './propsApi.mjs';
-import { labDesk } from '../lab/server.js';
-import { modelLabDesk } from '../model-lab/server.js';
-import { motionGraphDesk } from '../motion/graph/server.js';
+import { labDesk } from '../labs/lab/server.js';
+import { modelLabDesk } from '../labs/model-lab/server.js';
+import { motionGraphDesk } from '../labs/motion-graph/server.js';
 import { PAGE_TIMEOUT_MS, checkPageRequest, checkRequest, sheetFile, shootSheet } from './shoot.mjs';
 
 const WORKTREE_JOB_S = 240;
@@ -302,7 +302,7 @@ async function startService() {
     const kept = warm.get(key);
     if (kept && kept.code !== code) await close(key);
     else if (kept && kept.data !== data) {
-      if (request.path === `${checkout.studio}props/`) Object.assign(kept, { loaded: null, data });
+      if (request.path === `${checkout.studio}pages/props/`) Object.assign(kept, { loaded: null, data });
       else await close(key);
     }
     const plan = planOf(request, checkout);

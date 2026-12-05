@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenes · Studio</title>
+<link rel="stylesheet" href="../shell/shell.css">
+<style>
+body{overflow:hidden}
+.cards{--card:232px;--shape:1.6;--fit:cover}
+.cards .text small{font:400 11.5px/1.4 var(--ui);color:var(--soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cards .facts a{color:var(--accent);text-decoration:none}
+.cards .facts a:hover{text-decoration:underline}
+#main h2{margin:22px 0 10px;font:600 10.5px/1.2 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+#main h2:first-of-type{margin-top:0}
+#here{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:22px}
+#here .picture{aspect-ratio:1.6;display:grid;place-items:center;border:1px solid var(--line);border-radius:10px;background:var(--view);overflow:hidden}
+#here img{display:block;width:100%;height:100%;object-fit:cover}
+#here img.stale,.cards img.stale{opacity:.55}
+#here .none{font:400 11px/1 var(--mono);color:var(--dim)}
+#here h1{margin:2px 0 6px;font:600 20px/1.2 var(--head)}
+#here p{margin:0 0 12px;color:var(--soft);font:400 12px/1.5 var(--mono)}
+#here a.go{display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border-radius:7px;background:var(--accent);color:var(--on-accent);font:600 12.5px/1 var(--ui);text-decoration:none}
+#said{color:var(--soft)}
+</style>
+</head>
+<body>
+<div class="split">
+  <nav id="tree" aria-label="Places"></nav>
+  <main id="main">
+    <div class="top">
+      <span id="path"></span>
+      <span class="mono soft" id="said"></span>
+      <button class="ghost" id="pictures" type="button" hidden title="Shoots a small picture of each place and camera that has none or has changed; studio scene-pictures does the same">Make missing pictures</button>
+    </div>
+    <section id="here" hidden></section>
+    <h2 id="placesTitle" hidden>Places</h2>
+    <div id="places" class="cards"></div>
+    <h2 id="camerasTitle" hidden>Cameras</h2>
+    <div id="cameras" class="cards"></div>
+  </main>
+</div>
+<script type="module" src="../shell/shell.js"></script>
+<script type="module" src="./scenes.js"></script>
+</body>
+</html>

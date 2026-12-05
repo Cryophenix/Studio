@@ -1,0 +1,14 @@
+{
+  "id": "looks",
+  "label": "Looks of the props (ice, glass, leaves, cloth, glow)",
+  "family": "surface",
+  "group": "things",
+  "default": true,
+  "live": false,
+  "order": 8,
+  "needs": [
+    "props"
+  ],
+  "plugs": { "scene": "engine/models/looks.js: the catalogue look of each model; off, the models keep the materials they were delivered with" },
+  "cost": ""
+}

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { answerProps, reply } from '../props/routes.mjs';
+import { answerProps, reply } from '../pages/props/routes.mjs';
 
 const ROUTE = '/api/props/';
 

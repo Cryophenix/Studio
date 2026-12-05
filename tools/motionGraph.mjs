@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { clipsOf } from '../motion/audit.js';
-import { GRAPH_FORMAT, caseOf, graphProblems, pathSteps, sequenceOf } from '../motion/graph.js';
-import { checkGraph } from '../motion/graphCheck.mjs';
+import { clipsOf } from '../pipeline/motion/audit.js';
+import { GRAPH_FORMAT, caseOf, graphProblems, pathSteps, sequenceOf } from '../pipeline/motion/graph.js';
+import { checkGraph } from '../pipeline/motion/graphCheck.mjs';
 import { flag, readCommand } from './cli.mjs';
 
 const MOTION_GRAPH = {
   name: 'motion graph',
   usage: `usage: node tools/motionGraph.mjs check <graph.json> [--json]
        node tools/motionGraph.mjs case <graph.json> <case> [--steps]
-  check: a ${GRAPH_FORMAT} file (format in motion/graph.js): its shape, every clip there, every state reachable from the start, every transition's blend through the pop test of motion audit; exit 1 on a fault
+  check: a ${GRAPH_FORMAT} file (format in pipeline/motion/graph.js): its shape, every clip there, every state reachable from the start, every transition's blend through the pop test of motion audit; exit 1 on a fault
   case: one case of the graph printed as a studio-sequence/1 file (the paths stay those of the graph's folder: save it beside the graph)`,
   flags: [flag('--json', 'check: prints the faults and each transition as JSON'), flag('--steps', 'case: prints one line per step with its state and start instead of the sequence')],
   check: (options) => {

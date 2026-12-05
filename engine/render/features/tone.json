@@ -1,0 +1,20 @@
+{
+  "id": "tone",
+  "label": "Tone of the picture",
+  "family": "frame",
+  "group": "picture",
+  "default": true,
+  "live": false,
+  "order": 12,
+  "plugs": { "scene": "engine/scene/stage.js: filmic tone mapping at this exposure when the scene is drawn straight to the screen; off, linear light is clipped as it is", "picture": "engine/scene/framechain.js: the same tone mapping in the first whole-picture step, when the scene is drawn into its own target" },
+  "cost": "",
+  "params": {
+    "exposure": {
+      "value": 0.95,
+      "min": 0,
+      "max": 3,
+      "step": 0.01,
+      "label": "Exposure"
+    }
+  }
+}

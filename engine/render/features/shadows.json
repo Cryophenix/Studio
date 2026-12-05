@@ -1,0 +1,11 @@
+{
+  "id": "shadows",
+  "label": "Shadows",
+  "family": "light",
+  "group": "light",
+  "default": true,
+  "live": false,
+  "order": 1,
+  "plugs": { "shadows": "engine/scene/stage.js: the sun's shadow map (its size is the shadow switch), drawn again when the view moves" },
+  "cost": ""
+}

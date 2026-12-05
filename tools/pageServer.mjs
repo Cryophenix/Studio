@@ -1,10 +1,10 @@
 import { freePort } from './browser.mjs';
 import { join } from 'node:path';
 import { createServer } from 'vite';
-import { propsDesk } from '../props/server.js';
-import { modelLabDesk } from '../model-lab/server.js';
-import { motionGraphDesk } from '../motion/graph/server.js';
-import { labDesk } from '../lab/server.js';
+import { propsDesk } from '../pages/props/server.js';
+import { modelLabDesk } from '../labs/model-lab/server.js';
+import { motionGraphDesk } from '../labs/motion-graph/server.js';
+import { labDesk } from '../labs/lab/server.js';
 import { PROJECT, STUDIO, oneStudioCopy, oneThree, projectPlugins } from '../config.mjs';
 import { EDITS_ROUTE, EVERY_OWNER, moduleEdits } from './edits.mjs';
 import { staticFolders } from './staticFiles.mjs';

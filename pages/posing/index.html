@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Posing · Studio</title>
+<link rel="stylesheet" href="../shell/shell.css">
+<style>
+body{overflow:hidden;display:flex;flex-direction:column}
+#view{position:relative;flex:1;min-height:0}
+#view video,#view canvas,#box{position:absolute}
+#view video{background:#000}
+#box{border:2px dashed var(--accent);pointer-events:none;display:none}
+#bar{flex:none;height:96px;display:grid;grid-template-rows:30px 26px 30px;gap:3px;padding:5px 10px;background:var(--rail);border-top:1px solid var(--line);font:400 12px/1.4 var(--mono)}
+.row{display:flex;align-items:center;gap:8px;white-space:nowrap;overflow-x:auto}
+#scrub{flex:1;accent-color:var(--accent)}
+#clock{color:var(--accent);min-width:150px}
+#say{color:var(--soft);overflow:hidden;text-overflow:ellipsis}
+#say.bad{color:var(--warn)}
+.name{color:var(--dim)}
+#bar button{display:inline-block;min-height:0;background:var(--chip);border:1px solid var(--edge);border-radius:6px;padding:3px 9px;backdrop-filter:none;font:inherit;color:var(--ink);cursor:pointer}
+#bar button:hover{border-color:#566070}
+#bar button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+#bar button.lifted{border-color:var(--good)}
+#bar button.fixed{border-color:var(--blue)}
+#moves{position:fixed;inset:0;z-index:1;display:none;padding:24px;overflow:auto;background:var(--bg)}
+#moves a{display:block;max-width:520px;margin:0 0 8px;padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:inherit;text-decoration:none;font:500 13px/1.4 var(--mono)}
+#moves a:hover{border-color:#566070}
+#moves small{display:block;color:var(--soft);font-weight:400}
+#help{position:fixed;right:10px;top:10px;color:var(--soft);background:var(--float);border:1px solid var(--edge);padding:4px 9px;border-radius:8px;pointer-events:none;max-width:46vw;font-size:11.5px;line-height:1.45}
+</style>
+</head>
+<body>
+<div id="view"><video muted playsinline preload="auto"></video><div id="box"></div></div>
+<div id="moves"></div>
+<div id="bar" class="bar">
+  <div class="row"><span class="name">take</span><span id="takes"></span><input id="scrub" type="range" min="0" step="0.001" value="0"><span id="clock"></span></div>
+  <div class="row"><span class="name">marks</span><span id="marks"></span></div>
+  <div class="row"><span id="tools"></span><span id="say"></span></div>
+</div>
+<div id="help" class="note">, . one frame · space play · M mark this frame · Del drop the mark · L lift the mark · B then drag: the figure's box · drag a joint: the bone above it swings · click a joint, then turn it with the rings · R undo that joint · Alt+drag: where she stands · O pose on or off · S save</div>
+<script type="module" src="../shell/shell.js"></script>
+<script type="module">
+import(new URLSearchParams(location.search).has('move') ? './posing.js' : './moves.js');
+</script>
+</body>
+</html>

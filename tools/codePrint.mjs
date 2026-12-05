@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT, STUDIO } from '../config.mjs';
-import { codeFiles } from '../bake/inputs.mjs';
+import { codeFiles } from '../pipeline/bake/inputs.mjs';
 
 export function filesPrint(files) {
   return createHash('sha1').update(files.map((file) => {

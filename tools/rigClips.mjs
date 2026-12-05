@@ -1,9 +1,9 @@
-import { FAMILIES } from '../rig/contract.js';
-import { openGlb } from '../export/glb.mjs';
-import { writeModel } from '../rig/gltf.js';
-import { clipsFor } from '../rig/clips.js';
-import { checkRig } from '../rig/check.js';
-import { sourceRig } from '../rig/source.js';
+import { FAMILIES } from '../pipeline/rig/contract.js';
+import { openGlb } from '../pipeline/export/glb.mjs';
+import { writeModel } from '../pipeline/rig/gltf.js';
+import { clipsFor } from '../pipeline/rig/clips.js';
+import { checkRig } from '../pipeline/rig/check.js';
+import { sourceRig } from '../pipeline/rig/source.js';
 import { flag, oneOf, readCommand } from './cli.mjs';
 
 const RIG_CLIPS = {

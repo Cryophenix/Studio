@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
-import { cut, distances, listOf, merge } from '../motion/clips.js';
-import { LIMITS } from '../motion/marks/measure.js';
-import { teardown } from '../motion/teardown.js';
+import { cut, distances, listOf, merge } from '../pipeline/motion/clips.js';
+import { LIMITS } from '../pipeline/motion/marks/measure.js';
+import { teardown } from '../pipeline/motion/teardown.js';
 import { flag, listOf as wordsOf, readCommand } from './cli.mjs';
 
 const SUBVERBS = ['list', 'merge', 'distance', 'teardown', 'cut'];
@@ -34,7 +34,7 @@ const COMMANDS = {
   list: {
     name: 'clips list',
     usage: `usage: node tools/clips.mjs list <clips.glb>... [--json]
-  every clip of the files on the Studio skeleton, one line each, from its marks (motion/marks/marks.js)`,
+  every clip of the files on the Studio skeleton, one line each, from its marks (pipeline/motion/marks/marks.js)`,
     flags: [flag('--json', 'prints the rows as JSON')],
     check: filesNeeded,
   },

@@ -19,7 +19,7 @@ const DEFAULT_SIZE = [1280, 800];
 export const shownPath = (file) => (relative(process.cwd(), file).startsWith('..') ? file : relative(process.cwd(), file));
 const SHEET_WIDTH = 1600;
 const COLUMNS = 3;
-const PLAIN_FLAGS = ['plain', 'steps', 'frames', 'view', 'query', 'video', 'out', 'ready'];
+const PLAIN_FLAGS = ['plain', 'steps', 'frames', 'view', 'query', 'video', 'out', 'ready', 'interface'];
 
 export function pageEntryOf(spec) {
   if (!spec.startsWith(PAGE_VIEW)) return null;
@@ -70,7 +70,7 @@ export function pageRequest(spec, options, root = PROJECT.root) {
     size: sizeOf(options, entry),
     ready: signalsOf(options.ready ?? entry?.ready ?? (isStaticView(spec) ? STATIC_READY : undefined)),
     failed: failureOf(entry?.failed),
-    hide: entry && !entry.interface ? '' : hiddenUi(entry ? entry.interface : asked.interface),
+    hide: options.interface || (entry && !entry.interface) ? '' : hiddenUi(entry ? entry.interface : asked.interface),
     hooks: entry?.hooks ?? {},
     steps,
     frameHook: steps?.some((step) => step.action === 'frames') ? entry?.hooks?.frame ?? null : null,

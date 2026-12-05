@@ -3,13 +3,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PROJECT, inProject } from '../config.mjs';
 import { flag, readCommand } from './cli.mjs';
-import { buildCatalogue } from '../catalogue/index.js';
-import { catalogueAt } from '../catalogue/files.mjs';
-import { CODE_KINDS } from '../catalogue/source.mjs';
-import { writeVariant } from '../catalogue/variant.mjs';
-import { sceneNodesOnDisk } from '../scene/disk.mjs';
-import { assetTags } from '../props/tree.js';
-import { PROPOSALS, proposalsListing } from '../props/routes.mjs';
+import { buildCatalogue } from '../engine/catalogue/index.js';
+import { catalogueAt } from '../engine/catalogue/files.mjs';
+import { CODE_KINDS } from '../engine/catalogue/source.mjs';
+import { writeVariant } from '../engine/catalogue/variant.mjs';
+import { sceneNodesOnDisk } from '../engine/scene/disk.mjs';
+import { assetTags } from '../pages/props/tree.js';
+import { PROPOSALS, proposalsListing } from '../pages/props/routes.mjs';
 
 const VERBS = ['list', 'proposals', 'accept', 'drop', 'variant'];
 const pairs = (list = []) => Object.fromEntries(list.map((text) => {

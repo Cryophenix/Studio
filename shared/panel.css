@@ -1,7 +1,0 @@
-.app.panel-closed{grid-template-columns:minmax(0,1fr) 0}
-.app.panel-closed>aside{display:none}
-#panelToggle{position:absolute;right:0;top:50%;translate:0 -50%;z-index:5;width:22px;height:60px;padding:0;display:grid;place-items:center;background:var(--panel);color:var(--soft);border:1px solid var(--line);border-right:0;border-radius:8px 0 0 8px;cursor:pointer}
-#panelToggle:hover{color:var(--ink)}
-#panelToggle svg{width:16px;height:16px}
-.app.panel-closed #panelToggle svg{rotate:180deg}
-@media (max-width:860px){.app.panel-closed{grid-template-rows:minmax(0,1fr)}.app.panel-closed .stage{height:100vh}}
