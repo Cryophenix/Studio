@@ -118,14 +118,14 @@ const shownOnPage = (own) => own.drawn && (!own.feature || drawn(own.feature));
 async function buildPlaceGeometry(place, group, materials) {
   const own = (await placeGeometryOf(placeModule, place, readProjectFile)).filter(shownOnPage);
   if (!own.length) {
-    if (placeModule.placeGeometry) group.add(...(await placeGeometryGroups(place.path, [])));
+    if (placeModule.placeGeometry) group.add(...(await placeGeometryGroups(place.path, [], levelOf(place) ?? 0)));
     return [];
   }
   const meshes = own.map((mesh) => layerMesh(place.path, levelOf(place) ?? 0, mesh, materials)), layers = new Group();
   layers.name = `${place.path}:layers`;
   layers.add(...meshes);
   await dressSlots(layers, '*');
-  group.add(layers, ...(await placeGeometryGroups(place.path, meshes)));
+  group.add(layers, ...(await placeGeometryGroups(place.path, meshes, levelOf(place) ?? 0)));
   return own;
 }
 

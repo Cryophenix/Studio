@@ -50,7 +50,9 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Effect** | A feature off by default, in its own two files. | `scene/fx/<id>.js`, `.json`; a project's `effects` folder |
 | **Switch** | One choice about how a page draws, with a name, a default and words the address and the tools use. | `SWITCHES` in `render/switches.js` |
 | **Slot** | A named surface of models, drawn with a material set. | `<content>/slots.json`, `render/slots.js` |
-| **Swap** | A feature note that draws a slot with another material set. | `swap` of a feature note |
+| **Swap** | A feature note that draws a slot with another material set, laid as it says (texture coordinates, shuffled courses, one stone per slab, the mesh's colour). | `swap` of a feature note: `to`, `tile`, `map`, `shuffle`, `cut`, `colour` |
+| **Relief** | A height map beside a material set's picture, laid like it, that surface effects read on the set's slot. | `relief` of `<content>/materials/<set>.json`, `fxSlotRelief` |
+| **Slab** | One piece of a floor or wall the geometry tells apart, by the points sharing a seed. | the `slabSeed` attribute |
 | **Geometry effect** | An effect that adds meshes to a model or place at bake time; one may hide layers of a place geometry it replaces. | `family: geometry`, `<content>/geometry.json`, `hides` |
 | **Profile** | A named set of switches, picked with `profile=<name>` or `--profile <name>`; a switch given beside it wins over it. | `render/profiles/<name>.json`; a project's `profiles` folder |
 

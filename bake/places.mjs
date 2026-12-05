@@ -8,7 +8,7 @@ import { isProp, placedProp, placesOf } from '../scene/nodes.js';
 import { drawnMeshes } from '../scene/places.js';
 import { dataOnDisk, geometryOnDisk } from '../scene/places.mjs';
 import { codeKindOf } from '../catalogue/source.mjs';
-import { bakeGeometry, effectsForPlace, seedOf, stampOf } from './geometry.mjs';
+import { builtGeometry, effectsForPlace, seedOf, stampOf } from './geometry.mjs';
 import { modelReader, placeEffectMeshes } from './nodes.mjs';
 
 export const PLACES_LISTING = 'places.json';
@@ -46,10 +46,10 @@ export async function bakePlaceEffects(log = console.log, { force = false } = {}
               entry.effects[effect.f.id] = kept;
               continue;
             }
-            const glb = await bakeGeometry(effect, meshes, place.path, seedOf(place.path), data);
-            if (!glb) continue;
-            writeAtomic(join(PROJECT.baked, file), glb);
-            entry.effects[effect.f.id] = { file, stamp };
+            const built = await builtGeometry(effect, meshes, place.path, seedOf(place.path), data);
+            if (!built) continue;
+            writeAtomic(join(PROJECT.baked, file), built.glb);
+            entry.effects[effect.f.id] = { file, stamp, ...(built.attributes.length && { attributes: built.attributes }) };
             grown.push(`${place.path} ${effect.f.id}`);
           }
           if (Object.keys(entry.effects).length) places[place.path] = entry;
