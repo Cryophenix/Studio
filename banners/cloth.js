@@ -20,24 +20,40 @@ const EDGES = {
   },
 };
 
-const CLOTH_EDGES = Object.keys(EDGES);
+export const CLOTH_EDGES = Object.keys(EDGES);
 
-export function surface(cloth, { across, reach }) {
+export function surface(cloth, { across, reach, hanging = true, offset = 0 }) {
   const edge = EDGES[cloth.shape ?? 'square'];
   if (!edge) throw new Error(`no cloth shape ${cloth.shape}: one of ${CLOTH_EDGES.join(', ')}`);
   const tail = cloth.tail ?? 0, n = cloth.dags ?? 3, rng = makeRng(cloth.seed ?? 1, 'cloth');
   const waves = [[cloth.folds ?? 4, 1], [(cloth.folds ?? 4) * 1.7, 0.35], [0.8, 0.3]].map(([f, a]) => ({ f, a, phase: rng() * TAU }));
-  const depth = (cloth.depth ?? 0.04) * across;
+  const depth = (cloth.depth ?? 0.04) * across, sag = (cloth.sag ?? 0.08) * across;
   const length = (t) => reach * (1 - tail * edge.short(t, n));
-  const flat = (t, s) => [(t - 0.5) * across, s * length(t)];
-  const at = ([px, py]) => {
+  const flat = (t, s) => (hanging ? [(t - 0.5) * across, s * length(t)] : [s * length(t), t * across]);
+  const folded = ([px, py]) => {
     const t = px / across + 0.5, gathered = 0.2 + 0.8 * Math.min(1, py / (0.55 * reach));
     return [px, -py, depth * gathered * waves.reduce((sum, w) => sum + w.a * Math.sin(TAU * w.f * t + w.phase), 0)];
   };
+  const flying = ([px, py]) => {
+    const out = Math.max(0, px / reach), swell = out ** 0.8;
+    return [offset + px, -py - sag * out * out, depth * swell * (Math.sin(TAU * (cloth.folds ?? 2) * out * 0.5 - waves[0].phase + (0.9 * py) / across) + 0.3 * Math.sin(TAU * 1.3 * out + waves[1].phase))];
+  };
+  const at = hanging ? folded : flying;
   const normal = ([px, py]) => norm(cross(sub(at([px, py + STEP]), at([px, py - STEP])), sub(at([px + STEP, py]), at([px - STEP, py]))));
   const on = (p, lift) => add(at(p), mul(normal(p), lift));
   const columns = (count) => [...new Set([...Array.from({ length: count + 1 }, (_, i) => i / count), ...edge.kinks(n)].map((t) => Math.round(t * 1e6) / 1e6))].sort((a, b) => a - b);
-  return { across, reach, length, flat, at, normal, on, columns, tips: () => (cloth.tips ?? edge.tips(n)).map((t) => Math.min(1, Math.max(0, t))) };
+  return { across, reach, hanging, length, flat, at, normal, on, columns, tips: () => (cloth.tips ?? edge.tips(n)).map((t) => Math.min(1, Math.max(0, t))) };
+}
+
+export function pictureFace(S, { columns, rows }) {
+  const T = S.columns(columns), V = Array.from({ length: rows + 1 }, (_, j) => j / rows);
+  const box = S.hanging ? [S.across, S.reach] : [S.reach, S.across];
+  const uvOf = ([px, py]) => (S.hanging ? [px / S.across + 0.5, 0.5 + (py - box[1] / 2) / S.across] : [px / box[0], 0.5 + (py - box[1] / 2) / box[0]]);
+  return {
+    points: V.map((s) => T.map((t) => S.at(S.flat(t, s)))),
+    normals: V.map((s) => T.map((t) => S.normal(S.flat(t, s)))),
+    uvs: V.map((s) => T.map((t) => uvOf(S.flat(t, s)))),
+  };
 }
 
 export function clothSheet(g, mat, S, { columns, rows, thick }) {
@@ -103,16 +119,18 @@ export function border(g, keyOf, S, spec, { thick, cell, sides }) {
 }
 
 export function emblem(g, keyOf, S, parts, { thick, cell, sides }) {
+  const centre = ([ax, ay]) => (S.hanging ? [ax * S.across, ay * S.reach] : [ax * S.reach, ay * S.across]);
   parts.forEach((part, k) => {
-    const [ax, ay] = part.at ?? [0, 0.35], cx = ax * S.across, cy = ay * S.reach, scale = (part.scale ?? 0.3) * S.across, lift = thick / 2 + LIFT + (k + 2) * LAYER;
+    const [cx, cy] = centre(part.at ?? (S.hanging ? [0, 0.35] : [0.42, 0.5])), scale = (part.scale ?? 0.3) * S.across, lift = thick / 2 + LIFT + (k + 2) * LAYER;
     const quads = emblemQuads({ ...part, at: [0, 0], scale: 1 }).map((quad) => quad.map(([ex, ey]) => [cx + ex * scale, cy - ey * scale]));
     for (const side of sides) for (const quad of quads) patch(g, keyOf(part.colour ?? 'gold'), S, quad, cell, lift, side);
   });
 }
 export function fringe(g, mat, S, spec, { teeth, thick }) {
   const length = spec.length * S.across, T = Array.from({ length: teeth + 1 }, (_, i) => i / teeth);
+  const hang = (t) => (S.hanging ? DOWN : norm(sub(S.at(S.flat(t, 1)), S.at(S.flat(t, 0.98)))));
   for (const side of [1, -1]) {
-    const P = [T.map((t) => S.on(S.flat(t, 1), (side * thick) / 2)), T.map((t, i) => add(S.on(S.flat(t, 1), (side * thick) / 2), mul(DOWN, length * (i % 2 ? 0.62 : 1))))];
+    const P = [T.map((t) => S.on(S.flat(t, 1), (side * thick) / 2)), T.map((t, i) => add(S.on(S.flat(t, 1), (side * thick) / 2), mul(hang(t), length * (i % 2 ? 0.62 : 1))))];
     const N = P.map((row) => T.map((t) => mul(S.normal(S.flat(t, 1)), side)));
     g.grid(mat, P, N);
   }

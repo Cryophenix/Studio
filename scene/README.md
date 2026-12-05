@@ -59,6 +59,7 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - A surface effect's `key` must hold every parameter compiled in and every fact its code reads, or a switch will not recompile what changed.
 - Every effect on costs two full-screen passes (the joined one and sharpen).
 - Water costs about 0.8 ms a frame on the Intel GPU.
+- `glow` `most` caps the light one pixel gives the glow (64 lets everything through; about 4 keeps a small polished highlight from blooming into a ball); `gold-leaf` `fade` (0 off) stops leaves differing as they shrink to two pixels, and `trimLeaves` is how much the bake's gilt leaves differ (1 as before).
 - `frost-ground` clears the snow along each scene's `paths` (`{ line: [[x, y, h?]...], width?, level? }`).
 - The labs also made effects that act on layers an earlier project baked from its plans (`slab-bevel`, `snow-caps`, `icicles`, `snow-drifts` from floors, ledges, eaves and wall feet; `lit-windows`, `window-interior` from panes): they are not in the Studio, which bakes no such layers; `fxgeometry.js` draws the cells of a geometry effect a bake lists.
 - `tile-variation` (on trial) is the generic part of the stone lab's slab variation: squares of a world grid, no slab data.

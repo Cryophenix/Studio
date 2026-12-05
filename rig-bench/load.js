@@ -12,7 +12,8 @@ import { motionSource } from './follow.js';
 
 const KIT = kitFiles({ parts: PARTS, clips: MOTIONS, specs: SPECS });
 
-export const stem = (path) => path.split('/').pop().replace(/\.(json|glb|mp4)$/, '');
+export const NO_BENCH = 'this project has no rig bench: bench.folder in studio.config.mjs names a folder holding entries/<technique>/<model>.json and rigged/, and the content needs kit/motions/ with the bodies the entries play';
+export const stem =(path) => path.split('/').pop().replace(/\.(json|glb|mp4)$/, '');
 export const entries = Object.fromEntries(Object.entries(ENTRIES).map(([path, entry]) => [`${path.split('/').at(-2)}/${stem(path)}`, entry]));
 export const defaultEntry = (kind) => bench[kind] ?? Object.keys(entries)[0];
 const rigged = Object.fromEntries(Object.entries(RIGGED).map(([path, url]) => [stem(path), url]));

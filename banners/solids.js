@@ -54,3 +54,13 @@ export function tube(g, mat, path, radius, sides) {
   }
   g.grid(mat, P, N);
 }
+
+export function slab(g, mat, [x0, y0, z0], [x1, y1, z1]) {
+  const c = (x, y, z) => [[x0, x1][x], [y0, y1][y], [z0, z1][z]];
+  g.quad(mat, c(0, 0, 1), c(1, 0, 1), c(1, 1, 1), c(0, 1, 1), [0, 0, 1]);
+  g.quad(mat, c(1, 0, 0), c(0, 0, 0), c(0, 1, 0), c(1, 1, 0), [0, 0, -1]);
+  g.quad(mat, c(1, 0, 1), c(1, 0, 0), c(1, 1, 0), c(1, 1, 1), [1, 0, 0]);
+  g.quad(mat, c(0, 0, 0), c(0, 0, 1), c(0, 1, 1), c(0, 1, 0), [-1, 0, 0]);
+  g.quad(mat, c(0, 1, 1), c(1, 1, 1), c(1, 1, 0), c(0, 1, 0), [0, 1, 0]);
+  g.quad(mat, c(0, 0, 0), c(1, 0, 0), c(1, 0, 1), c(0, 0, 1), [0, -1, 0]);
+}

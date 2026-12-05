@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { arrivedLate } from '../shared/shot.js';
 import '../render/gpumemory.js';
-import { onWaterReady } from './water.js';
+import { flowWater, onWaterReady } from './water.js';
 import { bindView, paramValues, provide } from '../render/registry.js';
 import { bindFrame, compileFrame, compiledWithin, drawFrame, uploadGeometry } from '../render/frame.js';
 import { SUN_DIRECTION } from './sunlight.js';
@@ -211,7 +211,10 @@ export function createView(host, origin = [0, 0], { fov = FOV, near = DEPTH.near
     });
     invalidate();
   });
-  const run = paceFrames;
+  const run = (frame) => paceFrames((now) => {
+    if (flowWater(now)) dirty = true;
+    return frame(now);
+  });
 
   const tag = (element, x, y, h) => {
     const object = new CSS2DObject(element);

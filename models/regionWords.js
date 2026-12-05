@@ -25,8 +25,10 @@ export const REGION_WORDS = {
 
 export const FINISHES = {
   satin: { roughness: 0.3 },
+  watered: { roughness: 0.3 },
   damask: { roughness: 0.42 },
   velvet: { roughness: 0.92 },
+  crushed: { roughness: 0.92 },
   weave: { roughness: 0.8 },
   leaf: { roughness: 0.26, metalness: 1, colour: [232, 184, 92], plain: true },
 };

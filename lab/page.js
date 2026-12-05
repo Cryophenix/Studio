@@ -7,6 +7,7 @@ import SCENES from 'virtual:studio-urls/{content}/labs/*/scene.glb';
 import SETS from 'virtual:studio-urls/{content}/labs/*/sets/*.json';
 import BRIEFS from 'virtual:studio-urls/{content}/labs/*/BRIEF.md';
 import { PLACES } from '../shared/project.js';
+import { countDrawnFrame } from '../shared/shot.js';
 import { retractablePanel } from '../shared/panel.js';
 import { createView, orbit } from '../scene/stage.js';
 import { adoptEffect, featuresReady, paramValues, setParam, showAlone, switchFeature } from '../render/registry.js';
@@ -35,7 +36,12 @@ view.camera.position.set(7, 4.5, 9);
 controls.target.set(0, 1.2, -1);
 controls.update();
 view.lightRegion(new Vector3(0, 0, -1), SIZE / 2);
-view.run(() => view.draw());
+let ready = false;
+view.run(() => {
+  const drew = view.draw();
+  if (drew && ready) countDrawnFrame();
+  return drew;
+});
 
 function keepAddress() {
   const words = new URLSearchParams();
@@ -202,7 +208,10 @@ async function openLab() {
   await loadSets();
   choose(noteOf(state.effect) ? state.effect : state.effects[0]?.id ?? '');
   $('splitButton').setAttribute('aria-pressed', String(state.split));
-  drawSplit();
+  await featuresReady();
+  await drawSplit();
+  ready = true;
+  view.invalidate();
 }
 
 async function desk(what, body) {
@@ -254,8 +263,9 @@ addEventListener('pointerup', async () => {
 $('keep').addEventListener('click', async () => {
   try {
     const name = $('setName').value.trim();
-    const { written } = await desk('keep', { lab: state.lab, effect: state.effect, name, values: paramValues(state.effect) });
-    await loadSets();
+    const values = paramValues(state.effect);
+    const { written } = await desk('keep', { lab: state.lab, effect: state.effect, name, values });
+    state.sets[state.effect] = { ...state.sets[state.effect], [name]: values };
     listEffects();
     say(`kept ${name} in ${written}`);
   } catch (error) {

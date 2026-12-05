@@ -58,6 +58,7 @@ export function pageRequest(spec, options, root = PROJECT.root) {
     root,
     path: asked.path,
     query: joinQuery(options.noQuery ? '' : entry?.query, asked.query, options.query),
+    fragment: asked.hash,
     views,
     size: sizeOf(options, entry),
     ready: signalsOf(options.ready ?? entry?.ready),
@@ -76,7 +77,7 @@ export function pageRequest(spec, options, root = PROJECT.root) {
 
 export function requestLines(request) {
   const plan = chromePlan({ ...request.browser, shots: PROJECT.config.shots });
-  const address = (view) => `/${request.path.replace(/^\/+/, '')}${joinQuery(request.query, view.query) ? `?${joinQuery(request.query, view.query)}` : ''}`;
+  const address = (view) => `/${request.path.replace(/^\/+/, '')}${joinQuery(request.query, view.query) ? `?${joinQuery(request.query, view.query)}` : ''}${request.fragment ? `#${request.fragment}` : ''}`;
   return [
     ...planLines(plan),
     `page /${request.path} at ${request.size.width}x${request.size.height}${request.size.dpr !== 1 ? ` at device scale ${request.size.dpr}` : ''}, ready when ${saidOf(request.ready)}${request.failed ? `, failed when ${saidOf(request.failed.when)}${request.failed.why ? ` (why: ${request.failed.why})` : ''}` : ''}`,

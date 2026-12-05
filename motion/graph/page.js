@@ -15,6 +15,7 @@ import { GRAPH_FORMAT, caseOf, graphProblems, isSignal, layersAt, pathSteps, pla
 const API = '/api/motion-graph';
 const NODE = { width: 116, height: 36 };
 const GRAB_PX = 6;
+const LABEL_AT = 0.35;
 const SPAN_COLOURS = ['#3b4a63', '#4f6a46'];
 const BLEND_COLOUR = '#9a7a2e';
 const FOV = 30;
@@ -155,7 +156,7 @@ function drawGraph() {
     line.style.color = getComputedStyle(line).stroke;
     const hit = element('line', { x1: from.x, y1: from.y, x2: to.x, y2: to.y, class: 'hit' }, edges);
     hit.addEventListener('click', () => choose({ kind: 'move', index: k }));
-    element('text', { x: (from.x + to.x) / 2 + nx, y: (from.y + to.y) / 2 + ny - 3, class: 'small', 'text-anchor': 'middle' }, edges).textContent = `${move.blend.toFixed(2)} s${move.when ? ` · ${move.when}` : ''}`;
+    element('text', { x: from.x + (to.x - from.x) * LABEL_AT + nx * 2, y: from.y + (to.y - from.y) * LABEL_AT + ny * 2 - 3, class: 'small', 'text-anchor': 'middle' }, edges).textContent = `${move.blend.toFixed(2)} s${move.when ? ` · ${move.when}` : ''}`;
   }
   for (const [name, one] of Object.entries(state.graph.states)) {
     const at = placeOf(name);
@@ -327,7 +328,7 @@ function frame(root) {
   const box = new Box3().setFromObject(root, true);
   const height = Math.max(0.1, box.max.y - box.min.y), centre = box.getCenter(new Vector3());
   const reach = (height * 1.4) / 2 / Math.tan((FOV * Math.PI) / 360) / Math.min(1, camera.aspect);
-  camera.position.set(centre.x + reach * 0.5, centre.y + height * 0.1, centre.z + reach * 0.85);
+  camera.position.set(centre.x + reach * 0.35, centre.y + height * 0.1, centre.z + reach);
   controls.target.copy(centre);
   controls.update();
 }
@@ -548,6 +549,13 @@ renderer.setAnimationLoop((now) => {
   strip();
   renderer.render(scene, camera);
   if (state.ready) window.drawnFrames = (window.drawnFrames ?? 0) + 1;
+});
+
+addEventListener('hashchange', () => {
+  const asked = new URLSearchParams(location.hash.slice(1));
+  state.playing = !asked.has('paused');
+  if (asked.has('at')) state.time = Math.min(Number(asked.get('at')), totalLength());
+  pose();
 });
 
 if (state.name) openGraph(state.name);

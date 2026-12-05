@@ -14,6 +14,7 @@ uniform float ${ID}warm;
 uniform float ${ID}contrast;
 uniform float ${ID}keepPaint;
 uniform float ${ID}vary;
+uniform float ${ID}fade;
 uniform vec3 ${ID}gold;
 float ${ID}goldness(vec3 c) {
   float r = max(c.r, 1e-4);
@@ -44,6 +45,7 @@ float ${ID}h1 = fxHash(${ID}cell + 0.5);
 float ${ID}h2 = fxHash(${ID}cell + 7.5);
 float ${ID}h3 = fxHash(${ID}cell + 13.5);
 float ${ID}px = max(fwidth(${ID}q.x), fwidth(${ID}q.y));
+float ${ID}v = ${ID}vary * mix(1.0, 1.0 - smoothstep(0.15, 0.5, ${ID}px), ${ID}fade);
 float ${ID}edge;
 {
   vec2 e = min(${ID}f, 1.0 - ${ID}f);
@@ -51,20 +53,20 @@ float ${ID}edge;
   ${ID}edge = seam * (1.0 - smoothstep(0.2, 0.6, ${ID}px)) * ${ID}seams;
 }
 if (${ID}mask > 0.0) {
-  float tone = 1.0 + (${ID}h1 - 0.5) * 2.0 * ${ID}toneSpread * ${ID}vary;
+  float tone = 1.0 + (${ID}h1 - 0.5) * 2.0 * ${ID}toneSpread * ${ID}v;
   vec3 g = ${ID}gold * tone;
-  g = mix(g, g * vec3(1.0, 0.93, 0.85), ${ID}h3 * 0.6 * ${ID}vary);
+  g = mix(g, g * vec3(1.0, 0.93, 0.85), ${ID}h3 * 0.6 * ${ID}v);
   float paint = clamp(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(dot(${ID}gold, vec3(0.2126, 0.7152, 0.0722)) * 0.55, 1e-3), 0.35, 1.25);
   g *= mix(1.0, paint, ${keep});
-  diffuseColor.rgb = mix(diffuseColor.rgb, g * (1.0 - 0.25 * ${ID}edge * ${ID}vary), ${ID}mask);
-  roughnessFactor = mix(roughnessFactor, clamp(${ID}rough * (1.0 + (${ID}h2 - 0.5) * 2.0 * ${ID}roughSpread * ${ID}vary) + 0.25 * ${ID}edge * ${ID}vary, 0.03, 1.0), ${ID}mask);
+  diffuseColor.rgb = mix(diffuseColor.rgb, g * (1.0 - 0.25 * ${ID}edge * ${ID}v), ${ID}mask);
+  roughnessFactor = mix(roughnessFactor, clamp(${ID}rough * (1.0 + (${ID}h2 - 0.5) * 2.0 * ${ID}roughSpread * ${ID}v) + 0.25 * ${ID}edge * ${ID}v, 0.03, 1.0), ${ID}mask);
 }`;
 
 const NORMAL = `
 if (${ID}mask > 0.0) {
   metalnessFactor = mix(metalnessFactor, 1.0, ${ID}mask);
   vec3 nW = transformNormalByInverseViewMatrix(normal, viewMatrix);
-  vec2 tl = (vec2(${ID}h2, ${ID}h3) - 0.5) * 2.0 * ${ID}tilt * ${ID}vary * ${ID}mask;
+  vec2 tl = (vec2(${ID}h2, ${ID}h3) - 0.5) * 2.0 * ${ID}tilt * ${ID}v * ${ID}mask;
   tl *= 1.0 - smoothstep(0.15, 0.5, ${ID}px);
   nW = normalize(nW + ${ID}T * tl.x + ${ID}B * tl.y);
   normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
@@ -123,7 +125,8 @@ export default {
     U[ID + 'warm'] = { value: params.warmReflection };
     U[ID + 'contrast'] = { value: params.contrast };
     U[ID + 'keepPaint'] = { value: params.keepPaint };
-    U[ID + 'vary'] = { value: kind === 'gilt' ? 1 : params.modelLeaves };
+    U[ID + 'vary'] = { value: kind === 'gilt' ? params.trimLeaves : params.modelLeaves };
+    U[ID + 'fade'] = { value: params.fade };
     U[ID + 'gold'] = { value: { x: params.goldRed, y: params.goldGreen, z: params.goldBlue, isVector3: true } };
     shader.fragmentShader = patched(shader.fragmentShader,
       after('common', HEAD),

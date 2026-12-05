@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, SRGBColorSpace } from 'three';
 import { bannerDesign, makeBanner, regionOf } from '../banners/banner.js';
 import { DESIGNS } from '../banners/designs/index.js';
-import { bannerBox, isBanner } from '../bake/made/banners.js';
+import { bannerBox, defaultPiece, isBanner } from '../bake/made/banners.js';
 import { drawnColour } from '../models/regionWords.js';
 
 const FILE = 'studio/banners/designs';
@@ -37,7 +37,7 @@ function bannerObject(design, box) {
 
 export function madeAsset(asset) {
   if (!isBanner(asset.id)) return asset;
-  const box = bannerBox(asset.id), names = Object.keys(DESIGNS);
+  const box = bannerBox(asset.id), kind = bannerDesign(defaultPiece(asset.id).split('~')[1]).kind, names = Object.keys(DESIGNS).filter((name) => DESIGNS[name].kind === kind);
   return {
     ...asset,
     source: 'Made in code',

@@ -17,7 +17,7 @@ export const oneOf = (...choices) => (text) => need(text, (value) => choices.inc
 export const millisecondsOf = (text) => numberAs('takes seconds', (n) => n > 0)(text) * 1000;
 export const listOf = (text) => text.split(',').map((word) => word.trim()).filter(Boolean);
 
-function usageOf({ usage, flags = [], notes }) {
+export function usageOf({ usage, flags = [], notes }) {
   const rows = [...flags, HELP];
   const left = rows.map((row) => (row.shape ? `${row.name} ${row.shape}` : row.name));
   const width = Math.max(...left.map((text) => text.length));

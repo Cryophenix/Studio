@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,26 +9,30 @@ import { BARKS, growPlant } from '../plants/grow.js';
 import { plantGlb } from '../plants/glb.js';
 import { PLANTS } from '../plants/species.js';
 
+const PLANTS_FOLDER = join(inProject(PROJECT, PROJECT.content), 'plants');
+const OWN_SPECIES = join(PROJECT.root, PLANTS_FOLDER, 'species.json');
+const SPECIES = { ...PLANTS, ...(existsSync(OWN_SPECIES) ? readJson(OWN_SPECIES) : {}) };
+
 const PLANTS_COMMAND = {
   name: 'plants',
   usage: `usage: studio plants [<id>...] [flags]
-  <id>  a plant of plants/species.js (default every plant); grows it, writes its model to the main checkout and runs the intake`,
+  <id>  a plant of plants/species.js or of the project's <content>/plants/species.json (default every plant); grows it, writes its model to the main checkout and runs the intake`,
   flags: [flag('--out <folder>', 'writes the grown models into that folder instead, and takes none in', { as: resolve })],
   check: (options) => {
-    const unknown = options.args.filter((id) => !PLANTS[id]);
-    if (unknown.length) throw new Error(`${unknown.join(', ')} is not a plant of plants/species.js`);
-    return { ...options, ids: options.args.length ? options.args : Object.keys(PLANTS) };
+    const unknown = options.args.filter((id) => !SPECIES[id]);
+    if (unknown.length) throw new Error(`${unknown.join(', ')} is a plant of neither plants/species.js nor ${OWN_SPECIES}`);
+    return { ...options, ids: options.args.length ? options.args : Object.keys(SPECIES) };
   },
 };
 
-const pictureFile = (file) => checkoutFile(join(inProject(PROJECT, PROJECT.content), 'plants', file));
+const pictureFile = (file) => checkoutFile(join(PLANTS_FOLDER, file));
 const picture = (file) => ({ bytes: readFileSync(pictureFile(file)), kind: file.split('.').pop() });
 
 const { ids, out } = readCommand(PLANTS_COMMAND);
 const folder = out ?? PROJECT.sources;
 mkdirSync(folder, { recursive: true });
 for (const id of ids) {
-  const plant = PLANTS[id];
+  const plant = SPECIES[id];
   let grown, pictures;
   try {
     grown = growPlant({ ...plant, tiles: readJson(pictureFile(`atlas_${plant.atlas}.json`)).tiles });

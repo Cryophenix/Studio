@@ -1,6 +1,6 @@
 import { PerspectiveCamera, WebGLRenderer } from 'three';
 import { countDrawnFrame, drawnAfter } from '../shared/shot.js';
-import { defaultEntry, entries, motionsFor, ownClip, stem, targetFor } from './load.js';
+import { NO_BENCH, defaultEntry, entries, motionsFor, ownClip, stem, targetFor } from './load.js';
 import { measurePose } from './measure.js';
 import { FOV, MARGIN, SIDES, dress, frameOn, stage } from './stage.js';
 import { MOVES, pose, stand } from './stand.js';
@@ -38,7 +38,7 @@ const frame = (height, side) => frameOn(camera, height, SIDES[side] ?? 0, Number
 async function open() {
   const id = asked.get('entry') ?? defaultEntry('entry');
   const entry = entries[id];
-  if (!entry) throw new Error(`no bench entry "${id}": ${Object.keys(entries).join(', ')}`);
+  if (!entry) throw new Error(Object.keys(entries).length ? `no bench entry "${id}": ${Object.keys(entries).join(', ')}` : NO_BENCH);
   const target = await targetFor(entry);
   const source = await motionsFor(entry.motions ?? target.body);
   const own = ownClip(target.root, target.clips, entry.own);

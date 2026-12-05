@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { PROJECT } from '../config.mjs';
 import { readCommand } from './cli.mjs';
-import { writeJsonAtomic } from './atomic.mjs';
+import { sweepAside, writeJsonAtomic } from './atomic.mjs';
 import { assetFile } from '../catalogue/files.mjs';
 import { composed } from '../composed/compose.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
@@ -26,7 +26,10 @@ const COMPOSE = {
 };
 
 await MeshoptSimplifier.ready;
-for (const id of readCommand(COMPOSE)) {
+const ids = readCommand(COMPOSE);
+const catalogue = dirname(assetFile(DESIGN, 'ANY'));
+if (existsSync(catalogue)) sweepAside(catalogue);
+for (const id of ids) {
   const description = JSON.parse(readFileSync(compositionFile(id), 'utf8')), made = composed(id, description, partTriangles);
   const size = made.extent.map((v) => Number(v.toFixed(3))), [fx, fy, fz] = made.foot;
   if (Math.hypot(fx, fz) > FOOT_SLACK || Math.abs(fy) > FOOT_SLACK) console.log(`${id}  its foot is not at the origin: centre (${fx.toFixed(3)}, ${fz.toFixed(3)}), lowest point ${fy.toFixed(3)} m`);

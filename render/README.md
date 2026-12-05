@@ -10,7 +10,7 @@ One registry of everything the pages draw, the drawing switches that pick from i
 - `glass-probes` captures one cube face a frame, only after the scene's meshes have stayed the same for `quiet` seconds; a dome's glass uses its capture once all six faces are drawn.
 - `pace.js`, `pace.json`: every page's frame loop: at most `fps` frames a second (60; Effects, Frames a second, kept in the browser for every page), a frame drawn only when something changed, slower rates through `slowly(name, now)` (`water`, `idle`), `pacedFrame()` to wait for the next tick under the cap; it counts how long the page has drawn near its cap without a pause.
 - `frame.js`: the frame as a list of steps (shadows, scene, sky, picture, map), each timed and counted; a feature adds to a step only through `plug`, and only to the steps its note's `plugs` names.
-- `switches.js`: every drawing switch, its words and its default, and the one reader of them in the address.
+- `switches.js`: every drawing switch, its words and its default, and the one reader of them in the address; `switchGiven(name)` is false when the switch kept its default, `carriedSwitches()` the profile and switches of this address for a link to another page.
 - `profiles/<name>.json`: named sets of switches (`plain`, `shapes`, `stone`, `frost`, `light`, `play`, `full`), picked with `profile=<name>`; adding one is dropping a file.
 
 ## What the code does not tell

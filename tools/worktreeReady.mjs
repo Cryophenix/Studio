@@ -1,15 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { PROJECT } from '../config.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { studioOf } from './checkouts.mjs';
+import { fillLfsPointers } from './files.mjs';
 
 const WORKTREE_READY = {
   name: 'worktree-ready',
   usage: `usage: studio worktree-ready [ref] [--verify]
   brings any git worktree of the project up to a ref (default: the branch the main checkout is on): fast-forwards it, fills and installs its studio/
-  when the Studio is a submodule, installs the project's own packages with pnpm when it has a pnpm lockfile and no node_modules,
+  when the Studio is a submodule, fills the files git left as LFS pointers (from the local LFS store, else the server; models stay pointers),
+  installs the project's own packages with pnpm when it has a pnpm lockfile and no node_modules,
   bakes when nothing is baked yet; with --verify it also runs verify
   (the main checkout is verified at every merge, so a builder runs verify once, at the end, when its work is baked).`,
   flags: [flag('--verify', 'runs verify once ready')],
@@ -56,6 +58,10 @@ if (studio.submodule) {
   must('Studio install', 'pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], studio.folder);
   said.push('Studio packages installed from its lockfile');
 }
+const models = `${relative(ROOT, join(PROJECT.content, 'assets')).split(sep).join('/')}/`;
+const { filled, left, lfs } = fillLfsPointers(ROOT, [models]);
+if (filled) said.push(`filled ${filled} files git left as LFS pointers (models under ${models} stay pointers: the Studio reads them from the main checkout)`);
+if (left.length) said.push(`${lfs ? 'still LFS pointers, their objects are neither in the local store nor on the server' : 'LFS pointers left as they are, git-lfs is not installed'}: ${left.join(', ')}`);
 const otherLock = OTHER_LOCKS.find((file) => existsSync(join(ROOT, file)));
 if (existsSync(join(ROOT, 'node_modules'))) said.push('project packages already installed');
 else if (existsSync(join(ROOT, 'pnpm-lock.yaml'))) {
