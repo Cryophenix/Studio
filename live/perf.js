@@ -3,7 +3,6 @@ import { frameTimer, measureFrame } from '../render/frame.js';
 import { drawn } from '../render/switches.js';
 import { PHASE, stillWorking } from '../shared/shot.js';
 import { graphicsMemory } from '../render/gpumemory.js';
-import { thawWater } from '../scene/water.js';
 import { pacedFrame } from '../render/pace.js';
 
 const TIMED_FRAMES = 5;
@@ -174,7 +173,6 @@ const press = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'key
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function walked(seconds) {
-  thawWater();
   const { view } = host, gl = view.renderer.getContext(), named = gl.getExtension('WEBGL_debug_renderer_info');
   const counts = { ticks: 0, drawn: 0 };
   const draw = view.draw;

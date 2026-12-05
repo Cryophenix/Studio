@@ -4,6 +4,7 @@ import { basename, join, relative, resolve } from 'node:path';
 import { PROJECT, isNever } from '../config.mjs';
 import { atRef, planLines as refLines, refPlan } from './atRef.mjs';
 import { chromePlan, drawnInSoftware, planLines } from './chrome.mjs';
+import { clockOf, clockWords } from './clock.mjs';
 import { fileName } from './files.mjs';
 import { joinQuery } from './query.mjs';
 import { GAP, contactSheet, decodePng, fit, label, readPng, writePng } from './png.mjs';
@@ -68,6 +69,7 @@ export function pageRequest(spec, options, root = PROJECT.root) {
     hooks: entry?.hooks ?? {},
     steps,
     frameHook: steps?.some((step) => step.action === 'frames') ? entry?.hooks?.frame ?? null : null,
+    clock: clockOf(options),
     out,
     sheet,
     tolerant: Boolean(options.keepGoing),
@@ -83,6 +85,7 @@ export function requestLines(request) {
     ...planLines(plan),
     `page /${request.path} at ${request.size.width}x${request.size.height}${request.size.dpr !== 1 ? ` at device scale ${request.size.dpr}` : ''}, ready when ${saidOf(request.ready)}${request.failed ? `, failed when ${saidOf(request.failed.when)}${request.failed.why ? ` (why: ${request.failed.why})` : ''}` : ''}`,
     ...request.views.map((view) => `  view ${view.name}: ${address(view)}`),
+    ...(request.measure ? [] : [`  ${clockWords(request.clock)}`]),
     ...(request.steps ? ['  then on each view:', ...request.steps.map((step, k) => `    ${k + 1}. ${step.said}${step.action === 'time' ? ` through ${request.hooks.time ?? 'window.studioTime'}(hour)` : ''}`)] : []),
     ...(request.frameHook ? [`  each frame calls ${request.frameHook}(frame, every) before its picture`] : []),
     ...(request.measure ? [] : [`  pictures into ${request.out}`]),

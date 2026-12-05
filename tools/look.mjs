@@ -1,13 +1,15 @@
-import { copyFileSync, unlinkSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { copyFileSync, existsSync, unlinkSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { picturesSheet, readPng, writePng } from './png.mjs';
+import { readPicture } from './lighten.mjs';
+import { GAP, SHEET_BACKGROUND, blank, crop, fit, label, paste, picturesSheet, readPng, writePng } from './png.mjs';
 import { compare } from './same.mjs';
 import { WORKTREE_VIEWS } from './service.mjs';
 import { PROJECT, isNever } from '../config.mjs';
 import { atRef, planLines as refLines, refPlan } from './atRef.mjs';
 import { askService, serviceStatus } from './browser.mjs';
 import { chromePlan, planLines } from './chrome.mjs';
+import { CLOCK_FLAG, SEED_FLAG, clockOf, clockWords } from './clock.mjs';
 import { fileName } from './files.mjs';
 import { lookPages, wantsPageJob } from './pageShots.mjs';
 import { flag, listOf, millisecondsOf, need, numberAs, oneOf, readCommand } from './cli.mjs';
@@ -106,7 +108,9 @@ const LOOK = {
     flag('--every <ms>', 'milliseconds between two --frames (default 41.7, 24 a second); with the page\'s frame hook, the time each frame steps', { as: numberAs('takes milliseconds', (n) => n > 0) }),
     flag('--video <file>', 'joins the --frames into a video with ffmpeg when the machine has it, else says where the frames are'),
     flag('--at <git ref>', 'shoots the same views again from another commit (a temporary worktree of the project, removed after), then says how many pixels differ'),
-    flag('--beside <other>', 'one picture, <name>-beside.png: the sheet as asked on the left, on the right the same sheet under profile:<name>, from at:<git ref>, or of another view (asset:<ID>, a camera path, page:...) with the same flags'),
+    flag('--beside <other>', 'one picture, <name>-beside.png: the sheet as asked on the left, on the right the same sheet under profile:<name>, from at:<git ref>, of another view (asset:<ID>, a camera path, page:...) with the same flags, or a picture file:<path>[#x,y,w,h] (PNG, JPEG or WebP, cropped, fitted to the sheet\'s height)'),
+    CLOCK_FLAG,
+    SEED_FLAG,
     flag('--gpu', 'draws on the graphics card instead of in software (default shots.gpu in studio.config.mjs); studio shots gpu says what card the browser reports'),
     flag('--headed', 'opens a visible window instead of a hidden one'),
     flag('--keep-going', "prints the page's errors and warnings instead of failing on its first error"),
@@ -133,12 +137,44 @@ function checkLook(options) {
   if (options.beside !== undefined) {
     if (options.at || options.twice || options.plain || options.frames) throw new Error('--beside makes one picture of two sheets: not with --at, --twice, --plain or --frames');
     if (options.beside.startsWith(BESIDE_PROFILE)) profileOf(options.beside.slice(BESIDE_PROFILE.length));
+    if (options.beside.startsWith(BESIDE_FILE)) besideFile(options.beside);
   }
   return options;
 }
 
 const BESIDE_PROFILE = 'profile:';
 const BESIDE_AT = 'at:';
+const BESIDE_FILE = 'file:';
+
+function besideFile(other) {
+  const [path, area] = other.slice(BESIDE_FILE.length).split(/#(.*)/s);
+  const box = area === undefined ? null : area.split(',').map(Number);
+  if (box && (box.length !== 4 || !box.every((n) => Number.isInteger(n) && n >= 0) || !box[2] || !box[3])) throw new Error(`--beside ${other}: the crop after # takes x,y,w,h in whole pixels`);
+  if (!existsSync(resolve(path))) throw new Error(`--beside ${other}: no picture ${resolve(path)}`);
+  return { path: resolve(path), box };
+}
+
+function byHeight(sheet, picture, name) {
+  const fitted = fit(picture, Math.max(1, Math.round((picture.width * sheet.height) / picture.height)), sheet.height);
+  const out = blank(sheet.width + GAP + fitted.width, sheet.height, SHEET_BACKGROUND);
+  paste(out, sheet, 0, 0);
+  paste(out, label(fitted, name), sheet.width + GAP, 0);
+  return out;
+}
+
+async function lookBesideFile(options, log) {
+  const { path, box } = besideFile(options.beside);
+  const whole = await readPicture(path);
+  const picture = box ? crop(whole, box[0], box[1], Math.min(box[2], whole.width - box[0]), Math.min(box[3], whole.height - box[1])) : whole;
+  const sheets = wantsPageJob(options) ? (await lookPages({ ...options, beside: undefined }, log)).map((done) => done.sheet) : await lookHere(options, log);
+  return sheets.map((sheet) => {
+    const file = sheet.replace(/\.png$/, '-beside.png');
+    writePng(file, byHeight(readPng(sheet), picture, basename(path)));
+    unlinkSync(sheet);
+    log(`beside: ${file}`);
+    return file;
+  });
+}
 
 function besideOptions(options, other) {
   if (other.startsWith(BESIDE_PROFILE)) return { label: other, options: { ...options, profile: other.slice(BESIDE_PROFILE.length) } };
@@ -262,6 +298,7 @@ function shotViews(specs, aspect, options, variants = [{ label: '', fx: options.
 }
 
 export async function look(options, log = console.log) {
+  if (options.beside?.startsWith(BESIDE_FILE) && !options.dryRun) return lookBesideFile(options, log);
   if (wantsPageJob(options)) return lookPages(options, log);
   if (options.dryRun) return lookDryRun(options, log);
   if (options.beside !== undefined) return lookBeside(options, log);
@@ -288,6 +325,7 @@ function lookDryRun(options, log) {
   const views = shotViews(options.views, shotAspect(options), options, variantsOf(options));
   log(planLines(chromePlan({ gpu: options.gpu ?? Boolean(PROJECT.config.shots.gpu), headed: Boolean(options.headed), shots: PROJECT.config.shots })).join('\n'));
   for (const view of views) log(`  ${view.name}: /${view.path}${view.query ? `?${view.query}` : ''}${view.hash ? `#${view.hash}` : ''}`);
+  log(`  ${clockWords(clockOf(options))}`);
   if (options.at) log(refLines(refPlan(options.at)).join('\n'));
   return [];
 }

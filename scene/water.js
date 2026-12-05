@@ -7,17 +7,15 @@ import { drain, inSlices } from '../shared/slices.js';
 import { drawnAfter } from '../shared/shot.js';
 
 const TEX_SIZE = 256;
-const FROZEN_SECONDS = 7.25;
+const START_SECONDS = 7.25;
 const TIME_WRAP = 7200;
-const shared = { time: { value: FROZEN_SECONDS }, texture: null, rim: null, inView: false };
-let thawed = false;
-export const thawWater = () => { thawed = true; };
+const shared = { time: { value: START_SECONDS }, texture: null, rim: null, inView: false };
 
 export function flowWater(nowMs) {
   const seen = shared.inView;
   shared.inView = false;
-  if (!seen || (!thawed && globalThis.navigator?.webdriver)) return false;
-  shared.time.value = FROZEN_SECONDS + ((nowMs / 1000) % TIME_WRAP) * feature('water').params.speed.value;
+  if (!seen) return false;
+  shared.time.value = START_SECONDS + ((nowMs / 1000) % TIME_WRAP) * feature('water').params.speed.value;
   return true;
 }
 

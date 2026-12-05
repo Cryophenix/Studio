@@ -8,6 +8,7 @@ import { createServer as createVite } from 'vite';
 import { HOST, PRIVATE_SERVICE, SERVICE_DIR, SERVICE_PORT, SERVICE_VITE_PORT, launchBrowser, listening, openPage } from './browser.mjs';
 import { PROJECT, STUDIO, forgetProjectModules, isNever, oneStudioCopy, oneThree, projectModules, projectPaths } from '../config.mjs';
 import { GPU_PROBE, chromePlan, stopChrome } from './chrome.mjs';
+import { clockKey, clockScript } from './clock.mjs';
 import { studioCodeOf, studioOf, worktreesOf } from './checkouts.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { codePrint, filesPrint, serverCode } from './codePrint.mjs';
@@ -294,6 +295,7 @@ async function startService() {
     const reused = warm.has(key);
     if (!reused) {
       const opened = { ...(await openPage(await chrome(plan), new URL(base).origin, request.size)), loaded: null, held: false, data, code, plan: plan.key };
+      if (request.clock) await opened.page.addInitScript(clockScript(request.clock));
       opened.page.on('requestfinished', () => { opened.movedAt = Date.now(); });
       warm.set(key, opened);
     }
@@ -381,7 +383,7 @@ async function startService() {
     ticket.stopped = new Promise((done) => { ticket.stop = done; });
     Object.assign(ticket, {
       sheet: request.sheet, within: checkout.within, where, asked: Date.now(), started: 0, cancelled: '', ceilingS,
-      key: `${checkout.within}|${request.path}|${request.size?.width}x${request.size?.height}|${planOf(request, checkout).key}`,
+      key: `${checkout.within}|${request.path}|${request.size?.width}x${request.size?.height}|${planOf(request, checkout).key}|${clockKey(request.clock)}`,
       allowedS: Number(request.answerWithinS) > 0 ? Number(request.answerWithinS) : Infinity,
       run: () => run(request, checkout, ticket),
     });

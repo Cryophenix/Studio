@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { askService, ensureService } from './browser.mjs';
 import { GPU_PROBE } from './chrome.mjs';
+import { loadingClock, shootClock } from './clock.mjs';
 import { PROJECT } from '../config.mjs';
 import { checkoutFile, fileName } from './files.mjs';
 import { decodePicture } from './lighten.mjs';
@@ -105,10 +106,12 @@ export async function shootSheet(session, base, request, outDir) {
       } else {
         if (session.held) await step('letting the kept page draw again', releaseFrames(page));
         session.held = false;
+        if (request.clock) await step('letting the clock run while the page moves', loadingClock(page));
         const before = await step(`reading window.${request.ready}`, readFlag(page, request.ready));
         const moved = await step(`moving to ${at}`, page.evaluate((next) => { const changed = location.hash !== `#${next}`; location.hash = next; return changed; }, address.hash));
         if (moved && typeof before === 'number') await step(`waiting for a frame drawn at ${at}`, page.waitForFunction(([flag, n]) => (window[flag] ?? 0) > n, [request.ready, before], { timeout: 0, polling: 50 }));
       }
+      if (request.clock) await step(`stepping the clock at ${at}`, shootClock(page, request.clock));
       await step(`waiting for two frames at ${at}`, twoFrames(page));
       const png = await step(`taking the picture of ${at}`, page.screenshot({ type: 'png', timeout: 0 }));
       if (!readyMs) readyMs = Date.now() - began;

@@ -58,7 +58,6 @@ function moved() {
 }
 
 const studio = createStudio($('view'), {
-  still: shot || navigator.webdriver,
   walkButton: $('walk'),
   onMoved: moved,
   touched: () => { for (const leave of manual) leave(); },

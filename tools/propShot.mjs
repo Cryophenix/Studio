@@ -2,12 +2,14 @@ import { relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROJECT, inProject, studioUrl } from '../config.mjs';
 import { flag, need, numberAs, readCommand } from './cli.mjs';
+import { CLOCK_FLAG, clockOf } from './clock.mjs';
 import { shoot } from './shoot.mjs';
 import { assetAt, catalogueAt } from '../catalogue/files.mjs';
 import { assetNoteLines } from '../feedback/lines.mjs';
 import { whereLines } from './inPlace.mjs';
 import { assetsUnder } from '../scene/disk.mjs';
 import { codeKindOf } from '../catalogue/source.mjs';
+import { stagedQuery } from '../catalogue/stage.js';
 
 const DESIGN = PROJECT.content;
 const CONTENT = inProject(PROJECT, DESIGN);
@@ -42,6 +44,7 @@ const PROP_SHOT = {
     flag('--grid', 'the variations: for a seeded asset its seed and the eight after it, in a 3 by 3 grid (?grid=1)'),
     flag('--specimens', 'each id given and, below it, a row for every catalogue variant of it (records whose variant.of is that id); with --grid each row also shows its own variations'),
     flag('--lods',"the model's levels of detail 0 to 3 alone, side by side for each view, from <out>/baked/ (studio bake)"),
+    CLOCK_FLAG,
   ],
   notes: 'writes one sheet to <out>/shots/<name>.png: one row per asset, its concept crop first, then the views',
   check: (options) => {
@@ -95,7 +98,7 @@ function queryOf(asset, view, compare, level = null, options = {}) {
   if (options.model) query.set('model', '1');
   if (options.profile) query.set('profile', options.profile);
   if (level !== null) query.set('lod', String(level));
-  return query.toString();
+  return stagedQuery(query, codeKindOf(asset.id)?.stage).toString();
 }
 
 function cameraQuery(asset, [yaw, pitch, distance, ...target], options) {
@@ -130,6 +133,7 @@ function propRequest(options, notes) {
     ready: READY,
     facts: FACTS,
     sheet: `props-${options.name ?? options.assets[0].id}${options.lods ? '-levels' : ''}`,
+    clock: clockOf({ clock: options.clock }),
     timeoutMs: TIMEOUT_MS * options.assets.length,
   };
 }

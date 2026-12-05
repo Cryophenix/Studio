@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCatalogue, scaleFigures, seedVariants } from '../catalogue/index.js';
 import { projectBanners } from '../catalogue/banners.js';
-import { buildCode, codeKinds, codeProposals, rolledSeed, sourceFileOf } from '../catalogue/source.js';
+import { buildCode, codeKindOf, codeKinds, codeProposals, rolledSeed, sourceFileOf } from '../catalogue/source.js';
+import { stagedAddress } from '../catalogue/stage.js';
 import { PROP, cleanPath, everything, openScene, readAsync } from '../scene/nodes.js';
 import { familyTree, ancestorsOf, assetTags } from './tree.js';
 import { deskUrl, readListing } from '../catalogue/listing.js';
@@ -61,7 +62,6 @@ if (SHOT) document.body.classList.add('shot');
 else retractablePanel();
 let addressTimer = 0;
 const studio = createStudio($('view'), {
-  still: SHOT || navigator.webdriver,
   walkButton: SHOT ? null : $('walk'),
   onWalk(on) {
     $('fly').hidden = !on;
@@ -218,6 +218,8 @@ async function show({ camera = 'fit' } = {}) {
   const ticket = ++showing;
   if (!PICTURE) window.propsReady = false;
   const { asset, variant } = state;
+  const staged = stagedAddress(location.href, asset.id, codeKindOf(asset.id)?.stage);
+  if (staged) return location.replace(staged);
   const objects = [], labels = [];
   const standIn = buildVariant(asset, variant), stand = measure(standIn);
   state.suggested = suggestedView(standIn.userData.view) ?? suggestedView(state.catalogue.get(asset.id)?.note.view);

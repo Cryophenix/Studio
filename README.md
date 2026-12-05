@@ -132,9 +132,8 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - Under WSL the card is reached through Mesa d3d12 (the first adapter is the integrated one: set `shots.adapter`); a Windows Chrome run from WSL listens on the Windows 127.0.0.1 only, which WSL reaches in mirrored networking and not in NAT networking (the default): there, run the tools from Windows.
 - The shot service keeps Chrome, its Vite, the page servers and one loaded page warm between calls; a `look`, `perf` or `prop-shot` from the main checkout restarts it when the Studio's tool code changed since it started and it is idle.
 - `perf` times compare only between runs on the same machine; counts hold anywhere.
-- A shot depends only on its address, so `same --within 0` is the test for "unchanged". Shoot reference pictures before touching code.
-- The shot service freezes the water, so a fault that needs a page redrawing every frame (water flowing, walking) shows only in a real browser.
-- Water flows in real time on every page that runs `view.run` (`scene/stage.js`), and redraws only while a water mesh was in the last frame; under automation it stays frozen unless `thawWater()` (the perf walk); its feature's `speed` and `flow` (the way a water bed runs) are read when the material is made.
+- A shot depends only on its address, because `look` and `prop-shot` drive the page's clock (`tools/README.md`), so `same --within 0` is the test for "unchanged". Shoot reference pictures before touching code.
+- Water flows with the page's clock on every page that runs `view.run` (`scene/stage.js`), and redraws only while a water mesh was in the last frame; its feature's `speed` and `flow` (the way a water bed runs) are read when the material is made.
 - `picture` reads `OPENROUTER_API_KEY` from the environment and `--dry-run` prints the request; OpenAI's model costs about 0.13 $ a picture and gives 1280x720 at 16:9. Tripo's image tab refuses some prompts OpenAI accepts (maps of raised square tiles) and says nothing about why.
 - `take-download` reads `--from`, else `DOWNLOADS`, else `~/Downloads`; under WSL with a Windows browser, set `DOWNLOADS` to the Windows user's downloads folder as WSL sees it.
 - Heavy models are always written to the main checkout; light models and catalogue files are written where the intake runs.
@@ -164,5 +163,5 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - In software (the default) a frame of a diorama takes 0.5 to 2 s: frame times mean nothing, only counts; measure with `--gpu`, check with `shots gpu --gpu` that the renderer names the card, or read frame time in a real browser with `?stats=1` and the window in front (a covered or locked window is throttled to one frame a second).
 - `?stats=1` shows the time between frames, held at the screen's pace; the graphics card's own time per frame needs a WebGL timer query (`EXT_disjoint_timer_query_webgl2`) on the page's canvas.
 - A shot service started from another Studio copy (another checkout) is not restarted by this one: `shots serve --stop`, then any `look` starts a fresh one.
-- An object that asks to be updated every frame (`userData.update(dt, time)`, a prop of the prop source) moves on the props and scene pages, and stands at time 0 under automation (`navigator.webdriver`) and `?shot`, so shots repeat.
+- An object that asks to be updated every frame (`userData.update(dt, time)`, a prop of the prop source) moves on the props and scene pages with the page's clock, which `look` and `prop-shot` drive, so shots repeat.
 - A page never disposes the geometry or materials of what the prop source built, which may share them between props.

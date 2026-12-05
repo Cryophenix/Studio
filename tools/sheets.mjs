@@ -2,6 +2,7 @@ import { rmSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { PROJECT, studioUrl } from '../config.mjs';
 import { drawnInSoftware } from './chrome.mjs';
+import { clockOf } from './clock.mjs';
 import { fileName } from './files.mjs';
 import { GAP, contactSheet, crop, readPng, relabel, writePng } from './png.mjs';
 import { PAGE_TIMEOUT_MS, shoot } from './shoot.mjs';
@@ -63,6 +64,7 @@ function sheetRequests(options, { views, sheet }, query) {
       hide: live ? LIVE_HIDDEN_UI : views[at[0]].interface ? '' : PAGE_HIDDEN_UI,
       sheet: parted ? `${sheet}--part-${p + 1}` : sheet,
       timeoutMs: options.timeoutMs ?? PAGE_TIMEOUT_MS,
+      clock: clockOf(options),
       ...(live && query && { query }),
     };
     return { request, at };

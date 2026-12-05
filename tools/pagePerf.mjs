@@ -38,7 +38,8 @@ export function eachOf(text) {
 
 function perfRequest(spec, options, root, replay) {
   const entry = pageEntryOf(spec);
-  const request = pageRequest(spec, { ...options, size: options.size ?? replay?.size, query: joinQuery(replay?.query, options.query) || undefined, plain: false }, root);
+  const request = pageRequest(spec, { ...options, size: options.size ?? replay?.size, query: joinQuery(replay?.query, options.query) || undefined, noQuery: Boolean(replay) || options.noQuery, view: replay ? undefined : options.view, plain: false }, root);
+  if (replay) request.views = [{ name: replay.view ?? request.views[0].name, query: '' }];
   const views = options.each ? request.views.flatMap((view) => options.each.values.map((value) => ({ name: `${view.name} ${options.each.key}=${value}`, query: joinQuery(view.query, `${options.each.key}=${encodeURIComponent(value)}`) }))) : request.views;
   const frames = options.frames ?? FRAMES;
   const named = (hook) => Boolean(entry?.hooks?.[hook]);
@@ -49,6 +50,7 @@ function perfRequest(spec, options, root, replay) {
     out: join(PROJECT.shots, `perf-${request.sheet}`),
     tolerant: true,
     browser: { ...request.browser, unpaced: !options.capped },
+    clock: null,
     measure: {
       frames, warmMs: (options.warm ?? WARM_S) * 1000, gpuTimer: true, uncap: !options.capped,
       move: moveOf(entry, options.move, Math.ceil(frames / 30)), moveName: options.move ?? null,
@@ -199,9 +201,10 @@ export async function perfPages(options, log = console.log) {
   }
   if (options.snapshot) {
     const saved = result.views.find((run) => run.snapshot !== undefined);
-    const spec = specs[0];
-    writeFileSync(resolve(options.snapshot), `${JSON.stringify({ page: spec, query: requests[0].query, size: [requests[0].size.width, requests[0].size.height], view: saved?.name ?? null, state: saved?.snapshot ?? null, when: result.when }, null, 2)}\n`);
-    log(`page state saved in ${relative(process.cwd(), resolve(options.snapshot))}${saved?.snapshot ? '' : ' (empty: the page has no state hook)'}`);
+    const view = requests[0].views.find((one) => one.name === saved?.name) ?? requests[0].views[0];
+    const query = joinQuery(requests[0].query, view.query);
+    writeFileSync(resolve(options.snapshot), `${JSON.stringify({ page: specs[0], query, size: [requests[0].size.width, requests[0].size.height], view: view.name, state: saved?.snapshot ?? null, when: result.when }, null, 2)}\n`);
+    log(`page state saved in ${relative(process.cwd(), resolve(options.snapshot))} with its address /${requests[0].path.replace(/^\/+/, '')}?${query}${saved?.snapshot ? '' : ' (empty: the page has no state hook)'}`);
   }
   let over = 0;
   if (options.budget) {

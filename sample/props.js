@@ -9,7 +9,7 @@ const VANE_TURNS_A_SECOND = 0.15;
 
 const KINDS = [
   { kind: 'crate-stack', id: 'CRATE_STACK', label: 'Crate stack', family: 'container/stack', seeded: true, tags: ['seeded', 'boxes'] },
-  { kind: 'weather-vane', id: 'WEATHER_VANE', label: 'Weather vane', family: 'outdoor/vane', seeded: false, tags: ['moving', 'cylinders'] },
+  { kind: 'weather-vane', id: 'WEATHER_VANE', label: 'Weather vane', family: 'outdoor/vane', seeded: false, tags: ['moving', 'cylinders'], stage: { fx: ['vignette'] } },
 ];
 
 export const kinds = () => KINDS.map((kind) => ({ ...kind, tags: [...kind.tags] }));

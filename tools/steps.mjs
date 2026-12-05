@@ -1,3 +1,4 @@
+import { loadingClock, runClock } from './clock.mjs';
 import { SIGNALS_HOLD, saidOf, signalsOf } from './signals.mjs';
 
 const ACTIONS = ['press', 'hold', 'click', 'wait', 'eval', 'time', 'shoot', 'frames'];
@@ -60,17 +61,26 @@ export const framesAsSteps = (count, every, name = '') => [{ action: 'frames', c
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-export async function runSteps(page, steps, { hooks = {}, shoot, step = (name, promise) => promise, frameHook = null }) {
+export async function runSteps(page, steps, { hooks = {}, shoot: take, step = (name, promise) => promise, frameHook = null, clock = null }) {
+  const pass = (ms) => (clock ? runClock(page, ms) : pause(ms));
+  const shoot = async (name, at) => {
+    if (clock) await step(`${at}, one frame`, runClock(page, 0));
+    await take(name, at);
+  };
   for (const [n, one] of steps.entries()) {
     const at = `step ${n + 1} (${one.said})`;
     if (one.action === 'press') for (let k = 0; k < one.times; k++) await step(at, page.keyboard.press(one.keys.join('+')));
     else if (one.action === 'hold') {
       for (const key of one.keys) await page.keyboard.down(key);
-      await step(at, pause(one.ms));
+      await step(at, pass(one.ms));
       for (const key of [...one.keys].reverse()) await page.keyboard.up(key);
     } else if (one.action === 'click') await step(at, page.mouse.click(one.at[0], one.at[1], { button: one.button }));
-    else if (one.action === 'wait' && !one.signals) await step(at, pause(one.ms));
-    else if (one.action === 'wait') await step(at, page.waitForFunction(SIGNALS_HOLD, one.signals, { timeout: one.ms, polling: 100 }));
+    else if (one.action === 'wait' && !one.signals) await step(at, pass(one.ms));
+    else if (one.action === 'wait') {
+      if (clock) await loadingClock(page);
+      await step(at, page.waitForFunction(SIGNALS_HOLD, one.signals, { timeout: one.ms, polling: 100 }));
+      if (clock) await step(at, runClock(page, 0));
+    }
     else if (one.action === 'eval') await step(at, page.evaluate((expression) => Promise.resolve((0, eval)(expression)).then(() => true), one.expression));
     else if (one.action === 'time') {
       const hook = hooks.time ?? 'window.studioTime';
@@ -84,8 +94,9 @@ export async function runSteps(page, steps, { hooks = {}, shoot, step = (name, p
       for (let k = 0; k < one.count; k++) {
         const began = Date.now();
         if (frameHook) await step(`${at}, frame ${k + 1}`, page.evaluate(([expression, frame, every]) => Promise.resolve((0, eval)(expression)(frame, every)).then(() => true), [frameHook, k, one.every]));
-        await shoot(FRAME_NAME(one.name, k), `${at}, frame ${k + 1}`);
-        if (!frameHook) await pause(Math.max(0, one.every - (Date.now() - began)));
+        else if (clock && k) await step(`${at}, frame ${k + 1}`, runClock(page, one.every));
+        await take(FRAME_NAME(one.name, k), `${at}, frame ${k + 1}`);
+        if (!frameHook && !clock) await pause(Math.max(0, one.every - (Date.now() - began)));
       }
     }
   }

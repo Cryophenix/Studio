@@ -21,8 +21,8 @@ export function setFrameCap(fps, { keep = true } = {}) {
   for (const hear of heard) hear(cap);
 }
 
-const due = (last, now, every) => now - last >= every - pace.toleranceMs;
-const next = (last, now, every) => (now - last > pace.lateFrames * every ? now : last + every);
+const due = (last, now, every) => now < last || now - last >= every - pace.toleranceMs;
+const next = (last, now, every) => (now < last || now - last > pace.lateFrames * every ? now : last + every);
 
 export function slowly(name, now) {
   const every = 1000 / Math.min(cap, pace.slowly[name]);
