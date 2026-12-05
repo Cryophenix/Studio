@@ -12,7 +12,7 @@ import { bakeGeometry, effectsForAsset, geometryFile, isGeometryFile, modelMeshe
 import { assetIdOf, isPiece } from '../catalogue/piece.js';
 import { propsOnDisk } from '../scene/disk.mjs';
 import { catalogueAt, modelOf, regionsListing } from '../catalogue/files.mjs';
-import { codeFiles, filesPrint } from './inputs.mjs';
+import { codeFiles, contentPrint, filesPrint, packageFile } from './inputs.mjs';
 import { geometryPrint, glbParts } from '../tools/regions/mesh.mjs';
 import { meshoptPacker, readable, readGlb, readModel, viewBytes, writeGlb } from '../export/glb.mjs';
 import { drawnColour, drawnGroups, FINISHES, regionLabels, REGION_WORDS } from '../models/regionWords.js';
@@ -35,6 +35,12 @@ const UNUSED = 0xffffffff;
 const IMAGE_KINDS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 const LEVELS_ROLE = 'levels';
+const STUDIO_ROOT = resolve(here, '..');
+const BAKING_CODE = [SELF, ...['export/glb.mjs', 'tools/regions/mesh.mjs', 'models/regionWords.js', 'shared/grid.js', 'bake/lodrules.js', 'catalogue/piece.js'].map((file) => join(STUDIO_ROOT, file)), packageFile('meshoptimizer'), packageFile('three')];
+const bakingPrint = (() => {
+  let print = null;
+  return () => (print ??= filesPrint(BAKING_CODE));
+})();
 
 const levelFile = (id) => `model.${id}.glb`;
 const imageFile = (hash, mime) => `image.${hash}.${IMAGE_KINDS[mime]}`;
@@ -390,7 +396,7 @@ export const compositionFile = (id) => join(COMPOSED, `${id}.json`);
 function composedProp(plan, { id, model: { size: listed } }, settings, before, force) {
   const file = compositionFile(id);
   if (!existsSync(file)) return false;
-  const text = readFileSync(file, 'utf8'), stamp = `composed/${createHash('sha1').update(text).digest('hex').slice(0, 16)}/${partsPrint(JSON.parse(text))}/${filesPrint(codeFiles(COMPOSE_CODE, SELF))}/${JSON.stringify(settings.make.bits)}/${listed}`, kept = before.models?.[id];
+  const text = readFileSync(file, 'utf8'), stamp = `composed/${createHash('sha1').update(text).digest('hex').slice(0, 16)}/${partsPrint(JSON.parse(text))}/${filesPrint(codeFiles(COMPOSE_CODE))}/${bakingPrint()}/${JSON.stringify(settings.make.bits)}/${listed}`, kept = before.models?.[id];
   if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file))) plan.keep(id, kept);
   else plan.make(id, { kind: 'composed', id, text, listed, make: settings.make }, ({ glb, triangles, errors }) => ({ file: levelFile(id), stamp, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards: false, bytes: glb.length, images: [] }));
   return true;
@@ -416,7 +422,7 @@ async function madeModels(plan, made, settings, before, force, failures) {
       failures.push(`levels of ${asset.id}: ${error.message}`);
       continue;
     }
-    const { file, maker } = found, { make } = rulesFor(settings, asset.id, asset.family), stamp = `made/${filesPrint(codeFiles(file, SELF))}/${JSON.stringify(make.bits)}`;
+    const { file, maker } = found, { make } = rulesFor(settings, asset.id, asset.family), stamp = `made/${filesPrint(codeFiles(file))}/${bakingPrint()}/${JSON.stringify(make.bits)}`;
     const own = maker.defaultPiece(asset.id, asset.size);
     for (const id of new Set([own, ...(placed.get(asset.id) ?? [])])) {
       const kept = before.models?.[id];
@@ -493,7 +499,10 @@ async function modelGeometry(models, before, force, failures, remade) {
   }
 }
 
-const settingsPrint = (settings) => createHash('sha1').update(JSON.stringify([settings.make, settings.overrides.map((o) => [o.ids, o.families, o.make])])).update(filesPrint(codeFiles(SELF))).digest('hex').slice(0, 16);
+function sourcePrint(source, kept) {
+  const { size, mtimeMs } = statSync(source), time = Math.round(mtimeMs);
+  return kept?.size === size && kept.time === time ? kept : { size, time, print: contentPrint(source) };
+}
 
 function readSettings() {
   const studio = JSON.parse(readFileSync(SETTINGS, 'utf8'));
@@ -507,7 +516,6 @@ export async function bakeLevels(log = console.log, { force = false, jobs = defa
   const began = performance.now();
   mkdirSync(OUT, { recursive: true });
   const settings = readSettings();
-  const print = settingsPrint(settings);
   const before = existsSync(LISTING) ? JSON.parse(readFileSync(LISTING, 'utf8')) : { models: {} };
   const models = {}, failures = [], remade = [], rigged = [], plan = levelPlan();
   for (const asset of [...catalogueAt(DESIGN)].filter((one) => one.modelled)) {
@@ -519,11 +527,10 @@ export async function bakeLevels(log = console.log, { force = false, jobs = defa
       rigged.push(id);
       continue;
     }
-    const { size, mtimeMs } = statSync(source);
-    const stamp = `${size}/${Math.round(mtimeMs)}/${print}/${JSON.stringify(asset.look)}/${asset.regions ?? ''}`;
-    const kept = before.models?.[id];
-    if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file)) && kept.images.every((file) => existsSync(join(OUT, file)))) plan.keep(id, kept);
-    else plan.make(id, { kind: 'plain', id, source, rules: rulesFor(settings, id, asset.family), listed: { regions: asset.regions, looks: asset.looks } }, ({ glb, images, triangles, errors, cards }) => ({ file: levelFile(id), stamp, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards, bytes: glb.length, images: [...new Set(images.map((i) => i.file))] }));
+    const kept = before.models?.[id], rules = rulesFor(settings, id, asset.family), read = sourcePrint(source, kept?.source);
+    const stamp = `${read.print}/${bakingPrint()}/${JSON.stringify(rules.make)}/${JSON.stringify(asset.looks)}/${asset.regions ? contentPrint(join(REGIONS, `${id}.json`)) : ''}`;
+    if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file)) && kept.images.every((file) => existsSync(join(OUT, file)))) plan.keep(id, { ...kept, source: read });
+    else plan.make(id, { kind: 'plain', id, source, rules, listed: { regions: asset.regions, looks: asset.looks } }, ({ glb, images, triangles, errors, cards }) => ({ file: levelFile(id), stamp, source: read, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards, bytes: glb.length, images: [...new Set(images.map((i) => i.file))] }));
   }
   await madeModels(plan, [...catalogueAt(DESIGN)].filter((one) => one.status === 'made' && one.size), settings, before, force, failures);
   plan.settle(await runPool(SELF, LEVELS_ROLE, plan.jobs, threadsFor(plan.jobs.length, jobs), levelJob), models, failures, remade);

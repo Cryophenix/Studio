@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PROJECT, STUDIO } from '../config.mjs';
 import { FEATURES, PROJECT_SOURCE } from '../render/features.js';
 import { glbOf } from '../export/glb.mjs';
@@ -81,7 +81,12 @@ export function modelOfMeshes(name, meshes) {
 }
 
 export const seedOf = (name) => parseInt(createHash('sha1').update(name).digest('hex').slice(0, 8), 16);
-export const stampOf =({ f, print }, version) => createHash('sha1').update(JSON.stringify([print, f.params, version])).digest('hex').slice(0, 16);
+const RUNNER_CODE = [fileURLToPath(import.meta.url), join(STUDIO, 'export', 'glb.mjs')];
+const runnerPrint = (() => {
+  let print = null;
+  return () => (print ??= filesPrint(RUNNER_CODE));
+})();
+export const stampOf = ({ f, print }, version) => createHash('sha1').update(JSON.stringify([print, runnerPrint(), f.params, version])).digest('hex').slice(0, 16);
 
 export async function builtGeometry({ f, code }, given, name, seed = 1, data = {}, level = 0) {
   const meshes = code.build({ meshes: given, up: UP, seed, name, data, level }, valuesOf(f));
