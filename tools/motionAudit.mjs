@@ -4,9 +4,9 @@ import { flag, readCommand } from './cli.mjs';
 
 const MOTION_AUDIT = {
   name: 'motion audit',
-  usage: `usage: node tools/motionAudit.mjs <sequence.json> [--json]
+  usage: `usage: node tools/motionAudit.mjs <sequence.json | graph.json --case <name>> [--json]
   plays a sequence of clips on a character through the blends between them (format in motion/README.md) and prints, at each clip change, how fast the hands, feet, hips and sockets move and how hard they are pushed; exit 1 when a change snaps or passes the sequence's limits`,
-  flags: [flag('--json', 'prints the changes as JSON')],
+  flags: [flag('--json', 'prints the changes as JSON'), flag('--case <name>', 'the case of a studio-graph/1 file played as the sequence', { key: 'caseName' })],
   check: (options) => {
     if (options.args.length !== 1) throw new Error('give one sequence file');
     return { ...options, file: resolve(options.args[0]) };
@@ -16,7 +16,7 @@ const MOTION_AUDIT = {
 const options = readCommand(MOTION_AUDIT);
 let sequence, result;
 try {
-  sequence = readSequence(options.file);
+  sequence = readSequence(options.file, { caseName: options.caseName });
   result = audit(sequence);
 } catch (error) {
   console.error(`motion audit: ${error.message}`);

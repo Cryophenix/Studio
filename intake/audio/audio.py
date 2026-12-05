@@ -15,6 +15,7 @@ HORN_VIBRATO = 4.1
 ECHO_LOWPASS = 3500
 HOP = 0.05
 CROSSFADE = 0.08
+TREMOLO_SQUARE_EDGE = 6
 CHIME = ((1.0, 1.0), (2.0, 0.28), (2.76, 0.22), (5.4, 0.08))
 WAVES = {'sine': np.sin, 'saw': saw, 'square': lambda phase: np.sign(np.sin(phase))}
 NOISES = {'white': white, 'pink': pink, 'brown': brown}
@@ -126,6 +127,43 @@ def made_layer(rng, spec, vary):
     return stereo(sweep_of(spec, mono, n), spec.get('pan', 0))
 
 
+def faded(x, spec):
+    fade = spec.get('fade')
+    if fade is None:
+        return x
+    if not (isinstance(fade, list) and len(fade) == 2 and all(isinstance(share, (int, float)) and share >= 0 for share in fade) and sum(fade) <= 1):
+        raise SystemExit("audio: a fade is [in, out], each a share of the layer from 0 to 1, the two adding up to at most 1")
+    n = x.shape[1]
+    rise, fall = int(round(fade[0] * n)), int(round(fade[1] * n))
+    x = x.copy()
+    if rise:
+        x[:, :rise] *= np.linspace(0, 1, rise)
+    if fall:
+        x[:, n - fall:] *= np.linspace(1, 0, fall)
+    return x
+
+
+def tremolo_wave(shape, phase):
+    if shape == 'sine':
+        return np.sin(phase)
+    if shape == 'triangle':
+        return 2 / np.pi * np.arcsin(np.sin(phase))
+    if shape == 'square':
+        return np.tanh(TREMOLO_SQUARE_EDGE * np.sin(phase)) / np.tanh(TREMOLO_SQUARE_EDGE)
+    raise SystemExit(f"audio: a tremolo's shape is sine, triangle or square, not {shape}")
+
+
+def trembled(x, spec):
+    tremolo = spec.get('tremolo')
+    if not tremolo:
+        return x
+    rate, depth = tremolo.get('rate', 0), tremolo.get('depth', 0.5)
+    if not (rate > 0 and 0 <= depth <= 1):
+        raise SystemExit("audio: a tremolo is { rate: Hz above 0, depth: 0 to 1, shape?: sine|triangle|square }")
+    wave = tremolo_wave(tremolo.get('shape', 'sine'), 2 * np.pi * rate * np.arange(x.shape[1]) / SR + np.pi / 2)
+    return x * (1 - depth * (1 - wave) / 2)
+
+
 def mix(parts):
     n = max(seconds(at) + x.shape[1] for at, x in parts)
     out = np.zeros((2, n))
@@ -142,7 +180,7 @@ def synth(job):
         parts = []
         for spec in recipe['layers']:
             x = sample_layer(spec, sources, variant) if spec['kind'] == 'sample' else made_layer(rng, spec, recipe.get('vary', 0))
-            parts.append((spec.get('at', 0), x * spec.get('gain', 1)))
+            parts.append((spec.get('at', 0), faded(trembled(x, spec), spec) * spec.get('gain', 1)))
         x = mix(parts)
         if recipe.get('width'):
             x = widen(x, recipe['width'])

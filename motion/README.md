@@ -96,9 +96,11 @@ Frames are at 30 a second. Per blow of the marks:
 
 Per clip: standing hips height, lowest and highest hips, the marks' travel, loop, holds and twos; with no blow, the fastest limb end against `slowest_stroke_m_s`, the least speed a stroke must reach (2 leg lengths a second, so in m/s for this body). With `--ready`: `start_gap` the first pose against the nearest pose of the ready clip, and `back` the first frame after the last blow's follow that comes within the larger of 10 % of a leg and 1.25 times the closest it ever gets.
 
+`sockets`: per `socket_` node, its speed against the hips (the clip's travel over the floor taken out), on its tip when a hand holds it (as `marks` times it): `top_m_s` and `at`, and `peaks`, every frame faster than both neighbours and above half the top and the least stroke speed, `{ at, m_s }`.
+
 ## motion audit
 
-`studio motion audit <sequence.json> [--json]` (`node tools/motionAudit.mjs`, code in `audit.js`) plays a sequence of clips on a character in plain maths and, at each change of clip, measures the hands (middle finger base), feet (toe base), hips, every `socket_` node and the sequence's own points. Exit 1 when a change fails.
+`studio motion audit <sequence.json> [--json]`, or `studio motion audit <graph.json> --case <name>` for a case of a graph (below), played as the sequence `motion graph case` prints (`node tools/motionAudit.mjs`, code in `audit.js`) plays a sequence of clips on a character in plain maths and, at each change of clip, measures the hands (middle finger base), feet (toe base), hips, every `socket_` node and the sequence's own points. Exit 1 when a change fails.
 
 ### The sequence file
 
@@ -122,3 +124,28 @@ Per clip: standing hips height, lowest and highest hips, the marks' travel, loop
 
 - A fade or inertial blend here is the plain textbook one; a game whose blend differs (masks, sync of feet, curves) is judged by the closest of the two.
 - `alone` is the yardstick because a fast clip pushes hard by itself: the limits judge only what the change adds.
+
+## motion graph
+
+One character's states and the transitions between them, the generic part of a game's motion graph; what makes the game choose a transition (its rules, the exchange between two units, the camera) stays in the game, which reads this file or its cases.
+
+- `graph.js`: the format's shape, the path of a case into steps and into a `studio-sequence/1`, and the layers a fade plays at a time; shared by the page and the tools. `graphCheck.mjs`: the check. `graph/`: the page and its desk.
+- `studio motion graph check <graph.json> [--json]`: the shape, every state's clip in the character or the graph's `clips`, every state reachable from `start`, every transition played alone (the from state, then the to state through its blend) through the audit's pop test; exit 1 on a fault.
+- `studio motion graph case <graph.json> <case> [--steps]`: the case as a `studio-sequence/1` (paths from the graph's folder), or one line per step.
+
+### The graph file
+
+Kept in the content's `graphs/<name>.json`.
+
+- `format`: `studio-graph/1`.
+- `character`, `clips`, `blend`, `limits`, `points`: as in the sequence file, from the graph file's folder; they go into every sequence made from it.
+- `start` (optional): the state a path starts from (default the first).
+- `signals` (optional): named signals; a transition's `when` equal to one is a signal, any other words are a condition in plain words.
+- `states`: `{ "<name>": { "clip", "speed", "loop", "from", "at" } }`: `speed` the clip's rate (1), `loop` wraps the clip, `from` the clip time it starts at (0), `at` its place on the page's drawing, 0 to 1 across and down.
+- `transitions`: `[{ "from", "to", "blend", "when" }]`: `blend` seconds, `when` a signal or words; left out, the state leaves when its clip ends. One transition per pair of states.
+- `cases`: `{ "<name>": { "path": [...] } }`: a path is a list of states, each a name or `{ "state", "seconds" }`; every two following states need a transition.
+- A step plays `seconds` before the next starts blending in; left out, it plays its clip once from `from` at its speed, less the next transition's blend, so the blend ends with the clip (a looping state hands over at the end of one cycle).
+
+### The page
+
+`/studio/motion/graph/?graph=<name>&case=<case>` (hash `paused&at=<s>`): the states as boxes and the transitions as arrows (dashed: a condition in words; plain: a signal or the end), dragged to place; shift and click adds a state to the path; the path plays on the character with its fades (an `inertial` graph is shown as a fade); the timeline shows each state's span, its blend in and its clip's marks (from `rig report`), and dragging a span's right end changes that state's speed (or the step's own `seconds`), dragging a blend changes the transition's length; a path is kept as a case. Its desk (`motion/graph/server.js`): `POST /api/motion-graph/save {name, graph}` writes `graphs/<name>.json` after the shape check, `POST /api/motion-graph/check {name, graph}` runs `motion graph check`.

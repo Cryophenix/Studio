@@ -13,6 +13,9 @@ import { flag, readCommand } from './cli.mjs';
 import { codePrint, filesPrint } from './codePrint.mjs';
 import { runPageJob } from './pageJob.mjs';
 import { propsApi } from './propsApi.mjs';
+import { labDesk } from '../lab/server.js';
+import { modelLabDesk } from '../model-lab/server.js';
+import { motionGraphDesk } from '../motion/graph/server.js';
 import { PAGE_TIMEOUT_MS, checkPageRequest, checkRequest, sheetFile, shootSheet } from './shoot.mjs';
 
 const WORKTREE_JOB_S = 240;
@@ -129,7 +132,7 @@ async function startService() {
     logLevel: 'warn',
     clearScreen: false,
     optimizeDeps: { noDiscovery: true, include: [] },
-    plugins: [oneThree(), oneStudioCopy(), propsApi(MAIN, (file) => pathsOf(rootOfFile(file))), projectModules(rootOfFile)],
+    plugins: [oneThree(), oneStudioCopy(), propsApi(MAIN, (file) => pathsOf(rootOfFile(file))), modelLabDesk(), motionGraphDesk(), labDesk(), projectModules(rootOfFile)],
     server: { host: HOST, port: SERVICE_VITE_PORT, strictPort: true, hmr: false, watch: null, fs: { strict: true, allow: [MAIN] }, headers: { 'Document-Policy': 'js-profiling' } },
   });
   await vite.listen();

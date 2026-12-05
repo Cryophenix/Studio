@@ -60,6 +60,16 @@ const read = Object.entries(files.notes).map(([file, note]) => featureOf(file, n
 export const FEATURES = read.map(({ feature }) => feature).sort((a, b) => Number(b.default) - Number(a.default) || a.order - b.order || a.id.localeCompare(b.id));
 const byId = new Map(FEATURES.map((feature) => [feature.id, feature]));
 export const feature = (id) => byId.get(id);
+
+export function adoptFeature(file, note) {
+  if (byId.has(note?.id)) return { feature: null, problems: [`${file}: an effect ${note.id} is already in the Studio (${byId.get(note.id).file})`] };
+  const { feature: made, problems } = featureOf(file, note);
+  if (problems.length) return { feature: null, problems };
+  Object.assign(made, { effect: true, trial: true, default: false, always: false });
+  FEATURES.push(made);
+  byId.set(made.id, made);
+  return { feature: made, problems };
+}
 const noteProblems = [
   ...read.flatMap(({ problems }) => problems),
   ...FEATURES.flatMap((f) => [...f.needs, ...f.replaces].filter((id) => !byId.has(id)).map((id) => `${f.file}: no feature "${id}" to need or replace`)),

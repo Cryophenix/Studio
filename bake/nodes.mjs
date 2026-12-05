@@ -4,7 +4,8 @@ import { dirname, join, relative, sep } from 'node:path';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { PROJECT } from '../config.mjs';
 import { writeAtomic } from '../tools/atomic.mjs';
-import { glbOf, placed, readModel, triangleCount } from '../export/glb.mjs';
+import { glbOf, modelBounds, placed, readModel, triangleCount } from '../export/glb.mjs';
+import { assetAt } from '../catalogue/files.mjs';
 import { onDisk, sceneIds, sceneText } from '../scene/disk.mjs';
 import { codeKindOf } from '../catalogue/source.mjs';
 import { SCENE_FORMAT, cleanPath, isProp, levelOf, nodeAt, openScene, placedProp, placesOf, sceneIdOf, subtree } from '../scene/nodes.js';
@@ -14,13 +15,20 @@ const UP = new Vector3(0, 1, 0);
 const DEG = Math.PI / 180;
 const posix = (path) => path.split(sep).join('/');
 
+export function fittedModel(model, asset) {
+  const { min, max } = modelBounds(model), factor = asset?.drawnScale(max[1] - min[1]) ?? 1;
+  if (factor === 1) return model;
+  const by = new Matrix4().makeScale(factor, factor, factor);
+  return { ...model, parts: model.parts.map((part) => placed(part, by)) };
+}
+
 export function modelReader(content) {
   const read = new Map();
   return (id) => {
     if (!read.has(id)) {
       const file = [join(content, 'assets', `${id}.glb`), join(PROJECT.mainContent, 'assets', `${id}.glb`)].find(existsSync);
       try {
-        read.set(id, file ? { model: readModel(file) } : { why: 'no model file' });
+        read.set(id, file ? { model: fittedModel(readModel(file), assetAt(content, id)) } : { why: 'no model file' });
       } catch (error) {
         read.set(id, { why: error.message.replace(/^\S+ /, '') });
       }

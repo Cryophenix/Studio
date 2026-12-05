@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { distance, length, sub } from './marks/maths.js';
+import { GRAPH_FORMAT, caseOf, sequenceOf } from './graph.js';
 import { characterOf, clipOn, mixPoses, pointIn, poseAt, worldsOf } from './pose.js';
 
 const AUDIT = {
@@ -44,13 +45,8 @@ const clampLength = (vector, top) => {
   return size > top ? vector.map((v) => (v * top) / size) : vector;
 };
 
-export function readSequence(file) {
-  const spec = JSON.parse(readFileSync(file, 'utf8'));
-  if (spec.format !== 'studio-sequence/1') throw new Error(`${file}: format is not studio-sequence/1`);
+export function clipsOf(spec, file) {
   if (!spec.character) throw new Error(`${file}: no character`);
-  if (!spec.steps?.length) throw new Error(`${file}: no steps`);
-  const kind = spec.blend ?? 'fade';
-  if (!KINDS.includes(kind)) throw new Error(`${file}: blend is ${KINDS.join(' or ')}`);
   const folder = dirname(file);
   const character = characterOf(resolve(folder, spec.character));
   const sources = [character, ...(spec.clips ?? []).map((other) => characterOf(resolve(folder, other)))];
@@ -60,6 +56,26 @@ export function readSequence(file) {
     if (found.length > 1) throw new Error(`${file}: clip ${name} is in ${found.map(({ source }) => source.file).join(' and ')}`);
     return clipOn(found[0].source, found[0].clip, character);
   };
+  return { character, sources, clipNamed };
+}
+
+export function readSequence(file, { caseName } = {}) {
+  const spec = JSON.parse(readFileSync(file, 'utf8'));
+  if (spec.format === GRAPH_FORMAT) {
+    if (!caseName) throw new Error(`${file}: a ${GRAPH_FORMAT} file is audited one case at a time (--case <name>)`);
+    const { clipNamed } = clipsOf(spec, file);
+    return sequenceFrom(sequenceOf(spec, caseOf(spec, caseName).path, (name) => clipNamed(name).seconds), file);
+  }
+  if (caseName) throw new Error(`${file}: --case is for a ${GRAPH_FORMAT} file`);
+  return sequenceFrom(spec, file);
+}
+
+export function sequenceFrom(spec, file) {
+  if (spec.format !== 'studio-sequence/1') throw new Error(`${file}: format is not studio-sequence/1`);
+  if (!spec.steps?.length) throw new Error(`${file}: no steps`);
+  const kind = spec.blend ?? 'fade';
+  if (!KINDS.includes(kind)) throw new Error(`${file}: blend is ${KINDS.join(' or ')}`);
+  const { character, clipNamed } = clipsOf(spec, file);
   let start = 0;
   const steps = spec.steps.map((step, k) => {
     const clip = clipNamed(step.clip);

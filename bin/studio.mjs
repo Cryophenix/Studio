@@ -72,9 +72,12 @@ const VERBS = [
   { verb: 'rig check', tool: node('tools/rigCheck.mjs'), help: 'passes only when each glb is on the Studio skeleton; one line per fault' },
   { verb: 'rig intake', tool: node('tools/rigIntake.mjs'), help: 'a rig of a known family into a character on the Studio skeleton' },
   { verb: 'rig clips', tool: node('tools/rigClips.mjs'), help: "a source rig's clips, once, into clips on the Studio skeleton for one character" },
+  { verb: 'rig report', tool: node('tools/rigReport.mjs'), help: "what the model lab shows of a file: rig check, each clip's marks and distances, or the family map that fits and the intake command" },
   { verb: 'rig chains', tool: node('tools/rigChains.mjs'), help: 'tail, hair, coat and sleeve chains added to a character from a short JSON' },
   { verb: 'marks', tool: node('tools/marks.mjs'), help: "each clip's blows, plants, travel, loop, holds and twos into <clip>.marks.json" },
   { verb: 'clips', tool: node('tools/clips.mjs'), help: 'list | merge | distance | teardown: an index of clips, clips into one file, which clip can follow which, the timing figures of one clip' },
+  { verb: 'lab', tool: node('tools/lab.mjs'), help: 'new | list: an isolated look lab with its brief, the effects contract and its page; the labs and their kept sets' },
+  { verb: 'motion graph', tool: node('tools/motionGraph.mjs'), help: 'check | case: a graph of states checked (clips, reach, every blend through the pop test), one of its cases printed as a sequence' },
   { verb: 'motion audit', tool: node('tools/motionAudit.mjs'), help: 'plays a sequence of clips through its blends; exit 1 when a change pops' },
 ];
 

@@ -1,7 +1,7 @@
 import { chainScene, useSurfaceEffects } from '../scene/surfacechain.js';
 import { showGeometry } from '../scene/fxgeometry.js';
 import { drawnAfter } from '../shared/shot.js';
-import { DEFAULT_ON, FEATURES, drawnOf, everyday, feature, pickFeatures, shortestWords, wordsOf } from './features.js';
+import { DEFAULT_ON, FEATURES, adoptFeature, drawnOf, everyday, feature, pickFeatures, shortestWords, wordsOf } from './features.js';
 import { baselineSwitches, drawn, liveSwitches } from './switches.js';
 import { plug, plugsFor, usePictures } from './frame.js';
 
@@ -165,6 +165,15 @@ export function provide(id, attach) {
   code.set(id, { attach });
   provided.push(id);
   if (view) apply();
+}
+
+export function adoptEffect(file, note, load) {
+  const { feature: made, problems } = adoptFeature(file, note);
+  if (!made) return problems;
+  importerOf.set(made.id, load);
+  state.values.set(made.id, valuesOf(made.params));
+  apply();
+  return [];
 }
 
 export function fromAddress() {

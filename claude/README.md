@@ -8,6 +8,7 @@ The rules, agents, skills and hooks every game project shares.
 - `agents/tripo-operator.md`: makes one asset in Tripo through the user's Chrome; its limits come from the `tripo` key of the project's `studio.config.mjs`.
 - `skills/orchestrate/SKILL.md`: runs the cards the user names, one builder each, merges and reports; typed by the user only.
 - `skills/concept/SKILL.md`: how concept pictures are made: plan before paint-over, no people, 1 image, at most 3 rounds.
+- `skills/lab/SKILL.md`: starts an isolated look lab with `studio lab new`, the brief its one agent gets (alone in its folder, the effects contract, what to hand back), and how its results are taken and ported.
 - `hooks/no-comments.mjs`: after each write, tells Claude to remove comments from code files.
 - `hooks/studio-read-only.mjs`: blocks writes under a project's `studio/` unless the session runs inside the Studio.
 - `hooks/fill-studio.mjs`: at session start, fills an empty `studio/` with `git submodule update --init studio`.

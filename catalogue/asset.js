@@ -2,6 +2,7 @@ import { FIRST_REVIEW, REVIEWS } from './review.js';
 
 const EVERY_PART = '*';
 const FRONTS = ['+X', '+Z'];
+const SCALE_TO_SIZE = 'size';
 
 export const UNSORTED = 'unsorted';
 export const FAMILY = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
@@ -26,6 +27,8 @@ export class Asset {
     if (written.family !== undefined && !this.family) this.problems.push(`family is ${JSON.stringify(written.family)}, not a path of lower-case words such as "nature/vegetation/tree"`);
     this.size = isBox(written.size) ? written.size : null;
     if (written.size !== undefined && !this.size) this.problems.push('size is not three positive numbers (length, depth, height in metres)');
+    this.scaleTo = written.scaleTo === SCALE_TO_SIZE && this.size ? SCALE_TO_SIZE : null;
+    if (written.scaleTo !== undefined && !this.scaleTo) this.problems.push(`scaleTo is ${JSON.stringify(written.scaleTo)}, not "${SCALE_TO_SIZE}" with a size`);
     this.model = { size: isBox(model.size) ? model.size : null, front: model.front || '+X', scale: model.scale, triangles: model.triangles, fit: model.fit, turn: model.turn, tripo: model.tripo, crystals: Array.isArray(model.crystals) ? model.crystals : [] };
     if (model.size !== undefined && !this.model.size) this.problems.push('model.size is not three positive numbers');
     if (!FRONTS.includes(this.model.front)) this.problems.push(`model.front is ${this.model.front}, not ${FRONTS.join(' or ')}`);
@@ -48,9 +51,18 @@ export class Asset {
     return this.size ?? this.model.size;
   }
 
+  drawnScale(height) {
+    return this.scaleTo && height > 0 ? this.size[2] / height : 1;
+  }
+
+  get drawnModelSize() {
+    const { size } = this.model;
+    return size && size.map((v) => v * this.drawnScale(size[2]));
+  }
+
   get placement() {
     const { note } = this;
-    return JSON.stringify([note.status === 'model', note.size ?? null, note.look ?? null, ...['size', 'front', 'scale', 'fit', 'turn'].map((key) => note.model?.[key] ?? null)]);
+    return JSON.stringify([note.status === 'model', note.size ?? null, note.scaleTo ?? null, note.look ?? null, ...['size', 'front', 'scale', 'fit', 'turn'].map((key) => note.model?.[key] ?? null)]);
   }
 
   lookFor(nodeName, materialName) {

@@ -1,11 +1,12 @@
 import { facing } from './marks/body.js';
-import { FPS, play } from './marks/clip.js';
+import { FPS, play, tipOf } from './marks/clip.js';
 import { measureFile } from './marks/marks.js';
 import { distance, dot, flat, sub } from './marks/maths.js';
 import { LIMITS, round, seriesOf } from './marks/measure.js';
 import { characterOf, findClip, framesOn, poseGap } from './pose.js';
 
 const LEAD_FRAMES = 15;
+const SOCKET_PEAK_SHARE = 0.5;
 const READY_SLACK = 1.25;
 
 const degrees = (radians) => (radians * 180) / Math.PI;
@@ -124,6 +125,18 @@ export function teardown(file, clipName, ready) {
     const top = Math.max(...speed.slice(1, last));
     return { limb: end.name, m_s: round(top, 1), at: round(numbers[speed.indexOf(top)] / FPS, 3) };
   }).reduce((best, each) => (each.m_s > best.m_s ? each : best));
+  const sockets = character.model.nodes.filter((node) => node.name.startsWith('socket_')).map((node) => {
+    const tip = character.model.nodes.find((each) => each.name === tipOf(node.name));
+    const point = (tip ?? node).index;
+    const speed = frames.map((_, f) => {
+      const a = series.clamp(f - 1), b = series.clamp(f + 1);
+      return b === a ? 0 : (distance(series.inPlace(point, b), series.inPlace(point, a)) * FPS) / steps(a, b);
+    });
+    const top = Math.max(0, ...speed);
+    const floor = Math.max(top * SOCKET_PEAK_SHARE, LIMITS.strikeSpeed * body.leg);
+    const peaks = speed.flatMap((value, f) => (f > 0 && f < last && value >= floor && value >= speed[f - 1] && value > speed[f + 1] ? [{ at: round(numbers[f] / FPS, 3), m_s: round(value, 1) }] : []));
+    return { socket: node.name, timed_on: tip ? 'tip' : 'socket', top_m_s: round(top, 1), at: round(numbers[speed.indexOf(top)] / FPS, 3), peaks };
+  });
   const result = {
     clip: clipName,
     frames: last + 1,
@@ -135,6 +148,7 @@ export function teardown(file, clipName, ready) {
     holds: marks.holds,
     twos: marks.twos,
     blows,
+    sockets,
     ...(blows.length ? {} : { fastest, slowest_stroke_m_s: round(LIMITS.strikeSpeed * body.leg, 1) }),
   };
   if (ready) {
