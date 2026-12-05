@@ -38,8 +38,8 @@ const sizeOf = (options, entry) => {
   return { width, height, dpr };
 };
 
-function viewsOf(entry, spec, options) {
-  const asked = isStaticView(spec) ? staticView(spec) : pageView(spec);
+function viewsOf(entry, spec, options, root) {
+  const asked = isStaticView(spec) ? staticView(spec, root) : pageView(spec);
   const named = entry?.views ?? {};
   const picked = options.view ?? Object.keys(named);
   const unknown = picked.filter((name) => !(name in named));
@@ -50,7 +50,7 @@ function viewsOf(entry, spec, options) {
 
 export function pageRequest(spec, options, root = PROJECT.root) {
   const entry = pageEntryOf(spec);
-  const { asked, views } = viewsOf(entry, spec, options);
+  const { asked, views } = viewsOf(entry, spec, options, root);
   if (isNever(PROJECT, asked.path)) throw new Error(`${asked.path} is a page no tool opens (never in studio.config.mjs)`);
   const steps = options.steps ? checkSteps(JSON.parse(readFileSync(resolve(options.steps), 'utf8'))) : options.frames ? framesAsSteps(options.frames, options.every ?? 1000 / 24) : null;
   const sheet = options.name ? fileName(options.name, 'page') : fileName(`${entry?.name ?? asked.name}${options.view?.length === 1 ? ` ${options.view[0]}` : ''}`, 'page');

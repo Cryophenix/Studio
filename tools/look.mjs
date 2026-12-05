@@ -70,7 +70,7 @@ const LOOK = {
           page:<path>[?query][#hash] any page as it opens, its interface hidden unless the project's pages entry says interface: true;
           <path> starts with a project page's name (pages in studio.config.mjs), a Studio page's folder, or is a path from the project's root;
           page: alone is the start page; a page listed in never is refused
-          static:<folder>[/<page>] a built site as plain files, the first folder of the path its root, nothing compiled (ready when loaded, or --ready)
+          static:<folder>[/<page>] a built site as plain files, a folder its root (a page file: the highest folder above it with an index.html), nothing compiled (ready when loaded, or --ready)
           file:<path> one file as the browser opens it, such as an SVG picture
           asset:<ID> as --asset <ID>`,
   flags: [

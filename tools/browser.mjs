@@ -11,6 +11,7 @@ import { codePrint } from './codePrint.mjs';
 const WORKTREE = PROJECT.worktree;
 
 export const HOST = '127.0.0.1';
+const FAVICON = '/favicon.ico';
 const DEFAULT_PORT = 5190;
 export const SERVICE_PORT = Number(process.env.SHOT_SERVICE_PORT) || DEFAULT_PORT;
 export const SERVICE_VITE_PORT = Number(process.env.SHOT_SERVICE_VITE_PORT) || null;
@@ -98,6 +99,9 @@ export async function openPage(browser, origin, { width, height, dpr = 1 }, { to
   page.on('console', (message) => {
     if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) failWith(message.text());
     else if (tolerant && message.type() === 'warning') warnings.push(`warning: ${message.text()}`);
+  });
+  page.on('response', (response) => {
+    if (response.status() >= 400 && !response.url().endsWith(FAVICON)) warnings.push(`the page asked for ${response.url()} and got ${response.status()}`);
   });
   if (!outside) await page.route('**/*', (route) => (route.request().url().startsWith(origin) ? route.continue() : route.abort()));
   return { page, errors, warnings, failed };
