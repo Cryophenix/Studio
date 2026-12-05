@@ -20,10 +20,11 @@ Every file is by Quaternius under CC0 1.0 (public domain dedication, https://cre
 - `makers/signposts.js`: the sample maker, written for this repo, CC0: a signpost from boxes, `~one` board (its default piece) or `~two`; both stand in the yard's court, one scaled per axis.
 - `composed/BENCH_PLANK.json`: a plank bench built from three blocks by `studio compose`, written for this repo, CC0; it stands in the court, so `bake yard/court` proves a composed prop reaches the node GLB.
 - `places.js`: the sample places module, written for this repo, CC0: the court's pavilion from boxes: two `floor` slabs (`court-floor`, look `floor`, a `slabSeed` per slab), `walls` (`court-wall`, a part of the `wall-stone` slot) with a doorway, a `glass` panel (look `glass`), a rail drawn by nobody (`drawn: false`, for the probes) and a standing figure (layer `crowd`, feature `people`, not solid); the doorway as place data; a bucket stands on a slab.
-- `slots.json`, `materials/stone_grey.*`, `stone_warm.*` (32-pixel pictures generated in code), `features/swap-warm-walls.json`: the walls' slot, its two material sets and the swap the `yard` profile draws; `geometry.json`: where the bake runs `ledge-caps`.
+- `slots.json`, `materials/stone_grey.*`, `stone_warm.*` (32-pixel pictures generated in code, `stone_warm_relief.png` its blocks' height), `features/swap-warm-walls.json`: the walls' slot and the court floor's (no set of its own), the two material sets and the swap the `yard` profile draws: the walls warm with `shuffle` and `cut` (no slab seed: blocks of a world grid), the floor slabs grey with `cut` (one stone per `slabSeed`); `geometry.json`: where the bake runs `ledge-caps` (with the court's props).
 - `wiki/`: two wiki pages and the gathered `open.md` and `to-make.md`, so `studio wiki` runs on the Studio alone; written for this repo.
 - `budget.json`: a counts-only budget for `perf page:live/?node=yard/court --budget sample/budget.json` (draws, triangles, GL calls, programs, megabytes fetched, the frame steps' spend), counts that hold on any machine; written for this repo.
 - `effects/vignette.js`, `.json`, `profiles/yard.json`, `lod.json`: the sample's own effect (darker corners), profile and level-of-detail override, written for this repo, CC0, named in the Studio's `studio.config.mjs`.
+- `effects/doorway-tint.js`, `.json`: a surface effect that reads the place data `doorways` and warms what stands near the court's doorway, written for this repo, CC0.
 
 ## Facts the files do not tell
 

@@ -41,15 +41,19 @@ const keptOnce = (store, entry, read) => {
 export const geometryOnDisk = (entry) => keptOnce(kept.geometry, entry, () => placeGeometryOf(PLACES, entry, readProjectFile));
 export const dataOnDisk = (entry) => keptOnce(kept.data, entry, () => placeDataOf(PLACES, entry, readProjectFile));
 
+const reachOf = (module) => module.reach ?? 0;
+const allowed = (place) => padded(place.written.box, (place.written.open ?? 0) + reachOf(PLACES));
+
 export async function checkPlaceGeometry() {
   const problems = [], warnings = [], counts = { places: 0, meshes: 0, triangles: 0 };
   if (!PROJECT.places) return { problems, warnings, counts };
+  if (!(Number.isFinite(reachOf(PLACES)) && reachOf(PLACES) >= 0)) problems.push('the places module: reach is the metres its own geometry may run past a place\'s box, 0 or more');
   for (const { entries } of scenesOnDisk().values()) {
     for (const place of placesOf(entries)) {
       try {
         if (PLACES.placeBox) {
           const box = await placeBoxOf(PLACES, place, readProjectFile);
-          if (box && place.written.box && !holds(padded(place.written.box, place.written.open ?? 0), box)) warnings.push(`${place.path}: its own geometry runs outside its box`);
+          if (box && place.written.box && !holds(allowed(place), box)) warnings.push(`${place.path}: its own geometry runs outside its box`);
           await dataOnDisk(place);
           continue;
         }
@@ -59,7 +63,7 @@ export async function checkPlaceGeometry() {
         for (const feature of new Set(meshes.map((mesh) => mesh.feature).filter(Boolean))) if (!FEATURES.some((f) => f.id === feature)) problems.push(`${place.path}: a mesh names the feature ${feature}, which no feature note has`);
         Object.assign(counts, { places: counts.places + 1, meshes: counts.meshes + meshes.length, triangles: counts.triangles + trianglesOf(meshes) });
         const { min, max } = boundsOf(meshes), box = place.written.box;
-        if (box && !holds(padded(box, place.written.open ?? 0), [min[0], min[2], max[0], max[2]])) warnings.push(`${place.path}: its own geometry runs outside its box`);
+        if (box && !holds(allowed(place), [min[0], min[2], max[0], max[2]])) warnings.push(`${place.path}: its own geometry runs outside its box`);
       } catch (error) {
         problems.push(error.message);
       }

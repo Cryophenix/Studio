@@ -3,7 +3,9 @@ import { FEATURES } from './features.js';
 const HERE = import.meta.url;
 const ANY = '*';
 const SLOT_KEYS = ['parts', 'set'];
-const SWAP_KEYS = ['to', 'tile'];
+const SWAP_KEYS = ['to', 'tile', 'map', 'shuffle', 'cut', 'colour'];
+const CUT_KEYS = ['rows', 'columns', 'stagger', 'margin'];
+const COLOURS = ['mesh', 'own'];
 
 const nodeModule = (name) => import(/* @vite-ignore */ name);
 
@@ -12,9 +14,19 @@ async function onDisk() {
   const { join } = await nodeModule('node:path');
   const { PROJECT } = await nodeModule(new URL('../config.mjs', HERE).href);
   const file = join(PROJECT.content, 'slots.json'), folder = join(PROJECT.content, 'materials');
+  const files = existsSync(folder) ? readdirSync(folder) : null, sets = files && files.filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5));
+  const noteOf = (set) => {
+    try {
+      return JSON.parse(readFileSync(join(folder, `${set}.json`), 'utf8'));
+    } catch {
+      return {};
+    }
+  };
   return {
     table: existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {},
-    sets: existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5)) : null,
+    sets,
+    files: files ?? [],
+    notes: Object.fromEntries((sets ?? []).map((set) => [set, noteOf(set)])),
   };
 }
 
@@ -38,8 +50,25 @@ export function slotOf(asset, nodeName, materialName) {
 
 export function setFor(slot, isOn) {
   const swap = SWAPS.filter((f) => f.swap[slot] && isOn(f.id)).pop();
-  if (swap) return { set: swap.swap[slot].to, tile: swap.swap[slot].tile ?? null, by: swap.id };
+  if (swap) {
+    const { to, tile = null, ...lay } = swap.swap[slot];
+    return { set: to, tile, by: swap.id, ...lay };
+  }
   return SLOTS[slot]?.set ? { set: SLOTS[slot].set, tile: null, by: null } : null;
+}
+
+const isCount = (value) => Number.isInteger(value) && value >= 1;
+const isShare = (value, most) => value === undefined || (Number.isFinite(value) && value >= 0 && value < most);
+const CUT = '"cut": { "rows", "columns", "stagger"?: 0 to 1, "margin"?: 0 to 0.5 }';
+
+function layProblems(where, { tile, map, shuffle, cut, colour }) {
+  const problems = [];
+  if (tile !== undefined && !(Number.isFinite(tile) && tile > 0)) problems.push(`${where}: tile is the metres one picture covers, above 0`);
+  if (map !== undefined && map !== 'uv') problems.push(`${where}: map is "uv" (the mesh's own texture coordinates) or absent (world tiling)`);
+  if (shuffle !== undefined && shuffle !== true) problems.push(`${where}: shuffle is true or absent`);
+  if (colour !== undefined && !COLOURS.includes(colour)) problems.push(`${where}: colour is ${COLOURS.map((one) => `"${one}"`).join(' or ')}, or absent (the set's own colour)`);
+  if (cut !== undefined && (!isPlain(cut) || Object.keys(cut).some((key) => !CUT_KEYS.includes(key)) || !isCount(cut.rows) || !isCount(cut.columns) || !isShare(cut.stagger, 1.0001) || !isShare(cut.margin, 0.5))) problems.push(`${where}: ${CUT}`);
+  return problems;
 }
 
 export function slotProblems() {
@@ -55,9 +84,17 @@ export function slotProblems() {
     if (f.live !== false) problems.push(`${f.file}: a swap is fixed when the page opens: write "live": false`);
     for (const [slot, to] of Object.entries(f.swap)) {
       if (!(slot in SLOTS)) problems.push(`${f.file}: swaps ${slot}, which slots.json does not name`);
-      if (!isPlain(to) || Object.keys(to).some((key) => !SWAP_KEYS.includes(key)) || typeof to.to !== 'string') problems.push(`${f.file}: swap.${slot} is { "to": "<material set>", "tile"?: metres }`);
-      else if (setMissing(to.to)) problems.push(`${f.file}: swap.${slot}: no material set ${to.to} (materials/${to.to}.json)`);
+      if (!isPlain(to) || Object.keys(to).some((key) => !SWAP_KEYS.includes(key)) || typeof to.to !== 'string') problems.push(`${f.file}: swap.${slot} is { "to": "<material set>", "tile"?: metres, "map"?: "uv", "shuffle"?: true, ${CUT}?, "colour"?: ${COLOURS.map((one) => `"${one}"`).join(' or ')} }`);
+      else {
+        if (setMissing(to.to)) problems.push(`${f.file}: swap.${slot}: no material set ${to.to} (materials/${to.to}.json)`);
+        problems.push(...layProblems(`${f.file}: swap.${slot}`, to));
+      }
     }
+  }
+  for (const [set, note] of Object.entries(read.notes ?? {})) {
+    if (note.relief === undefined) continue;
+    if (typeof note.relief !== 'string' || !note.relief.endsWith('.png')) problems.push(`materials/${set}.json: relief is the name of a PNG beside it, its height in the red channel`);
+    else if (!read.files.includes(note.relief)) problems.push(`materials/${set}.json: no relief picture materials/${note.relief}`);
   }
   return problems;
 }

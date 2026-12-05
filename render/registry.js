@@ -26,6 +26,7 @@ const lights = new Map();
 const loads = new Map();
 let loading = null;
 let geometry = Promise.resolve();
+let dataStamp = 0;
 
 const running = (f) => importerOf.has(f.id) || provided.includes(f.id);
 const ofFamily = (family) => FEATURES.filter((f) => f.effect && f.family === family && importerOf.has(f.id));
@@ -82,7 +83,7 @@ function loadOf(f) {
     entry.promise = importerOf.get(f.id)()
       .then((own) => {
         code.set(f.id, own);
-        return own.load?.(valuesFor(f));
+        return own.load?.(valuesFor(f), { data: placeDataNamed });
       })
       .catch((error) => {
         console.warn(`feature ${f.id} did not load; it does nothing`, error);
@@ -118,6 +119,15 @@ onPlaceData(() => {
   }
   applyLights();
   view?.invalidate();
+  const readers = ofFamily('surface').filter((f) => f.data && loads.has(f.id));
+  if (!readers.length) return;
+  const reread = (f) => loads.get(f.id).promise.then(() => code.get(f.id)?.load?.(valuesFor(f), { data: placeDataNamed })).catch((error) => console.warn(`feature ${f.id} did not read the place data`, error));
+  const reloaded = Promise.all(readers.map(reread)).then(() => {
+    dataStamp += 1;
+    applySurfaces();
+    view?.invalidate();
+  });
+  drawnAfter(reloaded);
 });
 
 function applySurfaces() {
@@ -130,6 +140,7 @@ function applySurfaces() {
       show: state.show.has(f.id),
       applies: f.applies ? new RegExp(f.applies) : null,
       slots: f.slots.length ? f.slots : null,
+      ...(f.data && { stamp: dataStamp }),
       uses: own.uses ?? [],
       key: (facts) => own.key(valuesFor(f), facts),
       patch: (shader, facts) => own.patch(shader, valuesFor(f), facts),
