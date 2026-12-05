@@ -23,6 +23,8 @@ const NO_TERRAIN = 'none';
 const NO_PROPS = 'props-none';
 const NO_PLACES = 'place-geometry-none';
 const FS = '/@fs';
+const SUBMODULE = 'studio';
+const STUDIO_MARKS = [join('bin', 'studio.mjs'), join('tools', 'pageServer.mjs')];
 
 const posixPath = (path) => path.split(sep).join('/');
 const fromRoot = (root, path) => posixPath(relative(root, path));
@@ -104,9 +106,12 @@ export async function projectPaths(root = projectRoot()) {
 export const PROJECT = await projectPaths();
 
 export const studioCommand = (verb) => `node ${posixPath(relative(process.cwd(), join(STUDIO, 'bin', 'studio.mjs')))} ${verb}`;
+export const studioCopyOf = (root) => [root, join(root, SUBMODULE)].find((folder) => STUDIO_MARKS.every((mark) => existsSync(join(folder, mark)))) ?? STUDIO;
+
 export const studioUrl = (paths) => {
-  if (paths.root === STUDIO) return '';
-  return withinFolder(paths.root, STUDIO) ? `${fromRoot(paths.root, STUDIO)}/` : `${FS.slice(1)}${posixPath(STUDIO)}/`;
+  const copy = studioCopyOf(paths.root);
+  if (paths.root === copy) return '';
+  return withinFolder(paths.root, copy) ? `${fromRoot(paths.root, copy)}/` : `${FS.slice(1)}${posixPath(copy)}/`;
 };
 export const inProject = (paths, file) => fromRoot(paths.root, file);
 export const pageFile = (path) => (path.endsWith('/') || path === '' ? join(path, 'index.html') : path);
@@ -180,7 +185,7 @@ async function virtualModule(name, root) {
   const { config } = paths;
   if (name === 'pages') return `export default ${JSON.stringify(Object.entries(config.pages).filter(([, page]) => page.title).map(([page, { folder, link, group, title, note }]) => ({ name: page, folder: folder && fromRoot(root, resolve(root, folder)), link, group, title, note })))};`;
   if (name === 'bench') return `export default ${JSON.stringify({ entry: config.bench.entry, springed: config.bench.springed })};`;
-  if (name === 'places') return `export default ${JSON.stringify({ root: fromRoot(STUDIO, root), studio: studioUrl(paths), content: fromRoot(root, paths.content), out: fromRoot(root, paths.out), bench: paths.benchFolder && fromRoot(root, paths.benchFolder), moves: paths.moves && fromRoot(root, paths.moves) })};`;
+  if (name === 'places') return `export default ${JSON.stringify({ root: fromRoot(studioCopyOf(root), root), studio: studioUrl(paths), content: fromRoot(root, paths.content), out: fromRoot(root, paths.out), bench: paths.benchFolder && fromRoot(root, paths.benchFolder), moves: paths.moves && fromRoot(root, paths.moves) })};`;
   if (name === `terrain-${NO_TERRAIN}`) return `const none = () => { throw new Error('this project names no terrain module in ${FILE}'); };\nexport { none as loadDiorama, none as showMapLayers };`;
   if (name === NO_PROPS) return 'export const kinds = () => [];\nexport const build = (kind) => { throw new Error(`no prop source builds ${kind}`); };';
   if (name === NO_PLACES) return 'export const placeGeometry = () => null;';

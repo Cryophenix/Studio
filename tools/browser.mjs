@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PROJECT, STUDIO } from '../config.mjs';
 import { chromePlan, startChrome } from './chrome.mjs';
-import { codePrint } from './codePrint.mjs';
 
 const WORKTREE = PROJECT.worktree;
 
@@ -41,16 +40,16 @@ const SERVICE_STOP_MS = 15000;
 
 async function restartWhenStale() {
   const status = await serviceStatus();
-  if (!status || status.studio !== STUDIO || status.code === codePrint()) return;
+  if (!status || status.studio !== STUDIO || !status.stale) return;
   if (WORKTREE && !PRIVATE_SERVICE) {
-    console.log(`  shot service: it runs older Studio code than ${STUDIO}; it restarts at the next look from the main checkout`);
+    console.log('  shot service: its code or config changed since it started; it restarts at the next look from the main checkout');
     return;
   }
   if (status.running || status.waiting) {
-    console.log('  shot service: it runs older Studio code; it is busy, so this job uses it as it is, and the next one finds it idle and restarts it');
+    console.log('  shot service: its code or config changed since it started; it is busy, so this job uses it as it is, and the next one finds it idle and restarts it');
     return;
   }
-  console.log('  shot service: its code changed since it started: restarting it');
+  console.log('  shot service: its code or its config changed since it started: restarting it');
   await new Promise((done) => {
     const ask = httpRequest({ host: HOST, port: SERVICE_PORT, path: '/stop', method: 'POST' }, (reply) => { reply.resume(); reply.on('end', done); });
     ask.on('error', done);

@@ -3,7 +3,6 @@ import { existsSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const SUBMODULE = 'studio';
-const STUDIO_MARK = join('bin', 'studio.mjs');
 
 export function studioOf(root) {
   const paths = spawnSync('git', ['config', '-f', '.gitmodules', '--get-regexp', 'path'], { cwd: root, encoding: 'utf8' }).stdout ?? '';
@@ -28,7 +27,3 @@ export function worktreesOf(root) {
   return parseWorktrees(run.stdout).filter((tree) => !tree.bare && !tree.prunable && existsSync(tree.path)).map((tree) => ({ ...tree, path: real(tree.path) }));
 }
 
-export function studioCodeOf(checkout, fallback) {
-  for (const folder of [checkout, join(checkout, SUBMODULE)]) if (existsSync(join(folder, STUDIO_MARK)) && existsSync(join(folder, 'tools', 'pageServer.mjs'))) return folder;
-  return fallback;
-}
