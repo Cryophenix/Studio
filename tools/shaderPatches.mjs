@@ -1,12 +1,13 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { REVISION, ShaderLib } from 'three';
+import { PROJECT, STUDIO } from '../config.mjs';
+import { FEATURES, PROJECT_SOURCE } from '../render/features.js';
+import { importAsVite } from './asVite.mjs';
 import { regionMaterial } from '../models/regionLook.js';
 import { FINISHES, REGION_WORDS } from '../models/regionWords.js';
 import { waterMaterial } from '../scene/water.js';
 
-const FX = fileURLToPath(new URL('../scene/fx/', import.meta.url));
 const FACTS = [{}, { layer: 'glass' }, { layer: 'windows' }, { region: 'gilt' }, { model: true }, { model: true, look: 'stone' }, { place: true }, { show: true }];
 const WATERS = [{}, { foam: true, clear: true }, { bed: true }];
 
@@ -34,11 +35,14 @@ async function regionCases() {
   }));
 }
 
+const codeOf = (note) => (note.source === PROJECT_SOURCE ? resolve(PROJECT.root, note.file) : join(STUDIO, note.file)).replace(/\.json$/, '.js');
+
 async function effectCases() {
-  const notes = readdirSync(FX).filter((file) => file.endsWith('.json')).map((file) => JSON.parse(readFileSync(join(FX, file), 'utf8'))).filter((note) => note.family === 'surface');
+  importAsVite();
+  const notes = FEATURES.filter((note) => note.effect && note.family === 'surface');
   const loaded = await Promise.all(notes.map(async (note) => {
     try {
-      return { note, effect: (await import(pathToFileURL(join(FX, `${note.id}.js`)).href)).default };
+      return { note, effect: (await import(pathToFileURL(codeOf(note)).href)).default };
     } catch {
       return { note, effect: null };
     }

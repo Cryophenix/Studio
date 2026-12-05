@@ -18,6 +18,7 @@ Every file is by Quaternius under CC0 1.0 (public domain dedication, https://cre
 - `graphs/adventurer.json`: a motion graph of the character's clips with three cases, written for this repo, CC0.
 - `props.js`: the sample prop source, written for this repo, CC0: a seeded crate stack (with a proposal) and a weather vane whose vane turns.
 - `makers/signposts.js`: the sample maker, written for this repo, CC0: a signpost from boxes, `~one` board (its default piece) or `~two`; both stand in the yard's court, one scaled per axis.
+- `slots.json`, `materials/stone_grey.*`, `stone_warm.*` (32-pixel pictures generated in code), `features/swap-warm-walls.json`: the walls' slot, its two material sets and the swap the `yard` profile draws; `geometry.json`: where the bake runs `ledge-caps`.
 - `effects/vignette.js`, `.json`, `profiles/yard.json`, `lod.json`: the sample's own effect (darker corners), profile and level-of-detail override, written for this repo, CC0, named in the Studio's `studio.config.mjs`.
 
 ## Facts the files do not tell

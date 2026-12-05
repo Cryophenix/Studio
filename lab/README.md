@@ -40,6 +40,7 @@ The one contract of every effect, in `scene/fx/` and in a lab's `effects/`.
 - `patch` only inserts code after a chunk include (`insertAfter` of `render/kit.js`) among `common`, `begin_vertex`, `worldpos_vertex`, `color_fragment`, `roughnessmap_fragment`, `normal_fragment_maps`, `emissivemap_fragment`, `aomap_fragment`, `lights_fragment_end`, `opaque_fragment`; never replaces one.
 - Every name it adds starts with `fx_<id>_` (an id's dashes as `_`); uniforms are made from the parameters by name, so a slider changes a uniform without a recompile.
 - `uses`: the shared preludes it reads (`world` gives `fxWorld`, `worldNormal` `fxWorldNormal`, `worldWidth`, `faceNormal`, `shadedNormal`, `valueNoise`, `gradientNoise`, `hash3`).
+- `slots` in its json (optional): the surface slots (`render/README.md`) it acts on alone; the fact `slot` names a material's slot.
 - `key` returns every parameter compiled in and every fact its code reads; `options` holds the host's facts of the material and `show`: with `show` it paints its own mask.
 - It works without texture coordinates; anything it needs from the geometry is named in `input`.
 
@@ -53,7 +54,12 @@ The one contract of every effect, in `scene/fx/` and in a lab's `effects/`.
 
 ### geometry
 
-`export default { build(input, params, seed) }` returning `[{ name, material, positions, normals, indices, uvs? }]`: a pure function, deterministic, no DOM, no renderer, run by the bake on the layers the input names; triangles counter-clockwise from outside, single-sided.
+`export default { build({ meshes, up, seed, name }, params) }` returning `[{ name, material: { colour, roughness, metalness }, positions, normals, indices }]`: a pure function, deterministic, no DOM, no renderer, run in Node by the bake; triangles counter-clockwise from outside, single-sided.
+
+- `meshes`: the baked meshes it acts on, `[{ positions, normals, indices, material }]` (`material` the material's name), the finest level of a model in its own metres, or a place's props merged in world placement (plan x, level, y as x, y, z); `up` is `[0, 1, 0]`; `seed` comes from the asset id or node path; `name` is that id or path.
+- Anything it needs beyond the meshes (ledges, eaves, wall feet, slabs) it finds in them, with helpers in its own `<id>/` folder; it reads no other data.
+- Where it runs is the project's choice, never the effect's: `<content>/geometry.json`, `{ "<id>": { "assets"?: [globs], "families"?: [globs], "places"?: [node path globs] } }`. `bake` writes `fx.<id>.<asset>.glb` beside the model in `<out>/baked/` and lists it under the model's `effects` in `models.json`; `bake <node path>` writes `<path>.<id>.glb` beside the place's GLB and names it in the tree file's `effects`. The page adds the model's geometry, placed like the model, when the effect is on, and fetches it only then.
+- Its params are read at bake time: a change rebakes, and the sliders of a page do not move it.
 
 ### Rules
 
@@ -67,4 +73,4 @@ The labs' `CONTRACT.md` was this contract's first version; the Studio's wins and
 - frame: a lab effect drew its own pass (`render(renderer, input, output)`); the Studio joins every frame effect into one pass (`glsl: { head, body }`, `prepare` for its own passes).
 - light: `attach` also gets `frame` (to plug into steps of the frame) and `invalidate`; an optional `load`.
 - json: `group` is required, `trial`, `plugs`, `depth`, `applies`, `appliesTo` are the Studio's; a lab's `materials` became `appliesTo`.
-- geometry: the same `build`; the Studio has no geometry effect of its own today, and the page of a lab runs only surface, light and frame effects.
+- geometry: a lab's `build(input, params, seed)` read lines a project bake found (ledges, eaves); the Studio's gets the baked meshes and finds them itself; the page of a lab runs only surface, light and frame effects.

@@ -4,6 +4,8 @@ import { designFile } from '../catalogue/listing.js';
 import { isProp, isolationOf, openScene, placeOf, placedProp, readAsync } from './nodes.js';
 import { buildCode, codeKindOf } from '../catalogue/source.js';
 import { placedMatrix } from '../models/frame.js';
+import { preparingWaterTexture } from './water.js';
+import { inSlices } from '../shared/slices.js';
 
 export const NODE = 'node';
 const DEG = Math.PI / 180;
@@ -95,6 +97,7 @@ export async function loadPlace(scene, path, { read = fetchSceneFile, batch = fa
     copyOf.set(prop.path, copies.get(prop.written.asset));
   }
   const repeated = (mesh) => copies.get(mesh.userData.model) > 1;
+  if (build) await inSlices(preparingWaterTexture());
   await Promise.all(isolation.places.map(async (place) => {
     const group = groupOf(place), props = place.children.filter(isProp).map((entry) => ({ ...placedProp(entry), copy: copyOf.get(entry.path) }));
     if (!build || !props.length) return;

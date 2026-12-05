@@ -46,6 +46,9 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Feature** | Something the pages can draw, on by default or not. | `render/features/<id>.json` |
 | **Effect** | A feature off by default, in its own two files. | `scene/fx/<id>.js`, `.json`; a project's `effects` folder |
 | **Switch** | One choice about how a page draws, with a name, a default and words the address and the tools use. | `SWITCHES` in `render/switches.js` |
+| **Slot** | A named surface of models, drawn with a material set. | `<content>/slots.json`, `render/slots.js` |
+| **Swap** | A feature note that draws a slot with another material set. | `swap` of a feature note |
+| **Geometry effect** | An effect that adds meshes to a model or place at bake time. | `family: geometry`, `<content>/geometry.json` |
 | **Profile** | A named set of switches, picked with `profile=<name>` or `--profile <name>`; a switch given beside it wins over it. | `render/profiles/<name>.json`; a project's `profiles` folder |
 
 ## Motion

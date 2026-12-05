@@ -6,7 +6,7 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - `sunlight.js`, `skymap.js`: the sun and its shadows, the sky picture and sun disc.
 - `materials.js`, `glass.js`, `glassprobes.js`, `panes.js`, `water.js`: the tiling materials, glass, rooms behind panes and water.
 - `baked.js`, `placemesh.js`: the baked layer format and its three.js meshes (the catalogue's stand-ins are drawn through it).
-- `fx/`: the effects; `surfacechain.js`, `framechain.js`, `fxgeometry.js` run their three families.
+- `fx/`: the effects; `surfacechain.js`, `framechain.js`, `fxgeometry.js` run their three families (`fxgeometry.js` adds the geometry `bake` made for each placed model, `bake/geometry.mjs`).
 - `nodes.js`: the one reader of scene files (`scene/2`), their check, node paths and isolation, in the browser and in Node; `disk.mjs` reads them from the content folder in Node; `loader.js` builds a node path's places as three.js groups on a page; `convert.mjs` turns a `scene/1` file into `scene/2` once (`studio scene convert`).
 
 ## Scene files: `scene/2`
@@ -61,7 +61,7 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - Water costs about 0.8 ms a frame on the Intel GPU.
 - `glow` `most` caps the light one pixel gives the glow (64 lets everything through; about 4 keeps a small polished highlight from blooming into a ball); `gold-leaf` `fade` (0 off) stops leaves differing as they shrink to two pixels, and `trimLeaves` is how much the bake's gilt leaves differ (1 as before).
 - `frost-ground` clears the snow along each scene's `paths` (`{ line: [[x, y, h?]...], width?, level? }`).
-- The labs also made effects that act on layers an earlier project baked from its plans (`slab-bevel`, `snow-caps`, `icicles`, `snow-drifts` from floors, ledges, eaves and wall feet; `lit-windows`, `window-interior` from panes): they are not in the Studio, which bakes no such layers; `fxgeometry.js` draws the cells of a geometry effect a bake lists.
+- `ledge-caps` is the Studio's geometry effect: caps of snow or dust on every face of a model or place turned up, run where `<content>/geometry.json` says.
 - `tile-variation` (on trial) is the generic part of the stone lab's slab variation: squares of a world grid, no slab data.
 - A surface effect that hashes a value carried from the vertices rounds it first: the graphics card does not hand back a per-piece constant bit for bit across a triangle.
 - A shader takes `dFdx`/`fwidth`, and the values it takes them of, outside any branch: slopes taken inside a branch are undefined at triangle edges, and shots stop being repeatable.
