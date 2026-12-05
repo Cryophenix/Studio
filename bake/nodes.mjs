@@ -13,7 +13,7 @@ const UP = new Vector3(0, 1, 0);
 const DEG = Math.PI / 180;
 const posix = (path) => path.split(sep).join('/');
 
-function modelReader(content) {
+export function modelReader(content) {
   const read = new Map();
   return (id) => {
     if (!read.has(id)) {
@@ -75,7 +75,7 @@ export function mergedModel(name, props, modelOf) {
   return { model: { name, materials, parts: [...batches.values()].map(joined), extras: {} }, skipped };
 }
 
-function openedNode(path) {
+export function openedNode(path) {
   const wanted = cleanPath(path), id = sceneIdOf(wanted);
   if (!sceneIds().includes(id)) throw new Error(`"${path}" is not a .glb file nor a node path starting with a scene: ${sceneIds().join(', ') || 'none'}`);
   const scene = onDisk(openScene(id));

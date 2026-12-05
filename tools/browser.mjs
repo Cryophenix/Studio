@@ -4,8 +4,9 @@ import { request as httpRequest } from 'node:http';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { chromium } from 'playwright-core';
 import { PROJECT, STUDIO } from '../config.mjs';
+import { chromePlan, startChrome } from './chrome.mjs';
+import { codePrint } from './codePrint.mjs';
 
 const WORKTREE = PROJECT.worktree;
 
@@ -16,9 +17,6 @@ export const SERVICE_VITE_PORT = Number(process.env.SHOT_SERVICE_VITE_PORT) || S
 export const PRIVATE_SERVICE = SERVICE_PORT !== DEFAULT_PORT;
 export const SERVICE_DIR = join(tmpdir(), PRIVATE_SERVICE ? `studio-shot-service-${SERVICE_PORT}` : 'studio-shot-service');
 const SERVICE_LOG = join(SERVICE_DIR, 'service.log');
-const GL_ARGS = ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-const GL_MODES = { software: ['--use-gl=angle', '--use-angle=swiftshader'], card: ['--force_high_performance_gpu'] };
-const UNPACED_ARGS = ['--disable-gpu-vsync', '--disable-frame-rate-limit'];
 const SERVICE_START_MS = 60000;
 
 export function listening(port) {
@@ -29,9 +27,33 @@ export function listening(port) {
   });
 }
 
+const SERVICE_STOP_MS = 15000;
+
+async function restartWhenStale() {
+  const status = await serviceStatus();
+  if (!status || status.studio !== STUDIO || status.code === codePrint()) return;
+  if (WORKTREE && !PRIVATE_SERVICE) {
+    console.log(`  shot service: it runs older Studio code than ${STUDIO}; it restarts at the next look from the main checkout`);
+    return;
+  }
+  if (status.running || status.waiting) {
+    console.log('  shot service: it runs older Studio code; it is busy, so this job uses it as it is, and the next one finds it idle and restarts it');
+    return;
+  }
+  console.log('  shot service: its code changed since it started: restarting it');
+  await new Promise((done) => {
+    const ask = httpRequest({ host: HOST, port: SERVICE_PORT, path: '/stop', method: 'POST' }, (reply) => { reply.resume(); reply.on('end', done); });
+    ask.on('error', done);
+    ask.end();
+  });
+  const began = Date.now();
+  while (Date.now() - began < SERVICE_STOP_MS && (await listening(SERVICE_PORT))) await new Promise((done) => setTimeout(done, 250));
+}
+
 export async function ensureService() {
+  if (await listening(SERVICE_PORT)) await restartWhenStale();
   if (await listening(SERVICE_PORT)) return;
-  if (WORKTREE) throw new Error(`no shot service on :${SERVICE_PORT}; a worktree never starts one: ask the orchestrator to run any look in the main checkout, which starts it`);
+  if (WORKTREE && !PRIVATE_SERVICE) throw new Error(`no shot service on :${SERVICE_PORT}; a worktree never starts one: ask the orchestrator to run any look in the main checkout, which starts it`);
   mkdirSync(dirname(SERVICE_LOG), { recursive: true });
   const log = openSync(SERVICE_LOG, 'a');
   spawn(process.execPath, [join(STUDIO, 'tools', 'service.mjs')], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, detached: true, windowsHide: true, stdio: ['ignore', log, log] }).unref();
@@ -43,32 +65,33 @@ export async function ensureService() {
   throw new Error(`the shot service did not start within ${SERVICE_START_MS / 1000} s; its log is ${SERVICE_LOG}`);
 }
 
-export async function launchBrowser() {
+export async function launchBrowser(plan = chromePlan({ shots: PROJECT.config.shots })) {
   if (WORKTREE && !PRIVATE_SERVICE) throw new Error('a worktree never starts Chrome: ask the orchestrator to start the shot service (studio shots serve)');
-  const options = { headless: true, args: [...GL_ARGS, ...(GL_MODES[process.env.SHOT_GL] ?? []), ...(process.env.SHOT_VSYNC === 'off' ? UNPACED_ARGS : [])] };
-  if (process.env.CHROME_PATH) return chromium.launch({ ...options, executablePath: process.env.CHROME_PATH });
-  try {
-    return await chromium.launch({ ...options, channel: 'chrome' });
-  } catch {
-    return chromium.launch(options);
-  }
+  return startChrome(plan);
 }
 
-export async function openPage(browser, origin, { width, height }) {
+export async function openPage(browser, origin, { width, height }, { tolerant = false, outside = false } = {}) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
-  const errors = [];
+  const errors = [], warnings = [];
   let fail;
   const failed = new Promise((_, reject) => { fail = reject; });
   failed.catch(() => {});
   const failWith = (text) => {
+    if (tolerant) return warnings.push(text);
     errors.push(text);
     fail(new Error(`the page failed: ${errors.join(' | ')}`));
   };
   page.on('pageerror', (error) => failWith(String(error)));
-  page.on('crash', () => failWith('the page crashed'));
-  page.on('console', (message) => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) failWith(message.text()); });
-  await page.route('**/*', (route) => (route.request().url().startsWith(origin) ? route.continue() : route.abort()));
-  return { page, errors, failed };
+  page.on('crash', () => {
+    errors.push('the page crashed');
+    fail(new Error('the page crashed'));
+  });
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) failWith(message.text());
+    else if (tolerant && message.type() === 'warning') warnings.push(`warning: ${message.text()}`);
+  });
+  if (!outside) await page.route('**/*', (route) => (route.request().url().startsWith(origin) ? route.continue() : route.abort()));
+  return { page, errors, warnings, failed };
 }
 
 export function askService(route, request, timeoutMs, heard = () => {}) {

@@ -1,14 +1,19 @@
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { createServer as createHttp, request as httpRequest } from 'node:http';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createVite } from 'vite';
 import { HOST, PRIVATE_SERVICE, SERVICE_DIR, SERVICE_PORT, SERVICE_VITE_PORT, launchBrowser, listening, openPage } from './browser.mjs';
-import { PROJECT, forgetProjectModules, isNever, oneStudioCopy, oneThree, projectModules, projectPaths, studioUrl } from '../config.mjs';
+import { PROJECT, STUDIO, forgetProjectModules, isNever, oneStudioCopy, oneThree, projectModules, projectPaths, studioUrl } from '../config.mjs';
+import { GPU_PROBE, chromePlan, stopChrome } from './chrome.mjs';
+import { studioCodeOf, worktreesOf } from './checkouts.mjs';
 import { flag, readCommand } from './cli.mjs';
+import { codePrint, filesPrint } from './codePrint.mjs';
+import { runPageJob } from './pageJob.mjs';
 import { propsApi } from './propsApi.mjs';
-import { PAGE_TIMEOUT_MS, checkRequest, sheetFile, shootSheet } from './shoot.mjs';
+import { PAGE_TIMEOUT_MS, checkPageRequest, checkRequest, sheetFile, shootSheet } from './shoot.mjs';
 
 const WORKTREE_JOB_S = 240;
 const MAIN_JOB_S = 600;
@@ -30,6 +35,9 @@ const FALLBACK_DATA = ['assets', 'materials'];
 const WRITING = '.tmp';
 const EVERY_CHECKOUT = null;
 const WORKTREES = ['.claude', 'worktrees'];
+const PAGE_SERVER_START_MS = 90000;
+const PAGE_SERVER_IDLE_MS = 15 * 60 * 1000;
+const CHROME_IDLE_MS = 10 * 60 * 1000;
 
 const within = (ms, promise) => Promise.race([promise, new Promise((done) => setTimeout(done, ms))]);
 
@@ -77,10 +85,13 @@ async function checkoutOf(root) {
   const real = realpathSync(resolve(root));
   const main = realpathSync(MAIN);
   const inside = relative(main, real);
-  if (inside.startsWith('..') || resolve(main, inside) !== real) throw new Error(`${root} is not the main checkout nor a worktree inside it (${join(main, ...WORKTREES)}${sep}<name>)`);
+  const outside = inside.startsWith('..') || isAbsolute(inside) || resolve(main, inside) !== real;
+  if (outside && !worktreesOf(main).some((tree) => tree.path === real)) throw new Error(`${root} is not the main checkout, a folder inside it, nor one of its worktrees (git worktree list in ${main})`);
   const paths = await pathsOf(real);
-  return { root: real, within: inside.split(sep).join('/'), paths, studio: studioUrl(paths) };
+  return { root: real, within: outside ? real : inside.split(sep).join('/'), outside, paths, studio: studioUrl(paths) };
 }
+
+const isProjectPage = (checkout, path) => checkout.outside || !path.replace(/^\/+/, '').startsWith(checkout.studio);
 
 function folderPrint(path) {
   if (!existsSync(path)) return `${path} none`;
@@ -122,16 +133,77 @@ async function startService() {
   });
   await vite.listen();
   const origin = `http://${HOST}:${SERVICE_VITE_PORT}`;
-  let browser = null;
-  const chrome = async () => {
-    if (browser?.isConnected()) return browser;
-    if (browser) warm.clear();
-    browser = await launchBrowser();
+  const startedCode = codePrint();
+  const warm = new Map();
+  const chromes = new Map();
+  const planOf = (request, checkout) => chromePlan({ gpu: request.browser?.gpu ?? Boolean(checkout?.paths.config.shots?.gpu ?? PROJECT.config.shots?.gpu), headed: Boolean(request.browser?.headed), unpaced: Boolean(request.browser?.unpaced), shots: checkout?.paths.config.shots ?? PROJECT.config.shots });
+  const chrome = async (plan) => {
+    const kept = chromes.get(plan.key);
+    if (kept?.browser.isConnected()) {
+      kept.usedAt = Date.now();
+      return kept.browser;
+    }
+    if (kept) for (const [key, session] of warm) if (session.plan === plan.key) warm.delete(key);
+    const browser = await launchBrowser(plan);
+    chromes.set(plan.key, { browser, usedAt: Date.now() });
     return browser;
   };
-  await chrome();
+  await chrome(planOf({}, null));
   const pages = scheduler(PAGES_AT_ONCE);
-  const warm = new Map();
+
+  const pageServers = new Map();
+  async function pageServerOf(checkout) {
+    const code = studioCodeOf(checkout.root, STUDIO);
+    const print = filesPrint([join(code, 'tools', 'pageServer.mjs'), join(code, 'config.mjs'), join(checkout.root, 'studio.config.mjs'), ...checkout.paths.desks]);
+    const kept = pageServers.get(checkout.root);
+    if (kept && kept.print === print && kept.child.exitCode === null) {
+      kept.usedAt = Date.now();
+      return kept;
+    }
+    if (kept) kept.child.kill();
+    const child = spawn(process.execPath, [join(code, 'tools', 'pageServer.mjs')], { cwd: checkout.root, env: { ...process.env, STUDIO_PROJECT: checkout.root }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const said = [];
+    const started = await new Promise((done) => {
+      const timer = setTimeout(() => done(null), PAGE_SERVER_START_MS);
+      let text = '';
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => {
+        text += chunk;
+        const line = text.split('\n').find((one) => one.startsWith('{'));
+        if (!line) return;
+        clearTimeout(timer);
+        done(JSON.parse(line));
+      });
+      child.stderr.setEncoding('utf8');
+      child.stderr.on('data', (chunk) => said.push(chunk));
+      child.on('exit', () => {
+        clearTimeout(timer);
+        done(null);
+      });
+    });
+    if (!started) {
+      child.kill();
+      throw new Error(`the page server of ${checkout.root} did not start (${join(code, 'tools', 'pageServer.mjs')}): ${said.join('').trim().split('\n').slice(-4).join(' | ') || 'no word from it'}`);
+    }
+    const server = { child, print, origin: `http://${HOST}:${started.port}/`, studio: code, usedAt: Date.now() };
+    pageServers.set(checkout.root, server);
+    console.log(`page server for ${checkout.root} on :${started.port} (Studio code ${code})`);
+    return server;
+  }
+
+  const baseOf = async (checkout, path) => (isProjectPage(checkout, path) ? (await pageServerOf(checkout)).origin : `${origin}/${checkout.within ? `${checkout.within}/` : ''}`);
+
+  setInterval(() => {
+    for (const [root, server] of pageServers) if (Date.now() - server.usedAt > PAGE_SERVER_IDLE_MS) {
+      server.child.kill();
+      pageServers.delete(root);
+    }
+    const first = planOf({}, null).key;
+    for (const [key, kept] of chromes) if (key !== first && Date.now() - kept.usedAt > CHROME_IDLE_MS && ![...warm.values()].some((session) => session.plan === key && session.busy)) {
+      stopChrome(kept.browser);
+      chromes.delete(key);
+    }
+  }, 60000).unref();
 
   const changedAt = new Map();
   const listings = new Map();
@@ -183,7 +255,41 @@ async function startService() {
   }
   setInterval(closeIdle, 60000).unref();
 
+  async function pageAttempt(request, checkout, ticket) {
+    const plan = planOf(request, checkout);
+    const browser = await chrome(plan);
+    const base = await baseOf(checkout, request.path);
+    const began = Date.now();
+    let alarm;
+    const expired = new Promise((_, reject) => { alarm = setTimeout(() => reject(new Error(`timed out after ${Math.round((request.timeoutMs ?? PAGE_TIMEOUT_MS) / 1000)} s while ${ticket.session?.doing ?? 'opening a page'}`)), request.timeoutMs ?? PAGE_TIMEOUT_MS); });
+    expired.catch(() => {});
+    const openFresh = async () => {
+      const session = { ...(await openPage(browser, new URL(base).origin, request.size, { tolerant: Boolean(request.tolerant), outside: true })), busy: true, doing: 'starting', movedAt: Date.now() };
+      session.page.on('requestfinished', () => { session.movedAt = Date.now(); });
+      ticket.session = session;
+      return session;
+    };
+    const step = (name, promise, session) => {
+      session.doing = name;
+      const done = Promise.race([promise, session.failed, expired]);
+      done.then(() => { session.movedAt = Date.now(); }, () => {});
+      return done;
+    };
+    try {
+      const reply = await runPageJob({ openFresh, browser, base }, request, step);
+      return { reply: { ...reply, chrome: plan.words }, reused: false };
+    } catch (error) {
+      const said = String(error.message ?? error).split('\n')[0];
+      const page = ticket.session?.errors ?? [];
+      return { reply: { errors: page.length && !said.startsWith('timed out') ? [...page] : [said, ...page], warnings: ticket.session?.warnings ?? [], pictures: [], views: [], ms: Date.now() - began }, reused: false };
+    } finally {
+      clearTimeout(alarm);
+      await ticket.session?.page.close().catch(() => {});
+    }
+  }
+
   async function attempt(request, checkout, ticket) {
+    if (request.kind === 'page') return pageAttempt(request, checkout, ticket);
     const { key } = ticket;
     forgetEditedModules();
     const code = codeOf(checkout.within);
@@ -194,9 +300,11 @@ async function startService() {
       if (request.path === `${checkout.studio}props/`) Object.assign(kept, { loaded: null, data });
       else await close(key);
     }
+    const plan = planOf(request, checkout);
+    const base = await baseOf(checkout, request.path);
     const reused = warm.has(key);
     if (!reused) {
-      const opened = { ...(await openPage(await chrome(), origin, request.size)), loaded: null, held: false, data, code };
+      const opened = { ...(await openPage(await chrome(plan), new URL(base).origin, request.size)), loaded: null, held: false, data, code, plan: plan.key };
       opened.page.on('requestfinished', () => { opened.movedAt = Date.now(); });
       warm.set(key, opened);
     }
@@ -204,7 +312,7 @@ async function startService() {
     Object.assign(session, { busy: true, doing: 'starting', movedAt: Date.now() });
     ticket.session = session;
     try {
-      const reply = await shootSheet(session, `${origin}/${checkout.within ? `${checkout.within}/` : ''}`, request, checkout.paths.shots);
+      const reply = await shootSheet(session, base, request, checkout.paths.shots);
       if (reply.errors.length && warm.get(key) === session) await close(key);
       return { reply, reused };
     } finally {
@@ -224,7 +332,10 @@ async function startService() {
     ticket.answer({ errors: [why], views: [], ms: ticket.started ? Date.now() - ticket.started : 0 });
     if (!ticket.started) return;
     if (warm.get(ticket.key) === ticket.session) close(ticket.key).then(ticket.stop);
-    else ticket.stop();
+    else {
+      ticket.session?.page?.close().catch(() => {});
+      ticket.stop();
+    }
   }
 
   async function watchStall(ticket, ready) {
@@ -246,7 +357,7 @@ async function startService() {
     ticket.limitS = Math.max(1, Math.floor(Math.min(ticket.ceilingS, left)));
     const bound = ticket.limitS < ticket.ceilingS ? `the ${ticket.limitS} s its client had left` : `the ${ticket.ceilingS} s ceiling for a job from ${ticket.within ? 'a worktree' : 'the main checkout'}`;
     const ceiling = setTimeout(() => cancel(ticket, `stopped at ${bound}, while ${ticket.session?.doing ?? 'opening a page'}: split the sheet or use a specimen`), ticket.limitS * 1000);
-    const watch = setInterval(() => watchStall(ticket, request.ready), WATCH_EVERY_MS);
+    const watch = setInterval(() => watchStall(ticket, request.kind === 'page' ? 'shotProgress' : request.ready), WATCH_EVERY_MS);
     const bounded = { ...request, timeoutMs: Math.min(request.timeoutMs ?? PAGE_TIMEOUT_MS, ticket.limitS * 1000) };
     const tries = async () => {
       const first = await attempt(bounded, checkout, ticket);
@@ -256,7 +367,7 @@ async function startService() {
       return { ...second.reply, retried: first.reply.errors.join(' | ') };
     };
     try {
-      rmSync(sheetFile(checkout.paths.shots, request), { force: true });
+      if (request.kind !== 'page') rmSync(sheetFile(checkout.paths.shots, request), { force: true });
       ticket.answer(await Promise.race([tries(), ticket.stopped]));
     } catch (error) {
       ticket.answer({ errors: [String(error.message ?? error).split('\n')[0]], views: [], ms: Date.now() - ticket.started });
@@ -267,9 +378,10 @@ async function startService() {
   }
 
   async function shoot(request, ticket) {
-    checkRequest(request);
+    if (request.kind === 'page') checkPageRequest(request);
+    else checkRequest(request);
     const checkout = await checkoutOf(request.root);
-    const where = checkout.within || 'main';
+    const where = (checkout.outside ? relative(dirname(realpathSync(MAIN)), checkout.root) : checkout.within) || 'main';
     if (isNever(checkout.paths, request.path)) throw new Error(`refused: ${request.path} is a page no tool opens (never in studio.config.mjs)`);
     if (checkout.within && request.views.length > WORKTREE_VIEWS) throw new Error(`refused: ${request.views.length} views in one sheet, and a sheet from a worktree takes at most ${WORKTREE_VIEWS}: split it (studio look ... --per ${WORKTREE_VIEWS}) or use a specimen`);
     const ceilingS = checkout.within ? WORKTREE_JOB_S : MAIN_JOB_S;
@@ -280,7 +392,7 @@ async function startService() {
     ticket.stopped = new Promise((done) => { ticket.stop = done; });
     Object.assign(ticket, {
       sheet: request.sheet, within: checkout.within, where, asked: Date.now(), started: 0, cancelled: '', ceilingS,
-      key: `${checkout.within}|${request.path}|${request.size?.width}x${request.size?.height}`,
+      key: `${checkout.within}|${request.path}|${request.size?.width}x${request.size?.height}|${planOf(request, checkout).key}`,
       allowedS: Number(request.answerWithinS) > 0 ? Number(request.answerWithinS) : Infinity,
       run: () => run(request, checkout, ticket),
     });
@@ -324,7 +436,18 @@ async function startService() {
     return { cancelled: chosen.map((job) => `${job.where} ${job.sheet}`) };
   }
 
-  const routes = { '/shoot': shoot, '/cancel': cancelJobs };
+  async function gpuOf(request) {
+    const checkout = request.root ? await checkoutOf(request.root) : null;
+    const plan = planOf(request, checkout);
+    const page = await (await chrome(plan)).newPage();
+    try {
+      return { ...(await page.evaluate(GPU_PROBE)), chrome: plan.words, errors: [] };
+    } finally {
+      await page.close().catch(() => {});
+    }
+  }
+
+  const routes = { '/shoot': shoot, '/cancel': cancelJobs, '/gpu': gpuOf };
   const http = createHttp((req, res) => {
     const answer = (status, body) => {
       if (!res.headersSent) {
@@ -334,14 +457,13 @@ async function startService() {
       res.end(`${JSON.stringify(body)}\n`);
     };
     const limits = { worktreeJobS: WORKTREE_JOB_S, mainJobS: MAIN_JOB_S, worktreeStallS: WORKTREE_STALL_S, mainStallS: MAIN_STALL_S, queueWaitS: QUEUE_WAIT_S, worktreeViews: WORKTREE_VIEWS, oneJobPerCheckout: true };
-    if (req.method === 'GET' && req.url === '/status') return answer(200, { running: pages.running.length, waiting: pages.waiting.length, jobs: queue(), warm: [...warm.keys()], vite: origin, limits });
+    if (req.method === 'GET' && req.url === '/status') return answer(200, { running: pages.running.length, waiting: pages.waiting.length, jobs: queue(), warm: [...warm.keys()], vite: origin, studio: STUDIO, code: startedCode, chromes: [...chromes.keys()], pageServers: [...pageServers].map(([root, server]) => `${root} ${server.origin}`), limits });
     if (req.method === 'POST' && req.url === '/stop') {
       answer(200, { stopping: true, running: pages.running.length, waiting: pages.waiting.length });
       return stop();
     }
     const route = req.method === 'POST' && routes[req.url];
-    if (!route) return answer(400, { errors: [`POST ${Object.keys(routes).join(' | ')} with a JSON body, GET /status, POST /stop`] });
-    const chunks = [];
+    if (!route) return answer(400, { errors: [`POST ${Object.keys(routes).join(' | ')} with a JSON body, GET /status, POST /stop`] });    const chunks = [];
     const ticket = {
       tell: (text) => {
         if (res.writableEnded) return;
@@ -365,7 +487,8 @@ async function startService() {
   await new Promise((done) => http.listen(SERVICE_PORT, HOST, done));
   const stop = async () => {
     http.close();
-    await within(CLOSE_WITHIN_MS, browser?.close().catch(() => {}));
+    for (const server of pageServers.values()) server.child.kill();
+    await within(CLOSE_WITHIN_MS, Promise.all([...chromes.values()].map((kept) => stopChrome(kept.browser))));
     await within(CLOSE_WITHIN_MS, vite.close());
     process.exit(0);
   };

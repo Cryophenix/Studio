@@ -1,16 +1,22 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { bakeAll } from '../bake/bake.mjs';
 import { PROJECT, STUDIO, configProblems, projectFolders } from '../config.mjs';
+import { changedSince, touches } from './changed.mjs';
 import { flag, readCommand } from './cli.mjs';
+
+const posix = (path) => path.split(sep).join('/');
 import { brokenImports } from './imports.mjs';
 import { checkScenes } from '../scene/disk.mjs';
 
 const VERIFY = {
   name: 'verify',
   usage: 'usage: studio verify [flags]\n  checks the project config, the Claude copies, the imports of the Studio and of the project\'s pages, the scenes and their cameras, bakes, then runs the project\'s own checks (verify in studio.config.mjs); last line verify: ok or what failed',
-  flags: [flag('--force', 'bakes every model, changed or not')],
+  flags: [
+    flag('--force', 'bakes every model, changed or not'),
+    flag('--changed <git ref>', 'runs only the checks whose inputs changed since that commit (committed, staged, unstaged and new files); a project check written as a plain command runs on any change, one written { run, inputs } only when its inputs changed'),
+  ],
   check: (options) => {
     if (options.args.length) throw new Error(`takes no ${options.args.join(' ')}`);
     return options;
@@ -19,14 +25,35 @@ const VERIFY = {
 
 const TAIL_LINES = 12;
 const SYNCED = join('.claude', 'hooks', 'fill-studio.mjs');
-const { force = false } = readCommand(VERIFY);
+const { force = false, changed: since } = readCommand(VERIFY);
 const failures = [];
+const changes = since === undefined ? null : (() => {
+  try {
+    return changedSince(PROJECT.root, since, { studio: STUDIO, out: PROJECT.out });
+  } catch (error) {
+    console.error(`verify: --changed ${since}: ${error.message}`);
+    process.exit(1);
+  }
+})();
+const contentOf = (folder) => posix(relative(PROJECT.root, join(PROJECT.content, folder)));
+const studioPart = (folder) => posix(relative(PROJECT.root, join(STUDIO, folder)));
+const INPUTS = {
+  config: ['studio.config.mjs', studioPart('config.mjs')],
+  claude: ['.claude/', studioPart('claude/')],
+  imports: [/\.(m?js|html)$/],
+  scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('scene/')],
+  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/'].map(contentOf), studioPart('bake/'), studioPart('export/')],
+};
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const tail = (text) => text.trim().split('\n').slice(-TAIL_LINES).map((line) => `    ${line}`).join('\n');
 const plain = (text) => (text ?? '').replace(/\x1b\[[0-9;]*m/g, '').trim();
 const lastLine = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean).at(-1);
 
-async function step(name, run) {
+async function step(name, run, inputs = INPUTS[name]) {
+  if (changes && !touches(changes, inputs)) {
+    console.log(`skip  ${name.padEnd(9)} ${'-'.padStart(7)}  nothing it reads changed since ${since}`);
+    return;
+  }
   const began = Date.now();
   const { ok, said, detail } = await run();
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name.padEnd(9)} ${seconds(Date.now() - began).padStart(7)}  ${said}`);
@@ -69,11 +96,15 @@ async function bake() {
 const projectCheck = (command) => () => finished(spawnSync(command, { cwd: PROJECT.root, shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 
 const began = Date.now();
+if (changes) console.log(`changed since ${since}: ${changes.length ? `${changes.length} files` : 'nothing'}`);
 await step('config', config);
 if (PROJECT.root !== STUDIO && existsSync(join(PROJECT.root, SYNCED))) await step('claude', claude);
 await step('imports', imports);
 await step('scenes', scenes);
 await step('bake', bake);
-for (const command of PROJECT.config.verify) await step(command, projectCheck(command));
+for (const check of PROJECT.config.verify) {
+  const command = typeof check === 'string' ? check : check.run;
+  await step(command, projectCheck(command), typeof check === 'string' ? [/./] : check.inputs);
+}
 console.log(failures.length ? `verify: FAILED ${failures.join(', ')} (${seconds(Date.now() - began)})` : `verify: ok (${seconds(Date.now() - began)})`);
 process.exit(failures.length ? 1 : 0);

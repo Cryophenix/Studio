@@ -27,7 +27,7 @@ const server = await createServer({
   root: PROJECT.root,
   cacheDir: join(PROJECT.out, 'vite'),
   appType: 'mpa',
-  plugins: [startPage(), oneThree(), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), posingDesk(), ...(await projectPlugins())],
+  plugins: [startPage(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), posingDesk(), ...(await projectPlugins())],
   server: { host: HOST, port: PORT, open: START, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`] } },
 });
 await server.listen();

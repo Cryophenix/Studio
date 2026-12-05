@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { askService, ensureService } from './browser.mjs';
+import { GPU_PROBE } from './chrome.mjs';
 import { PROJECT } from '../config.mjs';
 import { checkoutFile, fileName } from './files.mjs';
 import { decodePicture } from './lighten.mjs';
@@ -73,6 +74,13 @@ export function checkRequest(request) {
   if (!Array.isArray(request.views) || !request.views.length || request.views.some((view) => typeof view.name !== 'string')) throw new Error('views must be a list of { name, hash?, query? } or { name, picture: true, image?, crop? }');
 }
 
+export function checkPageRequest(request) {
+  const missing = ['path', 'views', 'size', 'ready', 'sheet', 'out'].filter((key) => request[key] === undefined);
+  if (missing.length) throw new Error(`the page request lacks ${missing.join(', ')}`);
+  if (!Array.isArray(request.views) || !request.views.length || request.views.some((view) => typeof view.name !== 'string')) throw new Error('views must be a list of { name, query? }');
+  if (!Array.isArray(request.ready) || request.ready.some((signal) => !signal.kind)) throw new Error('ready must be a list of signals as tools/signals.mjs makes them');
+}
+
 export async function shootSheet(session, base, request, outDir) {
   checkRequest(request);
   const began = Date.now();
@@ -126,6 +134,7 @@ export async function shootSheet(session, base, request, outDir) {
       const facts = request.facts ? await step(`reading window.${request.facts}`, page.evaluate((name) => JSON.parse(JSON.stringify(window[name] ?? null)), request.facts)) : undefined;
       views.push({ name: view.name, hash: address.hash, ...(facts !== undefined && { facts }) });
     }
+    session.gpu ??= await step('reading which graphics card draws', page.evaluate(GPU_PROBE));
     if (session.loaded) {
       await step('putting the kept page to rest', holdFrames(page));
       session.held = true;
@@ -140,7 +149,7 @@ export async function shootSheet(session, base, request, outDir) {
   mkdirSync(outDir, { recursive: true });
   const sheet = sheetFile(outDir, request);
   writePng(sheet, contactSheet(cells, columns, cell));
-  return { sheet, views, readyMs, ms: Date.now() - began, errors: [] };
+  return { sheet, views, readyMs, gpu: session.gpu, ms: Date.now() - began, errors: [] };
 }
 
 let backstop = null;

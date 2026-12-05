@@ -6,13 +6,16 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
-const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], tripo: {}, bench: {}, posing: {} };
+const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], tripo: {}, bench: {}, posing: {}, shots: {} };
 const KEYS = [...Object.keys(DEFAULTS), 'terrain'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
 const POSING_KEYS = ['sam', 'python', 'lock', 'threads', 'moves', 'tools'];
-const PAGE_KEYS = ['folder', 'link', 'group', 'title', 'note', 'interface', 'notes'];
+const PAGE_KEYS = ['folder', 'link', 'group', 'title', 'note', 'interface', 'notes', 'ready', 'failed', 'query', 'views', 'size', 'hooks'];
+export const PAGE_HOOKS = ['bench', 'state', 'spend', 'time', 'frame', 'uncap', 'moves'];
 const TRIPO_KEYS = ['pbr', 'maxCredits', 'floor'];
+const SHOTS_KEYS = ['gpu', 'chrome', 'adapter'];
+const VERIFY_KEYS = ['run', 'inputs'];
 const VIRTUAL = 'virtual:studio-';
 const VIRTUAL_ID = `\0${VIRTUAL}`;
 const AT = '@@';
@@ -99,10 +102,17 @@ export async function configProblems(root = projectRoot()) {
   const written = await writtenConfig(root);
   const problems = Object.keys(written).filter((key) => !KEYS.includes(key)).map((key) => `${FILE}: unknown key ${key} (known: ${KEYS.join(', ')})`);
   const unknownIn = (name, value, known) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).filter((key) => !known.includes(key)).map((key) => `${FILE}: ${name} has an unknown key ${key} (known: ${known.join(', ')})`) : []);
-  problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('posing', written.posing, POSING_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS));
+  problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('posing', written.posing, POSING_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS), ...unknownIn('shots', written.shots, SHOTS_KEYS));
+  for (const [n, check] of (written.verify ?? []).entries()) {
+    if (typeof check === 'string') continue;
+    problems.push(...unknownIn(`verify[${n}]`, check, VERIFY_KEYS));
+    if (typeof check?.run !== 'string' || !Array.isArray(check.inputs)) problems.push(`${FILE}: verify[${n}] is a command, or { run: '<command>', inputs: ['<path from the root>', ...] }`);
+  }
   for (const [name, page] of Object.entries(written.pages ?? {})) {
-    problems.push(...unknownIn(`pages.${name}`, page, PAGE_KEYS));
+    problems.push(...unknownIn(`pages.${name}`, page, PAGE_KEYS), ...unknownIn(`pages.${name}.hooks`, page.hooks, PAGE_HOOKS));
     if (Boolean(page.folder) === Boolean(page.link)) problems.push(`${FILE}: pages.${name} names a folder or a link, one of the two`);
+    if (page.views !== undefined && (typeof page.views !== 'object' || Object.values(page.views).some((query) => typeof query !== 'string'))) problems.push(`${FILE}: pages.${name}.views is { <name>: '<query string>' }`);
+    if (page.size !== undefined && !/^\d+x\d+$/.test(page.size)) problems.push(`${FILE}: pages.${name}.size is '<width>x<height>'`);
   }
   const board = typeof written.board === 'string' ? { cards: written.board } : written.board ?? {};
   const named = [
@@ -218,27 +228,34 @@ export const oneStudioCopy = () => ({
   },
 });
 
-export const oneThree = () => ({
+const ownPageFile = (paths, importer) => Boolean(importer) && !withinFolder(STUDIO, importer) && Object.values(paths.pageFolders).some((folder) => withinFolder(folder, importer));
+
+export const oneThree = (paths = null) => ({
   name: 'studio-one-three',
   enforce: 'pre',
-  resolveId(id, importer, options) {
+  async resolveId(id, importer, options) {
     if ((id !== 'three' && !id.startsWith('three/')) || importer === STUDIO_IMPORTER) return null;
+    if (paths && ownPageFile(paths, importer.split('?')[0])) {
+      const own = await this.resolve(id, importer, { ...options, skipSelf: true });
+      if (own) return own;
+    }
     return this.resolve(id, STUDIO_IMPORTER, { ...options, skipSelf: true });
   },
 });
 
-function projectPages() {
+function projectPages(paths) {
   return {
     name: 'studio-project-pages',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const [path, query] = (req.url ?? '/').split(/\?(.*)/s);
         const name = path.split('/')[1];
-        const folder = PROJECT.pageFolders[name];
+        const folder = paths.pageFolders[name];
         if (!folder || !path.startsWith(`/${name}/`)) return next();
         const rest = path.slice(name.length + 2);
         const file = join(folder, rest === '' || rest.endsWith('/') ? `${rest}index.html` : rest);
-        const served = file.endsWith('.html') && withinFolder(PROJECT.root, file) ? `/${fromRoot(PROJECT.root, file)}` : `${FS}${file}`;
+        if (!existsSync(file)) return next();
+        const served = file.endsWith('.html') && withinFolder(paths.root, file) ? `/${fromRoot(paths.root, file)}` : `${FS}${file}`;
         req.url = `${served}${query ? `?${query}` : ''}`;
         return next();
       });
@@ -246,9 +263,9 @@ function projectPages() {
   };
 }
 
-export async function projectPlugins() {
-  const plugins = await Promise.all(PROJECT.desks.map(async (desk) => (await import(pathToFileURL(desk).href)).default()));
-  return [projectPages(), projectModules(), ...plugins];
+export async function projectPlugins(paths = PROJECT) {
+  const plugins = await Promise.all(paths.desks.map(async (desk) => (await import(pathToFileURL(desk).href)).default()));
+  return [projectPages(paths), projectModules(() => paths.root), ...plugins];
 }
 
 export function projectFolders(paths = PROJECT) {

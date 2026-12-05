@@ -1,6 +1,7 @@
 import { rmSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { PROJECT, studioUrl } from '../config.mjs';
+import { drawnInSoftware } from './chrome.mjs';
 import { fileName } from './files.mjs';
 import { crop, readPng, relabel, writePng } from './png.mjs';
 import { GAP, PAGE_TIMEOUT_MS, contactSheet, shoot } from './shoot.mjs';
@@ -49,8 +50,9 @@ function sheetRequests(options, { views, sheet }, query) {
     const live = path === LIVE;
     const at = views.flatMap((view, i) => (view.path === path ? [i] : []));
     const request = {
-      root: PROJECT.root,
+      root: options.root ?? PROJECT.root,
       path,
+      ...(options.gpu !== undefined || options.headed ? { browser: { gpu: options.gpu, headed: Boolean(options.headed) } } : {}),
       views: at.map((i) => ({ name: views[i].name, hash: views[i].hash, ...(views[i].query && { query: views[i].query }) })),
       size: grid.shot,
       cell: grid.cell,
@@ -81,7 +83,7 @@ function stitch({ views, grid, sheet, parts }, replies) {
   const file = join(dirname(replies[0].sheet), `${sheet}.png`);
   writePng(file, contactSheet(images, grid.columns, grid.cell));
   const retried = replies.map((reply) => reply.retried).filter(Boolean).join(' | ');
-  return { sheet: file, views: shot, errors: [], ms: Math.max(...replies.map((reply) => reply.ms)), readyMs: Math.min(...replies.map((reply) => reply.readyMs)), ...(retried && { retried }) };
+  return { sheet: file, views: shot, gpu: replies[0].gpu, errors: [], ms: Math.max(...replies.map((reply) => reply.ms)), readyMs: Math.min(...replies.map((reply) => reply.readyMs)), ...(retried && { retried }) };
 }
 
 async function shootAll(plan) {
@@ -103,6 +105,7 @@ async function lookSheet(options, wanted, query, log) {
   reply.views.forEach((view, i) => log(`${i + 1}  ${view.name}${view.hash ? `  #${view.hash}` : ''}${arrivals(view.facts)}`));
   if (reply.retried) log(`   tried twice; the first try failed: ${reply.retried}`);
   if (reply.errors.length) throw new Error(reply.errors.join(' | '));
+  if (reply.gpu) log(`drawn by ${reply.gpu.renderer}${drawnInSoftware(reply.gpu.renderer) ? ' (software)' : ''}`);
   const seconds = (ms) => (ms / 1000).toFixed(1);
   const waited = Date.now() - began - reply.ms;
   log(`sheet ${relative(process.cwd(), reply.sheet).split('\\').join('/')}  (${reply.views.length} views, ${seconds(Date.now() - began)} s, first view ${seconds(waited + reply.readyMs)} s)`);
