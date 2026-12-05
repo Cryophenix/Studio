@@ -1,4 +1,5 @@
 import { Matrix4, Vector3 } from 'three';
+import { brokenIndices } from '../export/glb.mjs';
 import { body, skeleton, studioName } from './contract.js';
 import { localOf, rigid, treeOf, worldsOf } from './source.js';
 
@@ -38,6 +39,8 @@ export function checkRig(src) {
   const nodes = json.nodes ?? [];
   const skins = json.skins ?? [];
   const facts = { bones: 0, extras: [], sockets: [], helpers: [], clips: (json.animations ?? []).length, mesh: false };
+  const broken = brokenIndices(json);
+  if (broken.length) return { faults: broken, facts };
   if (skins.length > 1) faults.push(`${skins.length} skins: a character has one`);
   const hips = tree.order.filter((index) => nodes[index].name === 'Hips');
   if (hips.length !== 1) {

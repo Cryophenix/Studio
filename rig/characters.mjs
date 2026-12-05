@@ -1,7 +1,7 @@
 import { existsSync, globSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { isLfsPointer } from '../catalogue/files.mjs';
-import { glbJsonOf, openGlb } from '../export/glb.mjs';
+import { brokenIndices, glbJsonOf, openGlb } from '../export/glb.mjs';
 import { checkRig } from './check.js';
 
 const SOURCES = [
@@ -9,6 +9,7 @@ const SOURCES = [
   { folder: 'kit', pattern: '**/*.glb', rigged: (json) => (json.nodes ?? []).some((node) => node.name === 'Hips') },
 ];
 
+const ALL_MODELS = ['assets', 'kit'];
 const posix = (path) => path.split(sep).join('/');
 
 function fetchedCopy(paths, inContent) {
@@ -35,5 +36,18 @@ export function checkCharacters(paths) {
       }
     }
   }
-  return { results, unfetched };
+  const checked = new Set(results.map((result) => result.file));
+  const broken = [];
+  for (const folder of ALL_MODELS) {
+    const names = new Set([paths.content, paths.mainContent].flatMap((content) => (existsSync(join(content, folder)) ? globSync('**/*.glb', { cwd: join(content, folder) }) : [])).map(posix));
+    for (const name of names) {
+      const file = fetchedCopy(paths, `${folder}/${name}`);
+      if (!file) continue;
+      const shown = posix(relative(paths.root, file));
+      if (checked.has(shown)) continue;
+      const json = glbJsonOf(file);
+      if (json) broken.push(...brokenIndices(json).map((fault) => `${shown}: ${fault}`));
+    }
+  }
+  return { results, unfetched, broken };
 }

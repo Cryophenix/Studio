@@ -1,5 +1,6 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { skeleton } from './contract.js';
+import { renumberedTexture } from '../export/glb.mjs';
 
 const RIGID_KEY = skeleton.rigid_parts.extras_key;
 const RAD = Math.PI / 180;
@@ -38,7 +39,7 @@ export function attach(character, prop, { socket, offset = [0, 0, 0], turn = [0,
   const placing = new Matrix4().compose(new Vector3(...offset), new Quaternion().setFromEuler(new Euler(...turn.map((v) => v * RAD), 'XYZ')), new Vector3(1, 1, 1));
   const counts = { meshes: character.meshes.length, materials: character.materials?.length ?? 0, textures: character.textures?.length ?? 0, images: character.images?.length ?? 0, samplers: character.samplers?.length ?? 0 };
   character.materials = [...(character.materials ?? []), ...(prop.materials ?? []).map((material) => shifted(material, counts.textures))];
-  character.textures = [...(character.textures ?? []), ...(prop.textures ?? []).map((texture) => ({ ...texture, ...(texture.source !== undefined && { source: texture.source + counts.images }), ...(texture.sampler !== undefined && { sampler: texture.sampler + counts.samplers }) }))];
+  character.textures = [...(character.textures ?? []), ...(prop.textures ?? []).map((texture) => ({ ...renumberedTexture(texture, (image) => image + counts.images), ...(texture.sampler !== undefined && { sampler: texture.sampler + counts.samplers }) }))];
   character.images = [...(character.images ?? []), ...(prop.images ?? [])];
   character.samplers = [...(character.samplers ?? []), ...(prop.samplers ?? [])];
   character.meshes.push(...prop.meshes.map((mesh) => ({ ...mesh, primitives: mesh.primitives.map((primitive) => ({ ...primitive, ...(primitive.material !== undefined && { material: primitive.material + counts.materials }) })) })));

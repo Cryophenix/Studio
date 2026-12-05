@@ -118,14 +118,15 @@ function forbid() {
 }
 
 function rig() {
-  const { results, unfetched } = checkCharacters(PROJECT);
+  const { results, unfetched, broken } = checkCharacters(PROJECT);
   const failed = results.filter((result) => result.faults.length);
   const ms = results.reduce((sum, result) => sum + result.ms, 0);
   const fetched = unfetched.length ? `, ${unfetched.length} not fetched here` : '';
+  const said = failed.length ? `${failed.length} of ${results.length} characters off the Studio skeleton (studio rig check)` : `${results.length} characters on the Studio skeleton, ${Math.round(ms / Math.max(1, results.length))} ms each${fetched}`;
   return {
-    ok: !failed.length,
-    said: failed.length ? `${failed.length} of ${results.length} characters off the Studio skeleton (studio rig check)` : `${results.length} characters on the Studio skeleton, ${Math.round(ms / Math.max(1, results.length))} ms each${fetched}`,
-    detail: failed.flatMap(({ file, faults }) => faults.map((fault) => `    ${file}: ${fault}`)).join('\n'),
+    ok: !failed.length && !broken.length,
+    said: broken.length ? `${said}; ${broken.length} indices in other models name nothing` : said,
+    detail: [...failed.flatMap(({ file, faults }) => faults.map((fault) => `    ${file}: ${fault}`)), ...broken.map((fault) => `    ${fault}`)].join('\n'),
   };
 }
 

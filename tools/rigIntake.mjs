@@ -1,5 +1,5 @@
 import { FAMILIES } from '../rig/contract.js';
-import { openGlb } from '../export/glb.mjs';
+import { brokenIndices, glbJsonOf, openGlb } from '../export/glb.mjs';
 import { writeModel } from '../rig/gltf.js';
 import { intake } from '../rig/intake.js';
 import { checkRig } from '../rig/check.js';
@@ -33,6 +33,11 @@ if (faults.length) {
 writeModel(options.out, model);
 const partFile = (name) => options.out.replace(/(\.glb)?$/i, `.${name}.glb`);
 for (const part of parts) writeModel(partFile(part.name), part.model);
+const brokenParts = parts.flatMap((part) => brokenIndices(glbJsonOf(partFile(part.name))).map((fault) => `${partFile(part.name)}: ${fault}`));
+if (brokenParts.length) {
+  for (const fault of brokenParts) console.log(fault);
+  process.exit(1);
+}
 const { bones } = report;
 console.log(`family ${report.family}; bones: ${bones.body} body, ${bones.folded} folded, ${bones.dropped} dropped, ${bones.extra} extra, ${bones.sockets} sockets${bones.apart ? `, ${bones.apart} of another rig left out` : ''}; ${report.helpers.length} helper nodes kept`);
 if (report.helpers.length) console.log(`helper nodes (no weight, never keyed, on the bone their parent became or the scene): ${report.helpers.slice(0, 12).join(', ')}${report.helpers.length > 12 ? ` and ${report.helpers.length - 12} more` : ''}`);
