@@ -149,11 +149,11 @@ export function readersOf(content) {
   return (level) => readers.get(level) ?? readers.set(level, modelReader(content, { level })).get(level);
 }
 
-export function placeEffectMeshes({ f }, own, props, { content = PROJECT.content, readerOf }) {
+export function placeEffectMeshes({ f, props: level }, own, props, { content = PROJECT.content, readerOf }) {
   const meshes = placeMeshes(own);
-  if (!f.props) return meshes;
+  if (!level) return meshes;
   const handed = props.filter((prop) => !runsOnAsset(f, prop.asset, assetAt(content, assetIdOf(prop.asset))?.family));
-  return [...meshes, ...propMeshes(handed, readerOf(PROP_LEVELS[f.props]))];
+  return [...meshes, ...propMeshes(handed, readerOf(PROP_LEVELS[level]))];
 }
 
 export async function placeGeometryUnder(entries) {

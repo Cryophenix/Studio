@@ -69,7 +69,7 @@ export async function bakePlaceEffects(log = console.log, { force = false, jobs 
         const effects = await effectsForPlace(place.path);
         if (!effects.length) continue;
         const props = place.children.filter(isProp).map(placedProp).filter((prop) => !codeKindOf(prop.asset));
-        const keyOf = (effect, inputs) => sha1([stampOf(effect, ''), placesPrint, place.written, levelOf(place), effect.f.props ? [props, propFiles(props, bakedModels)] : null, Object.entries(stampsOf(Object.keys(inputs)))]);
+        const keyOf = (effect, inputs) => sha1([stampOf(effect, ''), placesPrint, place.written, levelOf(place), effect.props ? [effect.props, props, propFiles(props, bakedModels)] : null, Object.entries(stampsOf(Object.keys(inputs)))]);
         const kept = {}, ids = [];
         for (const effect of effects) {
           const one = before[place.path]?.effects?.[effect.f.id];

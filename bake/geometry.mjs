@@ -12,6 +12,8 @@ import { assetIdOf } from '../catalogue/piece.js';
 const UP = [0, 1, 0];
 const TABLE = join(PROJECT.content, 'geometry.json');
 const TARGET_KEYS = ['assets', 'families', 'places'];
+const PLACE_KEYS = ['glob', 'props'];
+const PROPS_CHOICES = [true, 'coarsest', 'boxes', false];
 const isPlain = (value) => value && typeof value === 'object' && !Array.isArray(value);
 
 export const geometryFile = (effect, name) => `fx.${effect}.${name.replaceAll('/', '_')}.glb`;
@@ -28,6 +30,10 @@ export function geometryTable() {
     const f = FEATURES.find((one) => one.id === id);
     if (!f || f.family !== 'geometry' || !f.effect) problems.push(`geometry.json: ${id} is no geometry effect`);
     if (!isPlain(target) || Object.keys(target).some((key) => !TARGET_KEYS.includes(key))) problems.push(`geometry.json: ${id} takes ${TARGET_KEYS.join(', ')}, each a list of globs`);
+    for (const one of isPlain(target) ? [target.places ?? []].flat() : []) {
+      if (typeof one === 'string') continue;
+      if (!isPlain(one) || typeof one.glob !== 'string' || Object.keys(one).some((key) => !PLACE_KEYS.includes(key)) || !PROPS_CHOICES.includes(one.props)) problems.push(`geometry.json: ${id} places takes globs or { "glob", "props": ${PROPS_CHOICES.map((choice) => JSON.stringify(choice)).join(', ')} }, not ${JSON.stringify(one)}`);
+    }
   }
   return { table, problems };
 }
@@ -35,17 +41,25 @@ export function geometryTable() {
 const loaded = new Map();
 async function effectsFor(match) {
   const { table } = geometryTable();
-  const wanted = Object.entries(table).filter(([, target]) => match(target)).map(([id]) => FEATURES.find((f) => f.id === id)).filter(Boolean);
-  return Promise.all(wanted.map(async (f) => {
+  const wanted = Object.entries(table).flatMap(([id, target]) => {
+    const f = FEATURES.find((one) => one.id === id), taken = f && match(target);
+    return taken ? [{ f, props: taken === true ? f.props ?? false : taken.props }] : [];
+  });
+  return Promise.all(wanted.map(async ({ f, props }) => {
     const file = effectFile(f);
     if (!loaded.has(file)) loaded.set(file, import(pathToFileURL(file).href).then((module) => module.default));
-    return { f, file, code: await loaded.get(file), print: filesPrint(codeFiles(file)) };
+    return { f, props, file, code: await loaded.get(file), print: filesPrint(codeFiles(file)) };
   }));
 }
 
 const takesAsset = (target, id, family) => matches(assetIdOf(id), target.assets) || Boolean(family && matches(family, target.families));
+const takesPlace = (target, path) => [target.places ?? []].flat().find((one) => matches(path, typeof one === 'string' ? one : one.glob)) ?? false;
+const placeTaken = (target, path) => {
+  const one = takesPlace(target, path);
+  return typeof one === 'string' || !one ? Boolean(one) : one;
+};
 export const effectsForAsset = (id, family) => effectsFor((target) => takesAsset(target, id, family));
-export const effectsForPlace = (path) => effectsFor((target) => matches(path, target.places));
+export const effectsForPlace = (path) => effectsFor((target) => placeTaken(target, path));
 export const runsOnAsset = (f, id, family) => Boolean(geometryTable().table[f.id] && takesAsset(geometryTable().table[f.id], id, family));
 
 const ownAttributes = (part) => Object.fromEntries(Object.entries(part.attributes).filter(([name]) => name.startsWith('_')).map(([name, { values, width }]) => [name.slice(1), { values, width }]));
