@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sketch · sample page</title>
+<style>html,body{margin:0;height:100%;background:#1d232b}canvas{display:block;width:100%;height:100%}</style>
+</head>
+<body>
+<canvas id="sketch"></canvas>
+<script type="module">
+const canvas = document.getElementById('sketch');
+const g = canvas.getContext('2d');
+function draw() {
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  g.fillStyle = '#c9b48a';
+  g.fillRect(0, canvas.height * 0.62, canvas.width, canvas.height);
+  g.fillStyle = '#7d8c99';
+  for (let k = 0; k < 5; k++) g.fillRect(canvas.width * (0.1 + k * 0.17), canvas.height * 0.3, canvas.width * 0.1, canvas.height * 0.32);
+  window.drawnFrames = (window.drawnFrames ?? 0) + 1;
+}
+addEventListener('resize', draw);
+draw();
+</script>
+</body>
+</html>

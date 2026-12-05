@@ -7,6 +7,7 @@ export default {
   features: 'sample/features',
   profiles: 'sample/profiles',
   makers: 'sample/makers',
+  pages: { sketch: { folder: 'sample/pages/sketch', group: 'Sample', title: 'Sketch', note: 'A tiny project page: a canvas drawing, for the tools that open a project page' } },
   bench: { folder: 'sample/bench' },
   posing: { moves: 'sample/moves' },
   forbid: ['/home/[A-Za-z0-9._-]+/', '/Users/[A-Za-z0-9._-]+/', '[A-Za-z]:[\\\\/]+Users[\\\\/]+[A-Za-z0-9._-]+', '/mnt/[a-z]/Users/[A-Za-z0-9._-]+'],

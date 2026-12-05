@@ -64,7 +64,10 @@ function keepAddress() {
   if (state.names) words.set('names', '');
   if (!state.mesh) words.set('mesh', 'off');
   if (!state.still) words.set('travel', 'on');
-  const search = state.file && !state.file.startsWith(DROPPED) ? `?file=${encodeURIComponent(state.file)}` : '';
+  const query = new URLSearchParams(location.search);
+  if (state.file && !state.file.startsWith(DROPPED)) query.set('file', state.file);
+  else query.delete('file');
+  const search = query.size ? `?${query}` : '';
   history.replaceState(null, '', `${location.pathname}${search}#${words.toString().replace(/=(&|$)/g, '$1')}`);
 }
 

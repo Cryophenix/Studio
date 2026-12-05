@@ -66,7 +66,8 @@ const lengthOf = (clip) => state.clips.get(clip)?.duration ?? 0;
 const totalLength = () => (state.steps.length ? state.steps.at(-1).start + state.steps.at(-1).seconds : 0);
 
 function keepAddress() {
-  const words = new URLSearchParams();
+  const words = new URLSearchParams(location.search);
+  words.delete('case');
   if (state.name) words.set('graph', state.name);
   if (state.caseName && state.graph?.cases?.[state.caseName]) words.set('case', state.caseName);
   history.replaceState(null, '', `${location.pathname}?${words}${state.playing ? '' : `#paused&at=${state.time.toFixed(3)}`}`);
