@@ -118,7 +118,7 @@ const shownOnPage = (own) => own.drawn && (!own.feature || drawn(own.feature));
 async function buildPlaceGeometry(place, group, materials) {
   const own = (await placeGeometryOf(placeModule, place, readProjectFile)).filter(shownOnPage);
   if (!own.length) {
-    if (placeModule.placeGeometry) group.add(...(await placeGeometryGroups(place.path, [], levelOf(place) ?? 0)));
+    if (placeModule.placeGeometry) for (const holder of await placeGeometryGroups(place.path, [], levelOf(place) ?? 0)) group.add(holder);
     return [];
   }
   const meshes = own.map((mesh) => layerMesh(place.path, levelOf(place) ?? 0, mesh, materials)), layers = new Group();
