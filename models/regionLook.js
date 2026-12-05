@@ -1,5 +1,6 @@
-import { Color, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, Vector3 } from 'three';
+import { Color, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, Vector3, Vector4 } from 'three';
 import { describeSurface, patchMaterial } from '../scene/surfacechain.js';
+import { cutOf, vertexMean } from './laying.js';
 import { drawn } from '../render/switches.js';
 import { FINISHES, REGION_WORDS, drawnColour, rgbOf } from './regionWords.js';
 import { lookMaterial } from './looks.js';
@@ -49,12 +50,13 @@ function setOf(name) {
   if (!sets.has(name)) {
     sets.set(name, (async () => {
       const note = await (await fetch(new URL(`${name}.json`, MATERIALS))).json();
-      const [colour, normal, orm] = await Promise.all([bitmapOf(`${name}.png`), note.normal ? bitmapOf(note.normal) : null, note.orm ? bitmapOf(note.orm) : null]);
+      const [colour, normal, orm, relief] = await Promise.all([bitmapOf(`${name}.png`), ...[note.normal, note.orm, note.relief].map((file) => (file ? bitmapOf(file) : null))]);
       return {
         tile: note.tile || 1,
         colour: textureOf(colour, SRGBColorSpace), mean: meanOf(colour, true),
         normal: normal && textureOf(normal, NoColorSpace),
         orm: orm && textureOf(orm, NoColorSpace), ormMean: orm ? meanOf(orm, false) : new Vector3(1, 1, 1),
+        relief: relief && textureOf(relief, NoColorSpace),
       };
     })().catch((error) => {
       console.warn(`material ${name} did not load: its regions are drawn in their flat colour`, error);
@@ -357,17 +359,146 @@ function lit(material, { glow, clear }) {
   }
 }
 
+const LAY_VERTEX = {
+  uv: [`
+varying vec2 ${ID}uv;`, `
+${ID}uv = uv;`],
+  cut: [`
+attribute vec4 regionCut;
+attribute float regionTurn;
+varying vec4 ${ID}cut;
+varying float ${ID}turn;
+varying vec2 ${ID}plan;`, `
+${ID}cut = regionCut;
+${ID}turn = regionTurn;
+${ID}plan = transformed.xz;`],
+};
+
+const layHead = ({ uv, cut, relief }) => `
+uniform sampler2D ${ID}colour;
+uniform sampler2D ${ID}normal;
+uniform sampler2D ${ID}orm;
+uniform vec3 ${ID}mean;
+uniform vec3 ${ID}ormMean;
+uniform float ${ID}tile;
+uniform float ${ID}bump;
+uniform float ${ID}salt;
+varying vec3 ${ID}at;
+varying vec3 ${ID}facing;${uv ? LAY_VERTEX.uv[0] : ''}${cut ? `
+uniform vec4 ${ID}grid;
+varying vec4 ${ID}cut;
+varying float ${ID}turn;
+varying vec2 ${ID}plan;` : ''}${relief ? `
+uniform sampler2D ${ID}relief;
+#define fxSlotRelief ${ID}relief` : ''}
+#define fxSlotColour ${ID}colour
+#define fxSlotTile ${ID}tile
+vec2 fxSlotUv = vec2(0.0);
+vec2 fxSlotUvDx = vec2(0.0);
+vec2 fxSlotUvDy = vec2(0.0);
+vec4 fxSlotSample(sampler2D picture, vec2 at) { return textureGrad(picture, at, fxSlotUvDx, fxSlotUvDy); }
+float ${ID}hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`;
+
+const LAY_CUT = `
+  float turn = floor(${ID}turn + 0.5);
+  vec2 planDx = dFdx(${ID}plan), planDy = dFdy(${ID}plan);
+  vec2 cells = vec2(${ID}grid.y, ${ID}grid.x);
+  float keep = 1.0 - 2.0 * ${ID}grid.w;
+  if (turn > 0.5) {
+    mat2 quarter = turn < 1.5 ? mat2(1.0, 0.0, 0.0, 1.0) : turn < 2.5 ? mat2(0.0, 1.0, -1.0, 0.0) : turn < 3.5 ? mat2(-1.0, 0.0, 0.0, -1.0) : mat2(0.0, -1.0, 1.0, 0.0);
+    at = (quarter * ${ID}plan - ${ID}cut.xy) / ${ID}tile + ${ID}cut.zw;
+    dx = quarter * planDx / ${ID}tile;
+    dy = quarter * planDy / ${ID}tile;
+  } else {
+    float row = floor(at.y * cells.y);
+    float shift = mod(row, 2.0) * ${ID}grid.z;
+    float column = floor(at.x * cells.x - shift);
+    vec2 inside = vec2(at.x * cells.x - shift - column, at.y * cells.y - row);
+    vec2 pick = floor(vec2(${ID}hash(vec2(column, row) + ${ID}salt), ${ID}hash(vec2(row, column) + ${ID}salt + 7.0)) * cells);
+    at = (vec2(pick.x + mod(pick.y, 2.0) * ${ID}grid.z, pick.y) + ${ID}grid.w + inside * keep) / cells;
+    dx *= keep;
+    dy *= keep;
+  }`;
+
+const LAY_SHUFFLE = `
+  float band = floor(at.y);
+  float bandShift = fract(sin(band * 12.9898 + ${ID}salt * 78.233) * 43758.5453);
+  float side = 1.0 - 2.0 * step(0.5, fract(bandShift * 7.13));
+  at.x = at.x * side + bandShift;
+  dx.x *= side;
+  dy.x *= side;`;
+
+const layColour = ({ uv, cut, shuffle }) => `
+{
+  vec3 n = abs(normalize(${ID}facing));
+  vec2 across = ${uv ? `${ID}uv` : `n.x >= max(n.y, n.z) ? ${ID}at.zy : n.y >= n.z ? ${ID}at.xz : ${ID}at.xy`};
+  vec2 at = across / ${ID}tile;
+  vec2 dx = dFdx(at), dy = dFdy(at);${shuffle ? LAY_SHUFFLE : ''}${cut ? LAY_CUT : ''}
+  fxSlotUv = at;
+  fxSlotUvDx = dx;
+  fxSlotUvDy = dy;
+  diffuseColor.rgb *= fxSlotSample(${ID}colour, fxSlotUv).rgb / ${ID}mean;
+}`;
+
+const LAY_ROUGHNESS = `
+roughnessFactor = clamp(roughnessFactor * fxSlotSample(${ID}orm, fxSlotUv).g / ${ID}ormMean.g, 0.04, 1.0);`;
+
+const LAY_NORMAL = `
+{
+  vec3 eyeDx = dFdx(-vViewPosition), eyeDy = dFdy(-vViewPosition);
+  vec3 acrossT = cross(eyeDy, normal), acrossB = cross(normal, eyeDx);
+  vec3 t = acrossT * fxSlotUvDx.x + acrossB * fxSlotUvDy.x, b = acrossT * fxSlotUvDx.y + acrossB * fxSlotUvDy.y;
+  float most = max(dot(t, t), dot(b, b));
+  vec2 tilt = fxSlotSample(${ID}normal, fxSlotUv).xy * 2.0 - 1.0;
+  if (most > 0.0) normal = normalize(normal + (t * tilt.x + b * tilt.y) * inversesqrt(most) * ${ID}bump);
+}`;
+
+export const isLaid = (chosen, set) => Boolean(chosen.map === 'uv' || chosen.shuffle || chosen.cut || set.relief);
+
+export function layPatch(set, chosen, salt) {
+  const shape = { uv: chosen.map === 'uv', cut: Boolean(chosen.cut), shuffle: Boolean(chosen.shuffle), relief: Boolean(set.relief), normal: Boolean(set.normal), orm: Boolean(set.orm) };
+  const cut = chosen.cut && cutOf(chosen.cut);
+  const uniforms = {
+    [`${ID}colour`]: set.colour, [`${ID}normal`]: set.normal, [`${ID}orm`]: set.orm, [`${ID}relief`]: set.relief,
+    [`${ID}mean`]: set.mean, [`${ID}ormMean`]: set.ormMean, [`${ID}tile`]: chosen.tile ?? set.tile, [`${ID}bump`]: BUMP, [`${ID}salt`]: salt,
+    ...(cut && { [`${ID}grid`]: new Vector4(cut.rows, cut.columns, cut.stagger, cut.margin) }),
+  };
+  const key = `slot|${Object.entries(shape).filter(([, on]) => on).map(([name]) => name).join(',')}`;
+  const patch = (shader) => {
+    Object.assign(shader.uniforms, Object.fromEntries(Object.entries(uniforms).map(([name, value]) => [name, { value }])));
+    shader.vertexShader = patched(shader.vertexShader,
+      after('common', VERTEX_HEAD + (shape.uv ? LAY_VERTEX.uv[0] : '') + (shape.cut ? LAY_VERTEX.cut[0] : '')),
+      after('begin_vertex', VERTEX_BODY + (shape.uv ? LAY_VERTEX.uv[1] : '') + (shape.cut ? LAY_VERTEX.cut[1] : '')));
+    let fragment = patched(shader.fragmentShader, after('common', layHead(shape)), after('color_fragment', layColour(shape)));
+    if (shape.orm) fragment = patched(fragment, after('roughnessmap_fragment', LAY_ROUGHNESS));
+    if (shape.normal) fragment = patched(fragment, after('normal_fragment_maps', LAY_NORMAL));
+    shader.fragmentShader = fragment;
+  };
+  return { key, uniforms, facts: shape.relief ? { relief: true } : {}, patch };
+}
+
 const slotted = new WeakSet();
 
-export async function slotMaterial(material, name, tile) {
+export const setTile = async (chosen) => chosen.tile ?? (await setOf(chosen.set))?.tile ?? 1;
+
+export async function slotMaterial(material, chosen, { salt = 0, colours = [] } = {}) {
   if (slotted.has(material)) return;
   slotted.add(material);
-  const set = await setOf(name);
+  const set = await setOf(chosen.set);
   if (!set) return;
   material.map = null;
-  material.vertexColors = false;
-  material.color.setRGB(set.mean.x, set.mean.y, set.mean.z);
-  textured(material, { ...set, tile: tile ?? set.tile }, 1);
+  if (chosen.colour === 'own') {
+    const mean = (material.vertexColors && vertexMean(colours)) || [1, 1, 1];
+    material.color.setRGB(set.mean.x / mean[0], set.mean.y / mean[1], set.mean.z / mean[2]);
+  } else if (chosen.colour !== 'mesh') {
+    material.vertexColors = false;
+    material.color.setRGB(set.mean.x, set.mean.y, set.mean.z);
+  }
+  if (isLaid(chosen, set)) {
+    const laid = layPatch(set, chosen, salt);
+    describeSurface(material, laid.facts);
+    patchMaterial(material, 'regions', laid.patch, laid.key);
+  } else textured(material, { ...set, tile: chosen.tile ?? set.tile }, 1);
   material.needsUpdate = true;
 }
 

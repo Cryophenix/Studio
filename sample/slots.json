@@ -1,3 +1,4 @@
 {
-  "wall-stone": { "parts": ["WALL_STONE/Main", "*/court-wall"], "set": "stone_grey" }
+  "wall-stone": { "parts": ["WALL_STONE/Main", "*/court-wall"], "set": "stone_grey" },
+  "court-floor": { "parts": ["*/court-floor"] }
 }

@@ -1,0 +1,18 @@
+{
+  "id": "relief-depth",
+  "family": "surface",
+  "group": "stone",
+  "label": "Depth in tiling stone, from the relief map of a slot's material set",
+  "order": 18,
+  "trial": true,
+  "appliesTo": "the slots whose material set carries a relief map (fact relief); the joints sink, the faces stay",
+  "params": {
+    "depth": {"value": 0.015, "min": 0, "max": 0.08, "step": 0.001, "unit": "m", "label": "Depth of the deepest point"},
+    "nearSteps": {"value": 8, "min": 2, "max": 32, "step": 1, "unit": "steps", "label": "Steps looking straight at it"},
+    "farSteps": {"value": 24, "min": 2, "max": 48, "step": 1, "unit": "steps", "label": "Steps at grazing angles"},
+    "fadeStart": {"value": 16, "min": 2, "max": 100, "step": 1, "unit": "m", "label": "Fades to flat from"},
+    "fadeEnd": {"value": 30, "min": 4, "max": 200, "step": 1, "unit": "m", "label": "Flat beyond"}
+  },
+  "input": "the slot's relief map (height in its red channel) and picture coordinates (fxSlotUv and its slopes); moves fxSlotUv, so the slot's normal and roughness pictures are read at the moved point",
+  "cost": "not measured yet; the stone lab's parallax depth cost about 10 ms with setts filling the view on Intel UHD at 1600x900"
+}
