@@ -1,6 +1,6 @@
 import { Euler, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Plane, Quaternion, Raycaster, SphereGeometry, Vector2, Vector3, WebGLRenderer } from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { gltfLoader } from '../shared/gltf.js';
+import { gltfLoader, skeletonNodes } from '../shared/gltf.js';
 import { defaultEntry, entries, targetFor } from '../rig-bench/load.js';
 import { motionSource } from '../rig-bench/follow.js';
 import { MARGIN, SIDES, dress, frameOn, placeReady, stage } from '../rig-bench/stage.js';
@@ -69,8 +69,7 @@ scene.remove(scene.children.find((each) => each.isMesh));
 
 const body = await loader.loadAsync(BODY);
 const skeleton = body.scene;
-const bones = [];
-skeleton.traverse((node) => { if (node.isBone) bones.push(node); });
+const bones = [...skeletonNodes(skeleton).values()];
 const bone = Object.fromEntries(bones.map((each) => [each.name, each]));
 const names = bones.map((each) => each.name);
 const parentOf = (name) => (bone[name].parent && bone[name].parent.name in bone ? bone[name].parent.name : null);
