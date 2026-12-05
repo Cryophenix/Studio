@@ -6,6 +6,7 @@ import { PROJECT } from '../config.mjs';
 import { writeAtomic } from '../tools/atomic.mjs';
 import { glbOf, placed, readModel, triangleCount } from '../export/glb.mjs';
 import { onDisk, sceneIds, sceneText } from '../scene/disk.mjs';
+import { codeKindOf } from '../catalogue/source.mjs';
 import { SCENE_FORMAT, cleanPath, isProp, levelOf, nodeAt, openScene, placedProp, placesOf, sceneIdOf, subtree } from '../scene/nodes.js';
 
 export const NODES = join(PROJECT.out, 'nodes');
@@ -31,7 +32,7 @@ function modelReader(content) {
 const hashed = (value) => JSON.stringify(value, (key, inner) => (inner instanceof Uint8Array ? createHash('sha1').update(inner).digest('hex') : inner));
 
 function placedMatrix({ at: [x, y], level, turn, scale }) {
-  return new Matrix4().compose(new Vector3(x, level, y), new Quaternion().setFromAxisAngle(UP, -turn * DEG), new Vector3(scale, scale, scale));
+  return new Matrix4().compose(new Vector3(x, level ?? 0, y), new Quaternion().setFromAxisAngle(UP, -turn * DEG), new Vector3(scale, scale, scale));
 }
 
 function joined(parts) {
@@ -86,9 +87,9 @@ function openedNode(path) {
 
 export function nodeModel(path, content = PROJECT.content) {
   const { top, entries } = openedNode(path);
-  const props = entries.filter(isProp).map(placedProp);
+  const props = entries.filter(isProp).map(placedProp).filter((prop) => !codeKindOf(prop.asset));
   const { model, skipped } = mergedModel(top.path.split('/').join('_'), props, modelReader(content));
-  return { name: top.path, model, ground: levelOf(top), props: props.length, skipped };
+  return { name: top.path, model, ground: levelOf(top) ?? 0, props: props.length, skipped };
 }
 
 export async function bakeNodes(path, { content = PROJECT.content, out = NODES, log = console.log } = {}) {
@@ -96,9 +97,10 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
   if (scene.problems.length) throw new Error(`the scene ${scene.id} has problems: ${scene.problems.join('; ')} (studio scene check)`);
   const modelOf = modelReader(content);
   const treeFile = join(out, `${wanted}.tree.json`);
-  const written = new Map(), lines = [], skipped = [];
+  const written = new Map(), lines = [], skipped = [], built = [];
   for (const place of placesOf(entries)) {
-    const props = place.children.filter(isProp).map(placedProp);
+    const placed = place.children.filter(isProp).map(placedProp), props = placed.filter((prop) => !codeKindOf(prop.asset));
+    built.push(...placed.filter((prop) => codeKindOf(prop.asset)));
     if (!props.length) continue;
     const { model, skipped: left } = mergedModel(place.path.split('/').join('_'), props, modelOf);
     skipped.push(...left);
@@ -119,5 +121,6 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
   log(`bake ${wanted}: ${written.size} node GLBs and the tree file ${posix(relative(process.cwd(), treeFile))} (${nodes.length} nodes)`);
   for (const line of lines) log(line);
   if (skipped.length) log(`  left out of the GLBs: ${skipped.join(', ')}`);
+  if (built.length) log(`  skipped ${built.length} props built in code by the prop source (${[...new Set(built.map((prop) => prop.asset))].join(', ')}): the tree file keeps their nodes, and the page or the game builds them`);
   return { treeFile, glbs: [...written.values()], skipped };
 }

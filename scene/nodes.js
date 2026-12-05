@@ -171,7 +171,7 @@ export const placesOf = (entries) => entries.filter((entry) => !isProp(entry));
 
 export function levelOf(entry) {
   for (let at = entry; at; at = at.parent) if (isNumber(at.written.level)) return at.written.level;
-  return 0;
+  return null;
 }
 
 export function nameOf(entry) {
@@ -201,7 +201,8 @@ export function placeAt(entry, [x, y]) {
 
 export function placedProp(entry) {
   const { id: _id, kind: _kind, parent: _parent, ...written } = entry.written;
-  return { ...written, path: entry.path, level: levelOf(entry), turn: written.turn ?? 0, scale: written.scale ?? 1 };
+  const level = levelOf(entry);
+  return { ...written, path: entry.path, ...(level !== null && { level }), turn: written.turn ?? 0, scale: written.scale ?? 1 };
 }
 
 export function* isolationOf(scene, path) {
@@ -250,7 +251,8 @@ export function checkScene(scene, entries, { assetSize, cameras = [] } = {}) {
     }
     if (isProp(entry)) {
       const size = typeof written.asset === 'string' ? assetSize(written.asset) : null;
-      if (size === undefined) problems.push(`${entry.path}: the asset ${written.asset} has no record (catalogue/${written.asset}.json)`);
+      if (size === undefined) problems.push(`${entry.path}: the asset ${written.asset} has no record (catalogue/${written.asset}.json) and is no kind of the prop source`);
+      if (written.seed !== undefined && !Number.isInteger(written.seed)) problems.push(`${entry.path}: seed is not a whole number`);
       const parentBox = entry.parent?.written.box;
       if (parentBox && size && !holds(parentBox, footprint(entry, size))) warnings.push(`${entry.path}: its footprint runs outside ${entry.parent.path}'s box`);
     } else if (written.box && entry.parent?.written.box && !holds(entry.parent.written.box, written.box)) warnings.push(`${entry.path}: its box runs outside ${entry.parent.path}'s box`);

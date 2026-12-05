@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { buildCatalogue, scaleFigures } from '../catalogue/index.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { buildCatalogue, scaleFigures, seedVariants } from '../catalogue/index.js';
+import { buildCode, codeKinds, codeProposals, rolledSeed, sourceFileOf } from '../catalogue/source.js';
 import { PROP, cleanPath, everything, openScene, readAsync } from '../scene/nodes.js';
 import { familyTree, ancestorsOf, assetTags } from './tree.js';
 import { deskUrl, readListing } from '../catalogue/listing.js';
@@ -50,12 +52,15 @@ async function getJson(path) {
 const state = {
   assets: [], byId: new Map(), asBuilt: new Map(), catalogue: new Catalogue(), models: {}, pictures: {}, search: query.get('q') ?? '', review: query.get('review') ?? '', batch: query.get('batch') ?? '', batches: [], open: new Set(),
   asset: null, variant: null, content: null, framed: null, grid: !PICTURE && query.get('grid') === '1', compare: !PICTURE && query.get('compare') !== '0', alone: !PICTURE && query.get('model') === '1', hits: [],
+  seed: Number.isInteger(Number(query.get('seed'))) && Number(query.get('seed')) > 0 ? Number(query.get('seed')) : null,
+  proposal: !PICTURE && query.get('proposal') !== '0', proposals: new Map(), tag: query.get('tag') ?? '', suggested: null,
 };
 
 if (SHOT) document.body.classList.add('shot');
 else retractablePanel();
 let addressTimer = 0;
 const studio = createStudio($('view'), {
+  still: SHOT || navigator.webdriver,
   walkButton: SHOT ? null : $('walk'),
   onWalk(on) {
     $('fly').hidden = !on;
@@ -69,7 +74,13 @@ const studio = createStudio($('view'), {
   },
 });
 const frontTurn = (id = state.asset?.id) => (state.catalogue.get(id)?.model.front === '+Z' ? 90 : 0);
-const viewAt = (name, box) => studio.viewOf(name, box, frontTurn());
+const OWN = 'own';
+function viewAt(name, box) {
+  if (name !== OWN || !state.suggested) return studio.viewOf(name, box, frontTurn());
+  const fitted = studio.viewOf('front', box, 0), { yaw, pitch, distance, target } = state.suggested;
+  return { yaw, pitch, distance: distance ?? fitted.distance, target: target ?? fitted.target };
+}
+const suggestedView = (view) => (view && Number.isFinite(view.yaw) && Number.isFinite(view.pitch) ? { yaw: view.yaw, pitch: view.pitch, ...(Number.isFinite(view.distance) && { distance: view.distance }), ...(Array.isArray(view.target) && view.target.length === 3 && view.target.every(Number.isFinite) && { target: view.target }) } : null);
 let drawnCount = 0;
 window.propsReady = PICTURE ? drawnCount : false;
 
@@ -159,6 +170,48 @@ function placeFigures(figures, content) {
   return figures;
 }
 
+const proposalLoader = new GLTFLoader();
+const proposalFiles = new Map();
+
+async function proposalObject(asset, v) {
+  const proposal = state.proposals.get(asset.id);
+  if (proposal.build) return proposal.build(v.params);
+  const key = `${proposal.file}|${proposal.modified}`;
+  if (!proposalFiles.has(key)) proposalFiles.set(key, proposalLoader.loadAsync(api(`file/${proposal.file}?v=${encodeURIComponent(proposal.modified)}`)).then(({ scene }) => scene));
+  const scene = (await proposalFiles.get(key)).clone();
+  scene.userData.fromSource = true;
+  return scene;
+}
+
+async function currentObject(asset, v, standIn) {
+  if (asset.code) return v === state.variant ? standIn : buildVariant(asset, v);
+  return state.models[asset.id] ? (await shownModel(asset.id)) ?? standIn : standIn;
+}
+
+function laidOut(picks, offset, labels) {
+  const measured = picks.map((pick) => ({ ...pick, m: measure(pick.object) }));
+  const columns = measured.length > 1 ? GRID.columns : 1, rows = Math.ceil(measured.length / columns);
+  const widest = Math.max(1, ...measured.filter((p) => p.m.valid).map((p) => Math.max(p.m.size.length, p.m.size.depth)));
+  const cell = widest + Math.max(GAP.least, widest * GAP.share), box = new THREE.Box3();
+  measured.forEach(({ object, m, label }, i) => {
+    const x = offset + (i % columns) * cell, z = (Math.floor(i / columns) - (rows - 1) / 2) * cell;
+    object.position.set(x - (m.valid ? m.foot.x : 0), 0, z - (m.valid ? m.foot.z : 0));
+    if (m.valid) box.union(m.box.clone().translate(object.position));
+    if (label) labels.push(studio.label(label, 'label', [x, (m.valid ? m.size.height : 1) + LABEL_LIFT, z]));
+  });
+  return { box: box.isEmpty() ? new THREE.Box3(new THREE.Vector3(offset - 0.5, 0, -0.5), new THREE.Vector3(offset + 0.5, 1, 0.5)) : box, cell };
+}
+
+async function proposalSides(asset, variant, standIn, labels) {
+  const shown = state.grid && asset.seeded ? asset.variants.slice(0, GRID.count) : [variant];
+  const named = (side, v) => (shown.length > 1 ? `${side} · ${v.label}` : side);
+  const current = await Promise.all(shown.map(async (v) => ({ object: await currentObject(asset, v, standIn), label: named('Current', v) })));
+  const proposed = await Promise.all(shown.map(async (v) => ({ object: await proposalObject(asset, v), label: named('Proposal', v) })));
+  const left = laidOut(current, 0, labels);
+  const right = laidOut(proposed, left.box.max.x + left.cell, labels);
+  return { objects: [...current, ...proposed].map((pick) => pick.object), content: left.box.clone().union(right.box) };
+}
+
 let showing = 0;
 async function show({ camera = 'fit' } = {}) {
   const ticket = ++showing;
@@ -166,6 +219,8 @@ async function show({ camera = 'fit' } = {}) {
   const { asset, variant } = state;
   const objects = [], labels = [];
   const standIn = buildVariant(asset, variant), stand = measure(standIn);
+  state.suggested = suggestedView(standIn.userData.view) ?? suggestedView(state.catalogue.get(asset.id)?.note.view);
+  $('ownView').hidden = !state.suggested;
   let content = stand.box.clone(), model = null, modelFacts = null, mode = 'single';
   const hasModel = Boolean(state.models[asset.id]);
 
@@ -184,6 +239,14 @@ async function show({ camera = 'fit' } = {}) {
       objects.push(model);
       if (m.valid) content = m.box.clone();
     }
+  } else if (state.proposal && state.proposals.get(asset.id)?.error === null) {
+    const sides = await proposalSides(asset, variant, standIn, labels).catch((error) => { $('status').textContent = `The proposal did not load: ${error.message}`; return null; });
+    if (ticket !== showing) return;
+    if (sides) {
+      mode = 'proposal';
+      objects.push(...sides.objects);
+      content = sides.content;
+    }
   } else if (state.grid && asset.variants.length > 1) {
     mode = 'grid';
     const picks = asset.variants.slice(0, GRID.count).map((v) => {
@@ -197,7 +260,7 @@ async function show({ camera = 'fit' } = {}) {
       const x = (Math.floor(i / GRID.columns) - (rows - 1) / 2) * cell, z = -((i % GRID.columns) - (GRID.columns - 1) / 2) * cell;
       object.position.set(x - (m.valid ? m.foot.x : 0), 0, z - (m.valid ? m.foot.z : 0));
       objects.push(object);
-      const tag = studio.label(`${i + 1} · ${count(v.count)}`, `label cell${v === variant ? ' on' : ''}`, [x + cell * 0.42, 0, z]);
+      const tag = studio.label(asset.seeded ? v.label : `${i + 1} · ${count(v.count)}`, `label cell${v === variant ? ' on' : ''}`, [x + cell * 0.42, 0, z]);
       tag.element.title = v.label;
       labels.push(tag);
       if (m.valid) content.union(m.box.clone().translate(object.position));
@@ -258,9 +321,10 @@ async function show({ camera = 'fit' } = {}) {
     variant: { key: variant.key, label: variant.label, count: variant.count }, variants: asset.variants.length,
     size: stand.valid ? rounded(stand) : null, triangles: stand.triangles, drawCalls: stand.drawCalls, foot: stand.valid ? stand.foot : null,
     nominal: asset.nominal, uses: asset.uses, total: asset.total,
-    status: listed?.status ?? 'stand-in', notes: listed?.notes ?? '', concept: listed?.concept ?? null,
+    status: listed?.status ?? (asset.code ? 'code' : 'stand-in'), notes: listed?.notes ?? '', concept: listed?.concept ?? null,
     review: listed?.review ?? null, batches: state.batches.filter((b) => b.props.includes(asset.id)).map((b) => b.number),
     hasModel, model: modelFacts, mode, warnings: modelFacts ? modelFacts.warnings : [],
+    code: Boolean(asset.code), seed: variant.params.seed ?? null, built: standIn.userData.facts ?? null, proposal: state.proposals.get(asset.id) ? { file: state.proposals.get(asset.id).file, error: state.proposals.get(asset.id).error } : null, suggested: state.suggested,
   };
   state.standInBroken = Boolean(standIn.userData.broken);
   renderFacts(facts, stand);
@@ -282,14 +346,18 @@ function renderFacts(f, stand) {
   const uses = f.total ? `${count(f.total)}: ${f.uses.map((u) => `${esc(u.where)} ${count(u.count)}`).join(', ')}` : 'not placed by any export or plan';
   const nominal = f.nominal ? `${metres(f.nominal.length)} × ${metres(f.nominal.depth)} × ${metres(f.nominal.height)} m <small>length, depth, height</small>` : '';
   const broken = !stand.valid ? `<p class="warn">${stand.box.isEmpty() && !state.standInBroken ? 'This piece draws nothing on its own (a blank wall: the lot body makes it).' : 'The builder returns broken geometry for these parameters: the plan probably leaves out a value the builder needs.'}</p>` : '';
-  let html = `<h3>Stand-in</h3><dl>${[
+  const built = f.built && typeof f.built === 'object' ? Object.entries(f.built).map(([term, value]) => row(esc(term), esc(typeof value === 'object' ? JSON.stringify(value) : value))) : [];
+  const proposal = f.proposal ? `<p class="${f.proposal.error ? 'warn' : 'ok'}">Proposal: ${esc(f.proposal.file ?? 'no file')}${f.proposal.error ? `, does not load: ${esc(f.proposal.error)}` : ''}</p>` : '';
+  let html = `<h3>${f.code ? 'Built in code' : 'Stand-in'}</h3><dl>${[
+    f.seed !== null ? row('Seed', f.seed) : '',
+    ...built,
     f.size ? row('Size', `${sizeText(f.size)} <small>length, depth, height</small>`) : '',
     row('Triangles', count(f.triangles)), row('Draw calls', f.drawCalls),
     nominal ? row('Kit size', nominal) : '',
     f.variants > 1 ? row('Variant', `${esc(f.variant.label)} <small>${count(f.variant.count)} placed, ${f.variants} variants</small>`) : '',
     row('Family', esc(f.family)), row('Used', uses), row('Source', `${esc(f.source)}, <small>${esc(f.file)}</small>`), row('Status', esc(f.status)),
     f.review ? row('Review', `${esc(reviewWords(f.review))}${f.batches.length ? ` <small>batch ${f.batches.join(', ')}</small>` : ''}`) : '',
-  ].join('')}</dl>${broken}`;
+  ].join('')}</dl>${broken}${proposal}`;
   const notes = [...new Set([f.notes, state.asset.notes].filter(Boolean))];
   if (notes.length) html += `<p class="ok">${notes.map(esc).join(' ')}</p>`;
   if (f.model) {
@@ -330,7 +398,10 @@ function writeUrl() {
   if (state.search.trim()) p.set('q', state.search.trim()); else p.delete('q');
   if (state.review) p.set('review', state.review); else p.delete('review');
   if (state.batch) p.set('batch', state.batch); else p.delete('batch');
-  if (state.variant !== defaultVariant(state.asset)) p.set('v', state.variant.key); else p.delete('v');
+  if (!state.asset.seeded && state.variant !== defaultVariant(state.asset)) p.set('v', state.variant.key); else p.delete('v');
+  if (state.asset.seeded) p.set('seed', state.variant.params.seed); else p.delete('seed');
+  if (!state.proposal && state.proposals.has(state.asset.id)) p.set('proposal', '0'); else p.delete('proposal');
+  if (state.tag) p.set('tag', state.tag); else p.delete('tag');
   if (state.grid) p.set('grid', '1'); else p.delete('grid');
   if (!state.compare && state.models[state.asset.id]) p.set('compare', '0'); else p.delete('compare');
   if (state.alone && state.models[state.asset.id]) p.set('model', '1'); else p.delete('model');
@@ -342,7 +413,16 @@ function writeUrl() {
 }
 
 const searchWords = () => state.search.toLowerCase().split(/\s+/).filter(Boolean);
-const tagsOf = (a) => assetTags(a, state.catalogue.get(a.id), Boolean(state.models[a.id]));
+const tagsOf = (a) => [...assetTags(a, state.catalogue.get(a.id), Boolean(state.models[a.id])), ...(state.proposals.has(a.id) ? ['proposal'] : [])];
+const topFamily = (a) => (a.family || 'unsorted').split('/')[0];
+
+function renderChips(assets) {
+  const counts = new Map();
+  for (const a of assets) for (const word of new Set([topFamily(a), ...tagsOf(a)])) counts.set(word, (counts.get(word) ?? 0) + 1);
+  const families = new Set(assets.map(topFamily));
+  const words = [...counts.keys()].sort((a, b) => families.has(b) - families.has(a) || a.localeCompare(b));
+  $('chips').innerHTML = words.map((word) => `<button type="button" data-tag="${esc(word)}" class="${families.has(word) ? 'family' : ''}" aria-pressed="${word === state.tag}">${esc(word)} ${count(counts.get(word))}</button>`).join('');
+}
 
 function pictureOf(a) {
   const picture = state.pictures[a.id];
@@ -368,6 +448,7 @@ function inFilters(a) {
   const batch = state.batch ? batchOf(state.batch) : null;
   if (batch && !batch.props.includes(a.id)) return false;
   if (state.nodeAssets && !state.nodeAssets.has(a.id)) return false;
+  if (state.tag && topFamily(a) !== state.tag && !tagsOf(a).includes(state.tag)) return false;
   return !state.review || state.catalogue.get(a.id)?.review === state.review;
 }
 
@@ -382,7 +463,8 @@ function renderList() {
   renderFilters();
   const matching = state.assets.filter((a) => inFilters(a) && words.every((w) => `${a.label} ${a.id} ${a.family} ${tagsOf(a).join(' ')}`.toLowerCase().includes(w)));
   const visible = [];
-  $('list').innerHTML = renderFolder(familyTree(matching), 0, words.length > 0 || Boolean(state.review || state.batch), visible);
+  renderChips(state.assets);
+  $('list').innerHTML = renderFolder(familyTree(matching), 0, words.length > 0 || Boolean(state.review || state.batch || state.tag), visible);
   state.hits = visible;
   const missing = state.assets.filter((a) => !state.pictures[a.id]?.current).length;
   $('count').textContent = `${matching.length} of ${state.assets.length}`;
@@ -412,12 +494,18 @@ function updateControls() {
   const { asset } = state, many = asset.variants.length > 1, hasModel = Boolean(state.models[asset.id]);
   $('name').textContent = asset.label;
   document.title = `${asset.label} · Props · Studio`;
-  $('variantField').hidden = !many;
+  const proposed = state.proposals.get(asset.id)?.error === null;
+  $('variantField').hidden = !many || Boolean(asset.seeded);
+  $('seedField').hidden = !asset.seeded;
+  if (asset.seeded && document.activeElement !== $('seed')) $('seed').value = state.variant.params.seed;
+  $('proposal').hidden = !proposed;
+  $('proposal').setAttribute('aria-pressed', String(state.proposal && proposed && !state.alone));
+  $('commentAbout').hidden = !proposed;
   $('variant').innerHTML = asset.variants.map((v, i) => `<option value="${esc(v.key)}"${v === state.variant ? ' selected' : ''}>${i + 1}. ${esc(v.label)} (${count(v.count)})</option>`).join('');
   $('grid').hidden = !many;
   $('grid').setAttribute('aria-pressed', String(state.grid && many));
   $('compare').hidden = !hasModel;
-  $('compare').setAttribute('aria-pressed', String(state.compare && hasModel && !state.grid && !state.alone));
+  $('compare').setAttribute('aria-pressed', String(state.compare && hasModel && !state.grid && !state.alone && !(state.proposal && proposed)));
   $('alone').hidden = !hasModel;
   $('alone').setAttribute('aria-pressed', String(state.alone && hasModel));
   $('fullLook').setAttribute('aria-pressed', String(FULL_LOOK));
@@ -426,6 +514,10 @@ function updateControls() {
 function select(id, { variant = null, camera = 'fit' } = {}) {
   const asset = state.byId.get(id) || state.assets[0];
   const changed = asset !== state.asset;
+  if (changed && asset.seeded && state.seed) {
+    asset.variants = seedVariants(state.seed);
+    state.seed = null;
+  }
   state.asset = asset;
   state.variant = asset.variants.find((v) => v.key === variant) || defaultVariant(asset);
   if (changed) for (const path of ancestorsOf(asset.family)) state.open.add(path);
@@ -437,7 +529,15 @@ function select(id, { variant = null, camera = 'fit' } = {}) {
     regionPicked = null;
     $('regionMenu').hidden = true;
     loadRegions();
+    loadComments();
+    if (asset.code) sourceFileOf(asset.id).then((file) => { if (file) asset.file = file; }, () => {});
   }
+}
+
+function seedTo(seed) {
+  if (!Number.isInteger(seed) || seed < 1) return;
+  state.asset.variants = seedVariants(seed);
+  select(state.asset.id, { variant: state.asset.variants[0].key, camera: 'keep' });
 }
 
 async function refreshDesk() {
@@ -449,8 +549,14 @@ async function refreshDesk() {
   state.batches = listing.batches ?? [];
   picturesBusy = Boolean(listing.picturesBusy);
   state.catalogue = listing.catalogue;
-  const { unreadable } = listing.catalogue;
-  $('status').textContent = unreadable.length ? `Left out, does not read: ${unreadable.map((u) => `${u.file} (${u.error})`).join('; ')}` : '';
+  const fromCode = await codeProposals().catch((error) => [{ id: null, file: 'the prop source', error: error.message, build: null }]);
+  const fromFiles = Object.entries(listing.proposals ?? {}).map(([id, { file, modified }]) => ({ id, file, modified, error: null, build: null }));
+  state.proposals = new Map([...fromFiles, ...fromCode].filter((one) => one.id).map((one) => [one.id, one]));
+  const { unreadable } = listing.catalogue, orphans = fromCode.filter((one) => !one.id);
+  $('status').textContent = [
+    unreadable.length ? `Left out, does not read: ${unreadable.map((u) => `${u.file} (${u.error})`).join('; ')}` : '',
+    orphans.length ? `Proposals with nothing to compare to: ${orphans.map((one) => `${one.file} (${one.error})`).join('; ')}` : '',
+  ].filter(Boolean).join(' ');
   return listing;
 }
 
@@ -471,7 +577,7 @@ async function readData(listing) {
 
 function catalogueFrom(files) {
   state.files = files;
-  state.assets = buildCatalogue(files, state.catalogue);
+  state.assets = buildCatalogue(files, state.catalogue, { kinds: [...codeKinds().values()], buildCode });
   state.byId = new Map(state.assets.map((a) => [a.id, a]));
   state.asBuilt = new Map(state.assets.map((a) => [a.id, JSON.stringify(a)]));
   window.propsIds = state.assets.map((a) => a.id);
@@ -563,6 +669,7 @@ async function refreshInPlace({ data }) {
   catalogueFrom(data ? await readData(listing) : state.files);
   const asset = state.byId.get(id);
   if (!asset) return select(id);
+  if (asset.seeded) asset.variants = state.asset.variants;
   state.asset = asset;
   state.variant = asset.variants.find((v) => v.key === state.variant.key) || defaultVariant(asset);
   updateControls();
@@ -589,8 +696,73 @@ async function refreshSoon(data) {
   refreshing = false;
 }
 
+const INBOX = '/api/inbox';
+const COMMENT_PICTURE = { longest: 1280, quality: 0.85 };
+let commentsTicket = 0;
+
+async function loadComments() {
+  if (SHOT) return;
+  const ticket = ++commentsTicket, id = state.asset.id;
+  try {
+    const response = await fetch(`${INBOX}/about?asset=${encodeURIComponent(id)}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const { notes } = await response.json();
+    if (ticket !== commentsTicket) return;
+    $('commentList').innerHTML = notes.reverse().map((note) => `<li class="${note.done ? 'done' : ''}"><small>${esc(note.at.slice(0, 16).replace('T', ' '))}${note.seed ? ` · seed ${esc(note.seed)}` : ''}${note.about ? ` · ${esc(note.about)}` : ''}${note.done ? ' · dealt with' : ''}</small>${esc(note.text)} ${note.url ? `<button type="button" data-url="${esc(note.url)}" title="Opens the asset with this comment's seed and camera">Open</button>` : ''}</li>`).join('') || '<li><small>No comment yet.</small></li>';
+  } catch (error) {
+    if (ticket === commentsTicket) $('commentList').innerHTML = `<li><small>Comments need studio dev (${esc(error.message)}).</small></li>`;
+  }
+}
+
+async function sendComment() {
+  const text = $('commentText').value.trim(), { asset, variant } = state;
+  if (!text) return;
+  writeUrl();
+  const drawn = await studio.snapshot(), scale = Math.min(1, COMMENT_PICTURE.longest / Math.max(drawn.width, drawn.height));
+  const picture = document.createElement('canvas');
+  picture.width = Math.round(drawn.width * scale);
+  picture.height = Math.round(drawn.height * scale);
+  picture.getContext('2d').drawImage(drawn, 0, 0, picture.width, picture.height);
+  const proposed = state.proposal && state.proposals.get(asset.id)?.error === null;
+  const note = {
+    text, picture: picture.toDataURL('image/jpeg', COMMENT_PICTURE.quality), page: 'props', where: `${asset.label} (${asset.id})`, asset: asset.id, variant: variant.key,
+    ...(variant.params.seed !== undefined && { seed: variant.params.seed }), ...(proposed && { about: $('commentAbout').value }),
+    eye: studio.walking() ? studio.eye() : { ...studio.getCamera(), lens: studio.camera.fov }, url: location.href, size: [picture.width, picture.height],
+  };
+  try {
+    const response = await fetch(INBOX, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(note) });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error);
+    $('commentText').value = '';
+    $('status').textContent = `Comment ${body.id} sent to the inbox`;
+    loadComments();
+  } catch (error) {
+    $('status').textContent = `The comment was not sent: ${error.message}`;
+  }
+}
+
 function wire() {
   $('search').value = state.search;
+  $('chips').addEventListener('click', (e) => {
+    const tag = e.target.closest('button')?.dataset.tag;
+    if (tag === undefined) return;
+    state.tag = state.tag === tag ? '' : tag;
+    renderList();
+    writeUrl();
+  });
+  $('seed').addEventListener('change', () => seedTo(Number($('seed').value)));
+  $('reroll').addEventListener('click', () => seedTo(rolledSeed()));
+  $('proposal').addEventListener('click', () => {
+    state.proposal = !(state.proposal && !state.alone);
+    state.alone = false;
+    updateControls();
+    show();
+  });
+  $('commentSend').addEventListener('click', sendComment);
+  $('commentList').addEventListener('click', (e) => {
+    const url = e.target.closest('button')?.dataset.url;
+    if (url) location.assign(url);
+  });
   $('search').addEventListener('input', () => { state.search = $('search').value; renderList(); writeUrl(); });
   $('review').addEventListener('change', () => { state.review = $('review').value; renderList(); writeUrl(); });
   $('batch').addEventListener('change', () => { state.batch = $('batch').value; renderList(); writeUrl(); });
@@ -599,7 +771,7 @@ function wire() {
     if (!button) return;
     if (button.dataset.id) return select(button.dataset.id);
     const path = button.dataset.folder;
-    if (searchWords().length || state.review || state.batch) return;
+    if (searchWords().length || state.review || state.batch || state.tag) return;
     if (state.open.has(path)) state.open.delete(path); else state.open.add(path);
     renderList();
   });
@@ -691,7 +863,7 @@ async function main() {
     return select(decodeURIComponent(location.hash.slice(1)) || query.get('id'));
   }
   const view = query.get('view');
-  const camera = view && VIEWS[view] ? { view } : query.has('walk') ? { walk: query.get('walk') } : query.has('yaw') ? cameraFromQuery() : 'fit';
+  const camera = view && (VIEWS[view] || view === OWN) ? { view } : query.has('walk') ? { walk: query.get('walk') } : query.has('yaw') ? cameraFromQuery() : 'fit';
   select(query.get('id'), { variant: query.get('v'), camera });
 }
 

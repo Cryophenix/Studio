@@ -72,7 +72,16 @@ function cellFor(solids, box) {
   return triangles ? Math.min(WALK.mostCell, Math.max(WALK.leastCell, Math.sqrt((footprint * WALK.trianglesACell) / triangles))) : WALK.mostCell;
 }
 
-export function createStudio(host, { walkButton = null, onWalk = () => {}, onMoved = () => {}, touched = () => {}, arrowsTaken = () => false, frame = {} } = {}) {
+function disposeOwned(node) {
+  for (const child of node.children) {
+    if (child.userData.fromSource) continue;
+    child.geometry?.dispose();
+    for (const material of [child.material].flat()) if (material) { material.map?.dispose(); material.dispose(); }
+    disposeOwned(child);
+  }
+}
+
+export function createStudio(host, { walkButton = null, onWalk = () => {}, onMoved = () => {}, touched = () => {}, arrowsTaken = () => false, frame = {}, still = false } = {}) {
   const view = createView(host, [0, 0], { fov: FOV, near: 0.05, far: 2000, tags: 'labels', keep: true });
   const { renderer, scene, camera, invalidate } = view;
 
@@ -87,7 +96,7 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
 
   const controls = orbit(view, { autoRotateSpeed: TURN_SPEED, maxPolarAngle: Math.PI / 2 - 0.01 });
 
-  let turning = false, frameWaiters = [], walking = false, lastFrame = performance.now();
+  let turning = false, frameWaiters = [], walking = false, lastFrame = performance.now(), movers = [];
   let walkable = groundSquare(GROUND.least, 0, 0), solids = null, orbitReach = WALK.orbitReach;
   let terrain = drain(creatingTerrain([walkable]));
   const walker = createWalker(terrain), at = walker.at;
@@ -170,6 +179,11 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     lastFrame = now;
     if (walking) feet.walk(dt);
     else if (turning) controls.update();
+    if (movers.length && !still) {
+      for (const update of movers) update(dt, now / 1000);
+      renderer.shadowMap.needsUpdate = true;
+      invalidate();
+    }
     if (!view.stale()) return false;
     if (!walking) {
       const reach = camera.position.distanceTo(controls.target);
@@ -213,12 +227,12 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
   }
 
   function stage(objects, box, { sun = SUN_DIRECTION, floor = 0, grid: gridShown = true } = {}) {
-    content.traverse((node) => {
-      node.geometry?.dispose();
-      for (const material of [node.material].flat()) if (material) { material.map?.dispose(); material.dispose(); }
-    });
+    disposeOwned(content);
     content.clear();
     for (const object of objects) content.add(object);
+    movers = [];
+    content.traverse((node) => { if (typeof node.userData.update === 'function') movers.push(node.userData.update); });
+    if (still) for (const update of movers) update(0, 0);
     content.traverse((node) => {
       if (!node.isMesh) return;
       node.castShadow = node.userData.diorama !== 'water';

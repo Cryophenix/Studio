@@ -11,6 +11,7 @@ const LFS_TYPES = new Set(['.png', '.jpg', '.jpeg', '.webp', '.glb']);
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const MOST = 64 * 1024;
 const BATCHES = join('props-pass', 'batches.json');
+export const PROPOSALS = 'proposals';
 const ROUTES = 'api/props/regions, listing, picture/<id>, baked/<file> or file/<path under the content folder>';
 
 export function reply(res, status, body) {
@@ -36,6 +37,11 @@ function batchesListing(paths) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).batches ?? [] : [];
 }
 
+export function proposalsListing(paths) {
+  const folder = join(paths.content, PROPOSALS);
+  return Object.fromEntries(modelsIn(folder).map((name) => [name.slice(0, -4), { file: `${PROPOSALS}/${name}`, modified: statSync(join(folder, name)).mtime.toISOString() }]));
+}
+
 function listing(paths) {
   const models = {};
   for (const name of new Set([...modelsIn(join(paths.mainContent, 'assets')), ...modelsIn(join(paths.content, 'assets'))])) {
@@ -44,7 +50,7 @@ function listing(paths) {
     const stat = statSync(file);
     models[name.slice(0, -4)] = { file: `assets/${name}`, bytes: stat.size, modified: stat.mtime.toISOString() };
   }
-  return { scenes: jsonIn(join(paths.content, 'scenes')), ...readCatalogueFiles(paths.content), regions: regionsListing(paths.content), models, pictures: picturesListing(paths), batches: batchesListing(paths) };
+  return { scenes: jsonIn(join(paths.content, 'scenes')), ...readCatalogueFiles(paths.content), regions: regionsListing(paths.content), models, proposals: proposalsListing(paths), pictures: picturesListing(paths), batches: batchesListing(paths) };
 }
 
 function streamFile(res, file, type, cache) {

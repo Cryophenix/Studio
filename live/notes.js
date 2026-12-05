@@ -1,6 +1,7 @@
 import { Raycaster } from 'three';
 import { currentProfile } from '../render/switches.js';
 import { CAMERA } from './cameramode.js';
+import { identify } from './inspector.js';
 
 const tenth = (value) => Math.round(value * 10) / 10;
 const hundredth = (value) => Math.round(value * 100) / 100;
@@ -13,19 +14,14 @@ function hitsUnder(ray, object, found = []) {
   return found;
 }
 
-function objectOf(node) {
-  for (let at = node; at; at = at.parent) if (at.userData?.model || at.name) return at.userData?.model ?? at.name;
-  return null;
-}
-
 function pointer(view) {
   const eye = view.camera.clone(), ray = new Raycaster();
   return (u, v) => {
     ray.setFromCamera({ x: u * 2 - 1, y: 1 - v * 2 }, eye);
     const [hit] = hitsUnder(ray, view.root).sort((a, b) => a.distance - b.distance);
     if (!hit) return null;
-    const [x, y] = view.toPlan(hit.point), object = objectOf(hit.object);
-    return { ...(object && { object }), ...(hit.instanceId !== undefined && { copy: hit.instanceId }), at: [tenth(x), tenth(y)], height: tenth(hit.point.y), away: tenth(hit.distance) };
+    const [x, y] = view.toPlan(hit.point), found = identify(hit);
+    return { ...(found && { object: found.asset }), ...(found?.copy !== undefined && { copy: found.copy }), ...(found?.node && { node: found.node }), at: [tenth(x), tenth(y)], height: tenth(hit.point.y), away: tenth(hit.distance) };
   };
 }
 

@@ -4,7 +4,7 @@ const EVERY_PART = '*';
 const FRONTS = ['+X', '+Z'];
 
 export const UNSORTED = 'unsorted';
-const FAMILY = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
+export const FAMILY = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
 const isBox = (value) => Array.isArray(value) && value.length === 3 && value.every((v) => Number.isFinite(v) && v > 0);
 const PAINTED_FAMILIES = /^(people|nature\/animal)(\/|$)/;
 export const PAINTED = 'painted';

@@ -17,7 +17,7 @@ const halfAngle = (aspect) => Math.min((FOV / 2) * RAD, Math.atan(Math.tan((FOV 
 export function copiesOf(id, scene) {
   const size = assetAt(DESIGN, id)?.box ?? [1, 1, 1];
   return propsOnDisk().filter(({ prop }) => prop.asset === id && (!scene || prop.path.startsWith(`${scene}/`)))
-    .map(({ scene: name, entry, prop }) => ({ scene: name, node: entry.parent.path, at: [prop.at[0], prop.at[1], prop.level], size }));
+    .map(({ scene: name, entry, prop }) => ({ scene: name, node: entry.parent.path, at: [prop.at[0], prop.at[1], prop.level ?? 0], size }));
 }
 
 function lookingNorthAt([x, y, z], distance, pitch, floor) {

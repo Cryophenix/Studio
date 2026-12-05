@@ -7,7 +7,7 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
 const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], tripo: {}, bench: {}, posing: {} };
-const KEYS = [...Object.keys(DEFAULTS), 'terrain'];
+const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'props'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
 const POSING_KEYS = ['sam', 'python', 'lock', 'threads', 'moves', 'tools'];
@@ -17,6 +17,7 @@ const VIRTUAL = 'virtual:studio-';
 const VIRTUAL_ID = `\0${VIRTUAL}`;
 const AT = '@@';
 const NO_TERRAIN = 'none';
+const NO_PROPS = 'props-none';
 const FS = '/@fs';
 
 const posixPath = (path) => path.split(sep).join('/');
@@ -78,6 +79,7 @@ export async function projectPaths(root = projectRoot()) {
     moves: config.posing.moves ? at(config.posing.moves) : null,
     posingTools: config.posing.tools ? at(config.posing.tools) : null,
     terrain: config.terrain ? at(config.terrain) : null,
+    props: config.props ? at(config.props) : null,
     desks: config.desks.map(at),
     pageFolders: Object.fromEntries(Object.entries(config.pages).filter(([, page]) => page.folder).map(([name, page]) => [name, at(page.folder)])),
     main,
@@ -110,6 +112,7 @@ export async function configProblems(root = projectRoot()) {
     ['board', board.cards],
     ['wiki', written.wiki],
     ['terrain', written.terrain],
+    ['props', written.props],
     ['bench.folder', written.bench?.folder],
     ['posing.moves', written.posing?.moves],
     ['posing.tools', written.posing?.tools],
@@ -149,6 +152,7 @@ async function virtualModule(name, root) {
   if (name === 'bench') return `export default ${JSON.stringify({ entry: config.bench.entry, springed: config.bench.springed })};`;
   if (name === 'places') return `export default ${JSON.stringify({ root: fromRoot(STUDIO, root), studio: studioUrl(paths), content: fromRoot(root, paths.content), out: fromRoot(root, paths.out), bench: paths.benchFolder && fromRoot(root, paths.benchFolder), moves: paths.moves && fromRoot(root, paths.moves) })};`;
   if (name === `terrain-${NO_TERRAIN}`) return `const none = () => { throw new Error('this project names no terrain module in ${FILE}'); };\nexport { none as loadDiorama, none as showMapLayers };`;
+  if (name === NO_PROPS) return 'export const kinds = () => [];\nexport const build = (kind) => { throw new Error(`no prop source builds ${kind}`); };';
   const [kind, ...pattern] = name.split('/');
   if (['files', 'urls', 'lazy'].includes(kind)) return filesModule(paths, kind, pattern.join('/'));
   throw new Error(`no module ${VIRTUAL}${name}`);
@@ -163,6 +167,10 @@ export function projectModules(rootOf = () => PROJECT.root) {
       if (id === `${VIRTUAL}terrain`) {
         const { terrain } = await projectPaths(root);
         return terrain ?? `${VIRTUAL_ID}terrain-${NO_TERRAIN}${AT}${root}`;
+      }
+      if (id === `${VIRTUAL}props`) {
+        const { props } = await projectPaths(root);
+        return props ?? `${VIRTUAL_ID}${NO_PROPS}${AT}${root}`;
       }
       return `\0${id}${AT}${root}`;
     },
@@ -252,5 +260,5 @@ export async function projectPlugins() {
 }
 
 export function projectFolders(paths = PROJECT) {
-  return [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, ...paths.desks].filter(Boolean).map((file) => dirname(file))])];
+  return [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, paths.props, ...paths.desks].filter(Boolean).map((file) => dirname(file))])];
 }

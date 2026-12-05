@@ -12,6 +12,8 @@
     {"id":"chair-bentwood-1","kind":"prop","parent":"yard/court","asset":"CHAIR_BENTWOOD","at":[4.9,4.4],"turn":90},
     {"id":"chair-bentwood-2","kind":"prop","parent":"yard/court","asset":"CHAIR_BENTWOOD","at":[7.1,5.6],"turn":270},
     {"id":"lamp-street-1","kind":"prop","parent":"yard/court","asset":"LAMP_STREET","at":[2,7]},
-    {"id":"character-adventurer-1","kind":"prop","parent":"yard/court","asset":"CHARACTER_ADVENTURER","at":[8.6,6.4],"turn":180}
+    {"id":"character-adventurer-1","kind":"prop","parent":"yard/court","asset":"CHARACTER_ADVENTURER","at":[8.6,6.4],"turn":180},
+    {"id":"weather-vane-1","kind":"prop","parent":"yard/court","asset":"WEATHER_VANE","at":[1.2,9]},
+    {"id":"crate-stack-1","kind":"prop","parent":"yard/court","asset":"CRATE_STACK","at":[8.6,8.8],"seed":7}
   ]
 }
