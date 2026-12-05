@@ -1,11 +1,11 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Scene } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PROJECT } from '../config.mjs';
+import { gltfLoader } from '../shared/gltf.js';
 import { blamePose, measurePose } from '../rig-bench/measure.js';
 import { motionSource } from '../rig-bench/follow.js';
-import { pose, stand } from '../rig-bench/stand.js';
+import { MOVES, pose, stand } from '../rig-bench/stand.js';
 
 export const LAB = PROJECT.benchFolder;
 export const NO_LAB = 'the project config names no bench { folder }: the rig bench has no entries here';
@@ -36,7 +36,7 @@ function withoutPictures(file) {
 
 const load = (file) => new Promise((done, failed) => {
   const glb = withoutPictures(file);
-  new GLTFLoader().parse(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length), '', done, failed);
+  gltfLoader().parse(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length), '', done, failed);
 });
 
 async function motionsFor(name) {
@@ -53,6 +53,11 @@ export async function why(id, moves) {
   const bench = stand(entry, model.scene, await motionsFor(entry.motions ?? 'body-female'), new Scene());
   console.log(`${id}${bench.rig.unmapped.length ? ` (unmapped: ${bench.rig.unmapped.join(' ')})` : ''}`);
   for (const move of moves) {
+    const clip = MOVES[move]?.clip;
+    if (clip && !bench.source.clips.some((each) => each.name === clip)) {
+      console.log(`  ${move.padEnd(6)} skipped: the kit motions have no clip ${clip}`);
+      continue;
+    }
     pose(bench, move);
     const measured = measurePose(bench.meshes, bench.rest);
     const blame = blamePose(bench.meshes, bench.rest);
