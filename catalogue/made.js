@@ -3,7 +3,6 @@ import { bannerDesign, makeBanner, regionOf } from '../banners/banner.js';
 import { DESIGNS } from '../banners/designs/index.js';
 import { bannerBox, defaultPiece, isBanner } from '../bake/made/banners.js';
 import { drawnColour } from '../models/regionWords.js';
-
 const FILE = 'studio/banners/designs';
 
 function partMesh(lod, { material, start, count }) {
@@ -35,15 +34,19 @@ function bannerObject(design, box) {
   return group;
 }
 
-export function madeAsset(asset) {
-  if (!isBanner(asset.id)) return asset;
-  const box = bannerBox(asset.id), kind = bannerDesign(defaultPiece(asset.id).split('~')[1]).kind, names = Object.keys(DESIGNS).filter((name) => DESIGNS[name].kind === kind);
+const STUDIO_BANNERS = { file: FILE, designs: DESIGNS, isBanner, bannerBox, defaultPiece };
+
+export function madeAsset(asset, banners = []) {
+  const maker = [...banners, STUDIO_BANNERS].find((one) => one.isBanner(asset.id));
+  if (!maker) return asset;
+  const { designs } = maker, box = maker.bannerBox(asset.id), kind = bannerDesign(maker.defaultPiece(asset.id).split('~')[1], designs).kind;
+  const names = Object.keys(designs).filter((name) => designs[name].kind === kind);
   return {
     ...asset,
     source: 'Made in code',
-    file: FILE,
+    file: maker.file,
     group: 'Made in code',
-    variants: names.map((name) => ({ key: name, label: bannerDesign(name).label, count: 0, params: { design: name } })),
-    build: ({ design }) => bannerObject(design ?? names[0], box),
+    variants: names.map((name) => ({ key: name, label: designs[name].label, count: 0, params: { design: name } })),
+    build: ({ design }) => bannerObject(designs[design ?? names[0]], box),
   };
 }

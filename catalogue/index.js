@@ -42,7 +42,7 @@ function codeAsset(kind, listed, uses, buildCode) {
   };
 }
 
-export function buildCatalogue(scenes, catalogue, { kinds = [], buildCode = null } = {}) {
+export function buildCatalogue(scenes, catalogue, { kinds = [], buildCode = null, banners = [] } = {}) {
   const where = usesOf(scenes), codeIds = new Set(kinds.map((kind) => kind.id));
   const usesAt = (id) => [...(where.get(id) ?? [])].map(([scene, count]) => ({ where: scene, count }));
   const assets = [...catalogue].filter((asset) => asset.size && !codeIds.has(asset.id)).map(({ id, size, label, notes, family }) => {
@@ -53,7 +53,7 @@ export function buildCatalogue(scenes, catalogue, { kinds = [], buildCode = null
       nominal: { length, depth, height }, notes, uses, total,
       variants: [{ key: '', label: 'as listed', count: total, params: {} }],
       build: () => bakeAlone((exp, layers) => plainBox(size, layers), {}),
-    });
+    }, banners);
   });
   assets.push(...kinds.map((kind) => codeAsset(kind, catalogue.get(kind.id), usesAt(kind.id), buildCode)));
   return assets.sort((a, b) => a.family.localeCompare(b.family) || a.label.localeCompare(b.label));

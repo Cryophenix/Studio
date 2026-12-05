@@ -30,6 +30,9 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Scene** | One tree of nodes in format `scene/2`, its root the ground, walked on the scene page. | `<content>/scenes/<id>.json` |
 | **Node** | One entry of a scene's tree: a place or a prop. | `nodes` of a scene file |
 | **Place** | A node that is not a prop (scene, area, building, room, group: its `kind` is a free word). | `kind` |
+| **Place geometry** | A place's own meshes beside its props (its building), given by the project's places module. | `placeGeometry`, `places` in `studio.config.mjs` |
+| **Layer** | A named part of a place geometry (`floor`, `walls`) that effects find it by; each mesh also says whether it is solid for the probes. | `layer`, `solid` of a place mesh |
+| **Place data** | Named data a project gives for a place (lamps, room boxes), read by its effects. | `placeData`, `data(name)` |
 | **Area** | The kind of place a converted `scene/1` area became. | `kind: "area"` |
 | **Node path** | The chain of ids from a scene's root to a node, the address every page and tool takes. | `yard/court`, `?node=` |
 | **Sub-file** | A file holding one place's subtree, named by that place's `file`, loadable alone. | `<content>/scenes/<scene>/...` |
@@ -48,7 +51,7 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Switch** | One choice about how a page draws, with a name, a default and words the address and the tools use. | `SWITCHES` in `render/switches.js` |
 | **Slot** | A named surface of models, drawn with a material set. | `<content>/slots.json`, `render/slots.js` |
 | **Swap** | A feature note that draws a slot with another material set. | `swap` of a feature note |
-| **Geometry effect** | An effect that adds meshes to a model or place at bake time. | `family: geometry`, `<content>/geometry.json` |
+| **Geometry effect** | An effect that adds meshes to a model or place at bake time; one may hide layers of a place geometry it replaces. | `family: geometry`, `<content>/geometry.json`, `hides` |
 | **Profile** | A named set of switches, picked with `profile=<name>` or `--profile <name>`; a switch given beside it wins over it. | `render/profiles/<name>.json`; a project's `profiles` folder |
 
 ## Motion

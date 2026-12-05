@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCatalogue, scaleFigures, seedVariants } from '../catalogue/index.js';
+import { projectBanners } from '../catalogue/banners.js';
 import { buildCode, codeKinds, codeProposals, rolledSeed, sourceFileOf } from '../catalogue/source.js';
 import { PROP, cleanPath, everything, openScene, readAsync } from '../scene/nodes.js';
 import { familyTree, ancestorsOf, assetTags } from './tree.js';
@@ -551,6 +552,7 @@ async function refreshDesk() {
   state.batches = listing.batches ?? [];
   picturesBusy = Boolean(listing.picturesBusy);
   state.catalogue = listing.catalogue;
+  state.banners = await projectBanners(listing.catalogue);
   const fromCode = await codeProposals().catch((error) => [{ id: null, file: 'the prop source', error: error.message, build: null }]);
   const fromFiles = Object.entries(listing.proposals ?? {}).map(([id, { file, modified }]) => ({ id, file, modified, error: null, build: null }));
   state.proposals = new Map([...fromFiles, ...fromCode].filter((one) => one.id).map((one) => [one.id, one]));
@@ -579,7 +581,7 @@ async function readData(listing) {
 
 function catalogueFrom(files) {
   state.files = files;
-  state.assets = buildCatalogue(files, state.catalogue, { kinds: [...codeKinds().values()], buildCode });
+  state.assets = buildCatalogue(files, state.catalogue, { kinds: [...codeKinds().values()], buildCode, banners: state.banners });
   state.byId = new Map(state.assets.map((a) => [a.id, a]));
   state.asBuilt = new Map(state.assets.map((a) => [a.id, JSON.stringify(a)]));
   window.propsIds = state.assets.map((a) => a.id);

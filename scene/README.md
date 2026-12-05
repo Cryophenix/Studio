@@ -8,6 +8,7 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - `baked.js`, `placemesh.js`: the baked layer format and its three.js meshes (the catalogue's stand-ins are drawn through it).
 - `fx/`: the effects; `surfacechain.js`, `framechain.js`, `fxgeometry.js` run their three families (`fxgeometry.js` adds the geometry `bake` made for each placed model, `bake/geometry.mjs`).
 - `nodes.js`: the one reader of scene files (`scene/2`), their check, node paths and isolation, in the browser and in Node; `disk.mjs` reads them from the content folder in Node; `loader.js` builds a node path's places as three.js groups on a page; `convert.mjs` turns a `scene/1` file into `scene/2` once (`studio scene convert`).
+- `places.js`: the one reader of the project's places module (place geometry and place data, below), in the browser and in Node; `places.mjs` loads the module in Node and checks every place's geometry (`scene check`, `verify`).
 
 ## Scene files: `scene/2`
 
@@ -30,7 +31,7 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - `note`: one plain line of what the place is.
 - `terrain`, `light`, `paths`: scene-wide, on the root node only.
 - `glows`, `spots`: on the place they stand in (the root when none); a loaded place gathers those of every place it loads.
-- `glb`: written by `studio bake <path>` in the tree file only: the merged GLB of the node's own props.
+- `glb`: written by `studio bake <path>` in the tree file only: the merged GLB of the node's own props and place geometry.
 
 - A node's path is its parent's path, `/`, its id: `yard/court/table-pedestal-1`. Pages take it as `?node=`, tools as a word.
 - A sub-file reads like a scene file whose top node has no parent and the pointing node's id; the others name full paths. The pointing node keeps `kind` and should keep `box`, so a map and an isolation know the place without reading the file; a field set in both must agree.
@@ -40,13 +41,28 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - `?batch` on the scene page merges, per place, the props of assets placed more than once in the loaded isolation into one mesh per material; those meshes keep no levels of detail, and an asset placed once keeps its levels.
 - A prop whose asset is a kind of the prop source is built by it on the page, one object per prop, and moves when it asks to.
 - `studio scene load` names a model that is only a Git LFS pointer, here and in the main checkout, as not fetched; a worktree's pointer falls back to the main checkout's model, as the bake does.
-- `studio bake <path>` writes `<out>/nodes/<path>.glb` per place with props (its own props merged by material, as the asset files deliver their materials, made pieces as baked; skinned assets are left out and named) and `<out>/nodes/<path>.tree.json`, the subtree with sub-files read in, each place naming its `glb` from the tree file's folder; the GLBs need the meshopt decoder.
+- `studio bake <path>` writes `<out>/nodes/<path>.glb` per place with props or place geometry (its own props merged by material, its place geometry after them, one primitive per mesh, as the asset files deliver their materials, made pieces as baked; skinned assets are left out and named) and `<out>/nodes/<path>.tree.json`, the subtree with sub-files read in, each place naming its `glb` from the tree file's folder; the GLBs need the meshopt decoder.
 - The merged GLBs carry the materials the asset files deliver: region looks and surface effects are not applied.
+
+## Place geometry
+
+A place may have meshes of its own beside its props: its building (floor, walls, glass). A project gives them through one module, `places` in `studio.config.mjs`, imported by the pages as `virtual:studio-place-geometry` and by the tools in Node; it loads in both, so it touches no DOM and no Node module at its top (it may import Studio code, such as `baked.js` to decode a packed layer file).
+
+- `placeGeometry(node, { path, level, read })`: `node` the place's node as written, `path` its node path, `level` its level (0 when none is set), `read(file)` the bytes of a file from the project's root as a `Uint8Array` (a fetch on a page, a file read in Node; it may be awaited). Returns `null` or a list of meshes, each `{ name, layer, material?, solid?, positions, indices, normals?, uvs? }`:
+  - `name`: the material's name; a slot part `*/<name>` of `<content>/slots.json` names it, so slots and swaps draw it.
+  - `layer`: the word effects find it by (`floor`, `walls`, `glass`); a surface effect's fact `layer` and its `applies` read it.
+  - `material`: `{ colour, roughness, metalness }`, as a geometry effect's meshes give theirs.
+  - `solid`: false for what a person walks through and nothing stands on (a crowd, panes seen from outside); default true. Probes read only solid meshes.
+  - `positions`, `normals` (made from the triangles when left out), `uvs`, `indices`: world placement, plan x, height, plan y as three.js x, y, z; triangles counter-clockwise from outside.
+- `placeData(node, { path, level, read })` (optional): `null` or `{ <name>: <value> }`, data a project's bake wrote beside the place (lamps, room boxes) for its effects: a geometry effect gets the place's data as `data`, a light effect reads every loaded place's through `data(name)` (`lab/README.md`).
+- Every reader asks through `places.js`: the node loader for each place of an isolation (the scene page, `look`, `perf`), `scene load` (meshes, triangles, layers and data names per place), `scene check` and `verify` (a module error is a problem, geometry outside the place's box and its `open` ground a warning), `bake <path>` (merged into the place's GLB, geometry effects run on it), `bake` (the place's own geometry effects for the page, below), `probe floating` (solid meshes hold props up), `probe clash` (a prop's box that solid geometry reaches into), `probe reach` (solid triangles between knee and chest height block). `sees` and cameras do not change.
+- On a page each mesh is one three.js mesh named `<path>:<layer>`, with `userData` `{ node, layer, solid }`, in a group `<path>:layers` of the place's group; meshes of one layer, name and material share their material.
+- `bake` runs each geometry effect whose `places` globs of `geometry.json` take a place on that place's own geometry and data, into `<out>/baked/place.<id>.<path with _>.glb`, listed in `<out>/baked/places.json` (`{ places: { <path>: { effects: { <id>: { file, stamp } } } } }`); the page draws it with the place when the effect is on, and hides the place's layers the effect's json names in `hides` while it is drawn. `bake <path>` keeps every layer in the node GLB: `hides` is the page's.
 
 ## What a game reads (it imports no Studio code)
 
 - `<out>/nodes/<scene>.tree.json`: `{ format: "scene/2", nodes }`, every node of the scene with sub-files read in; a node's path is `parent` + `/` + `id` (the top node has no `parent`, its path is its id); places carry `kind`, `box`, `level`, `sees`, `glb`; props keep `asset`, `at`, `level`, `turn`, `scale`.
-- `glb` is a path from the tree file's folder to one GLB in world placement (plan x, level, y as three.js x, y, z), one primitive per material, holding only that place's own props: load a node's GLB and those of the places under it.
+- `glb` is a path from the tree file's folder to one GLB in world placement (plan x, level, y as three.js x, y, z), one primitive per material, holding only that place's own props and geometry (its materials keep the place meshes' names): load a node's GLB and those of the places under it.
 - Loading by node: find the node by its path, take it and the places it `sees`, load every `glb` at or under them; a game that ignores the tree loads every GLB of the folder.
 - Skinned props (characters) are not in the GLBs: a game places them from the prop nodes itself.
 

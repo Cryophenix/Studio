@@ -148,7 +148,7 @@ export async function configProblems(root = projectRoot()) {
   return problems;
 }
 
-const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, moves: paths.moves, effects: paths.effects, features: paths.features, profiles: paths.profiles });
+const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, moves: paths.moves, effects: paths.effects, features: paths.features, profiles: paths.profiles, makers: paths.makers });
 
 function filesOf(paths, pattern) {
   const patterns = pattern === '{clips}' ? paths.clips : [pattern];
@@ -166,6 +166,7 @@ function filesModule(paths, kind, pattern) {
   const key = (file) => JSON.stringify(fromRoot(paths.root, file));
   const target = (file) => JSON.stringify(posixPath(file));
   if (kind === 'lazy') return `export default {\n${files.map((file) => `  ${key(file)}: () => import(${target(file)}).then((module) => module.default),`).join('\n')}\n};`;
+  if (kind === 'modules') return `export default {\n${files.map((file) => `  ${key(file)}: () => import(${target(file)}),`).join('\n')}\n};`;
   const query = kind === 'urls' ? '?url' : '';
   return `${files.map((file, n) => `import f${n} from ${JSON.stringify(`${posixPath(file)}${query}`)};`).join('\n')}\nexport default {\n${files.map((file, n) => `  ${key(file)}: f${n},`).join('\n')}\n};`;
 }
@@ -180,7 +181,7 @@ async function virtualModule(name, root) {
   if (name === NO_PROPS) return 'export const kinds = () => [];\nexport const build = (kind) => { throw new Error(`no prop source builds ${kind}`); };';
   if (name === NO_PLACES) return 'export const placeGeometry = () => null;';
   const [kind, ...pattern] = name.split('/');
-  if (['files', 'urls', 'lazy'].includes(kind)) return filesModule(paths, kind, pattern.join('/'));
+  if (['files', 'urls', 'lazy', 'modules'].includes(kind)) return filesModule(paths, kind, pattern.join('/'));
   throw new Error(`no module ${VIRTUAL}${name}`);
 }
 

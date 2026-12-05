@@ -41,12 +41,15 @@ The one contract of every effect, in `scene/fx/` and in a lab's `effects/`.
 - Every name it adds starts with `fx_<id>_` (an id's dashes as `_`); uniforms are made from the parameters by name, so a slider changes a uniform without a recompile.
 - `uses`: the shared preludes it reads (`world` gives `fxWorld`, `worldNormal` `fxWorldNormal`, `worldWidth`, `faceNormal`, `shadedNormal`, `valueNoise`, `gradientNoise`, `hash3`).
 - `slots` in its json (optional): the surface slots (`render/README.md`) it acts on alone; the fact `slot` names a material's slot.
+- The fact `layer` names the layer of a place's own geometry (`floor`, `walls`; `scene/README.md`) and `place` its node path; `applies` is tested against `layer`, else `model` for a model, else `massing`.
 - `key` returns every parameter compiled in and every fact its code reads; `options` holds the host's facts of the material and `show`: with `show` it paints its own mask.
 - It works without texture coordinates; anything it needs from the geometry is named in `input`.
 
 ### light
 
-`export default { load?(params), attach({ scene, renderer, camera, frame, invalidate }, params) }` returning `{ update(params), detach() }`; `frame.plug(step, hooks)` adds to a step of the frame its json's `plugs` names.
+`export default { load?(params), attach({ scene, renderer, camera, frame, invalidate, data }, params) }` returning `{ update(params), detach() }`; `frame.plug(step, hooks)` adds to a step of the frame its json's `plugs` names.
+
+- `data(name)`: the place data of that name of every loaded place, `[{ path, value }]` (`placeData` of the project's places module, `scene/README.md`); an effect whose json lists the names it reads in `data` is attached again when a page loads place data, since it may be attached before.
 
 ### frame
 
@@ -54,11 +57,12 @@ The one contract of every effect, in `scene/fx/` and in a lab's `effects/`.
 
 ### geometry
 
-`export default { build({ meshes, up, seed, name }, params) }` returning `[{ name, material: { colour, roughness, metalness }, positions, normals, indices }]`: a pure function, deterministic, no DOM, no renderer, run in Node by the bake; triangles counter-clockwise from outside, single-sided.
+`export default { build({ meshes, up, seed, name, data }, params) }` returning `[{ name, material: { colour, roughness, metalness }, positions, normals, indices }]`: a pure function, deterministic, no DOM, no renderer, run in Node by the bake; triangles counter-clockwise from outside, single-sided.
 
-- `meshes`: the baked meshes it acts on, `[{ positions, normals, indices, material }]` (`material` the material's name), the finest level of a model in its own metres, or a place's props merged in world placement (plan x, level, y as x, y, z); `up` is `[0, 1, 0]`; `seed` comes from the asset id or node path; `name` is that id or path.
-- Anything it needs beyond the meshes (ledges, eaves, wall feet, slabs) it finds in them, with helpers in its own `<id>/` folder; it reads no other data.
-- Where it runs is the project's choice, never the effect's: `<content>/geometry.json`, `{ "<id>": { "assets"?: [globs], "families"?: [globs], "places"?: [node path globs] } }`. `bake` writes `fx.<id>.<asset>.glb` beside the model in `<out>/baked/` and lists it under the model's `effects` in `models.json`; `bake <node path>` writes `<path>.<id>.glb` beside the place's GLB and names it in the tree file's `effects`. The page adds the model's geometry, placed like the model, when the effect is on, and fetches it only then.
+- `meshes`: the baked meshes it acts on, `[{ positions, normals, indices, material }]` (`material` the material's name), the finest level of a model in its own metres, or a place in world placement (plan x, level, y as x, y, z): for `bake <path>` the place's props merged by material, then one mesh per mesh of its place geometry; for `bake` (what the page draws) its place geometry alone. `normals` may be null for place geometry given without. `up` is `[0, 1, 0]`; `seed` comes from the asset id or node path; `name` is that id or path; `data` is the place's data (`placeData`), `{}` for a model.
+- Anything it needs beyond the meshes and the data (ledges, eaves, wall feet, slabs) it finds in them, with helpers in its own `<id>/` folder: a place mesh's `material` is the name its places module gave, so an effect finds a layer by its material names (`court-floor`).
+- `hides` in its json (optional): the layers of a place's geometry it replaces (a bevelled floor replacing the flat one); the page hides those meshes of the places whose own geometry it was baked on while it is drawn.
+- Where it runs is the project's choice, never the effect's: `<content>/geometry.json`, `{ "<id>": { "assets"?: [globs], "families"?: [globs], "places"?: [node path globs] } }`. `bake` writes `fx.<id>.<asset>.glb` beside the model in `<out>/baked/` and lists it under the model's `effects` in `models.json`; `bake <node path>` writes `<path>.<id>.glb` beside the place's GLB and names it in the tree file's `effects`; `bake` writes a place's own as `place.<id>.<path>.glb` in `<out>/baked/`, listed in `places.json`. The page adds the model's geometry, placed like the model, and a place's, when the effect is on, and fetches it only then.
 - Its params are read at bake time: a change rebakes, and the sliders of a page do not move it.
 
 ### Rules

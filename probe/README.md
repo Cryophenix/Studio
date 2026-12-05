@@ -5,6 +5,7 @@ Geometric checks of a model, run before any picture is taken. `tools/probe.mjs` 
 - A probe module exports `command` (its flags, read by `tools/cli.mjs`) and `async run(options)`, which prints its findings and returns the exit code: 0 when the model passes, 1 when it does not.
 - A probe that exports `takesNodes = true` gets the node paths as they were typed (`options.args`) and reads the scene itself (`placed.mjs`: each prop's footprint and height from its record); the others get `options.inputs`.
 - `tools/probe.mjs` turns each word given into `options.inputs`, `{ name, model, ground }`: a `.glb` file read as it is (`ground` null), or a node path read as the still props of the node and the places under it, placed as the scene places them, `ground` the node's level (`nodeModel` in `bake/nodes.mjs`).
+- A node path also reads the solid meshes of its places' own geometry (`scene/README.md`): `floating` counts them as parts that hold props up, `clash` tests each prop's box against their triangles (named `<path>:<layer>`; the depth is how far they reach into the box, the smallest over the three axes), `reach` blocks the squares within the body's radius of their triangles that run between knee and chest height.
 - Every probe takes `--json` and prints its findings as JSON instead.
 - Models are read with `export/glb.mjs`, so a probe sees the parts in world space whatever the node tree.
 
