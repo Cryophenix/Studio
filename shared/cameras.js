@@ -19,7 +19,7 @@ export const ringOf = ([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, 
 
 function placeNode(parent, entry) {
   const box = boxOf(entry);
-  const made = { path: entry.path, slug: entry.id, name: nameOf(entry), kind: entry.kind, parent, children: [], cameras: [], entry, box, zone: box && ringOf(box), floor: levelOf(entry), props: entry.children.filter(isProp).length };
+  const made = { path: entry.path, slug: entry.id, name: nameOf(entry), kind: entry.kind, parent, children: [], cameras: [], entry, box, zone: box && ringOf(box), floor: levelOf(entry) ?? 0, props: entry.children.filter(isProp).length };
   parent.children.push(made);
   return made;
 }

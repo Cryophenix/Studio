@@ -7,13 +7,14 @@ import { assetAt } from '../catalogue/files.mjs';
 import { assetNoteLines } from '../feedback/lines.mjs';
 import { whereLines } from './inPlace.mjs';
 import { assetsUnder } from '../scene/disk.mjs';
+import { codeKindOf } from '../catalogue/source.mjs';
 
 const DESIGN = PROJECT.content;
 const CONTENT = inProject(PROJECT, DESIGN);
 const PAGE = `${studioUrl(PROJECT)}props/`;
 const READY = 'propsReady';
 const FACTS = 'propsFacts';
-const VIEWS = ['front', 'back', 'side', 'close', 'top'];
+const VIEWS = ['front', 'back', 'side', 'close', 'top', 'own'];
 const DEFAULT_VIEWS = ['front', 'back', 'side', 'close'];
 const LEVEL_VIEWS = ['front', 'close'];
 const LEVELS = [0, 1, 2, 3];
@@ -37,7 +38,9 @@ const PROP_SHOT = {
     flag('--profile <name>', 'draws with a rendering profile of studio/render/profiles, such as full for the live Hold\'s look (default: the page\'s studio light)'),
     flag('--camera <yaw,pitch,distance,x,y,z>', 'one more view from that camera (degrees, metres, the point looked at), repeatable: close-ups of joints and materials', { key: 'cameras', many: true, as: (text) => need(text.split(',').map(Number), (n) => n.length === 6 && n.every(Number.isFinite), 'takes six numbers: yaw,pitch,distance,x,y,z') }),
     flag('--walk <x,z,feet,heading,pitch>', 'one more view at eye height, standing as the walk mode does (?walk=: metres, degrees, heading 0 looks to -z), repeatable', { key: 'walks', many: true, as: (text) => need(text, (t) => t.split(',').length === 5 && t.split(',').every((n) => Number.isFinite(Number(n))), 'takes five numbers: x,z,feet,heading,pitch') }),
-    flag('--lods', "the model's levels of detail 0 to 3 alone, side by side for each view, from <out>/baked/ (studio bake)"),
+    flag('--seed <n>', 'the seed given to every seeded asset built by the prop source (?seed=)', { as: numberAs('takes a whole number from 1', (n) => Number.isInteger(n) && n >= 1) }),
+    flag('--grid', 'the variations: for a seeded asset its seed and the eight after it, in a 3 by 3 grid (?grid=1)'),
+    flag('--lods',"the model's levels of detail 0 to 3 alone, side by side for each view, from <out>/baked/ (studio bake)"),
   ],
   notes: 'writes one sheet to <out>/shots/<name>.png: one row per asset, its concept crop first, then the views',
   check: (options) => {
@@ -50,6 +53,7 @@ const PROP_SHOT = {
 };
 
 function shotAsset(id) {
+  if (codeKindOf(id)) return { asset: assetAt(DESIGN, id), code: codeKindOf(id), modelSize: null };
   const asset = assetAt(DESIGN, id);
   if (!asset) throw new Error(`${id} is not in the catalogue: no ${CONTENT}/catalogue/${id}.json in ${PROJECT.root}`);
   if (!asset.size) throw new Error(`${CONTENT}/catalogue/${id}.json has no size of three positive numbers (length, depth, height in metres)`);
@@ -57,13 +61,14 @@ function shotAsset(id) {
 }
 
 function conceptPicture({ asset }) {
-  return asset.concept ? { image: `${CONTENT}/${asset.concept.image}`, crop: asset.concept.crop } : {};
+  return asset?.concept ? { image: `${CONTENT}/${asset.concept.image}`, crop: asset.concept.crop } : {};
 }
 
 const AXES = ['length', 'depth', 'height'];
 const FILLS_AT_LEAST = 0.7;
 
-function fillLine(id, { asset, modelSize: model }) {
+function fillLine(id, { asset, code, modelSize: model }) {
+  if (code) return `${id}  built in code by the prop source (kind ${code.kind}${code.seeded ? ', seeded' : ''})`;
   const box = asset.size;
   if (!model) return `${id}  no model size in its catalogue file: run the intake`;
   const shares = box.map((v, a) => model[a] / v);
@@ -76,6 +81,8 @@ function fillLine(id, { asset, modelSize: model }) {
 function queryOf(asset, view, compare, level = null, options = {}) {
   const query = new URLSearchParams({ id: asset.id });
   if (asset.variant) query.set('v', asset.variant);
+  if (options.seed) query.set('seed', String(options.seed));
+  if (options.grid) query.set('grid', '1');
   query.set('shot', '1');
   query.set('view', view);
   if (compare !== null) query.set('compare', compare ? '1' : '0');
@@ -128,9 +135,11 @@ const count = (n) => Number(n ?? 0).toLocaleString('en-GB');
 function assetLine(asset, facts) {
   if (!facts) return `${asset.id}  not shot`;
   if (facts.id !== asset.id) return `${asset.id}  NOT FOUND: the page showed ${facts.id} instead; this sheet is not ${asset.id}`;
-  const parts = [`${facts.id}${facts.variant?.key ? ` [${facts.variant.key}]` : ''}`, `stand-in ${sizeText(facts.size)}, ${count(facts.triangles)} triangles, ${facts.drawCalls} draw calls`];
+  const parts = [`${facts.id}${facts.variant?.key ? ` [${facts.variant.key}]` : ''}`, `${facts.code ? 'built in code' : 'stand-in'} ${sizeText(facts.size)}, ${count(facts.triangles)} triangles, ${facts.drawCalls} draw calls`];
   if (facts.model) parts.push(`model ${sizeText(facts.model.size)}, ${count(facts.model.triangles)} triangles, ${facts.model.drawCalls} draw calls (${(facts.model.bytes / 1048576).toFixed(1)} MB)`);
   parts.push(facts.mode);
+  if (facts.built) parts.push(Object.entries(facts.built).map(([term, value]) => `${term} ${typeof value === 'object' ? JSON.stringify(value) : value}`).join(', '));
+  if (facts.proposal) parts.push(`proposal ${facts.proposal.file}${facts.proposal.error ? ` DOES NOT LOAD: ${facts.proposal.error}` : ''}`);
   if (facts.model?.facts?.length) parts.push(facts.model.facts.join(' '));
   if (facts.warnings?.length) parts.push(`WARNINGS ${facts.warnings.join('; ')}`);
   return parts.join('  ');

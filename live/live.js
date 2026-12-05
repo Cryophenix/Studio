@@ -11,6 +11,9 @@ import { CAMERA, createCameraMode } from './cameramode.js';
 import { createEffectsPanel } from './fxpanel.js';
 import { guardFrames } from './guard.js';
 import { offerNotes } from './notes.js';
+import { createMeters } from './meters.js';
+import { createInspector } from './inspector.js';
+import PLACES from 'virtual:studio-places';
 import { loadDiorama, showMapLayers } from 'virtual:studio-terrain';
 import SCENE_FILES from 'virtual:studio-lazy/{content}/scenes/*.json';
 import VIEW_FILES from 'virtual:studio-files/{content}/views/*.json';
@@ -37,7 +40,7 @@ if (shot) document.body.classList.add('shot');
 const perf = asked.has('perf') ? await import('./perf.js') : null;
 
 const manual = [];
-let cameraActive = () => false, addressTimer = 0, ownHash = location.hash, guard = null;
+let cameraActive = () => false, addressTimer = 0, ownHash = location.hash, guard = null, meters = null;
 
 function writeAddress() {
   if (location.hash !== ownHash || !studio.walking()) return;
@@ -55,12 +58,24 @@ function moved() {
 }
 
 const studio = createStudio($('view'), {
+  still: shot || navigator.webdriver,
   walkButton: $('walk'),
   onMoved: moved,
   touched: () => { for (const leave of manual) leave(); },
   arrowsTaken: () => cameraActive(),
-  frame: { busy: () => perf?.busy(), before: (drawing) => guard?.begin(drawing), after: (drew, elapsedMs) => guard?.end(drew, { elapsedMs, settled: true }) },
+  frame: {
+    busy: () => perf?.busy(),
+    before: (drawing) => {
+      guard?.begin(drawing);
+      meters?.before();
+    },
+    after: (drew, elapsedMs) => {
+      guard?.end(drew, { elapsedMs, settled: true });
+      meters?.after(drew, elapsedMs);
+    },
+  },
 });
+if (!shot && !perf) meters = createMeters(studio);
 
 guard = guardFrames(studio.renderer, $('guard'), { off: navigator.webdriver || shot || Boolean(perf) });
 
@@ -114,9 +129,19 @@ const viewCamera = (camera) => (loadedPlaces.has(camera.node.path) ? standAtView
 const cameras = createCameraMode(tree, top, { standAtView: viewCamera, steering: { onManual: (leave) => manual.push(leave) }, plans, here: nodeAt(tree, nodePath) ?? top });
 cameraActive = cameras.active;
 
-createEffectsPanel($('fx'), $('effects'));
+createEffectsPanel($('fx'), $('effects'), meters);
 const seen = { camera: studio.camera, root: studio.content, toPlan: (point) => [point.x, point.z], snapshot: studio.snapshot };
-if (!shot) offerNotes(seen, { letGo: studio.letGo, writeAddress, standing: studio.standing }, $('where'));
+if (!shot) {
+  offerNotes(seen, { letGo: studio.letGo, writeAddress, standing: studio.standing }, $('where'));
+  createInspector(studio, $('inspector'), { root: loaded.root, propsPage: (id) => `../props/?id=${encodeURIComponent(id)}` });
+  $('copyLook').addEventListener('click', async () => {
+    const profile = profileInHash().split('=')[1];
+    const command = [`node ${PLACES.studio}bin/studio.mjs look ${studio.standing()}`, `--scene ${nodePath}`, ...(nodePath.includes('/') ? ['--isolate'] : []), ...(profile ? [`--profile ${profile}`] : [])].join(' ');
+    await navigator.clipboard.writeText(command);
+    $('copyLook').textContent = 'Copied';
+    setTimeout(() => { $('copyLook').textContent = 'Copy look'; }, 1200);
+  });
+}
 const drawnMeshes = [];
 loaded.root.traverse((object) => { if (object.isMesh) drawnMeshes.push(object); });
 perf?.attach({ view: studio.view, models: drawnMeshes });

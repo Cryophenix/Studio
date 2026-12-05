@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeAtomic, writeJsonAtomic } from '../tools/atomic.mjs';
 import { PROJECT } from '../config.mjs';
 
 export const INBOX = PROJECT.inbox;
+const DONE = join(INBOX, 'done');
 const PICTURE = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/;
 
 const noteFiles = () => (existsSync(INBOX) ? readdirSync(INBOX).filter((name) => name.endsWith('.json')).sort() : []);
@@ -28,12 +29,19 @@ export function addNote({ text, picture, ...facts }) {
   return { id, waiting: noteFiles().length };
 }
 
-export function waitingNotes() {
-  return noteFiles().map((name) => ({ id: name.slice(0, -5), ...JSON.parse(readFileSync(join(INBOX, name), 'utf8')) }));
-}
+const notesIn = (folder) => (existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.json')).sort() : []).map((name) => ({ id: name.slice(0, -5), ...JSON.parse(readFileSync(join(folder, name), 'utf8')) }));
+
+export const waitingNotes = () => notesIn(INBOX);
+
+export const notesAbout = (asset) => [...notesIn(INBOX), ...notesIn(DONE).map((note) => ({ ...note, done: true }))].filter((note) => note.asset === asset).sort((a, b) => a.at.localeCompare(b.at));
 
 export function removeNote(id) {
-  const file = join(INBOX, `${id}.json`);
-  rmSync(join(INBOX, JSON.parse(readFileSync(file, 'utf8')).picture), { force: true });
-  rmSync(file);
+  const file = join(INBOX, `${id}.json`), note = JSON.parse(readFileSync(file, 'utf8'));
+  if (!note.asset) {
+    rmSync(join(INBOX, note.picture), { force: true });
+    return rmSync(file);
+  }
+  mkdirSync(DONE, { recursive: true });
+  renameSync(join(INBOX, note.picture), join(DONE, note.picture));
+  renameSync(file, join(DONE, `${id}.json`));
 }

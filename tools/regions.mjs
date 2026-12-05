@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync 
 import { join, resolve } from 'node:path';
 import { PROJECT, studioCommand } from '../config.mjs';
 import { flag, listOf, numberAs, parseCommand, readCommand } from './cli.mjs';
+import { codeKindOf } from '../catalogue/source.mjs';
 import { readJson, wholeFile } from './files.mjs';
 import { writeAtomic, writeJsonAtomic } from './atomic.mjs';
 import { readPicture } from './lighten.mjs';
@@ -324,6 +325,10 @@ if (options.batch) {
 }
 let failed = 0;
 for (const id of options.args) {
+  if (codeKindOf(id)) {
+    console.log(`regions: ${id} skipped: it is built in code by the prop source, which gives its own materials`);
+    continue;
+  }
   try {
     console.log(await operation(id, options));
   } catch (error) {

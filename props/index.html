@@ -86,7 +86,25 @@ h1 small{font:400 12.5px/1 "IBM Plex Sans",system-ui,sans-serif;color:var(--soft
 #regionMenu button{border:1px solid var(--line);background:var(--chip);color:inherit;border-radius:6px;padding:3px 8px;font:500 12.5px/1.2 inherit;cursor:pointer}
 #regionMenu button.on{background:var(--gold);border-color:var(--gold);color:#fff}
 #regionMenu b{grid-column:1/-1;font-size:12px;color:var(--soft);font-weight:500}
-label.field{color:var(--soft);font-size:12px;display:flex;flex-direction:column;gap:3px}
+label.field,div.field{color:var(--soft);font-size:12px;display:flex;flex-direction:column;gap:3px}
+.seedrow{display:flex;gap:6px}
+.seedrow input,.seedrow select{flex:1;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--chip);color:inherit;font:inherit}
+.seedrow button,#commentList button{border:1px solid var(--line);background:var(--chip);color:inherit;border-radius:8px;padding:4px 10px;font:500 12.5px/1.3 inherit;cursor:pointer}
+#chips{display:flex;flex-wrap:wrap;gap:4px;max-height:76px;overflow-y:auto}
+#chips button{border:1px solid var(--line);background:var(--chip);color:var(--soft);border-radius:999px;padding:1px 8px;font:500 11.5px/1.4 inherit;cursor:pointer}
+#chips button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+#chips button.family{color:var(--ink)}
+#parts summary{cursor:pointer;color:var(--soft);font-size:12px}
+#partList{list-style:none;margin:4px 0;padding:0;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+#partList li{display:grid;grid-template-columns:1fr 1.3fr auto auto;gap:4px;align-items:center}
+#partList input[type=text]{padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--chip);color:inherit;font:inherit;font-size:12px}
+#partList input[type=color]{width:28px;height:22px;padding:0;border:1px solid var(--line);border-radius:4px}
+#comments summary{cursor:pointer;color:var(--soft);font-size:12px}
+#commentText{width:100%;margin-top:4px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--chip);color:inherit;font:inherit;resize:vertical}
+#commentList{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:180px;overflow-y:auto;font-size:12.5px}
+#commentList li{border-left:2px solid var(--line);padding-left:8px}
+#commentList li.done{opacity:.7}
+#commentList small{color:var(--soft);display:block}
 body.shot .bar,body.shot aside,body.shot .card,body.shot #status,body.shot #panelToggle,body.shot .labels{display:none!important}
 @media (max-width:860px){.app{grid-template-columns:1fr;grid-template-rows:58vh 1fr}aside{border-left:0;border-top:1px solid var(--line)}}
 body.shot .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
@@ -105,6 +123,7 @@ body.shot .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1
         <button type="button" data-view="side">Side</button>
         <button type="button" data-view="close">Close</button>
         <button type="button" data-view="top">Top</button>
+        <button type="button" data-view="own" id="ownView" hidden title="The view the asset suggests: its record's view, or the one its builder gives">Own</button>
       </div>
       <button id="turntable" type="button" aria-pressed="false">Turntable</button>
       <button id="walk" type="button" aria-pressed="false" title="Walk at eye height (V): click the view to look around, Esc frees the mouse, W A S D to walk, Shift to run, F to fly; V again to orbit">Walk</button>
@@ -112,6 +131,7 @@ body.shot .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1
       <button id="grid" type="button" aria-pressed="false" hidden title="The variants the exports and plans really use, most used first">Variations</button>
       <button id="compare" type="button" aria-pressed="false" hidden title="The stand-in and the model side by side">Compare</button>
       <button id="alone" type="button" aria-pressed="false" hidden title="The model alone, at full detail">Model</button>
+      <button id="proposal" type="button" aria-pressed="false" hidden title="The current asset and its proposal side by side; studio props proposals lists them, accept and drop settle one">Proposal</button>
       <button id="fullLook" type="button" aria-pressed="false" title="Draw it as the scene page does in the full profile, every effect on (reloads the page)">Full look</button>
     </div>
     <div id="facts" class="card"></div>
@@ -123,10 +143,21 @@ body.shot .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1
     <h1>Props <small id="count"></small></h1>
     <input id="search" type="search" placeholder="Search by name, id, family or tag (/ to focus)" autocomplete="off">
     <div class="filters"><select id="review" title="Show only the props in this review state of the props pass"></select><select id="batch" title="Show only the props of one batch of the props pass"></select></div>
+    <div id="chips" title="Show only the assets with this family or tag; studio props list --tag does the same"></div>
     <button id="pictures" type="button" hidden title="Shoots a small picture of each asset that has none or has changed; studio prop-pictures does the same">Make missing pictures</button>
     <ul id="list"></ul>
     <section id="selected">
       <label class="field" id="variantField" hidden>Variant<select id="variant"></select></label>
+      <div class="field" id="seedField" hidden><span>Seed</span><div class="seedrow"><input id="seed" type="number" min="1" step="1" title="The seed the builder is given; Variations shows this seed and the eight after it"><button id="reroll" type="button" title="A random seed from 1 to 1,000,000">Reroll</button></div></div>
+      <details id="parts" open hidden><summary title="Swap a part for another asset's part, recolour a part, and save it as a variant record; studio props variant does the same">Parts and variant</summary>
+        <ol id="partList"></ol>
+        <div class="seedrow"><input id="variantId" placeholder="New id, such as CHAIR_BENTWOOD_RED" autocomplete="off"><button id="variantSave" type="button">Save variant</button></div>
+      </details>
+      <details id="comments" open><summary title="Comments about this asset, kept in the inbox with the seed and the camera; studio inbox about <id> lists them">Comments</summary>
+        <textarea id="commentText" rows="2" placeholder="What to change, seen from this view"></textarea>
+        <div class="seedrow"><select id="commentAbout" hidden><option value="current">About the current asset</option><option value="proposal">About the proposal</option><option value="both">About both</option></select><button id="commentSend" type="button">Send</button></div>
+        <ol id="commentList"></ol>
+      </details>
       <details id="regions" open hidden><summary title="Each part of the model and the shared material it is drawn with; click a part on the model to change it">Materials</summary><ol id="regionList"></ol></details>
     </section>
   </aside>

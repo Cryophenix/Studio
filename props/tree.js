@@ -27,7 +27,7 @@ export function ancestorsOf(family) {
 }
 
 export function assetTags(asset, listed, hasModel) {
-  const tags = [hasModel ? 'model' : listed ? (listed.status === 'wanted' ? 'wanted' : 'stand-in') : 'code'];
+  const tags = [asset.code ? 'code' : hasModel ? 'model' : listed?.status === 'wanted' ? 'wanted' : 'stand-in', ...(asset.tags ?? [])];
   for (const look of listed?.looks ?? []) if (!tags.includes(look)) tags.push(look);
   if (listed?.concept) tags.push('concept');
   if (listed) tags.push(reviewWords(listed.review));

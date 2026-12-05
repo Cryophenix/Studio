@@ -11,7 +11,7 @@ const row = (name, value) => `  ${name.padEnd(WIDTH)}${value}`;
 
 function markText(mark) {
   if (!mark) return 'nothing under it';
-  if (mark.at) return `${mark.object ? `${mark.object}${mark.copy === undefined ? '' : ` (copy ${mark.copy})`}, ` : ''}plan ${mark.at.join(',')} at height ${mark.height}, ${mark.away} m away`;
+  if (mark.at) return `${mark.object ? `${mark.object}${mark.copy === undefined ? '' : ` (copy ${mark.copy}${mark.node ? `, ${mark.node}` : ''})`}, ` : ''}plan ${mark.at.join(',')} at height ${mark.height}, ${mark.away} m away`;
   if ('part' in mark) return `${mark.object ? `${mark.object} ` : ''}part ${mark.part} (${mark.material})`;
   return JSON.stringify(mark);
 }

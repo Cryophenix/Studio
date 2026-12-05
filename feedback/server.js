@@ -1,8 +1,9 @@
 import { sep } from 'node:path';
-import { addNote } from './entries.mjs';
+import { addNote, notesAbout } from './entries.mjs';
 import { PROJECT, studioUrl } from '../config.mjs';
 
 const ROUTE = '/api/inbox';
+const ABOUT = '/about';
 const MOST = 16 * 1024 * 1024;
 const TOOL = `/${studioUrl(PROJECT)}feedback/note.js`;
 
@@ -14,7 +15,9 @@ function reply(res, status, body) {
 }
 
 function take(req, res) {
-  if (req.method !== 'POST') return reply(res, 405, { error: `POST ${ROUTE} with { "text", "picture", ...what the page knows }` });
+  const url = new URL(req.url, 'http://localhost');
+  if (req.method === 'GET' && url.pathname === ABOUT) return reply(res, 200, { notes: notesAbout(url.searchParams.get('asset') ?? '').map(({ picture: _picture, ...note }) => note) });
+  if (req.method !== 'POST') return reply(res, 405, { error: `POST ${ROUTE} with { "text", "picture", ...what the page knows }, or GET ${ROUTE}${ABOUT}?asset=<id>` });
   const chunks = [];
   let size = 0;
   req.on('data', (chunk) => {

@@ -113,7 +113,7 @@ function load({ args, props: listProps }) {
     for (const place of places) {
       const own = place.children.filter(isProp);
       console.log(`  ${place.path}  (${place.kind}, ${nameOf(place)})  ${own.length} props`);
-      if (listProps) for (const prop of own) console.log(`    ${prop.id}  ${prop.written.asset} at ${prop.written.at.join(', ')} level ${levelOf(prop)}${prop.written.turn ? ` turn ${prop.written.turn}` : ''}`);
+      if (listProps) for (const prop of own) console.log(`    ${prop.id}  ${prop.written.asset} at ${prop.written.at.join(', ')} level ${levelOf(prop) ?? 0}${prop.written.turn ? ` turn ${prop.written.turn}` : ''}`);
     }
     console.log(`  assets: ${assets.map((id) => `${id} ${kb(assetBytes(id))}`).join(', ') || 'none'}`);
     if (scene.problems.length) console.log(`  problems: ${scene.problems.join('; ')}`);

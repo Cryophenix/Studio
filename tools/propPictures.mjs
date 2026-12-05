@@ -6,6 +6,7 @@ import { GAP, shoot } from './shoot.mjs';
 import { buildCatalogue } from '../catalogue/index.js';
 import { sceneNodesOnDisk } from '../scene/disk.mjs';
 import { catalogueAt } from '../catalogue/files.mjs';
+import { CODE_KINDS } from '../catalogue/source.mjs';
 import { pictureKey, picturesListing, savePictures } from '../props/pictures.mjs';
 
 const PAGE = `${studioUrl(PROJECT)}props/`;
@@ -26,7 +27,7 @@ const PROP_PICTURES = {
 };
 
 function pageIds() {
-  return buildCatalogue(sceneNodesOnDisk(), catalogueAt(PROJECT.content)).map((asset) => asset.id);
+  return buildCatalogue(sceneNodesOnDisk(), catalogueAt(PROJECT.content), { kinds: CODE_KINDS }).map((asset) => asset.id);
 }
 
 function wanted(options) {

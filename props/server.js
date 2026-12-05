@@ -2,12 +2,13 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, openSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { PROJECT, STUDIO } from '../config.mjs';
-import { answerProps, reply } from './routes.mjs';
+import { PROPOSALS, answerProps, reply } from './routes.mjs';
 import { picturesManifest } from './pictures.mjs';
 
 const ASSETS = join(PROJECT.content, 'assets');
 const CATALOGUE = join(PROJECT.content, 'catalogue');
 const REGIONS = join(PROJECT.content, 'regions');
+const OFFERED = join(PROJECT.content, PROPOSALS);
 const PICTURES = PROJECT.pictures;
 const PICTURES_LOG = join(PROJECT.shots, 'prop-pictures.log');
 const ROUTE = '/api/props/';
@@ -50,12 +51,12 @@ export const propsDesk = () => ({
       answerProps(req, res, req.url.slice(at + ROUTE.length - 1), { paths: PROJECT, more, listed });
     });
     for (const dir of [ASSETS, CATALOGUE, PICTURES, REGIONS]) mkdirSync(dir, { recursive: true });
-    server.watcher.add([ASSETS, CATALOGUE, PICTURES, REGIONS]);
+    server.watcher.add([ASSETS, CATALOGUE, PICTURES, REGIONS, OFFERED]);
     const catalogueChanged = settled(server, CHANGED_EVENT), picturesChanged = settled(server, PICTURES_EVENT);
     const changed = (file) => {
       const path = resolve(file);
       if (path === resolve(picturesManifest(PROJECT))) return picturesChanged();
-      if (((path.startsWith(CATALOGUE + sep) || path.startsWith(REGIONS + sep)) && path.endsWith('.json')) || (path.startsWith(ASSETS + sep) && path.toLowerCase().endsWith('.glb'))) catalogueChanged();
+      if (((path.startsWith(CATALOGUE + sep) || path.startsWith(REGIONS + sep)) && path.endsWith('.json')) || ((path.startsWith(ASSETS + sep) || path.startsWith(OFFERED + sep)) && path.toLowerCase().endsWith('.glb'))) catalogueChanged();
     };
     for (const event of ['add', 'change', 'unlink']) server.watcher.on(event, changed);
   },

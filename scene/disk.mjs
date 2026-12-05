@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT } from '../config.mjs';
 import { assetAt } from '../catalogue/files.mjs';
+import { codeKindOf } from '../catalogue/source.mjs';
 import { checkScene, cleanPath, everything, isProp, isolationOf, nodeAt, openScene, placedProp, readSync, sceneIdOf, subtree } from './nodes.js';
 
 export const SCENES = join(PROJECT.content, 'scenes');
@@ -65,6 +66,7 @@ function compact(value, indent) {
 export const sceneText = (json) => `${compact(json, '')}\n`;
 
 export const assetSizeOf = (content = PROJECT.content) => (id) => {
+  if (codeKindOf(id)) return null;
   const asset = assetAt(content, id);
   return asset ? asset.box : undefined;
 };

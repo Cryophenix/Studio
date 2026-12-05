@@ -121,7 +121,7 @@ async function delivered(id, given, version) {
         pieces.push(veinedPiece(material));
       }
     }
-    parts.push({ geometry: object.geometry, levels: [object.geometry], material: object.material, matrix: object.matrixWorld.clone() });
+    parts.push({ geometry: object.geometry, levels: [object.geometry], material: object.material, matrix: object.matrixWorld.clone(), name: object.name });
   });
   await Promise.all(pieces);
   for (const texture of textures) shrink(texture);
@@ -144,12 +144,48 @@ async function lighter(id, given, entry) {
       describeSurface(material, modelFacts(asset));
       await veinedPiece(material);
     }
-    return { geometry: object.geometry, levels: [object.geometry, ...more.map((mesh) => mesh.geometry)], material: object.material, matrix: object.matrixWorld.clone() };
+    return { geometry: object.geometry, levels: [object.geometry, ...more.map((mesh) => mesh.geometry)], material: object.material, matrix: object.matrixWorld.clone(), name: object.name };
   }));
   return new Model(id, asset, [...parts, ...(await grownParts(asset))], { errors: entry.errors, cards: entry.cards });
 }
 
-async function fresh(id, { from, asset, version }) {
+export const partNames = (part) => [...[part.material].flat().map((material) => material.name), part.name].filter(Boolean).map((name) => name.toLowerCase());
+const named = (part, name) => partNames(part).includes(name.toLowerCase());
+
+function recoloured(material, colour) {
+  const copy = material.clone();
+  copy.color?.set(colour);
+  copy.userData = { ...material.userData };
+  return copy;
+}
+
+async function variantModel(id, asset) {
+  const { of, swap = {}, colour = {} } = asset.variant;
+  const base = await loadModel(of, { from: 'delivered' });
+  if (!base) throw new Error(`its variant is of ${of}, which does not load`);
+  const parts = [];
+  for (const part of base.parts) {
+    const swapped = Object.entries(swap).find(([name]) => named(part, name));
+    if (!swapped) {
+      parts.push(part);
+      continue;
+    }
+    const [other, otherPart] = swapped[1].split('/');
+    const donor = await loadModel(other, { from: 'delivered' });
+    const given = donor?.parts.filter((one) => named(one, otherPart ?? '')) ?? [];
+    if (!given.length) throw new Error(`swap ${swapped[0]}: ${swapped[1]} names no part (${other} has ${donor?.parts.flatMap(partNames).join(', ') ?? 'no model'})`);
+    parts.push(...given);
+  }
+  const tinted = parts.map((part) => {
+    const wanted = Object.entries(colour).find(([name]) => named(part, name));
+    return wanted ? { ...part, material: Array.isArray(part.material) ? part.material.map((one) => recoloured(one, wanted[1])) : recoloured(part.material, wanted[1]) } : part;
+  });
+  return new Model(id, asset, tinted);
+}
+
+async function fresh(id, { from, asset: given, version }) {
+  const asset = await assetOf(id, given);
+  if (asset?.variant) return variantModel(id, asset);
   const entry = from === 'delivered' ? null : (await lighterVersions)[id];
   if (from === 'levels') return entry ? lighter(id, asset, entry) : null;
   if (!entry) return delivered(id, asset, version);

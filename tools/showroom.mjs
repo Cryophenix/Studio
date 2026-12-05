@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeAtomic } from './atomic.mjs';
 import { PROJECT, inProject } from '../config.mjs';
@@ -60,7 +61,11 @@ export function showroom(catalogue) {
 }
 
 readCommand({ name: 'showroom', usage: 'usage: studio showroom\n  lays every modelled prop of the catalogue out by family into <content>/scenes/showroom.json, one area node per family' });
-const scene = showroom(catalogueAt(PROJECT.content));
 const file = join(PROJECT.content, 'scenes', `${ID}.json`);
+const before = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).nodes ?? [] : [];
+const pathOfNode = (node) => pathOf(node.parent, node.id);
+const kept = new Map(before.map((node) => [pathOfNode(node), node]));
+const laid = showroom(catalogueAt(PROJECT.content));
+const scene = { ...laid, nodes: laid.nodes.map((node) => ({ ...kept.get(pathOfNode(node)), ...node })) };
 writeAtomic(file, sceneText(scene));
 console.log(`showroom: ${scene.nodes.filter((node) => node.kind === PROP).length} props in ${scene.nodes.filter((node) => node.kind === 'area').length} areas -> ${inProject(PROJECT, file)}`);

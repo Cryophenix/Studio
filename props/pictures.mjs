@@ -21,7 +21,10 @@ function readManifest(paths) {
 export function pictureKey(paths, id) {
   const hash = createHash('sha1');
   const note = assetFile(paths.content, id);
-  hash.update(existsSync(note) ? readFileSync(note) : 'no catalogue file');
+  const record = existsSync(note) ? readFileSync(note, 'utf8') : null;
+  hash.update(record ?? 'no catalogue file');
+  const fromSource = record === null || /"status"\s*:\s*"code"/.test(record);
+  if (fromSource && paths.props && existsSync(paths.props)) hash.update(`|source ${Math.round(statSync(paths.props).mtimeMs)}`);
   const composed = join(paths.content, 'composed', `${id}.json`);
   if (existsSync(composed)) hash.update(readFileSync(composed));
   const model = join(paths.content, 'assets', `${id}.glb`);

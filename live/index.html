@@ -60,7 +60,21 @@ body{margin:0;background:#c7defa;color:var(--ink);font:15px/1.5 "IBM Plex Sans",
 #cameralist.closed{width:auto;border:0;background:none}
 #cameralist.closed>:not(.reopen){display:none}
 #cameralist.closed .reopen{display:flex;align-items:center;min-height:34px;padding:0 12px;background:var(--chip);border-color:var(--line);border-radius:8px}
-body.shot .bar,body.shot #camera,body.shot #cameralist,body.shot #status,body.shot #fx,body.shot #guard{display:none!important}
+.bar #copyLook{margin-left:auto}
+.bar #copyLook+#effects{margin-left:0}
+#fx .meters{padding-bottom:6px}
+#fx .meter{display:flex;gap:8px;align-items:center}
+#fx .meter output{margin-left:auto;color:var(--soft);font-variant-numeric:tabular-nums}
+#inspector{position:absolute;left:12px;bottom:12px;width:min(380px,calc(100% - 24px));max-height:50vh;overflow:auto;background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}
+#inspector[hidden]{display:none}
+#inspector h2{margin:4px 0;font:400 17px/1.2 Marcellus,serif}
+#inspector h3{margin:8px 0 2px;font:600 12px/1.2 "IBM Plex Sans",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--soft)}
+#inspector dl{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;margin:0}
+#inspector dt,#inspector .soft{color:var(--soft)}
+#inspector dd{margin:0;font-variant-numeric:tabular-nums}
+#inspector ul{margin:0;padding-left:16px}
+#inspector a{color:var(--blue)}
+body.shot .bar,body.shot #camera,body.shot #cameralist,body.shot #status,body.shot #fx,body.shot #guard,body.shot #inspector{display:none!important}
 </style>
 <script>if (new URLSearchParams(location.search).has('perf')) performance.setResourceTimingBufferSize(100000);</script>
 </head>
@@ -70,13 +84,15 @@ body.shot .bar,body.shot #camera,body.shot #cameralist,body.shot #status,body.sh
   <div class="bar">
     <a href="../">Studio</a>
     <span id="where"></span>
-    <button id="effects" type="button" aria-pressed="false">Effects</button>
+    <button id="copyLook" type="button" title="Copies the look command that shoots this view; the address always holds where you stand">Copy look</button>
+    <button id="effects" type="button" aria-pressed="false" title="Meters and effects (M): frame time, graphics card time, draws, triangles, GL calls, then the profile and every effect">Effects</button>
     <button id="cameras" type="button" aria-pressed="false" title="Named cameras (C): left and right on the same level, up into an area, down back out, L the panel (map and list, number keys to jump, Enter goes in), [ and ] change the profile; walking or turning leaves them">Cameras</button>
     <button id="walk" type="button" aria-pressed="false" title="Walk (V): W A S D, Shift to run, F to fly; V again orbits">Walk</button>
   </div>
   <div id="camera" role="status" hidden></div>
   <nav id="cameralist" aria-label="Cameras" hidden></nav>
   <aside id="fx" hidden></aside>
+  <aside id="inspector" hidden></aside>
   <div id="status" role="status"></div>
   <div id="guard" role="alert" hidden><span></span><button type="button" aria-label="Close">&times;</button></div>
 </div>
