@@ -80,7 +80,7 @@ Python 3 with numpy, scipy and pillow (`pip install numpy scipy pillow`); `STUDI
 - `studio pbr build <name> [--joints courses|darker|flat] [--strength <k>] [--rough <r>] [--size <px>] [--tile <m>]`: `<name>_normal.png` and `<name>_orm.png` derived from `<name>.png`, and both named in `<name>.json`.
 - `studio pbr set <name> <downloaded folder> [--contrast <k>] [--saturation <k>] [--level x,y] [--relief <k>] [--flip] [--size <px>] [--tile <m>]`: a Poly Haven (`*_diff`, `*_nor_gl`, `*_arm`) or ambientCG (`*_Color`, `*_NormalGL`, `*_Roughness`, `*_AmbientOcclusion`) set made into the material, tinted to the mean colour of the `<name>.png` already there, the set kept in `source/<name>/`.
 - `studio pbr tint <name> (--colour <#rrggbb> | --like <picture>) [--from <picture>] [--contrast <k>] [--saturation <k>]`: the colour picture moved to another mean colour, its pattern kept.
-- `studio pbr audit [--most <px>] [--json]`: maps missing or not named, sizes, files no json names, painted light; exit 1 on a problem.
+- `studio pbr audit [--most <px>] [--json]`: maps missing or not named, sizes (a relief may differ from the other maps), files no json names, painted light; exit 1 on a problem.
 - A material is `<name>.png` (colour, sRGB), `<name>_normal.png` (OpenGL: green up), `<name>_orm.png` (red occlusion, green roughness, blue 0) and `<name>.json` (`tile` in metres, `normal`, `orm`, `metal: true` for metals, `source`: how the maps were made, enough to make them again).
 
 ## Sounds
