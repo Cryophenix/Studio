@@ -1,4 +1,6 @@
-const escaped = (text) => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+import { assetIdOf } from '../catalogue/piece.js';
+
+const escaped =(text) => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
 const patternOf = (glob) => new RegExp(`^${glob.split('*').map(escaped).join('.*')}$`);
 
 export const matches = (id, globs) => [globs ?? []].flat().some((glob) => patternOf(glob).test(id));
@@ -12,8 +14,25 @@ function merged(base, extra) {
   return out;
 }
 
-export function rulesFor(settings, id) {
-  return (settings.overrides ?? []).filter((override) => matches(id, override.ids)).reduce(
+const OVERRIDE_KEYS = ['ids', 'families', 'onScreen', 'make'];
+
+export function lodProblems(file, project) {
+  if (!isPlain(project) || Object.keys(project).some((key) => key !== 'overrides') || !Array.isArray(project.overrides)) return [`${file}: expected { "overrides": [{ "ids"?, "families"?, "onScreen"?, "make"? }] }`];
+  return project.overrides.flatMap((override, n) => {
+    if (!isPlain(override)) return [`${file}: overrides[${n}] is not an object`];
+    const unknown = Object.keys(override).filter((key) => !OVERRIDE_KEYS.includes(key));
+    return [
+      ...(unknown.length ? [`${file}: overrides[${n}] has unknown keys ${unknown.join(', ')} (known: ${OVERRIDE_KEYS.join(', ')})`] : []),
+      ...(override.ids === undefined && override.families === undefined ? [`${file}: overrides[${n}] names no ids nor families`] : []),
+    ];
+  });
+}
+
+export const withProjectRules = (settings, project) => (project ? { ...settings, overrides: [...(settings.overrides ?? []), ...project.overrides] } : settings);
+
+export function rulesFor(settings, id, family = null) {
+  const asset = assetIdOf(id);
+  return (settings.overrides ?? []).filter((override) => matches(asset, override.ids) || (family && matches(family, override.families))).reduce(
     (rules, override) => merged(rules, { onScreen: override.onScreen, make: override.make }),
     { onScreen: settings.onScreen, make: settings.make },
   );

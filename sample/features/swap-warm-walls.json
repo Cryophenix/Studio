@@ -1,0 +1,11 @@
+{
+  "id": "swap-warm-walls",
+  "label": "Yard walls: warm sandstone in place of the grey stone",
+  "family": "surface",
+  "group": "stone",
+  "live": false,
+  "order": 10,
+  "needs": ["textures"],
+  "swap": { "wall-stone": { "to": "stone_warm", "tile": 1.2 } },
+  "cost": "not measured yet"
+}

@@ -7,7 +7,7 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
 const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], tripo: {}, bench: {}, posing: {}, shots: {} };
-const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'props'];
+const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'props', 'effects', 'features', 'profiles', 'makers'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
 const POSING_KEYS = ['sam', 'python', 'lock', 'threads', 'moves', 'tools'];
@@ -83,6 +83,10 @@ export async function projectPaths(root = projectRoot()) {
     posingTools: config.posing.tools ? at(config.posing.tools) : null,
     terrain: config.terrain ? at(config.terrain) : null,
     props: config.props ? at(config.props) : null,
+    effects: config.effects ? at(config.effects) : null,
+    features: config.features ? at(config.features) : null,
+    profiles: config.profiles ? at(config.profiles) : null,
+    makers: config.makers ? at(config.makers) : null,
     desks: config.desks.map(at),
     pageFolders: Object.fromEntries(Object.entries(config.pages).filter(([, page]) => page.folder).map(([name, page]) => [name, at(page.folder)])),
     main,
@@ -126,6 +130,10 @@ export async function configProblems(root = projectRoot()) {
     ['wiki', written.wiki],
     ['terrain', written.terrain],
     ['props', written.props],
+    ['effects', written.effects],
+    ['features', written.features],
+    ['profiles', written.profiles],
+    ['makers', written.makers],
     ['bench.folder', written.bench?.folder],
     ['posing.moves', written.posing?.moves],
     ['posing.tools', written.posing?.tools],
@@ -133,10 +141,11 @@ export async function configProblems(root = projectRoot()) {
     ...(written.desks ?? []).map((desk, n) => [`desks[${n}]`, desk]),
   ];
   for (const [name, path] of named) if (path !== undefined && !existsSync(resolve(root, path))) problems.push(`${FILE}: ${name} names ${path}, which does not exist`);
+  if (root === PROJECT.root) problems.push(...(await import('./render/features.js')).NOTE_PROBLEMS, ...(await import('./bake/geometry.mjs')).geometryTable().problems, ...(await import('./render/slots.js')).slotProblems());
   return problems;
 }
 
-const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, moves: paths.moves });
+const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, moves: paths.moves, effects: paths.effects, features: paths.features, profiles: paths.profiles });
 
 function filesOf(paths, pattern) {
   const patterns = pattern === '{clips}' ? paths.clips : [pattern];
@@ -280,6 +289,6 @@ export async function projectPlugins(paths = PROJECT) {
 }
 
 export function projectFolders(paths = PROJECT) {
-  const folders = [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, paths.props, ...paths.desks].filter(Boolean).map((file) => dirname(file))])];
+  const folders = [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, paths.props, ...paths.desks].filter(Boolean).map((file) => dirname(file)), ...[paths.effects, paths.makers].filter(Boolean)])];
   return folders.filter((folder) => !folders.some((other) => other !== folder && withinFolder(other, folder)));
 }

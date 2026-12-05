@@ -6,8 +6,14 @@ A lab is an isolated folder where one agent works on one look alone (frost, ligh
 - `studio lab list` lists the labs, their effects and their kept parameter sets.
 - The page `/studio/lab/?lab=<name>` (hash `fx=<id>`, `b=<id or set>`, `split`): the lab's small scene (`scene.js` here, or the lab's own `scene.glb`), drawn by the Studio's own view, light and effect chains; one effect of the lab on, with a slider per parameter of its json; A/B: the current values against a kept set, the json's values or another effect of the lab, shown side by side as two still pictures (`split`) or one after the other (B held down); Keep saves the values as a named set in `sets/<effect>.json`, Make default writes them into the effect's json as each parameter's `value`.
 - `scaffold.mjs`: the folder made by `lab new`, the list. `page.js`, `scene.js`: the page. `server.js`: its desk (`POST /api/lab/keep {lab, effect, name, values}`, `POST /api/lab/default {lab, effect, values}`).
-- A lab's effects are adopted by the page's feature registry at load (`adoptEffect` in `render/registry.js`), so they run through the same chains as `scene/fx/`; an id the Studio already has is refused.
-- Porting a lab's result is copying `effects/<id>.js`, `<id>.json` and `<id>/` into `scene/fx/` and taking `trial` off once chosen.
+- A lab's effects are adopted by the page's feature registry at load (`adoptEffect` in `render/registry.js`), so they run through the same chains as `scene/fx/`; an id the registry already has (the Studio's or the project's) is refused.
+- Porting a lab's result is copying `effects/<id>.js`, `<id>.json` and `<id>/` into `scene/fx/` (a Studio effect) or into the project's `effects` folder (`studio.config.mjs`), and taking `trial` off once chosen.
+
+## Project effects
+
+- A project's `effects` folder holds effects in this contract, its `features` folder feature notes and its `profiles` folder profiles; `render/features.js` joins them to the Studio's, so every page (scene, props, lab), the shot path, `look --fx`, `perf --profile` and `studio fx list` know them.
+- One with the id of a Studio effect or feature, or the name of a Studio profile, is refused (a problem in `fx list` and `verify`) unless its json says `"override": true`; then it is drawn in place of the Studio's. An `override` with nothing to replace is a problem too.
+- `verify` checks each project note: the id is the file name, family, group, label, params shaped as below, plugs, and the `.js` beside an effect; its imports resolve.
 - The agent brief for a lab is the `lab` skill (`claude/skills/lab/SKILL.md`).
 
 ## The effects contract
@@ -25,7 +31,7 @@ The one contract of every effect, in `scene/fx/` and in a lab's `effects/`.
 - `params`: `{ "<name>": { "value", "min", "max", "step", "unit", "label" } }`, or `{ "type": "colour", "value": "#rrggbb", "label" }`.
 - `input`: what it reads from the geometry or the scene, in words; `appliesTo`: which materials, in words; `applies` (optional): a regular expression of the material names it acts on.
 - `cost`: measured, alone, with the machine and the size of the picture; never guessed.
-- Optional: `needs` (feature ids it needs on), `plugs` (`{ "<step>": "<what>" }`, the frame steps it adds to beyond its family's own), `depth: true` (a frame effect that reads depth), `trial: true` (wired, not yet chosen: off, left out of `all` and groups unless named).
+- Optional: `override: true` (a project effect drawn in place of the Studio's of the same id), `needs` (feature ids it needs on), `plugs` (`{ "<step>": "<what>" }`, the frame steps it adds to beyond its family's own), `depth: true` (a frame effect that reads depth), `trial: true` (wired, not yet chosen: off, left out of `all` and groups unless named).
 
 ### surface
 
@@ -34,6 +40,7 @@ The one contract of every effect, in `scene/fx/` and in a lab's `effects/`.
 - `patch` only inserts code after a chunk include (`insertAfter` of `render/kit.js`) among `common`, `begin_vertex`, `worldpos_vertex`, `color_fragment`, `roughnessmap_fragment`, `normal_fragment_maps`, `emissivemap_fragment`, `aomap_fragment`, `lights_fragment_end`, `opaque_fragment`; never replaces one.
 - Every name it adds starts with `fx_<id>_` (an id's dashes as `_`); uniforms are made from the parameters by name, so a slider changes a uniform without a recompile.
 - `uses`: the shared preludes it reads (`world` gives `fxWorld`, `worldNormal` `fxWorldNormal`, `worldWidth`, `faceNormal`, `shadedNormal`, `valueNoise`, `gradientNoise`, `hash3`).
+- `slots` in its json (optional): the surface slots (`render/README.md`) it acts on alone; the fact `slot` names a material's slot.
 - `key` returns every parameter compiled in and every fact its code reads; `options` holds the host's facts of the material and `show`: with `show` it paints its own mask.
 - It works without texture coordinates; anything it needs from the geometry is named in `input`.
 
@@ -47,7 +54,12 @@ The one contract of every effect, in `scene/fx/` and in a lab's `effects/`.
 
 ### geometry
 
-`export default { build(input, params, seed) }` returning `[{ name, material, positions, normals, indices, uvs? }]`: a pure function, deterministic, no DOM, no renderer, run by the bake on the layers the input names; triangles counter-clockwise from outside, single-sided.
+`export default { build({ meshes, up, seed, name }, params) }` returning `[{ name, material: { colour, roughness, metalness }, positions, normals, indices }]`: a pure function, deterministic, no DOM, no renderer, run in Node by the bake; triangles counter-clockwise from outside, single-sided.
+
+- `meshes`: the baked meshes it acts on, `[{ positions, normals, indices, material }]` (`material` the material's name), the finest level of a model in its own metres, or a place's props merged in world placement (plan x, level, y as x, y, z); `up` is `[0, 1, 0]`; `seed` comes from the asset id or node path; `name` is that id or path.
+- Anything it needs beyond the meshes (ledges, eaves, wall feet, slabs) it finds in them, with helpers in its own `<id>/` folder; it reads no other data.
+- Where it runs is the project's choice, never the effect's: `<content>/geometry.json`, `{ "<id>": { "assets"?: [globs], "families"?: [globs], "places"?: [node path globs] } }`. `bake` writes `fx.<id>.<asset>.glb` beside the model in `<out>/baked/` and lists it under the model's `effects` in `models.json`; `bake <node path>` writes `<path>.<id>.glb` beside the place's GLB and names it in the tree file's `effects`. The page adds the model's geometry, placed like the model, when the effect is on, and fetches it only then.
+- Its params are read at bake time: a change rebakes, and the sliders of a page do not move it.
 
 ### Rules
 
@@ -61,4 +73,4 @@ The labs' `CONTRACT.md` was this contract's first version; the Studio's wins and
 - frame: a lab effect drew its own pass (`render(renderer, input, output)`); the Studio joins every frame effect into one pass (`glsl: { head, body }`, `prepare` for its own passes).
 - light: `attach` also gets `frame` (to plug into steps of the frame) and `invalidate`; an optional `load`.
 - json: `group` is required, `trial`, `plugs`, `depth`, `applies`, `appliesTo` are the Studio's; a lab's `materials` became `appliesTo`.
-- geometry: the same `build`; the Studio has no geometry effect of its own today, and the page of a lab runs only surface, light and frame effects.
+- geometry: a lab's `build(input, params, seed)` read lines a project bake found (ledges, eaves); the Studio's gets the baked meshes and finds them itself; the page of a lab runs only surface, light and frame effects.

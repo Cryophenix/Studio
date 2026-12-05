@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { PROJECT } from '../config.mjs';
 import { assetAt } from '../catalogue/files.mjs';
 import { codeKindOf } from '../catalogue/source.mjs';
+import { assetIdOf, isPiece } from '../catalogue/piece.js';
 import { checkScene, cleanPath, everything, isProp, isolationOf, nodeAt, openScene, placedProp, readSync, sceneIdOf, subtree } from './nodes.js';
 
 export const SCENES = join(PROJECT.content, 'scenes');
@@ -67,7 +68,8 @@ export const sceneText = (json) => `${compact(json, '')}\n`;
 
 export const assetSizeOf = (content = PROJECT.content) => (id) => {
   if (codeKindOf(id)) return null;
-  const asset = assetAt(content, id);
+  const asset = assetAt(content, assetIdOf(id));
+  if (isPiece(id) && asset?.status !== 'made') return undefined;
   return asset ? asset.box : undefined;
 };
 

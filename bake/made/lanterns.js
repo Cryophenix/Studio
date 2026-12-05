@@ -1,12 +1,9 @@
 import { pierLantern } from './lantern.js';
 
-const PIER = 'LANTERN_PIER_GILT';
 const REGIONS = { gilt: 'gilt', iron: 'iron', blue: 'lapis', wax: 'wax', flame: 'flame', glass: 'glass' };
 const ERRORS = [0.006, 0.02];
 const GATE_FROM = 0.9;
 
-const isLamp = (asset) => asset === PIER;
-export const makes = isLamp;
 const partsOf = (id) => id.split('~');
 
 const built = new Map();

@@ -9,6 +9,7 @@ import { flag, readCommand } from './cli.mjs';
 const posix = (path) => path.split(sep).join('/');
 import { brokenImports } from './imports.mjs';
 import { checkScenes } from '../scene/disk.mjs';
+import { shaderPatchStep } from './shaderPatches.mjs';
 
 const VERIFY = {
   name: 'verify',
@@ -37,12 +38,14 @@ const changes = since === undefined ? null : (() => {
 })();
 const contentOf = (folder) => posix(relative(PROJECT.root, join(PROJECT.content, folder)));
 const studioPart = (folder) => posix(relative(PROJECT.root, join(STUDIO, folder)));
+const projectParts = (folders) => folders.filter(Boolean).map((folder) => `${posix(relative(PROJECT.root, folder))}/`);
 const INPUTS = {
-  config: ['studio.config.mjs', studioPart('config.mjs')],
+  config: ['studio.config.mjs', studioPart('config.mjs'), studioPart('render/'), studioPart('scene/fx/'), contentOf('slots.json'), contentOf('geometry.json'), ...projectParts([PROJECT.effects, PROJECT.features, PROJECT.profiles])],
+  shaders: [studioPart('scene/'), studioPart('render/'), studioPart('models/'), ...projectParts([PROJECT.effects])],
   claude: ['.claude/', studioPart('claude/')],
   imports: [/\.(m?js|html)$/],
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('scene/')],
-  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/'].map(contentOf), studioPart('bake/'), studioPart('export/')],
+  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json'].map(contentOf), studioPart('bake/'), studioPart('export/'), studioPart('banners/'), studioPart('scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects])],
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const tail = (text) => text.trim().split('\n').slice(-TAIL_LINES).map((line) => `    ${line}`).join('\n');
@@ -101,6 +104,7 @@ await step('config', config);
 if (PROJECT.root !== STUDIO && existsSync(join(PROJECT.root, SYNCED))) await step('claude', claude);
 await step('imports', imports);
 await step('scenes', scenes);
+await step('shaders', shaderPatchStep);
 await step('bake', bake);
 for (const check of PROJECT.config.verify) {
   const command = typeof check === 'string' ? check : check.run;

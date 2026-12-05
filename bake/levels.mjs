@@ -1,16 +1,20 @@
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { PROJECT } from '../config.mjs';
 import { writeAtomic } from '../tools/atomic.mjs';
 import { makeRng } from '../shared/grid.js';
-import { matches, rulesFor } from './lodrules.js';
-import { catalogueAt, regionsListing } from '../catalogue/files.mjs';
+import { lodProblems, matches, rulesFor, withProjectRules } from './lodrules.js';
+import { makerOf } from './makers.mjs';
+import { bakeGeometry, effectsForAsset, geometryFile, isGeometryFile, seedOf, stampOf } from './geometry.mjs';
+import { assetIdOf, isPiece } from '../catalogue/piece.js';
+import { propsOnDisk } from '../scene/disk.mjs';
+import { catalogueAt, modelOf, regionsListing } from '../catalogue/files.mjs';
 import { codeFiles, filesPrint } from './inputs.mjs';
 import { geometryPrint } from '../tools/regions/mesh.mjs';
-import { meshoptPacker, primitiveOf, readable, readGlb, viewBytes, writeGlb } from '../export/glb.mjs';
+import { meshoptPacker, primitiveOf, readable, readGlb, readModel, viewBytes, writeGlb } from '../export/glb.mjs';
 import { drawnColour, drawnGroups, FINISHES, regionLabels, REGION_WORDS } from '../models/regionWords.js';
 import { CODE_KINDS } from '../catalogue/source.mjs';
 
@@ -19,10 +23,10 @@ const SELF = fileURLToPath(import.meta.url);
 const OUT = PROJECT.baked;
 const SETTINGS = join(here, 'lod.json');
 const DESIGN = PROJECT.content;
+const PROJECT_SETTINGS = join(DESIGN, 'lod.json');
 const LISTING = join(OUT, 'models.json');
 const REGIONS_LISTING = join(OUT, 'regions.json');
 const REGIONS = join(DESIGN, 'regions');
-const LFS_POINTER = 'version https://git-lfs';
 const MESHOPT = 'EXT_meshopt_compression';
 const QUANTIZED = 'KHR_mesh_quantization';
 const UNUSED = 0xffffffff;
@@ -337,7 +341,6 @@ function madeAsset(id, { levels, errors, regions, ownLight = false }, make) {
   return { glb: writeGlb(out, pack.chunks), triangles: counts, errors: errors.map((error) => Number(error.toPrecision(3))) };
 }
 
-const MAKERS = ['lanterns.js', 'banners.js'];
 const COMPOSED = join(DESIGN, 'composed');
 const COMPOSE_CODE = resolve(here, '..', 'composed', 'compose.js');
 const SIZE_SLACK = 0.002;
@@ -403,52 +406,94 @@ function composedProp(composed, { id, model: { size: listed } }, settings, befor
   return true;
 }
 
+function placedPieces() {
+  const pieces = new Map();
+  for (const { prop } of propsOnDisk()) {
+    if (typeof prop.asset !== 'string' || !isPiece(prop.asset)) continue;
+    const asset = assetIdOf(prop.asset);
+    pieces.set(asset, new Set([...(pieces.get(asset) ?? []), prop.asset]));
+  }
+  return pieces;
+}
+
 async function madeModels(made, settings, before, force, models, failures, remade) {
-  const makers = await Promise.all(MAKERS.map(async (file) => ({ maker: await import(`./made/${file}`), print: filesPrint(codeFiles(join(here, 'made', file), SELF)) })));
+  const placed = placedPieces();
   for (const asset of made) {
-    const found = makers.find(({ maker }) => maker.makes(asset.id));
-    if (!found) {
-      failures.push(`levels of ${asset.id}: its status is made, but no maker in studio/bake/made makes it`);
-      continue;
-    }
-    const { maker, print } = found, id = maker.defaultPiece(asset.id, asset.size), stamp = `made/${print}/${JSON.stringify(settings.make.bits)}`, kept = before.models?.[id];
-    if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file))) {
-      models[id] = models[asset.id] = kept;
-      continue;
-    }
+    let found;
     try {
-      const { glb, triangles, errors } = madeAsset(id, maker.pieceLevels(id), settings.make);
-      writeAtomic(join(OUT, levelFile(id)), glb);
-      models[id] = models[asset.id] = { file: levelFile(id), piece: id, stamp, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards: false, bytes: glb.length, images: [] };
-      remade.push(`${id} ${triangles.join('/')}`);
+      found = await makerOf(asset.maker);
     } catch (error) {
-      failures.push(`levels of ${id}: ${error.message}`);
+      failures.push(`levels of ${asset.id}: ${error.message}`);
+      continue;
+    }
+    const { file, maker } = found, { make } = rulesFor(settings, asset.id, asset.family), stamp = `made/${filesPrint(codeFiles(file, SELF))}/${JSON.stringify(make.bits)}`;
+    const own = maker.defaultPiece(asset.id, asset.size);
+    for (const id of new Set([own, ...(placed.get(asset.id) ?? [])])) {
+      const kept = before.models?.[id];
+      if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file))) {
+        models[id] = kept;
+        continue;
+      }
+      try {
+        const { glb, triangles, errors } = madeAsset(id, maker.pieceLevels(id), make);
+        writeAtomic(join(OUT, levelFile(id)), glb);
+        models[id] = { file: levelFile(id), piece: id, stamp, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards: false, bytes: glb.length, images: [] };
+        remade.push(`${id} ${triangles.join('/')}`);
+      } catch (error) {
+        failures.push(`levels of ${id}: ${error.message}`);
+      }
+    }
+    if (models[own]) models[asset.id] = models[own];
+  }
+}
+
+const sourceOf = (id) => modelOf(PROJECT, id).file;
+
+async function modelGeometry(models, before, force, failures, remade) {
+  const catalogue = catalogueAt(DESIGN);
+  for (const [id, entry] of Object.entries(models)) {
+    if (entry.piece && entry.piece !== id) continue;
+    const effects = await effectsForAsset(id, catalogue.get(assetIdOf(id))?.family);
+    if (!effects.length) continue;
+    const keptEffects = before.models?.[id]?.effects ?? {};
+    entry.effects = {};
+    let model = null;
+    for (const effect of effects) {
+      const stamp = stampOf(effect, entry.version), kept = keptEffects[effect.f.id];
+      if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file))) {
+        entry.effects[effect.f.id] = kept;
+        continue;
+      }
+      try {
+        model ??= readModel(join(OUT, entry.file));
+        const glb = await bakeGeometry(effect, model, id, seedOf(id));
+        if (!glb) continue;
+        const file = geometryFile(effect.f.id, id);
+        writeAtomic(join(OUT, file), glb);
+        entry.effects[effect.f.id] = { file, stamp };
+        remade.push(`${id} ${effect.f.id}`);
+      } catch (error) {
+        failures.push(`${effect.f.id} on ${id}: ${error.message}`);
+      }
     }
   }
 }
 
-function isModel(file) {
-  if (!existsSync(file)) return false;
-  const head = Buffer.alloc(LFS_POINTER.length), handle = openSync(file, 'r');
-  try {
-    readSync(handle, head, 0, head.length, 0);
-  } finally {
-    closeSync(handle);
-  }
-  return head.toString('utf8') !== LFS_POINTER;
-}
+const settingsPrint = (settings) => createHash('sha1').update(JSON.stringify([settings.make, settings.overrides.map((o) => [o.ids, o.families, o.make])])).update(filesPrint(codeFiles(SELF))).digest('hex').slice(0, 16);
 
-function sourceOf(id) {
-  return [join(DESIGN, 'assets', `${id}.glb`), join(PROJECT.mainContent, 'assets', `${id}.glb`)].find(isModel) ?? null;
+function readSettings() {
+  const studio = JSON.parse(readFileSync(SETTINGS, 'utf8'));
+  if (!existsSync(PROJECT_SETTINGS)) return studio;
+  const shown = `${relative(PROJECT.root, PROJECT_SETTINGS)}`, project = JSON.parse(readFileSync(PROJECT_SETTINGS, 'utf8')), problems = lodProblems(shown, project);
+  if (problems.length) throw new Error(problems.join('; '));
+  return withProjectRules(studio, project);
 }
-
-const settingsPrint = (settings) => createHash('sha1').update(JSON.stringify([settings.make, settings.overrides.map((o) => [o.ids, o.make])])).update(filesPrint(codeFiles(SELF))).digest('hex').slice(0, 16);
 
 export async function bakeLevels(log = console.log, { force = false } = {}) {
   const began = performance.now();
   await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready]);
   mkdirSync(OUT, { recursive: true });
-  const settings = JSON.parse(readFileSync(SETTINGS, 'utf8'));
+  const settings = readSettings();
   const print = settingsPrint(settings);
   const before = existsSync(LISTING) ? JSON.parse(readFileSync(LISTING, 'utf8')) : { models: {} };
   const models = {}, failures = [], remade = [], rigged = [], { composed } = await import(pathToFileURL(COMPOSE_CODE).href);
@@ -469,7 +514,7 @@ export async function bakeLevels(log = console.log, { force = false } = {}) {
       continue;
     }
     try {
-      const { glb, images, triangles, errors, cards } = deriveAsset(id, readFileSync(source), rulesFor(settings, id), asset);
+      const { glb, images, triangles, errors, cards } = deriveAsset(id, readFileSync(source), rulesFor(settings, id, asset.family), asset);
       for (const { data, file } of images) if (!existsSync(join(OUT, file))) writeAtomic(join(OUT, file), data);
       writeAtomic(join(OUT, levelFile(id)), glb);
       models[id] = { file: levelFile(id), stamp, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards, bytes: glb.length, images: [...new Set(images.map((i) => i.file))] };
@@ -479,14 +524,16 @@ export async function bakeLevels(log = console.log, { force = false } = {}) {
     }
   }
   await madeModels([...catalogueAt(DESIGN)].filter((one) => one.status === 'made' && one.size), settings, before, force, models, failures, remade);
-  const files = new Set([...Object.values(models).flatMap((m) => [m.file, ...m.images])]);
-  for (const name of readdirSync(OUT)) if (/^(model|image)\.[^/]+\.(glb|jpg|png|webp)$/.test(name) && !files.has(name)) rmSync(join(OUT, name), { force: true });
+  const grown = [];
+  await modelGeometry(models, before, force, failures, grown);
+  const files = new Set([...Object.values(models).flatMap((m) => [m.file, ...m.images, ...Object.values(m.effects ?? {}).map((one) => one.file)])]);
+  for (const name of readdirSync(OUT)) if ((/^(model|image)\.[^/]+\.(glb|jpg|png|webp)$/.test(name) || isGeometryFile(name)) && !files.has(name)) rmSync(join(OUT, name), { force: true });
   writeAtomic(LISTING, JSON.stringify({ models }));
   writeAtomic(REGIONS_LISTING, JSON.stringify(regionsListing(DESIGN)));
   const seconds = ((performance.now() - began) / 1000).toFixed(1);
   const asDelivered = `${rigged.length ? `; ${rigged.length} rigged, drawn as delivered (${rigged.join(', ')})` : ''}${CODE_KINDS.length ? `; skipped ${CODE_KINDS.length} built in code by the prop source, drawn as built` : ''}`;
-  log(`levels: ${Object.keys(models).length} models, ${remade.length} remade, ${files.size - Object.keys(models).length} shared images (${seconds} s)${asDelivered}${remade.length ? `\n  ${remade.join(', ')}` : ''}`);
-  return { failures, remade, said: `${remade.length ? `levels: ${remade.length} of ${Object.keys(models).length} models remade` : `levels unchanged (${Object.keys(models).length} models)`}${asDelivered}` };
+  log(`levels: ${Object.keys(models).length} models, ${remade.length} remade, ${files.size - new Set(Object.values(models).map((m) => m.file)).size} shared images (${seconds} s)${asDelivered}${remade.length ? `\n  ${remade.join(', ')}` : ''}${grown.length ? `\n  geometry effects: ${grown.join(', ')}` : ''}`);
+  return { failures, remade: [...remade, ...grown], said: `${remade.length ? `levels: ${remade.length} of ${Object.keys(models).length} models remade` : `levels unchanged (${Object.keys(models).length} models)`}${grown.length ? `, ${grown.length} geometry effects made` : ''}${asDelivered}` };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === SELF) {

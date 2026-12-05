@@ -6,6 +6,7 @@ import { watchLevels } from './levels.js';
 import { drawn } from '../render/switches.js';
 import { ranked } from '../render/frame.js';
 import { REGION_WORDS } from './regionWords.js';
+import { geometryGroups } from '../scene/fxgeometry.js';
 
 const CULLING_CELL = 40;
 const casts = (material) => [material].flat().every((one) => REGION_WORDS[one.userData.region?.material]?.cast !== false);
@@ -41,7 +42,7 @@ export async function modelMeshes(models) {
   const meshes = [];
   await Promise.all(models.map(async ({ id, placements }) => {
     const model = await loadModel(id);
-    if (model) meshes.push(...copiesOf(model, placements));
+    if (model) meshes.push(...copiesOf(model, placements), ...(await geometryGroups(id, placements)));
   }));
   return meshes;
 }

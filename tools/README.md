@@ -135,5 +135,6 @@ Node only, no Blender, no browser (code and formats in `rig/README.md`).
 
 ## Labs
 
+- `studio fx list [--json]` (`fx.mjs`): every feature, effect and profile with whose it is (Studio or project) and its file, then the problems of their notes; exit 1 on a problem.
 - `studio lab new <name> [--topic "<words>"]` (`lab.mjs`, code in `lab/scaffold.mjs`): an isolated look lab in `<content>/labs/<name>/`: `BRIEF.md` with the topic, `CONTRACT.md` (the contract section of `lab/README.md`), `effects/example-tint`, `sets/`, `reference/`, the page's address; refuses a lab already there.
 - `studio lab list [--json]`: every lab with its brief's first line, its effects (id, family, label) and its kept sets, and whether it handed back `NOTES.md`.

@@ -357,6 +357,20 @@ function lit(material, { glow, clear }) {
   }
 }
 
+const slotted = new WeakSet();
+
+export async function slotMaterial(material, name, tile) {
+  if (slotted.has(material)) return;
+  slotted.add(material);
+  const set = await setOf(name);
+  if (!set) return;
+  material.map = null;
+  material.vertexColors = false;
+  material.color.setRGB(set.mean.x, set.mean.y, set.mean.z);
+  textured(material, { ...set, tile: tile ?? set.tile }, 1);
+  material.needsUpdate = true;
+}
+
 const made = new Map();
 
 export function regionMaterial(region) {

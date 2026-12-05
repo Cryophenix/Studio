@@ -179,7 +179,7 @@ def write_open(pages):
     out += ['## The game design', ''] + questions_by_folder(design, pages, 3)
     if count(directions):
         out += ['## Directions, not worked out yet', ''] + questions_by_folder(directions, pages, 3)
-    (WIKI / 'open.md').write_text('\n'.join(out).rstrip() + '\n', encoding='utf-8')
+    (WIKI / 'open.md').write_text('\n'.join(out).rstrip() + '\n', encoding='utf-8', newline='\n')
     return count(design), count(directions)
 
 
@@ -225,7 +225,7 @@ def write_to_make(pages):
             prompt = (entry.get('request') or {}).get('prompt', '')
             out.append(f'- **{name}**: {entry.get("label", "")}. {prompt}')
         out.append('')
-    (WIKI / 'to-make.md').write_text('\n'.join(out).rstrip() + '\n', encoding='utf-8')
+    (WIKI / 'to-make.md').write_text('\n'.join(out).rstrip() + '\n', encoding='utf-8', newline='\n')
     return len(waiting)
 
 
@@ -283,7 +283,7 @@ def write_indexes(pages):
         head = re.split(r'^## Pages\s*$', head, maxsplit=1, flags=re.M)[0].rstrip()
         listed = in_folder(pages, folder)
         rows = tier_rows(listed, pages) if any(p['meta'].get('tier') for p in listed) else plain_rows(listed)
-        index.write_text(head + '\n\n## Pages\n\n' + '\n'.join(rows) + '\n', encoding='utf-8')
+        index.write_text(head + '\n\n## Pages\n\n' + '\n'.join(rows) + '\n', encoding='utf-8', newline='\n')
 
 
 def configure():

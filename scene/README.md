@@ -6,7 +6,7 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - `sunlight.js`, `skymap.js`: the sun and its shadows, the sky picture and sun disc.
 - `materials.js`, `glass.js`, `glassprobes.js`, `panes.js`, `water.js`: the tiling materials, glass, rooms behind panes and water.
 - `baked.js`, `placemesh.js`: the baked layer format and its three.js meshes (the catalogue's stand-ins are drawn through it).
-- `fx/`: the effects; `surfacechain.js`, `framechain.js`, `fxgeometry.js` run their three families.
+- `fx/`: the effects; `surfacechain.js`, `framechain.js`, `fxgeometry.js` run their three families (`fxgeometry.js` adds the geometry `bake` made for each placed model, `bake/geometry.mjs`).
 - `nodes.js`: the one reader of scene files (`scene/2`), their check, node paths and isolation, in the browser and in Node; `disk.mjs` reads them from the content folder in Node; `loader.js` builds a node path's places as three.js groups on a page; `convert.mjs` turns a `scene/1` file into `scene/2` once (`studio scene convert`).
 
 ## Scene files: `scene/2`
@@ -21,10 +21,11 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - `level`: the height of a place's floor, or of a prop's foot; a prop takes the level of its nearest place that sets one; with none set the node loader leaves it unset (a terrain module can tell) and the Studio draws it at 0.
 - `seed`: a whole number given to the prop source when the prop's asset is one of its seeded kinds.
 - `sees`: node paths of the places seen from this one; isolating a node loads them too.
-- `asset`: a prop's catalogue id; its box comes from its catalogue record.
+- `asset`: a prop's catalogue id; its box comes from its catalogue record. `<ID>~<variant>` places a piece of a `made` asset: the bake calls the record's maker with the whole string, and the page draws that piece.
 - `at`: a prop's plan point `[x, y]`.
 - `turn`: a prop's turn in degrees.
-- `scale`: a prop's size factor, one number.
+- `scale`: a prop's size factor, one number, or three along the asset's own `[length, depth, height]` (its catalogue `size` order), applied before the turn.
+- `open`: on a place, the metres of ground beyond its box, inside its parent's box, that its isolation draws: a room that opens to the outside keeps its pad of ground around it when loaded alone.
 - `file`: a place whose subtree lives in a file of its own, named from this file's folder (`yard/store.json`).
 - `note`: one plain line of what the place is.
 - `terrain`, `light`, `paths`: scene-wide, on the root node only.
@@ -35,10 +36,11 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - A sub-file reads like a scene file whose top node has no parent and the pointing node's id; the others name full paths. The pointing node keeps `kind` and should keep `box`, so a map and an isolation know the place without reading the file; a field set in both must agree.
 - A prop node may carry more fields (such as `feature`); they are handed on as they are to the project's terrain module.
 - Isolating a node loads the node, every node under it, and the nodes it `sees` with every node under them; it reads only the sub-files on that way and builds only their props. The root's isolation is the whole scene.
-- A project's terrain module gets `loadDiorama(place, { invalidate })`: the root node's fields, `box` and `path` of the loaded place, and `props`, `glows`, `spots` of the loaded places (each prop with its level resolved, `turn` and `scale` filled).
+- A project's terrain module gets `loadDiorama(place, { invalidate })`: the root node's fields, `box` and `path` of the loaded place, and `props`, `glows`, `spots` of the loaded places (each prop with its level resolved, `turn` filled and `scale` as three numbers); its `box` takes in the `open` ground of the loaded places.
 - `?batch` on the scene page merges, per place, the props of assets placed more than once in the loaded isolation into one mesh per material; those meshes keep no levels of detail, and an asset placed once keeps its levels.
 - A prop whose asset is a kind of the prop source is built by it on the page, one object per prop, and moves when it asks to.
-- `studio bake <path>` writes `<out>/nodes/<path>.glb` per place with props (its own props merged by material, as the asset files deliver their materials; skinned assets are left out and named) and `<out>/nodes/<path>.tree.json`, the subtree with sub-files read in, each place naming its `glb` from the tree file's folder; the GLBs need the meshopt decoder.
+- `studio scene load` names a model that is only a Git LFS pointer, here and in the main checkout, as not fetched; a worktree's pointer falls back to the main checkout's model, as the bake does.
+- `studio bake <path>` writes `<out>/nodes/<path>.glb` per place with props (its own props merged by material, as the asset files deliver their materials, made pieces as baked; skinned assets are left out and named) and `<out>/nodes/<path>.tree.json`, the subtree with sub-files read in, each place naming its `glb` from the tree file's folder; the GLBs need the meshopt decoder.
 - The merged GLBs carry the materials the asset files deliver: region looks and surface effects are not applied.
 
 ## What a game reads (it imports no Studio code)
@@ -50,7 +52,7 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 
 ## Effects
 
-- An effect is `fx/<id>.js` and `fx/<id>.json` (families geometry, surface, light, frame); data it reads at load sits in `fx/<id>/`; the contract is written once in `lab/README.md`. Looks are made in isolated labs first (`studio lab new`), then ported.
+- An effect is `fx/<id>.js` and `fx/<id>.json` (families geometry, surface, light, frame); data it reads at load sits in `fx/<id>/`; the contract is written once in `lab/README.md`. A project adds its own through `effects` in `studio.config.mjs`. Looks are made in isolated labs first (`studio lab new`), then ported.
 - With no surface effect on, every shader is byte for byte what the project's own patches make; with no frame effect on, the scene draws straight to the screen.
 - Every patch of a three.js shader goes through `patched` (`render/kit.js`), which throws when the text it replaces is gone, so a three.js upgrade cannot drop a patch silently.
 - Every renderer is made with `reversedDepthBuffer: true`: depth 0 is far, so a shader that reads depth tests the sky with `fx_isSky` (`framechain.js`) or `USE_REVERSED_DEPTH_BUFFER`, never against 1.0; three.js flips depth tests, polygon offsets, depth clears and shadows itself, but its CSS2DRenderer does not, so `stage.js` places the tags with a copy of the camera in forward depth (else tags behind the camera show). The frame effects' depth texture is float, where reversed depth gains precision; the window's own depth buffer stays 24-bit.
@@ -59,7 +61,7 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - Water costs about 0.8 ms a frame on the Intel GPU.
 - `glow` `most` caps the light one pixel gives the glow (64 lets everything through; about 4 keeps a small polished highlight from blooming into a ball); `gold-leaf` `fade` (0 off) stops leaves differing as they shrink to two pixels, and `trimLeaves` is how much the bake's gilt leaves differ (1 as before).
 - `frost-ground` clears the snow along each scene's `paths` (`{ line: [[x, y, h?]...], width?, level? }`).
-- The labs also made effects that act on layers an earlier project baked from its plans (`slab-bevel`, `snow-caps`, `icicles`, `snow-drifts` from floors, ledges, eaves and wall feet; `lit-windows`, `window-interior` from panes): they are not in the Studio, which bakes no such layers; `fxgeometry.js` draws the cells of a geometry effect a bake lists.
+- `ledge-caps` is the Studio's geometry effect: caps of snow or dust on every face of a model or place turned up, run where `<content>/geometry.json` says.
 - `tile-variation` (on trial) is the generic part of the stone lab's slab variation: squares of a world grid, no slab data.
 - A surface effect that hashes a value carried from the vertices rounds it first: the graphics card does not hand back a per-piece constant bit for bit across a triangle.
 - A shader takes `dFdx`/`fwidth`, and the values it takes them of, outside any branch: slopes taken inside a branch are undefined at triangle edges, and shots stop being repeatable.
@@ -67,7 +69,7 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 
 ## Models
 
-- A model's level is the coarsest whose measured error (`errors` in `baked/models.json`) stays under `errorPixels` of `bake/lod.json` on screen, or `cardPixels` for models with leaf cards.
+- A model's level is the coarsest whose measured error (`errors` in `baked/models.json`) stays under `errorPixels` of `bake/lod.json` (with the project's `<content>/lod.json` overrides) on screen, or `cardPixels` for models with leaf cards; a made piece matches `ids` by its asset id and, on a page, not by family.
 - The view and the arriving models wait at most 5 s for shaders (`compiledWithin` in `render/frame.js`), then draw and warn.
 - After a jump to a view, `jumped()` must run so walking history (levels, sun shadow box) is forgotten.
 - Materials are world-aligned from plan metres.

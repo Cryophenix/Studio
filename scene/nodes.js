@@ -1,8 +1,10 @@
+import { assetIdOf, isPiece } from '../catalogue/piece.js';
+
 export const SCENE_FORMAT = 'scene/2';
 export const PROP = 'prop';
 export const SCENE_KIND = 'scene';
 
-const FIELDS = ['id', 'name', 'kind', 'parent', 'box', 'level', 'sees', 'asset', 'at', 'turn', 'scale', 'file', 'note', 'terrain', 'light', 'glows', 'spots', 'paths', 'glb'];
+const FIELDS = ['id', 'name', 'kind', 'parent', 'box', 'level', 'sees', 'asset', 'at', 'turn', 'scale', 'open', 'file', 'note', 'terrain', 'light', 'glows', 'spots', 'paths', 'glb'];
 const ROOT_ONLY = ['terrain', 'light', 'paths'];
 const GATHERED = ['glows', 'spots'];
 const MERGED_AWAY = ['file', 'parent'];
@@ -11,6 +13,9 @@ const PLACE_PAD = 1.5;
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 const isBox = (box) => Array.isArray(box) && box.length === 4 && box.every(isNumber) && box[0] < box[2] && box[1] < box[3];
 const isPoint = (at) => Array.isArray(at) && at.length === 2 && at.every(isNumber);
+const isScale = (scale) => (isNumber(scale) && scale > 0) || (Array.isArray(scale) && scale.length === 3 && scale.every((v) => isNumber(v) && v > 0));
+
+export const scaleOf = (written) => (Array.isArray(written.scale) ? written.scale : [0, 1, 2].map(() => written.scale ?? 1));
 
 export const pathOf = (parent, id) => (parent ? `${parent}/${id}` : id);
 export const parentPathOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : null);
@@ -63,8 +68,10 @@ function fieldProblems(written) {
   if (written.level !== undefined && !isNumber(written.level)) said.push('level is not a number');
   if (written.sees !== undefined && !(Array.isArray(written.sees) && written.sees.every((path) => typeof path === 'string'))) said.push('sees is not a list of node paths');
   if (written.turn !== undefined && !isNumber(written.turn)) said.push('turn is not a number of degrees');
-  if (written.scale !== undefined && !(isNumber(written.scale) && written.scale > 0)) said.push('scale is not a positive number');
+  if (written.scale !== undefined && !isScale(written.scale)) said.push('scale is not a positive number nor three: [length, depth, height]');
+  if (written.open !== undefined && !(isNumber(written.open) && written.open > 0)) said.push('open is not the metres of ground around the place, above 0');
   if (written.kind === PROP) {
+    if (written.open !== undefined) said.push('is a prop with open: only a place opens outside');
     if (typeof written.asset !== 'string') said.push('is a prop with no asset');
     if (!isPoint(written.at)) said.push('is a prop with no at [x, y]');
     if (written.file !== undefined) said.push('is a prop with a file');
@@ -179,10 +186,10 @@ export function nameOf(entry) {
 }
 
 export function footprint(entry, size) {
-  const [x, y] = entry.written.at, scale = entry.written.scale ?? 1, turn = ((entry.written.turn ?? 0) * Math.PI) / 180;
-  const [length, depth] = size ?? [0, 0];
-  const halfX = (Math.abs(Math.cos(turn)) * length + Math.abs(Math.sin(turn)) * depth) * scale / 2;
-  const halfY = (Math.abs(Math.sin(turn)) * length + Math.abs(Math.cos(turn)) * depth) * scale / 2;
+  const [x, y] = entry.written.at, [alongLength, alongDepth] = scaleOf(entry.written), turn = ((entry.written.turn ?? 0) * Math.PI) / 180;
+  const length = (size?.[0] ?? 0) * alongLength, depth = (size?.[1] ?? 0) * alongDepth;
+  const halfX = (Math.abs(Math.cos(turn)) * length + Math.abs(Math.sin(turn)) * depth) / 2;
+  const halfY = (Math.abs(Math.sin(turn)) * length + Math.abs(Math.cos(turn)) * depth) / 2;
   return [x - halfX, y - halfY, x + halfX, y + halfY];
 }
 
@@ -191,6 +198,14 @@ export function boxOf(entry) {
   if (isProp(entry)) return padded(footprint(entry), PLACE_PAD);
   const boxes = entry.children.map(boxOf).filter(Boolean);
   return boxes.length ? joinBoxes(boxes) : null;
+}
+
+const clipped = ([x0, y0, x1, y1], [bx0, by0, bx1, by1]) => [Math.max(x0, bx0), Math.max(y0, by0), Math.min(x1, bx1), Math.min(y1, by1)];
+
+function groundOf(entry) {
+  const box = boxOf(entry), open = entry.written.open, around = entry.parent?.written.box;
+  if (!box || !open) return box;
+  return around ? clipped(padded(box, open), around) : padded(box, open);
 }
 
 export function placeAt(entry, [x, y]) {
@@ -202,7 +217,7 @@ export function placeAt(entry, [x, y]) {
 export function placedProp(entry) {
   const { id: _id, kind: _kind, parent: _parent, ...written } = entry.written;
   const level = levelOf(entry);
-  return { ...written, path: entry.path, ...(level !== null && { level }), turn: written.turn ?? 0, scale: written.scale ?? 1 };
+  return { ...written, path: entry.path, ...(level !== null && { level }), turn: written.turn ?? 0, scale: scaleOf(written) };
 }
 
 export function* isolationOf(scene, path) {
@@ -218,7 +233,7 @@ export function* isolationOf(scene, path) {
   const nodes = [];
   for (const top of tops) nodes.push(...(yield* subtree(scene, top)));
   const props = nodes.filter(isProp);
-  const boxes = tops.map(boxOf).filter(Boolean);
+  const boxes = tops.map(groundOf).filter(Boolean);
   return {
     path: node.path,
     node,
@@ -251,7 +266,8 @@ export function checkScene(scene, entries, { assetSize, cameras = [] } = {}) {
     }
     if (isProp(entry)) {
       const size = typeof written.asset === 'string' ? assetSize(written.asset) : null;
-      if (size === undefined) problems.push(`${entry.path}: the asset ${written.asset} has no record (catalogue/${written.asset}.json) and is no kind of the prop source`);
+      if (size === undefined && isPiece(written.asset)) problems.push(`${entry.path}: ${written.asset} names a variant, but ${assetIdOf(written.asset)} has no record of status made (catalogue/${assetIdOf(written.asset)}.json)`);
+      else if (size === undefined) problems.push(`${entry.path}: the asset ${written.asset} has no record (catalogue/${written.asset}.json) and is no kind of the prop source`);
       if (written.seed !== undefined && !Number.isInteger(written.seed)) problems.push(`${entry.path}: seed is not a whole number`);
       const parentBox = entry.parent?.written.box;
       if (parentBox && size && !holds(parentBox, footprint(entry, size))) warnings.push(`${entry.path}: its footprint runs outside ${entry.parent.path}'s box`);
