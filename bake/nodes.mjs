@@ -166,7 +166,7 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
     for (const effect of await effectsForPlace(place.path)) {
       const meshes = placeEffectMeshes(effect, own, props, { content, modelOf });
       if (!meshes.length) continue;
-      const extra = await bakeGeometry(effect, meshes, place.path, seedOf(place.path), data);
+      const extra = await bakeGeometry(effect, meshes, place.path, seedOf(place.path), data, levelOf(place) ?? 0);
       if (!extra) continue;
       const effectFile = join(out, `${place.path}.${effect.f.id}.glb`);
       writeAtomic(effectFile, extra);

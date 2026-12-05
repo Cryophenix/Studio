@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { PROJECT } from '../config.mjs';
 import { writeAtomic } from '../tools/atomic.mjs';
 import { scenesOnDisk } from '../scene/disk.mjs';
-import { isProp, placedProp, placesOf } from '../scene/nodes.js';
+import { isProp, levelOf, placedProp, placesOf } from '../scene/nodes.js';
 import { drawnMeshes } from '../scene/places.js';
 import { dataOnDisk, geometryOnDisk } from '../scene/places.mjs';
 import { codeKindOf } from '../catalogue/source.mjs';
@@ -46,7 +46,7 @@ export async function bakePlaceEffects(log = console.log, { force = false } = {}
               entry.effects[effect.f.id] = kept;
               continue;
             }
-            const built = await builtGeometry(effect, meshes, place.path, seedOf(place.path), data);
+            const built = await builtGeometry(effect, meshes, place.path, seedOf(place.path), data, levelOf(place) ?? 0);
             if (!built) continue;
             writeAtomic(join(PROJECT.baked, file), built.glb);
             entry.effects[effect.f.id] = { file, stamp, ...(built.attributes.length && { attributes: built.attributes }) };

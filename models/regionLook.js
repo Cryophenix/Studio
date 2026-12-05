@@ -434,7 +434,7 @@ const LAY_SHUFFLE = `
 const layColour = ({ uv, cut, shuffle }) => `
 {
   vec3 n = abs(normalize(${ID}facing));
-  vec2 across = ${uv ? `${ID}uv` : `n.x >= max(n.y, n.z) ? ${ID}at.zy : n.y >= n.z ? ${ID}at.xz : ${ID}at.xy`};
+  vec2 across = ${uv ? `${ID}uv` : `n.x >= max(n.y, n.z) ? vec2(${ID}at.z, -${ID}at.y) : n.y >= n.z ? ${ID}at.xz : vec2(${ID}at.x, -${ID}at.y)`};
   vec2 at = across / ${ID}tile;
   vec2 dx = dFdx(at), dy = dFdy(at);${shuffle ? LAY_SHUFFLE : ''}${cut ? LAY_CUT : ''}
   fxSlotUv = at;

@@ -83,8 +83,8 @@ export function modelOfMeshes(name, meshes) {
 export const seedOf = (name) => parseInt(createHash('sha1').update(name).digest('hex').slice(0, 8), 16);
 export const stampOf =({ f, print }, version) => createHash('sha1').update(JSON.stringify([print, f.params, version])).digest('hex').slice(0, 16);
 
-export async function builtGeometry({ f, code }, given, name, seed = 1, data = {}) {
-  const meshes = code.build({ meshes: given, up: UP, seed, name, data }, valuesOf(f));
+export async function builtGeometry({ f, code }, given, name, seed = 1, data = {}, level = 0) {
+  const meshes = code.build({ meshes: given, up: UP, seed, name, data, level }, valuesOf(f));
   if (!Array.isArray(meshes)) throw new Error(`${f.id}: build must return a list of meshes`);
   if (!meshes.length) return null;
   return { glb: await glbOf(modelOfMeshes(`${name} ${f.id}`, meshes), { generator: `studio geometry effect ${f.id}` }), attributes: [...new Set(meshes.flatMap((mesh) => Object.keys(mesh.attributes ?? {})))].sort() };
