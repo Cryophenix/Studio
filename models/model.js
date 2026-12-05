@@ -1,4 +1,4 @@
-import { Box3, Group, Mesh } from 'three';
+import { Box3, Group, Matrix4, Mesh } from 'three';
 
 export function grownPart(mesh, part) {
   if (!part.crystal) return;
@@ -32,6 +32,13 @@ export class Model {
       }
     }
     return this.whole;
+  }
+
+  fitted() {
+    const whole = this.box(), factor = this.asset?.drawnScale?.(whole.max.y - whole.min.y) ?? 1;
+    if (factor === 1) return this;
+    const by = new Matrix4().makeScale(factor, factor, factor);
+    return new Model(this.id, this.asset, this.parts.map((part) => ({ ...part, matrix: by.clone().multiply(part.matrix) })), this.lighter);
   }
 
   object(level = 0) {

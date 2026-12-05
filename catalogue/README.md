@@ -11,6 +11,7 @@ One record per asset, `<content>/catalogue/<ID>.json` (`content` in `studio.conf
 - `family`: where it sits in the props page's tree, lower-case words joined by `/` such as `furniture/table` (default `unsorted`); `people/...` and `nature/animal/...` are painted.
 - `notes`: free words shown with the asset.
 - `size`: `[length, depth, height]` in metres, the box it must fill: the stand-in's box, the room `intake` scales a model into, the box `made` makers build in.
+- `scaleTo`: `"size"` draws the model scaled evenly so its height is the height of `size`, for a model kept at another height that the game scales when it places it; done when the model loads (`models/model.js` `fitted` in a page, `bake/nodes.mjs` for the node GLBs), so the props page, `prop-shot`, `prop-pictures`, scenes and `bake <node path>` all draw it so, and a scene prop's `scale` multiplies the scaled model. Absent, the model is drawn as delivered.
 - `review`: `created` (default), `pending` or `accepted`, set by `props-pass`.
 - `look`: one word for every part (`ice`, `glass`, `bronze`, `foliage`, `blossom`, `cloth`, `crystal`, `flame`, `glow`, the materials of `models/looks.js`; or `painted`: drawn with its own textures, no regions), or `{ "<material or node name>": word, "*": word }` per part, matched without case, material name first; `ice` also keeps the bake from reordering its triangles.
 - `gilt`: `false` when its warm colours are wood, fur or cloth, not gold leaf (default true).
