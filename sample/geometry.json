@@ -1,3 +1,4 @@
 {
-  "ledge-caps": { "assets": ["WALL_STONE", "CRATE_WOOD", "SIGNPOST_WOOD"], "places": ["yard/court"] }
+  "ledge-caps": { "assets": ["WALL_STONE", "CRATE_WOOD", "SIGNPOST_WOOD"], "places": ["yard/court"] },
+  "kerb": { "places": ["yard/court"] }
 }
