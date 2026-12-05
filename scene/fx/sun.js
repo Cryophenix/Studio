@@ -49,7 +49,7 @@ export default {
       shadowAuto: renderer.shadowMap.autoUpdate,
     };
     renderer.shadowMap.enabled = drawn('shadows');
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
 
     const sun = new THREE.DirectionalLight(0xffffff, 1);

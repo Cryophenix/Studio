@@ -10,7 +10,7 @@ import { flag, listOf, millisecondsOf, need, numberAs, oneOf, readCommand } from
 import { LIVE, shootSheets, shotAspect } from './sheets.mjs';
 import { ASSET_VIEW, PAGE_VIEW, cameraLines, liveViews, pageView, placeNamed, saveView } from './views.mjs';
 import { whereLines } from './inPlace.mjs';
-import { assetNoteLines } from '../inbox/lines.mjs';
+import { assetNoteLines } from '../feedback/lines.mjs';
 import { assetAt } from '../catalogue/files.mjs';
 import { PLAIN, SWITCHES, checkProfile, lightestProfile } from '../render/switches.js';
 import { DEFAULT_ON, FEATURES, GROUPS, PROFILES, everyday, feature, featuresFrom, groupEffects, wordsOf } from '../render/features.js';

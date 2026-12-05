@@ -1,6 +1,7 @@
 import { basename } from 'node:path';
 import { checkRig } from '../rig/check.js';
-import { modelOf, readGlb, writeGlb } from '../rig/gltf.js';
+import { openGlb } from '../export/glb.mjs';
+import { modelOf, writeModel } from '../rig/gltf.js';
 import { measureFile } from './marks/marks.js';
 import { characterOf, framesOn, hipsMove, poseGap } from './pose.js';
 
@@ -49,12 +50,12 @@ export function distances(files, { from, to } = {}) {
 export async function merge(characterFile, files, { only, out }) {
   const faults = [];
   const passes = async (file) => {
-    const { faults: found } = checkRig(await readGlb(file));
+    const { faults: found } = checkRig(openGlb(file));
     for (const fault of found) faults.push(`${file}: ${fault}`);
     return !found.length;
   };
   if (!(await passes(characterFile))) return { faults };
-  const model = modelOf(await readGlb(characterFile));
+  const model = modelOf(openGlb(characterFile));
   const target = characterOf(characterFile);
   const nodeOf = new Map(model.nodes.map((node, index) => [node.name, index]));
   const taken = new Set(model.animations.map((animation) => animation.name));
@@ -62,7 +63,7 @@ export async function merge(characterFile, files, { only, out }) {
   const added = [];
   for (const file of files) {
     if (!(await passes(file))) continue;
-    const source = modelOf(await readGlb(file));
+    const source = modelOf(openGlb(file));
     const moveHips = hipsMove(characterOf(file), target);
     for (const animation of source.animations) {
       if (only && !only.includes(animation.name)) continue;
@@ -97,7 +98,7 @@ export async function merge(characterFile, files, { only, out }) {
   for (const name of asked) faults.push(`no clip ${name} merged from ${files.join(', ')}`);
   if (faults.length) return { faults, added };
   model.generator = 'studio clips merge';
-  writeGlb(out, model);
-  const { faults: after } = checkRig(await readGlb(out));
+  writeModel(out, model);
+  const { faults: after } = checkRig(openGlb(out));
   return { faults: after.map((fault) => `${out}: ${fault}`), added, total: model.animations.length };
 }

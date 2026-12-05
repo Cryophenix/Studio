@@ -92,7 +92,7 @@ Frames are at 30 a second. Per blow of the marks:
 - `weight`: at the wind-up top and at contact: on one planted foot alone, in the air, or the hips' place between the two planted ankles as a share toward the front one (the one further along the facing).
 - `hit_stop_frames`: a marks hold starting within a frame of contact; `next_contact_frames`: to the next blow.
 
-Per clip: standing hips height, lowest and highest hips, the marks' travel, loop, holds and twos; with no blow, the fastest limb end against the marks' blow floor. With `--ready`: `start_gap` the first pose against the nearest pose of the ready clip, and `back` the first frame after the last blow's follow that comes within the larger of 10 % of a leg and 1.25 times the closest it ever gets.
+Per clip: standing hips height, lowest and highest hips, the marks' travel, loop, holds and twos; with no blow, the fastest limb end against `slowest_stroke_m_s`, the least speed a stroke must reach (2 leg lengths a second, so in m/s for this body). With `--ready`: `start_gap` the first pose against the nearest pose of the ready clip, and `back` the first frame after the last blow's follow that comes within the larger of 10 % of a leg and 1.25 times the closest it ever gets.
 
 ## motion audit
 

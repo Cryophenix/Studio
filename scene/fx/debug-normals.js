@@ -1,4 +1,4 @@
-import { after } from '../../render/kit.js';
+import { after, patched } from '../../render/kit.js';
 
 const HEAD = `
 uniform float fx_debug_normals_strength;`;
@@ -15,10 +15,10 @@ gl_FragColor = vec4(fx_debug_normals_world, 1.0);`;
 export default {
   patch(shader, params, { show }) {
     shader.uniforms.fx_debug_normals_strength = { value: params.strength };
-    shader.fragmentShader = shader.fragmentShader
-      .replace(...after('common', HEAD))
-      .replace(...after('normal_fragment_maps', SEEN))
-      .replace(...after('opaque_fragment', show ? MASK : TINT));
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', HEAD),
+      after('normal_fragment_maps', SEEN),
+      after('opaque_fragment', show ? MASK : TINT));
   },
   key: () => '',
 };

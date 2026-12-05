@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, PCFSoftShadowMap, Scene, SRGBColorSpace } from 'three';
+import { ACESFilmicToneMapping, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, PCFShadowMap, Scene, SRGBColorSpace } from 'three';
 
 export const SIDES = { front: 0, side: 90, back: 180, three: 35 };
 export const FOV = 26;
@@ -9,7 +9,7 @@ export function dress(renderer) {
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap;
   return renderer;
 }
 

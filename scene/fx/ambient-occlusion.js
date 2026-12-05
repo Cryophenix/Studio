@@ -1,17 +1,18 @@
 import * as THREE from 'three';
-import { screenPass } from '../framechain.js';
+import { SKY_DEPTH, screenPass } from '../framechain.js';
 
 const SKY = 60000;
 
 const depthShader = `
   #include <packing>
+  ${SKY_DEPTH}
   uniform sampler2D tDepth;
   uniform vec2 clip;
   uniform float stride;
   void main() {
     ivec2 at = min(ivec2(gl_FragCoord.xy * stride), textureSize(tDepth, 0) - 1);
     float d = texelFetch(tDepth, at, 0).r;
-    gl_FragColor = vec4(d >= 1.0 ? ${SKY.toFixed(1)} : -perspectiveDepthToViewZ(d, clip.x, clip.y), 0.0, 0.0, 1.0);
+    gl_FragColor = vec4(fx_isSky(d) ?${SKY.toFixed(1)} : -perspectiveDepthToViewZ(d, clip.x, clip.y), 0.0, 0.0, 1.0);
   }`;
 
 const viewAt = `
@@ -101,7 +102,7 @@ const head = `
 `;
 
 const body = `
-  if (fx_depth < 1.0) {
+  if (!fx_sky) {
     vec2 ao = ao_at(vUv, -fx_viewZ);
     float darkness = clamp(1.0 - (1.0 - (1.0 - ao.r) * ao_strength) * (1.0 - (1.0 - ao.g) * ao_wideStrength), 0.0, 1.0);
     darkness *= 1.0 - smoothstep(0.35, 1.2, dot(c, vec3(0.2126, 0.7152, 0.0722))) * ao_litProtect;

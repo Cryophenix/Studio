@@ -1,12 +1,16 @@
 import { AnimationMixer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { assemble } from '../models/kit.js';
+import { assemble, kitFiles } from '../models/kit.js';
 import bench from 'virtual:studio-bench';
 import ENTRIES from 'virtual:studio-files/{bench}/entries/*/*.json';
 import RIGGED from 'virtual:studio-urls/{bench}/rigged/*.glb';
 import RECIPES from 'virtual:studio-files/{content}/kit/fighters/*.json';
 import MOTIONS from 'virtual:studio-urls/{content}/kit/motions/*.glb';
+import PARTS from 'virtual:studio-urls/{content}/kit/parts/*.glb';
+import SPECS from 'virtual:studio-files/{content}/kit/motions/*.json';
 import { motionSource } from './retarget.js';
+
+const KIT = kitFiles({ parts: PARTS, clips: MOTIONS, specs: SPECS });
 
 export const stem = (path) => path.split('/').pop().replace(/\.(json|glb|mp4)$/, '');
 export const entries = Object.fromEntries(Object.entries(ENTRIES).map(([path, entry]) => [`${path.split('/').at(-2)}/${stem(path)}`, entry]));
@@ -27,7 +31,7 @@ export async function targetFor(entry) {
   if (entry.kit) {
     const recipe = recipes[entry.kit];
     if (!recipe) throw new Error(`no kit fighter "${entry.kit}"`);
-    const kit = await assemble(recipe);
+    const kit = await assemble(recipe, KIT);
     return { root: kit.root, body: recipe.body };
   }
   const url = rigged[stem(entry.rigged ?? '')];

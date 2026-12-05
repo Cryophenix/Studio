@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { primitiveOf, readGlb } from '../../export/glb.mjs';
+import { Matrix4 } from 'three';
+import { placed, placedNodes, primitiveOf, readGlb } from '../../export/glb.mjs';
 
 export function geometryPrint(parts) {
   const hash = createHash('sha1');
@@ -10,15 +11,22 @@ export function geometryPrint(parts) {
   return hash.digest('hex').slice(0, 16);
 }
 
-const glbParts = (gltf) => gltf.json.meshes.flatMap((mesh) => mesh.primitives.map((primitive) => primitiveOf(gltf, primitive))).filter((part) => part.indices.length);
+const glbParts = (gltf) => gltf.json.meshes.flatMap((mesh, m) => mesh.primitives.map((primitive) => ({ mesh: m, ...primitiveOf(gltf, primitive) }))).filter((part) => part.indices.length);
+
+function inPlace(part, worlds) {
+  const world = worlds.get(part.mesh) ?? new Matrix4();
+  const moved = placed({ attributes: { POSITION: { values: part.position, width: 3 } }, indices: part.indices }, world);
+  return { position: moved.attributes.POSITION.values, indices: moved.indices, count: part.count };
+}
 
 export function modelMesh(bytes) {
   const gltf = readGlb(bytes), parts = glbParts(gltf);
+  const worlds = new Map(placedNodes(gltf.json).filter(({ node }) => node.mesh !== undefined).reverse().map(({ node, world }) => [node.mesh, world]));
   const textured = (gltf.json.images ?? []).length > 0;
   const vertices = parts.reduce((sum, part) => sum + part.count, 0), corners = parts.reduce((sum, part) => sum + part.indices.length, 0);
   const position = new Float32Array(vertices * 3), triangles = new Uint32Array(corners);
   let v = 0, c = 0;
-  for (const part of parts) {
+  for (const part of parts.map((each) => inPlace(each, worlds))) {
     position.set(part.position, v * 3);
     for (let i = 0; i < part.indices.length; i++) triangles[c + i] = part.indices[i] + v;
     v += part.count;

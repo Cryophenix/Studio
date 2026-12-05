@@ -2,6 +2,7 @@ import { Color, DoubleSide } from 'three';
 import { describeSurface, patchMaterial } from '../scene/surfacechain.js';
 import { PANE_ROUGHNESS, REFLECTION, SKY_END, SKY_GLSL, SKY_TINT, skyUniforms } from '../scene/glass.js';
 import { drawn } from '../render/switches.js';
+import { after, patched } from '../render/kit.js';
 
 const ICE = { color: new Color(0.38, 0.6, 0.95), emissive: new Color(0.16, 0.42, 0.92), emissiveIntensity: 0.75, roughness: 0.06, metalness: 0, opacity: 0.88 };
 const FOLIAGE = { wrap: 0.45, through: 0.55, fill: 1, farCover: 0.4 };
@@ -135,6 +136,10 @@ export function dress(object, asset) {
       console.warn(`unknown look ${word}: ${material.name || 'this part'} is drawn as it is`);
       continue;
     }
+    if (!material.isMeshStandardMaterial) {
+      console.warn(`look ${word} needs a lit material: ${material.name || 'this part'} is drawn as it is`);
+      continue;
+    }
     lookMaterial(material, word);
     describeSurface(material, { look: word });
   }
@@ -146,13 +151,13 @@ export function lookMaterial(material, look) {
   SETTINGS[look](material);
   patchMaterial(material, 'look', (shader) => {
     Object.assign(shader.uniforms, skyUniforms());
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>${SKY_GLSL} const bool lookLeaf = ${material.alphaTest > 0};`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${LOOK_FRAGMENTS[look]}`) + SKY_END;
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', `${SKY_GLSL} const bool lookLeaf = ${material.alphaTest > 0};`),
+      after('emissivemap_fragment', LOOK_FRAGMENTS[look])) + SKY_END;
     if (CARD_LOOKS.has(look) && material.alphaTest > 0) {
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-        .replace('#include <map_fragment>', `#include <map_fragment>${FAR_LEAVES}`);
+      shader.fragmentShader = patched(shader.fragmentShader,
+        ['#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'],
+        after('map_fragment', FAR_LEAVES));
     }
   }, `look|${look}|${material.alphaTest > 0}`);
   material.needsUpdate = true;

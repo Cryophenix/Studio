@@ -1,6 +1,7 @@
 import { Color } from 'three';
 import { patchMaterial } from './surfacechain.js';
 import { drawn } from '../render/switches.js';
+import { after, patched } from '../render/kit.js';
 
 const SKY = { zenith: new Color(0.22, 0.44, 0.86), horizon: new Color(0.8, 0.88, 0.98), ground: new Color(0.5, 0.52, 0.56) };
 export const PANE_ROUGHNESS = 0.05;
@@ -105,20 +106,20 @@ ${roofed ? `  if (glassFromOutside() && glassRoofed > 0.5) glassSolid = mix(${f(
 #include <opaque_fragment>`;
 
 const carried = (shader, name, varying) => {
-  shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\nattribute float ${name};\nvarying float ${varying};`)
-    .replace('#include <begin_vertex>', `#include <begin_vertex>\n${varying} = ${name};`);
+  shader.vertexShader = patched(shader.vertexShader,
+    after('common', `\nattribute float ${name};\nvarying float ${varying};`),
+    after('begin_vertex', `\n${varying} = ${name};`));
 };
 
 const patchWith = (roofed, edged, thick) => (shader) => {
   Object.assign(shader.uniforms, skyUniforms());
   if (roofed) carried(shader, 'roofed', 'glassRoofed');
   if (edged) carried(shader, 'paneEdge', 'glassEdge');
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>${SKY_GLSL}${FACING_GLSL}${roofed ? '\nvarying float glassRoofed;' : ''}${edged ? '\nvarying float glassEdge;' : ''}`)
-    .replace('#include <roughnessmap_fragment>', FRAGMENT_PANES)
-    .replace('#include <metalnessmap_fragment>', FRAGMENT_GILT)
-    .replace('#include <opaque_fragment>', skyFragment(roofed, thick)) + SKY_END + GLASS_END;
+  shader.fragmentShader = patched(shader.fragmentShader,
+    after('common', `${SKY_GLSL}${FACING_GLSL}${roofed ? '\nvarying float glassRoofed;' : ''}${edged ? '\nvarying float glassEdge;' : ''}`),
+    ['#include <roughnessmap_fragment>', FRAGMENT_PANES],
+    ['#include <metalnessmap_fragment>', FRAGMENT_GILT],
+    ['#include <opaque_fragment>', skyFragment(roofed, thick)]) + SKY_END + GLASS_END;
 };
 
 export function glaze(material, clear = false, street = false, roofed = false, edged = false) {

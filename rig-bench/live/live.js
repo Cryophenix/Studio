@@ -20,7 +20,7 @@ const HELD_AT_THE_END = 0.7;
 const SAME_POSE = 0.02;
 const INK = '#10141c';
 
-const renderer = dress(new WebGLRenderer({ antialias: true }));
+const renderer = dress(new WebGLRenderer({ antialias: true, reversedDepthBuffer: true }));
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setScissorTest(true);
 const canvas = renderer.domElement;

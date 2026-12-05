@@ -43,7 +43,7 @@ function weaponFor(word) {
   return chosen;
 }
 
-const renderer = dress(new WebGLRenderer({ antialias: true }));
+const renderer = dress(new WebGLRenderer({ antialias: true, reversedDepthBuffer: true }));
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setScissorTest(true);
 const canvas = renderer.domElement;

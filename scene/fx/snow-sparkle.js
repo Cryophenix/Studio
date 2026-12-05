@@ -53,13 +53,13 @@ float P_maskV = 0.0;
 #if NUM_DIR_LIGHTS > 0
 {
   vec3 Lv = directionalLights[0].direction;
-  vec3 nw = normalize(inverseTransformDirection(geometryNormal, viewMatrix));
-  vec3 lw = normalize(inverseTransformDirection(Lv, viewMatrix));
-  vec3 vw = normalize(inverseTransformDirection(geometryViewDir, viewMatrix));
+  vec3 nw = transformNormalByInverseViewMatrix(geometryNormal, viewMatrix);
+  vec3 lw = transformDirectionByInverseViewMatrix(Lv, viewMatrix);
+  vec3 vw = transformDirectionByInverseViewMatrix(geometryViewDir, viewMatrix);
   vec3 hw = normalize(lw + vw);
   float dotNL = saturate(dot(geometryNormal, Lv));
   float lumC = dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722));
-  float expect = dot(material.diffuseColor, vec3(0.2126, 0.7152, 0.0722)) * RECIPROCAL_PI * dotNL * lumC;
+  float expect = dot(material.diffuseContribution,vec3(0.2126, 0.7152, 0.0722)) * RECIPROCAL_PI * dotNL * lumC;
   float got = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722));
   float sunlit = expect > 1e-5 ? clamp(got / expect, 0.0, 1.0) : 0.0;
   float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));

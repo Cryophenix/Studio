@@ -1,5 +1,5 @@
 import { LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
-import { after } from '../../render/kit.js';
+import { after, patched } from '../../render/kit.js';
 
 const ID = 'fx_gilt_';
 const HERE = import.meta.url;
@@ -68,7 +68,7 @@ if (${ID}mask > 0.0) {
   metalnessFactor = mix(metalnessFactor, ${ID}rom.b, ${ID}mask);
   vec2 tx = ${ID}tx, ty = ${ID}ty, tz = ${ID}tz;
   vec3 tilt = vec3(0.0, tx.y, tx.x) * ${ID}weights.x + vec3(ty.x, 0.0, ty.y) * ${ID}weights.y + vec3(tz.x, tz.y, 0.0) * ${ID}weights.z;
-  vec3 nW = normalize(inverseTransformDirection(normal, viewMatrix) + tilt * ${ID}bump * ${ID}mask);
+  vec3 nW = normalize(transformNormalByInverseViewMatrix(normal, viewMatrix) + tilt * ${ID}bump * ${ID}mask);
   normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
 }`;
 
@@ -88,7 +88,7 @@ export default {
   key: (params, facts) => giltOf(facts),
   patch(shader, params, facts) {
     if (!giltOf(facts)) {
-      if (facts.show) shader.fragmentShader = shader.fragmentShader.replace(...after('opaque_fragment', DIM));
+      if (facts.show) shader.fragmentShader = patched(shader.fragmentShader, after('opaque_fragment', DIM));
       return;
     }
     const U = shader.uniforms;
@@ -97,10 +97,10 @@ export default {
     U[ID + 'orm'] = { value: MAPS.orm };
     U[ID + 'tile'] = { value: params.tile };
     U[ID + 'bump'] = { value: params.bump };
-    shader.fragmentShader = shader.fragmentShader
-      .replace(...after('common', HEAD))
-      .replace(...after('roughnessmap_fragment', COLOUR))
-      .replace(...after('normal_fragment_maps', NORMAL))
-      .replace(...after('opaque_fragment', facts.show ? MASK : ''));
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', HEAD),
+      after('roughnessmap_fragment', COLOUR),
+      after('normal_fragment_maps', NORMAL),
+      after('opaque_fragment', facts.show ? MASK : ''));
   },
 };

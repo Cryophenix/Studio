@@ -1,4 +1,4 @@
-import { after } from '../../render/kit.js';
+import { after, patched } from '../../render/kit.js';
 
 const ID = 'fx_pane_tilt_';
 
@@ -49,15 +49,15 @@ export default {
   key: (params, facts) => (tilts(facts) ? `l${levelOf(params, facts)}` : null),
   patch(shader, params, facts) {
     if (!tilts(facts)) {
-      if (facts.show) shader.fragmentShader = shader.fragmentShader.replace(...after('opaque_fragment', DIM));
+      if (facts.show) shader.fragmentShader = patched(shader.fragmentShader, after('opaque_fragment', DIM));
       return;
     }
     shader.uniforms[`${ID}angle`] = { value: Math.tan((params.angle * Math.PI) / 180) };
     shader.uniforms[`${ID}pillow`] = { value: Math.tan((params.pillow * Math.PI) / 180) };
-    shader.vertexShader = shader.vertexShader.replace(...after('common', VERTEX_COMMON)).replace(...after('begin_vertex', VERTEX_BEGIN));
-    shader.fragmentShader = shader.fragmentShader
-      .replace(...after('common', COMMON(levelOf(params, facts))))
-      .replace(...after('normal_fragment_maps', NORMAL))
-      .replace(...after('opaque_fragment', facts.show ? MASK : ''));
+    shader.vertexShader = patched(shader.vertexShader, after('common', VERTEX_COMMON), after('begin_vertex', VERTEX_BEGIN));
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', COMMON(levelOf(params, facts))),
+      after('normal_fragment_maps', NORMAL),
+      after('opaque_fragment', facts.show ? MASK : ''));
   },
 };

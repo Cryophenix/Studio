@@ -4,6 +4,7 @@ import { drawn } from '../render/switches.js';
 import { FINISHES, REGION_WORDS, drawnColour, rgbOf } from './regionWords.js';
 import { lookMaterial } from './looks.js';
 import { glaze } from '../scene/glass.js';
+import { after, patched } from '../render/kit.js';
 
 const HERE = import.meta.url;
 const MATERIALS = new URL('../api/props/file/materials/', HERE);
@@ -113,7 +114,7 @@ const NORMAL = `
   vec3 p = ${ID}at / ${ID}tile;
   vec2 tx = texture2D(${ID}normal, p.zy).xy * 2.0 - 1.0, ty = texture2D(${ID}normal, p.xz).xy * 2.0 - 1.0, tz = texture2D(${ID}normal, p.xy).xy * 2.0 - 1.0;
   vec3 tilt = vec3(0.0, tx.y, tx.x) * ${ID}weights.x + vec3(ty.x, 0.0, ty.y) * ${ID}weights.y + vec3(tz.x, tz.y, 0.0) * ${ID}weights.z;
-  vec3 nW = normalize(inverseTransformDirection(normal, viewMatrix) + tilt * ${ID}bump);
+  vec3 nW = normalize(transformNormalByInverseViewMatrix(normal, viewMatrix) + tilt * ${ID}bump);
   normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
 }`;
 
@@ -123,8 +124,6 @@ const PIECE_VEINS = `
   diffuseColor.rgb *= pow(min(seen, vec3(1.0)), vec3(${ID}pieceVeins - 1.0));
 }`;
 
-const after = (chunk, text) => [`#include <${chunk}>`, `#include <${chunk}>${text}`];
-
 function textured(material, set, veins) {
   const key = `regions|${set.normal ? 1 : 0}|${set.orm ? 1 : 0}`;
   patchMaterial(material, 'regions', (shader) => {
@@ -132,10 +131,10 @@ function textured(material, set, veins) {
       [`${ID}colour`]: { value: set.colour }, [`${ID}normal`]: { value: set.normal }, [`${ID}orm`]: { value: set.orm },
       [`${ID}mean`]: { value: set.mean }, [`${ID}ormMean`]: { value: set.ormMean }, [`${ID}tile`]: { value: set.tile }, [`${ID}bump`]: { value: BUMP }, [`${ID}veins`]: { value: veins },
     });
-    shader.vertexShader = shader.vertexShader.replace(...after('common', VERTEX_HEAD)).replace(...after('begin_vertex', VERTEX_BODY));
-    let fragment = shader.fragmentShader.replace(...after('common', FRAGMENT_HEAD)).replace(...after('color_fragment', COLOUR));
-    if (set.orm) fragment = fragment.replace(...after('roughnessmap_fragment', ROUGHNESS));
-    if (set.normal) fragment = fragment.replace(...after('normal_fragment_maps', NORMAL));
+    shader.vertexShader = patched(shader.vertexShader, after('common', VERTEX_HEAD), after('begin_vertex', VERTEX_BODY));
+    let fragment = patched(shader.fragmentShader, after('common', FRAGMENT_HEAD), after('color_fragment', COLOUR));
+    if (set.orm) fragment = patched(fragment, after('roughnessmap_fragment', ROUGHNESS));
+    if (set.normal) fragment = patched(fragment, after('normal_fragment_maps', NORMAL));
     shader.fragmentShader = fragment;
   }, key);
 }
@@ -295,10 +294,10 @@ const FINISH_FRAGMENTS = {
 function grained(material, word, finish, figure) {
   const wood = word === 'wood', kind = finish ?? (wood ? 'wood' : 'mottle');
   patchMaterial(material, 'grain', (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(...after('common', GRAIN_VERTEX[0])).replace(...after('begin_vertex', GRAIN_VERTEX[1]));
-    let fragment = shader.fragmentShader.replace(...after('common', GRAIN_HEAD + (finish === 'damask' ? FINISH_HEAD : finish === 'weave' ? WEAVE_HEAD : '')));
-    if (finish) fragment = fragment.replace(...after('emissivemap_fragment', FINISH_FRAGMENTS[finish](figure)));
-    else fragment = fragment.replace(...after('color_fragment', wood ? WOOD_COLOUR : MOTTLE_COLOUR)).replace(...after('roughnessmap_fragment', wood ? WOOD_ROUGHNESS : MOTTLE_ROUGHNESS));
+    shader.vertexShader = patched(shader.vertexShader, after('common', GRAIN_VERTEX[0]), after('begin_vertex', GRAIN_VERTEX[1]));
+    let fragment = patched(shader.fragmentShader, after('common', GRAIN_HEAD + (finish === 'damask' ? FINISH_HEAD : finish === 'weave' ? WEAVE_HEAD : '')));
+    if (finish) fragment = patched(fragment, after('emissivemap_fragment', FINISH_FRAGMENTS[finish](figure)));
+    else fragment = patched(fragment, after('color_fragment', wood ? WOOD_COLOUR : MOTTLE_COLOUR), after('roughnessmap_fragment', wood ? WOOD_ROUGHNESS : MOTTLE_ROUGHNESS));
     shader.fragmentShader = fragment;
   }, `grain|${kind}|${figure ?? ''}`);
 }
@@ -321,11 +320,11 @@ reflectedLight.indirectSpecular *= mix(0.2, 1.0, smoothstep(0.15, 0.85, ${ID}occ
 function occluded(material, metal) {
   const fragment = OCCLUDED_FRAGMENT(metal ? CAVITY.metal : CAVITY.matte);
   patchMaterial(material, 'occlusion', (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(...after('common', OCCLUDED_VERTEX[0])).replace(...after('begin_vertex', OCCLUDED_VERTEX[1]));
-    shader.fragmentShader = shader.fragmentShader
-      .replace(...after('common', fragment[0]))
-      .replace('#include <lights_physical_fragment>', fragment[1])
-      .replace(...after('aomap_fragment', fragment[2]));
+    shader.vertexShader = patched(shader.vertexShader, after('common', OCCLUDED_VERTEX[0]), after('begin_vertex', OCCLUDED_VERTEX[1]));
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', fragment[0]),
+      ['#include <lights_physical_fragment>', fragment[1]],
+      after('aomap_fragment', fragment[2]));
   }, `occlusion|${metal ? 'metal' : 'matte'}`);
 }
 
@@ -369,10 +368,10 @@ export async function veinedPiece(material) {
   if (!set) return;
   patchMaterial(material, 'veins', (shader) => {
     Object.assign(shader.uniforms, { [`${ID}pieceMean`]: { value: set.mean }, [`${ID}pieceVeins`]: { value: veins } });
-    shader.fragmentShader = shader.fragmentShader
-      .replace(...after('common', `
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', `
 uniform vec3 ${ID}pieceMean;
-uniform float ${ID}pieceVeins;`))
-      .replace(...after('map_fragment', PIECE_VEINS));
+uniform float ${ID}pieceVeins;`),
+      after('map_fragment', PIECE_VEINS));
   }, 'veins');
 }
