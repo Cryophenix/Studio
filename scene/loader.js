@@ -2,6 +2,8 @@ import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { designFile } from '../catalogue/listing.js';
 import { isProp, isolationOf, openScene, placeOf, placedProp, readAsync } from './nodes.js';
+import { buildCode, codeKindOf } from '../catalogue/source.js';
+import { placedMatrix } from '../models/frame.js';
 
 export const NODE = 'node';
 const DEG = Math.PI / 180;
@@ -14,11 +16,18 @@ export const openSceneFrom = (id, read = fetchSceneFile) => readAsync(openScene(
 
 export function placementsOf(props) {
   const byAsset = new Map();
-  for (const { asset, at: [x, y], level, turn, scale } of props) {
+  for (const { asset, at: [x, y], level, turn, scale, path, copy } of props) {
     if (!byAsset.has(asset)) byAsset.set(asset, []);
-    byAsset.get(asset).push({ at: [x, y, level], turn: turn * DEG, scale: [scale, scale, scale] });
+    byAsset.get(asset).push({ at: [x, y, level ?? 0], turn: turn * DEG, scale: [scale, scale, scale], path, copy: copy ?? byAsset.get(asset).length + 1 });
   }
   return [...byAsset].map(([id, placements]) => ({ id, placements }));
+}
+
+function codeObject(prop) {
+  const object = buildCode(prop.asset, { seed: prop.seed });
+  placedMatrix(placementsOf([prop])[0].placements[0]).decompose(object.position, object.quaternion, object.scale);
+  Object.assign(object.userData, { node: prop.path, asset: prop.asset, copy: prop.copy });
+  return object;
 }
 
 const READERS = ['getX', 'getY', 'getZ', 'getW'];
@@ -80,11 +89,19 @@ export async function loadPlace(scene, path, { read = fetchSceneFile, batch = fa
     return group;
   };
   const root = groupOf(scene.root);
+  const copies = new Map(), copyOf = new Map();
+  for (const prop of isolation.props) {
+    copies.set(prop.written.asset, (copies.get(prop.written.asset) ?? 0) + 1);
+    copyOf.set(prop.path, copies.get(prop.written.asset));
+  }
+  const repeated = (mesh) => copies.get(mesh.userData.model) > 1;
   await Promise.all(isolation.places.map(async (place) => {
-    const group = groupOf(place), props = place.children.filter(isProp);
+    const group = groupOf(place), props = place.children.filter(isProp).map((entry) => ({ ...placedProp(entry), copy: copyOf.get(entry.path) }));
     if (!build || !props.length) return;
-    const meshes = await meshesOf(placementsOf(props.map(placedProp)));
-    if (meshes.length) group.add(...(batch ? batched(meshes) : meshes));
+    const fromSource = props.filter((prop) => codeKindOf(prop.asset));
+    const meshes = await meshesOf(placementsOf(props.filter((prop) => !codeKindOf(prop.asset))));
+    if (meshes.length) group.add(...(batch ? [...batched(meshes.filter(repeated)), ...meshes.filter((mesh) => !repeated(mesh))] : meshes));
+    if (fromSource.length) group.add(...fromSource.map(codeObject));
   }));
   root.updateMatrixWorld(true);
   return { root, groups, isolation, place: placeOf(scene, isolation) };

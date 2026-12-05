@@ -94,7 +94,9 @@ function framePicker() {
   return { row: make('label', { className: 'profile' }, [make('span', { textContent: 'Frames a second' }), select, drawing]), refresh };
 }
 
-export function createEffectsPanel(panel, button) {
+const PANEL_KEY = 'KeyM';
+
+export function createEffectsPanel(panel, button, meters = null) {
   const shown = features().filter((f) => f.running || !f.live);
   const groups = [
     ...Object.entries(GROUPS).map(([group, label]) => ({ label, entries: shown.filter((f) => f.group === group && !f.trial).map(entry) })),
@@ -109,6 +111,7 @@ export function createEffectsPanel(panel, button) {
   });
   const frames = framePicker();
   panel.append(
+    ...(meters ? [meters.box] : []),
     profilePicker(),
     frames.row,
     ...groups.flatMap((g) => [make('h2', { textContent: g.label }), ...g.entries.map((e) => e.box)]),
@@ -123,8 +126,13 @@ export function createEffectsPanel(panel, button) {
     if (yes) framesShown = setInterval(frames.refresh, 1000);
     if (yes) costsShown ??= showCosts(entries);
     panel.hidden = !yes;
+    meters?.open(yes);
     button.setAttribute('aria-pressed', String(yes));
   };
   button.addEventListener('click', () => open(panel.hidden));
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== PANEL_KEY || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select')) return;
+    open(panel.hidden);
+  });
   open(false);
 }

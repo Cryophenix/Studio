@@ -5,13 +5,15 @@ import { storedObject, wholeFile as whole } from '../tools/files.mjs';
 import { readCatalogueFiles, regionsListing } from '../catalogue/files.mjs';
 import { pictureFile, picturesListing } from './pictures.mjs';
 import { WORDS } from '../models/regionWords.js';
+import { writeVariant } from '../catalogue/variant.mjs';
 
 const TYPES = { '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2' };
 const LFS_TYPES = new Set(['.png', '.jpg', '.jpeg', '.webp', '.glb']);
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const MOST = 64 * 1024;
 const BATCHES = join('props-pass', 'batches.json');
-const ROUTES = 'api/props/regions, listing, picture/<id>, baked/<file> or file/<path under the content folder>';
+export const PROPOSALS = 'proposals';
+const ROUTES = 'api/props/regions, variant, listing, picture/<id>, baked/<file> or file/<path under the content folder>';
 
 export function reply(res, status, body) {
   res.statusCode = status;
@@ -36,6 +38,11 @@ function batchesListing(paths) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).batches ?? [] : [];
 }
 
+export function proposalsListing(paths) {
+  const folder = join(paths.content, PROPOSALS);
+  return Object.fromEntries(modelsIn(folder).map((name) => [name.slice(0, -4), { file: `${PROPOSALS}/${name}`, modified: statSync(join(folder, name)).mtime.toISOString() }]));
+}
+
 function listing(paths) {
   const models = {};
   for (const name of new Set([...modelsIn(join(paths.mainContent, 'assets')), ...modelsIn(join(paths.content, 'assets'))])) {
@@ -44,7 +51,7 @@ function listing(paths) {
     const stat = statSync(file);
     models[name.slice(0, -4)] = { file: `assets/${name}`, bytes: stat.size, modified: stat.mtime.toISOString() };
   }
-  return { scenes: jsonIn(join(paths.content, 'scenes')), ...readCatalogueFiles(paths.content), regions: regionsListing(paths.content), models, pictures: picturesListing(paths), batches: batchesListing(paths) };
+  return { scenes: jsonIn(join(paths.content, 'scenes')), ...readCatalogueFiles(paths.content), regions: regionsListing(paths.content), models, proposals: proposalsListing(paths), pictures: picturesListing(paths), batches: batchesListing(paths) };
 }
 
 function streamFile(res, file, type, cache) {
@@ -107,9 +114,23 @@ function regions(req, res, paths, id, readOnly) {
   });
 }
 
+function variant(req, res, paths, readOnly) {
+  if (req.method !== 'POST') return reply(res, 400, { error: 'POST /api/props/variant with { "id", "of", "swap", "colour" }' });
+  if (readOnly) return reply(res, 403, { error: 'the shot service only reads: save variants through the dev server' });
+  bodyOf(req, (text) => {
+    try {
+      const { id, ...made } = JSON.parse(text ?? 'null') ?? {};
+      reply(res, 200, { saved: writeVariant(paths.content, id, made), id });
+    } catch (error) {
+      reply(res, 400, { error: error.message });
+    }
+  });
+}
+
 export function answerProps(req, res, rest, { paths, readOnly = false, more = {}, listed = () => ({}) }) {
   const url = new URL(rest, 'http://localhost');
   try {
+    if (url.pathname === '/variant') return variant(req, res, paths, readOnly);
     if (url.pathname === '/regions') return regions(req, res, paths, url.searchParams.get('id') ?? '', readOnly);
     if (url.pathname === '/listing') return reply(res, 200, { ...listing(paths), ...listed() });
     if (url.pathname.startsWith('/file/')) return serveFile(res, paths, url.pathname.slice('/file/'.length));

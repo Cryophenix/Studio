@@ -9,7 +9,11 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Asset** | One entry of the catalogue, by its upper-case id with the kind first (`CHEST_STRONG`). | `<content>/catalogue/<ID>.json` |
 | **Prop** | An asset placed in a scene: a node of kind `prop`, a leaf of the tree; the props page shows every asset alone. | `kind: "prop"` nodes |
 | **Family** | Where an asset sits in the tree of the props page, general to particular (`furniture/table`); the last word is the kind. | `family` |
-| **Status** | How an asset is drawn: `model` (a glb), `made` (built in code), `stand-in` (a box), `wanted` (requested). | `status` |
+| **Status** | How an asset is drawn: `model` (a glb), `made` (built in code by the bake), `code` (built by the prop source), `stand-in` (a box), `wanted` (requested). | `status` |
+| **Prop source** | A project module that builds props in code from a kind and a seed. | `props` in `studio.config.mjs` |
+| **Proposal** | A candidate for an asset, shown beside the current one until accepted or dropped. | `<content>/proposals/<ID>.glb`, `proposals()` |
+| **Variant** | An asset drawn as another's model with parts swapped or recoloured. | `variant` |
+| **Comment** | A note about one asset, kept with its seed and camera. | `asset` of a note |
 | **Review** | Where the user's judgement stands: `created`, `pending`, `accepted`. | `review` |
 | **Stand-in** | The plain box of an asset's size, drawn when it has no model and kept as the shape walkers feel. | `bakeAlone` in `catalogue/bake.js` |
 | **Concept** | The isolated picture a model was made from. | `concept` |

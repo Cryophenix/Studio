@@ -7,6 +7,7 @@ from pathlib import Path
 
 NAME = re.compile(r'^(\d+)-[a-z0-9-]+\.md$')
 LAYOUT = 'layout.json'
+DEFAULT_LAYOUT = Path(__file__).resolve().parent.parent / 'claude' / 'board.layout.json'
 
 
 def parse(path):
@@ -33,7 +34,9 @@ def parse(path):
 def read_layout(cards_dir):
     path = cards_dir / LAYOUT
     if not path.exists():
-        sys.exit(f'no {LAYOUT} in {cards_dir}')
+        cards_dir.mkdir(parents=True, exist_ok=True)
+        path.write_text(DEFAULT_LAYOUT.read_text(encoding='utf-8'), encoding='utf-8')
+        print(f'no {LAYOUT} in {cards_dir}: wrote the Studio default one there', file=sys.stderr)
     return json.loads(path.read_text(encoding='utf-8'))
 
 

@@ -52,17 +52,20 @@ export const LIMITS = {
   movingAtStart: 0.25,
 };
 
-export const moment = (frame) => ({ frame, at: Number((frame / FPS).toFixed(3)) });
 export const round = (value, places = 2) => Number(value.toFixed(places));
+export const moment = (series, f) => ({ frame: round(series.numbers[f], 2), at: round(series.numbers[f] / FPS, 3) });
+export const secondsAt = (series, f) => round(series.numbers[f] / FPS, 3);
 
 export function seriesOf(body, frames) {
   const last = frames.length - 1;
   const clamp = (f) => Math.max(0, Math.min(last, f));
+  const numbers = frames.map((frame, f) => frame.number ?? f);
+  const steps = (a, b) => numbers[b] - numbers[a];
   const hipsFlat = frames.map((frame) => flat(frame.at[body.hips]));
   const inPlace = (node, f) => sub(frames[f].at[node], hipsFlat[f]);
   const speedOf = (node) => frames.map((_, f) => {
     const a = clamp(f - 1), b = clamp(f + 1);
-    return b === a ? 0 : (distance(frames[b].at[node], frames[a].at[node]) * FPS) / (b - a);
+    return b === a ? 0 : (distance(frames[b].at[node], frames[a].at[node]) * FPS) / steps(a, b);
   });
   const points = [...new Set([...MAIN.map(body.index), ...body.ends.map((end) => end.point)].filter((k) => k !== undefined))];
   const facings = frames.map((frame) => facing(body, frame));
@@ -74,8 +77,8 @@ export function seriesOf(body, frames) {
     });
   });
   const poseGap = (a, b) => Math.max(...points.map((_, i) => distance(own[a][i], own[b][i]))) / body.leg;
-  const change = frames.map((_, f) => (f === 0 ? 0 : Math.max(...points.map((k) => distance(frames[f].at[k], frames[f - 1].at[k]))) / body.leg));
-  return { frames, last, clamp, inPlace, speedOf, poseGap, change, facings, hips: body.hips, leg: body.leg };
+  const change = frames.map((_, f) => (f === 0 ? 0 : Math.max(...points.map((k) => distance(frames[f].at[k], frames[f - 1].at[k]))) / body.leg / steps(f - 1, f)));
+  return { frames, numbers, steps, last, clamp, inPlace, speedOf, poseGap, change, facings, hips: body.hips, leg: body.leg };
 }
 
 function runs(flags, shortest) {
@@ -94,9 +97,9 @@ function runs(flags, shortest) {
 }
 
 export function plantsOf(body, series) {
-  const { frames, clamp } = series;
+  const { frames, clamp, steps } = series;
   const height = LIMITS.plantHeight * body.leg, slide = LIMITS.plantSlide * body.leg;
-  const velocity = (node, f) => scale(flat(sub(frames[clamp(f + 1)].at[node], frames[clamp(f - 1)].at[node])), FPS / Math.max(1, clamp(f + 1) - clamp(f - 1)));
+  const velocity = (node, f) => scale(flat(sub(frames[clamp(f + 1)].at[node], frames[clamp(f - 1)].at[node])), FPS / (steps(clamp(f - 1), clamp(f + 1)) || 1));
   const lowToe = (foot, f) => frames[f].at[foot.toe][1] < body.restToe + height;
   const lowHeel = (foot, f) => frames[f].at[foot.ankle][1] < body.restAnkle + height;
   const low = body.feet.flatMap((foot) => frames.flatMap((_, f) => (lowToe(foot, f) ? [velocity(foot.toe, f)] : [])));
@@ -105,11 +108,11 @@ export function plantsOf(body, series) {
   const groundSpeed = (node, f) => length(sub(velocity(node, f), belt));
   const feet = body.feet.map((foot) => {
     const planted = frames.map((_, f) => (lowToe(foot, f) && groundSpeed(foot.toe, f) < slide) || (lowHeel(foot, f) && groundSpeed(foot.ankle, f) < slide));
-    return runs(planted, LIMITS.plantFrames).map(([from, to]) => ({ foot: foot.side.toLowerCase(), start: moment(from), end: moment(to) }));
+    return runs(planted, LIMITS.plantFrames).map(([from, to]) => ({ foot: foot.side.toLowerCase(), start: moment(series, from), end: moment(series, to) }));
   });
   const hands = body.hands.map((hand) => {
     const planted = frames.map((frame, f) => hand.low.some((node) => frame.at[node][1] < body.restToe + LIMITS.handHeight * body.leg && groundSpeed(node, f) < slide));
-    return runs(planted, LIMITS.plantFrames).map(([from, to]) => ({ hand: hand.side.toLowerCase(), start: moment(from), end: moment(to) }));
+    return runs(planted, LIMITS.plantFrames).map(([from, to]) => ({ hand: hand.side.toLowerCase(), start: moment(series, from), end: moment(series, to) }));
   });
   const byStart = (a, b) => a.start.frame - b.start.frame;
   return { feet: feet.flat().sort(byStart), hands: hands.flat().sort(byStart), belt: length(belt) };
@@ -168,14 +171,14 @@ export function loopOf(series) {
 }
 
 function strokesOf(body, series) {
-  const { frames, last, clamp, inPlace, facings } = series;
+  const { frames, last, clamp, inPlace, facings, steps } = series;
   const local = (point, f) => {
     const offset = inPlace(point, f), forward = facings[f];
     return [dot(offset, [forward[2], 0, -forward[0]]), offset[1], dot(offset, forward)];
   };
   const velocity = (point, f) => {
     const a = clamp(f - 1), b = clamp(f + 1);
-    return b === a ? [0, 0, 0] : scale(sub(local(point, b), local(point, a)), FPS / (b - a));
+    return b === a ? [0, 0, 0] : scale(sub(local(point, b), local(point, a)), FPS / steps(a, b));
   };
   const own = new Map(body.ends.map((end) => [end, frames.map((_, f) => length(velocity(end.point, f)))]));
   const usual = median(body.ends.flatMap((end) => own.get(end).slice(1, last)));

@@ -101,15 +101,27 @@ export function restPose(model) {
   return { at: world.map(origin) };
 }
 
+const ON_GRID = 1e-3;
+
+export function frameNumbers(clip) {
+  const end = clip.seconds * FPS;
+  const whole = Math.floor(end + ON_GRID);
+  const numbers = Array.from({ length: whole + 1 }, (_, f) => f);
+  const between = new Set();
+  for (const channel of clip.channels) for (const time of channel.times) {
+    const number = (time - clip.start) * FPS;
+    if (Math.abs(number - Math.round(number)) > ON_GRID && number < end - ON_GRID) between.add(Math.round(number * 1000) / 1000);
+  }
+  if (end - whole > ON_GRID) between.add(end);
+  return [...numbers, ...between].sort((a, b) => a - b);
+}
+
 export function play(model, clip) {
-  const count = Math.max(1, Math.round(clip.seconds * FPS) + 1);
-  const frames = [];
-  for (let f = 0; f < count; f++) {
-    const time = clip.start + Math.min(f / FPS, clip.seconds);
+  return frameNumbers(clip).map((number) => {
+    const time = clip.start + Math.min(number / FPS, clip.seconds);
     const pose = model.nodes.map((node) => ({ ...node.rest }));
     for (const channel of clip.channels) pose[channel.node][channel.path] = channel.at(time);
     const world = worldOf(model.nodes, model.roots, model.nodes.map((node, k) => localOf(node, pose[k])));
-    frames.push({ at: world.map(origin) });
-  }
-  return frames;
+    return { number, at: world.map(origin) };
+  });
 }

@@ -1,0 +1,18 @@
+{
+  "title": "Board",
+  "intro": "Built from the cards in the board folder by `node studio/bin/studio.mjs board` (how it works: `studio/claude/board.md`). Do not edit by hand.",
+  "fields": {
+    "status": ["eyes", "decided", "doing", "ready", "done"]
+  },
+  "required": ["status"],
+  "finished": ["done", "decided"],
+  "tags": ["track"],
+  "sections": [
+    {"title": "For your eyes", "match": {"status": ["eyes"]}, "empty": "- nothing"},
+    {"title": "Decided for you", "match": {"status": ["decided"]}, "empty": "- nothing"},
+    {"title": "Doing", "match": {"status": ["doing"]}, "empty": "- nothing"},
+    {"title": "Ready", "match": {"status": ["ready"]}, "needs": "met", "empty": "- nothing"},
+    {"title": "Blocked", "match": {"status": ["ready"]}, "needs": "open", "empty": "- nothing"},
+    {"title": "Done", "heading": "Done, latest {count}", "match": {"status": ["done"]}, "order": "newest", "limit": 10, "folded": true, "empty": "- nothing"}
+  ]
+}

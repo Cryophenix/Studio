@@ -18,7 +18,8 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - `kind`: `prop` for a placed asset; any other word (`scene`, `area`, `building`, `room`, `group`) is free, the Studio reads only the parent link and the box.
 - `parent`: the parent's node path, the chain of ids from the root (`yard/court`); only the root has none.
 - `box`: `[x0, y0, x1, y1]`, the plan box of a place; the root's box is the scene's ground.
-- `level`: the height of a place's floor, or of a prop's foot; a prop takes the level of its nearest place that sets one, else 0.
+- `level`: the height of a place's floor, or of a prop's foot; a prop takes the level of its nearest place that sets one; with none set the node loader leaves it unset (a terrain module can tell) and the Studio draws it at 0.
+- `seed`: a whole number given to the prop source when the prop's asset is one of its seeded kinds.
 - `sees`: node paths of the places seen from this one; isolating a node loads them too.
 - `asset`: a prop's catalogue id; its box comes from its catalogue record.
 - `at`: a prop's plan point `[x, y]`.
@@ -35,7 +36,8 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - A prop node may carry more fields (such as `feature`); they are handed on as they are to the project's terrain module.
 - Isolating a node loads the node, every node under it, and the nodes it `sees` with every node under them; it reads only the sub-files on that way and builds only their props. The root's isolation is the whole scene.
 - A project's terrain module gets `loadDiorama(place, { invalidate })`: the root node's fields, `box` and `path` of the loaded place, and `props`, `glows`, `spots` of the loaded places (each prop with its level resolved, `turn` and `scale` filled).
-- `?batch` on the scene page merges the props of each place into one mesh per material when the place loads; those meshes keep no levels of detail.
+- `?batch` on the scene page merges, per place, the props of assets placed more than once in the loaded isolation into one mesh per material; those meshes keep no levels of detail, and an asset placed once keeps its levels.
+- A prop whose asset is a kind of the prop source is built by it on the page, one object per prop, and moves when it asks to.
 - `studio bake <path>` writes `<out>/nodes/<path>.glb` per place with props (its own props merged by material, as the asset files deliver their materials; skinned assets are left out and named) and `<out>/nodes/<path>.tree.json`, the subtree with sub-files read in, each place naming its `glb` from the tree file's folder; the GLBs need the meshopt decoder.
 - The merged GLBs carry the materials the asset files deliver: region looks and surface effects are not applied.
 

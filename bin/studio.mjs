@@ -52,6 +52,7 @@ const VERBS = [
   { verb: 'compose', tool: node('tools/compose.mjs'), help: 'builds props made from parts' },
   { verb: 'plants', tool: node('tools/plants.mjs'), help: 'grows plants, then runs the intake' },
   { verb: 'pieces', tool: node('tools/pieces.mjs'), help: 'makes stone pieces, then runs the intake' },
+  { verb: 'props', tool: node('tools/props.mjs'), help: 'list | proposals | accept | drop | variant: the assets by tag, proposals settled, variant records' },
   { verb: 'props-pass', tool: node('tools/propsPass.mjs'), help: 'the review pass over every prop' },
   { verb: 'bench', tool: node('tools/bench.mjs'), help: 'rig bench entries shot and measured' },
   { verb: 'picture', tool: node('tools/picture.mjs'), help: 'one paid picture through OpenRouter, when Tripo refuses' },

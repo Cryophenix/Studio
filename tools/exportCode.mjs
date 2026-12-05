@@ -10,6 +10,7 @@ const STUDIO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT = process.env.STUDIO_PROJECT ?? process.cwd();
 const FORMAT = 'studio-export/1';
 const CODE = new Set(['.js', '.mjs', '.cjs']);
+const DECLARATION = { '.js': '.d.ts', '.mjs': '.d.mts', '.cjs': '.d.cts' };
 const TRIED = ['', '.js', '.mjs', '/index.js'];
 const IMPORTS = [
   /^\s*(?:import|export)\b[^;'"]*?\bfrom\s*(['"])(\.{1,2}\/[^'"]+)\1/gm,
@@ -128,6 +129,8 @@ function gather(paths) {
     const file = waiting.pop();
     if (found.has(file)) continue;
     found.add(file);
+    const declaration = DECLARATION[extname(file)] && file.slice(0, -extname(file).length) + DECLARATION[extname(file)];
+    if (declaration && existsSync(declaration)) waiting.push(declaration);
     const imported = importedFrom(file);
     waiting.push(...imported.files);
     imported.packages.forEach((name) => packages.add(name));

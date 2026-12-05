@@ -26,7 +26,7 @@ function copiesOf(model, placements) {
       mesh.castShadow = casts(part.material);
       mesh.receiveShadow = true;
       grownPart(mesh, part);
-      mesh.userData = { model: model.id };
+      mesh.userData = { model: model.id, part: k, placements: group };
       ranked(mesh, `1|${model.id}|${k}|${cell}`);
       for (const material of [part.material].flat()) ranked(material, `1|${model.id}|${k}`, { keep: true });
       return mesh;

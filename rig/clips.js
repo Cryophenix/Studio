@@ -6,6 +6,7 @@ import { clipsOf, poseAt, rigid, treeOf } from './source.js';
 const RATE = skeleton.clips.sample_rate;
 export const FINE = 2 * RATE;
 export const HALF_KEY_MISS = skeleton.clips.half_key_miss_m;
+const SOCKET_MOVE = skeleton.clips.socket_move_m;
 const END_TOLERANCE = 1e-4;
 const MOVED = 1e-5;
 const SOCKET = new RegExp(skeleton.sockets.name);
@@ -75,10 +76,10 @@ function lowest(points) {
   return best;
 }
 
-function targetPlaces(target, world, hipsAt) {
+function targetPlaces(target, world, hipsAt, moved = new Map()) {
   const places = [];
-  target.forEach((bone) => {
-    places.push(bone.parent < 0 ? hipsAt.clone() : bone.local.p.clone().applyQuaternion(world[bone.parent]).add(places[bone.parent]));
+  target.forEach((bone, i) => {
+    places.push(bone.parent < 0 ? hipsAt.clone() : (moved.get(i) ?? bone.local.p).clone().applyQuaternion(world[bone.parent]).add(places[bone.parent]));
   });
   return places;
 }
@@ -215,7 +216,9 @@ export function convertClips(rig, studio, target, scale, { ground = false, probe
   const leg = legLength((name) => studio.items.get(name).p) * scale;
   const grounded = [];
   const sourceClips = clipsOf(rig);
-  const moving = movingExtras(rig, studio, target, byName, sourceClips);
+  const moving = movingExtras(rig, target, byName, sourceClips);
+  const sockets = followers(rig, target, byName, (item) => item.kind === 'socket');
+  const socketPeak = sockets.map(() => 0);
   const bodySlots = target.map((bone, i) => i).filter((i) => isBody(target[i].name) || SOCKET.test(target[i].name));
   const lowSource = ground ? sourceProbe(rig, studio) : null;
   let halfKeys = 0;
@@ -238,11 +241,12 @@ export function convertClips(rig, studio, target, scale, { ground = false, probe
       }
       const places = targetPlaces(target, world, hipsAt);
       const frame = { hipsAt, world, places, locals: world.map((q, i) => (target[i].parent >= 0 ? world[target[i].parent].clone().invert().multiply(q) : q.clone()).normalize()) };
-      frame.moved = moving.map(({ i, source, driver, restOffset, toTarget }) => {
+      const offsetOf = ({ source, driver, restOffset, toTarget }) => {
         const above = pose.get(driver);
-        const offset = pose.get(source).p.clone().sub(above.p).applyQuaternion(above.q.clone().invert()).sub(restOffset);
-        return offset.applyQuaternion(toTarget).multiplyScalar(scale).add(target[i].local.p);
-      });
+        return pose.get(source).p.clone().sub(above.p).applyQuaternion(above.q.clone().invert()).sub(restOffset).applyQuaternion(toTarget).multiplyScalar(scale);
+      };
+      frame.moved = moving.map((mover) => offsetOf(mover).add(target[mover.i].local.p));
+      frame.offsets = sockets.map(offsetOf);
       if (ground) {
         const source = lowest(sourceBody.map((item) => [item.name, pose.get(item.source.index).p]));
         const sourceHeight = (source.y - sourceFloor) * scale;
@@ -253,6 +257,12 @@ export function convertClips(rig, studio, target, scale, { ground = false, probe
       }
       return frame;
     });
+    sockets.forEach((_, s) => frames.forEach((frame) => (socketPeak[s] = Math.max(socketPeak[s], frame.offsets[s].length()))));
+    const movers = [...moving.map(({ i }, m) => [i, (frame) => frame.moved[m]]), ...sockets.map(({ i }, s) => [i, (frame) => frame.offsets[s].clone().add(target[i].local.p)])];
+    if (movers.length) for (const frame of frames) {
+      frame.local = new Map(movers.map(([i, at]) => [i, at(frame)]));
+      frame.places = targetPlaces(target, frame.world, frame.hipsAt, frame.local);
+    }
     const missed = (k) => {
       const [a, b] = [frames[k - 1], frames[k + 1]];
       const hipsAt = a.hipsAt.clone().lerp(b.hipsAt, 0.5);
@@ -261,7 +271,8 @@ export function convertClips(rig, studio, target, scale, { ground = false, probe
         const local = a.locals[i].clone().slerp(b.locals[i], 0.5);
         world.push(bone.parent >= 0 ? world[bone.parent].clone().multiply(local) : local);
       });
-      const places = targetPlaces(target, world, hipsAt);
+      const between = a.local ? new Map([...a.local].map(([i, p]) => [i, p.clone().lerp(b.local.get(i), 0.5)])) : undefined;
+      const places = targetPlaces(target, world, hipsAt, between);
       return bodySlots.some((i) => places[i].distanceTo(frames[k].places[i]) > HALF_KEY_MISS);
     };
     const kept = keptKeys(fine, missed);
@@ -269,7 +280,7 @@ export function convertClips(rig, studio, target, scale, { ground = false, probe
     const times = Float32Array.from(kept, (k) => fine[k]);
     const hips = new Float32Array(kept.length * 3);
     const rotations = target.map(() => new Float32Array(kept.length * 4));
-    const translations = moving.map(() => new Float32Array(kept.length * 3));
+    const translations = movers.map(() => new Float32Array(kept.length * 3));
     const shifts = ground ? groundShift(frames.map((frame) => frame.ground), 2 * GROUND.ramp) : null;
     const previous = target.map(() => null);
     kept.forEach((k, n) => {
@@ -280,7 +291,10 @@ export function convertClips(rig, studio, target, scale, { ground = false, probe
         previous[i] = local;
         rotations[i].set([local.x, local.y, local.z, local.w], n * 4);
       });
-      frame.moved.forEach((p, m) => translations[m].set([p.x, p.y, p.z], n * 3));
+      movers.forEach(([i], m) => {
+        const p = frame.local.get(i);
+        translations[m].set([p.x, p.y, p.z], n * 3);
+      });
     });
     if (shifts) {
       const used = kept.map((k) => shifts[k]);
@@ -289,30 +303,39 @@ export function convertClips(rig, studio, target, scale, { ground = false, probe
     }
     const channels = target.map((bone, i) => ({ node: bone.node, path: 'rotation', times, values: rotations[i] }));
     channels.push({ node: targetHips.node, path: 'translation', times, values: hips });
-    moving.forEach(({ i }, m) => channels.push({ node: target[i].node, path: 'translation', times, values: translations[m] }));
-    return { name: clipName(clip.name), channels };
+    const socketChannels = movers.map(([i], m) => ({ node: target[i].node, path: 'translation', times, values: translations[m] }));
+    channels.push(...socketChannels.splice(0, moving.length));
+    return { name: clipName(clip.name), channels, socketChannels };
   });
-  return { clips, grounded, halfKeys, moving: moving.map(({ i }) => target[i].name) };
+  const keyed = sockets.map((_, s) => s).filter((s) => socketPeak[s] > SOCKET_MOVE);
+  for (const clip of clips) {
+    clip.channels.push(...keyed.map((s) => clip.socketChannels[s]));
+    delete clip.socketChannels;
+  }
+  const socketsMoved = keyed.map((s) => ({ name: target[sockets[s].i].name, most: socketPeak[s] }));
+  return { clips, grounded, halfKeys, moving: moving.map(({ i }) => target[i].name), socketsMoved };
 }
 
-function movingExtras(rig, studio, target, byName, sourceClips) {
+function followers(rig, target, byName, wanted) {
   return target.flatMap((bone, i) => {
     const item = byName.get(bone.key);
-    const parent = item?.parent;
-    if (item?.kind !== 'extra' || !item.source || bone.parent < 0 || !parent?.driver) return [];
-    const moves = sourceClips.some((clip) => {
-      const track = clip.tracks.get(item.source.index)?.translation;
-      if (!track) return false;
-      const { values } = track;
-      for (let k = 3; k < values.length; k++) if (Math.abs(values[k] - values[k % 3]) * rig.unit > MOVED) return true;
-      return false;
-    });
-    if (!moves) return [];
+    const parent = bone.parent < 0 ? null : byName.get(target[bone.parent].key);
+    if (!item?.source || !wanted(item) || !parent?.driver) return [];
     const above = rig.rest.get(parent.driver.index);
     const restOffset = rig.rest.get(item.source.index).p.clone().sub(above.p).applyQuaternion(above.q.clone().invert());
     const toTarget = target[bone.parent].rest.q.clone().invert().multiply(parent.driverRest);
-    return [{ i, source: item.source.index, driver: parent.driver.index, restOffset, toTarget }];
+    return [{ i, item, source: item.source.index, driver: parent.driver.index, restOffset, toTarget }];
   });
+}
+
+function movingExtras(rig, target, byName, sourceClips) {
+  return followers(rig, target, byName, (item) => item.kind === 'extra').filter(({ item }) => sourceClips.some((clip) => {
+    const track = clip.tracks.get(item.source.index)?.translation;
+    if (!track) return false;
+    const { values } = track;
+    for (let k = 3; k < values.length; k++) if (Math.abs(values[k] - values[k % 3]) * rig.unit > MOVED) return true;
+    return false;
+  }));
 }
 
 export function clipsFor(rig, character, { ground = false } = {}) {
@@ -341,8 +364,8 @@ export function clipsFor(rig, character, { ground = false } = {}) {
   const added = addSockets(studio, outNodes, scale);
   const target = studioTarget({ nodes: outNodes });
   const probe = ground ? meshProbe(character, target, renumber) : null;
-  const { clips: animations, grounded, halfKeys, moving } = convertClips(rig, studio, target, scale, { ground, probe });
-  return { model: { generator: 'studio rig clips', roots: [0], nodes: outNodes, meshes: [], skins: [], animations }, scale, studio, added, grounded, halfKeys, moving };
+  const { clips: animations, grounded, halfKeys, moving, socketsMoved } = convertClips(rig, studio, target, scale, { ground, probe });
+  return { model: { generator: 'studio rig clips', roots: [0], nodes: outNodes, meshes: [], skins: [], animations }, scale, studio, added, grounded, halfKeys, moving, socketsMoved };
 }
 
 function addSockets(studio, outNodes, scale) {

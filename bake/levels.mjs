@@ -12,6 +12,7 @@ import { codeFiles, filesPrint } from './inputs.mjs';
 import { geometryPrint } from '../tools/regions/mesh.mjs';
 import { meshoptPacker, primitiveOf, readable, readGlb, viewBytes, writeGlb } from '../export/glb.mjs';
 import { drawnColour, drawnGroups, FINISHES, regionLabels, REGION_WORDS } from '../models/regionWords.js';
+import { CODE_KINDS } from '../catalogue/source.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -483,7 +484,7 @@ export async function bakeLevels(log = console.log, { force = false } = {}) {
   writeAtomic(LISTING, JSON.stringify({ models }));
   writeAtomic(REGIONS_LISTING, JSON.stringify(regionsListing(DESIGN)));
   const seconds = ((performance.now() - began) / 1000).toFixed(1);
-  const asDelivered = rigged.length ? `; ${rigged.length} rigged, drawn as delivered (${rigged.join(', ')})` : '';
+  const asDelivered = `${rigged.length ? `; ${rigged.length} rigged, drawn as delivered (${rigged.join(', ')})` : ''}${CODE_KINDS.length ? `; skipped ${CODE_KINDS.length} built in code by the prop source, drawn as built` : ''}`;
   log(`levels: ${Object.keys(models).length} models, ${remade.length} remade, ${files.size - Object.keys(models).length} shared images (${seconds} s)${asDelivered}${remade.length ? `\n  ${remade.join(', ')}` : ''}`);
   return { failures, remade, said: `${remade.length ? `levels: ${remade.length} of ${Object.keys(models).length} models remade` : `levels unchanged (${Object.keys(models).length} models)`}${asDelivered}` };
 }
