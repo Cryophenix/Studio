@@ -44,7 +44,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `feedback/`: the note tool (N on any page `dev` serves: a picture of the view, cropped, red marks, words) and the inbox it writes into the project's inbox folder in the main checkout (see its README).
 - `rig/`: the Studio skeleton (`skeleton.json`), the maps of outside rigs (`maps/`), and the node code of `rig check`, `rig intake`, `rig clips` and `rig chains` (see its README; commands in `tools/README.md`).
 - `tools/`: everything run from the terminal. Use these before writing a script of your own.
-- `tools/board.py`, `tools/card.py`: the board, built from one card file per piece of work and a `layout.json` (see `board/README.md`, `tools/README.md`). The Studio's own board is `BOARD.md`: `node bin/studio.mjs board`.
+- `tools/board.py`, `tools/card.py`: the board, built from one card file per piece of work and a `layout.json` (see `claude/board.md`, `tools/README.md`). The Studio's own board is `BOARD.md`: `node bin/studio.mjs board`.
 - `tools/wiki.py`: the wiki's gathered pages and checks (see `tools/README.md`).
 - `vscode/`: the board and wiki panels for VS Code (see `vscode/README.md`).
 - `tools/stats.mjs`: hours and tokens per project and kind of work, read from Claude Code transcripts (details in `tools/README.md`).
@@ -90,7 +90,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `compose [<ID>...]`: builds props made from parts and writes their catalogue `model`.
 - `plants [<ID>...]`, `pieces [<ID>...]`: grows plants, makes stone pieces, then runs the intake.
 - `props-pass inventory | open <n> <ids...> | close <n> | status`: the review pass over every prop, in the content's `props-pass/`.
-- `worktree-ready [ref] [--verify]`: brings an agent worktree up to a ref: fast-forwards it, fills and installs `studio/` when the Studio is a submodule, bakes when nothing is baked; run again after every merge.
+- `worktree-ready [ref] [--verify]`: brings any git worktree of the project (under `.claude/worktrees/` or a folder beside the checkout) up to a ref: fast-forwards it, fills and installs `studio/` when the Studio is a submodule, installs the project's own packages with pnpm when it has `pnpm-lock.yaml` and no `node_modules` (another lockfile only gets a line saying so), bakes when nothing is baked; run again after every merge.
 - `merge-agent <branch>`: merges an agent's branch without committing, brings `studio/` to the version the merge names, and verifies.
 - `shots serve`: the shot service; `--stop` stops it.
 

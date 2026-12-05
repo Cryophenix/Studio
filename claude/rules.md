@@ -44,8 +44,9 @@ keeps only its own facts. A project rule that goes against one of these says it 
 
 ## Board and inbox
 
-- Read `BOARD.md` at the start of every session and follow `board/README.md`. One card per piece of work in `board/`;
-  new work and questions for the user become cards, not notes in the conversation.
+- At the start of every session run `node studio/bin/studio.mjs board`, read the page it writes (`BOARD.md`) and
+  follow `studio/claude/board.md`. One card per piece of work in the board folder (`board/`); new work and questions
+  for the user become cards, not notes in the conversation.
 - At the end of a session: a log line on every card touched, true statuses, `node studio/bin/studio.mjs board` to
   rebuild `BOARD.md`, committed with the work. Never edit `BOARD.md` by hand; its layout changes only when the user asks.
 - Card titles and bodies are for the user: plain words, no shorthand. A decision is titled "Decide: ..." and carries

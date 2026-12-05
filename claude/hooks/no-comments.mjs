@@ -151,7 +151,7 @@ if (invokedDirectly) process.stdin.on('end', () => {
     `${comments.length} comment${comments.length === 1 ? '' : 's'} found in the file you just wrote:\n` +
     `${lines.join('\n')}${more}\n\n` +
     `Remove every one that is not such an exception. Names and structure carry the meaning.\n` +
-    `A fact the code cannot tell (a measurement, a rejected alternative, a constraint) becomes one line in the nearest README.md.\n`,
+    `A fact the code cannot tell (a measurement, a rejected alternative, a constraint) becomes one line in the nearest README.md, or where the project's CLAUDE.md says such facts go.\n`,
   )
   process.exit(2)
 })

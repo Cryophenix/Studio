@@ -26,7 +26,7 @@ A picture of a single prop, a material or a mood needs no plan.
 - At most 110 words.
 - No people, ever. End with: "Empty of people: no figures anywhere, so that every piece of furniture, ornament and
   floor shows whole."
-- Write the prompt in the project's prompt log, next to the pictures (the project README names the folder), before
+- Write the prompt in the project's prompt log, next to the pictures (the project's `CLAUDE.md` or README names the folder), before
   generating.
 
 ## 3. Generate
