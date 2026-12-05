@@ -113,6 +113,8 @@ export const studioUrl = (paths) => {
   if (paths.root === copy) return '';
   return withinFolder(paths.root, copy) ? `${fromRoot(paths.root, copy)}/` : `${FS.slice(1)}${posixPath(copy)}/`;
 };
+export const DEV_SERVER = { host: '127.0.0.1', port: 5173 };
+export const devPage = (paths, page) => `http://${DEV_SERVER.host}:${DEV_SERVER.port}/${studioUrl(paths)}${page}/`;
 export const inProject = (paths, file) => fromRoot(paths.root, file);
 export const pageFile = (path) => (path.endsWith('/') || path === '' ? join(path, 'index.html') : path);
 export const isNever = (paths, path) => paths.never.includes(resolve(paths.root, pageFile(path)));

@@ -7,10 +7,8 @@ import { posingDesk } from './posing/server.js';
 import { modelLabDesk } from './model-lab/server.js';
 import { motionGraphDesk } from './motion/graph/server.js';
 import { labDesk } from './lab/server.js';
-import { PROJECT, STUDIO, oneStudioCopy, oneThree, projectPlugins, studioUrl } from './config.mjs';
+import { DEV_SERVER, PROJECT, STUDIO, oneStudioCopy, oneThree, projectPlugins, studioUrl } from './config.mjs';
 
-const HOST = '127.0.0.1';
-const PORT = 5173;
 const START = `/${studioUrl(PROJECT)}`;
 
 const startPage = () => ({
@@ -35,7 +33,7 @@ const server = await createServer({
   cacheDir: join(PROJECT.out, 'vite'),
   appType: 'mpa',
   plugins: [startPage(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), posingDesk(), modelLabDesk(), motionGraphDesk(), labDesk(), ...(await projectPlugins())],
-  server: { host: HOST, port: PORT, open: START, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`] } },
+  server: { ...DEV_SERVER, open: START, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`] } },
 });
 await server.listen();
 server.printUrls();

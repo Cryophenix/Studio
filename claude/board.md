@@ -29,6 +29,7 @@ What it is, in a few lines. What "done" means.
 - `needs`: cards that must be finished first (`finished` in `layout.json`). Optional.
 - `track`: what it belongs to, shown as a tag. Optional; `tags` in `layout.json` names the fields shown.
 - `stage`, or any other field the layout lists under `fields`: optional, checked against its values.
+- `node`: a node path (`yard/court`, `scene/README.md`), the place the card is about; the board links it to the scene page opened at `?node=`, as a note's address does (`card new --field node=yard/court`). Optional.
 - `images`: pictures shown by the VS Code panel, paths from the project root. Optional.
 - `answered: yes`: set by the VS Code panel when the user replies on a card; the reply is a log line. A session deals
   with it, then removes the line.

@@ -16,8 +16,9 @@ const config = () => import(pathToFileURL(join(STUDIO, 'config.mjs')).href);
 const pathsOf = async (root) => (await config()).projectPaths(root);
 
 async function boardArgs(root, rest) {
-  const { board } = await pathsOf(root);
-  return ['--cards', board.cards, '--out', board.out, ...(board.later ? ['--later', board.later] : []), ...rest];
+  const paths = await pathsOf(root);
+  const { board } = paths;
+  return ['--cards', board.cards, '--out', board.out, '--scene-page', (await config()).devPage(paths, 'live'), ...(board.later ? ['--later', board.later] : []), ...rest];
 }
 
 async function cardArgs(root, rest) {
