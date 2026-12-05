@@ -12,6 +12,7 @@ One record per asset, `<content>/catalogue/<ID>.json` (`content` in `studio.conf
 - `family`: where it sits in the props page's tree, lower-case words joined by `/` such as `furniture/table` (default `unsorted`); `people/...` and `nature/animal/...` are painted.
 - `notes`: free words shown with the asset.
 - `size`: `[length, depth, height]` in metres, the box it must fill: the stand-in's box, the room `intake` scales a model into, the box `made` makers build in.
+- `ground`: `"water"` draws the asset on a sheet of the Studio's water on the props page and in `prop-shot`.
 - `scaleTo`: `"size"` draws the model scaled evenly so its height is the height of `size`, for a model kept at another height that the game scales when it places it; done when the model loads (`models/model.js` `fitted` in a page, `bake/nodes.mjs` for the node GLBs), so the props page, `prop-shot`, `prop-pictures`, scenes and `bake <node path>` all draw it so, and a scene prop's `scale` multiplies the scaled model. Absent, the model is drawn as delivered.
 - `review`: `created` (default), `pending` or `accepted`, set by `props-pass`.
 - `look`: one word for every part (`ice`, `glass`, `bronze`, `foliage`, `blossom`, `cloth`, `crystal`, `flame`, `glow`, the materials of `models/looks.js`; or `painted`: drawn with its own textures, no regions), or `{ "<material or node name>": word, "*": word }` per part, matched without case, material name first; `ice` also keeps the bake from reordering its triangles.
@@ -32,7 +33,7 @@ One record per asset, `<content>/catalogue/<ID>.json` (`content` in `studio.conf
 
 A project whose props are built in code names one module as `props` in `studio.config.mjs`. It imports `three` (the Studio's in every page) and nothing of the Studio, and loads in Node too, where the tools read its kinds.
 
-- `kinds()`: `[{ kind, id, label?, family?, seeded?, tags? }]`. Each kind is an asset of the catalogue under its `id` with no record needed; `family` is a lower-case path, `tags` words the page's chips filter by. A record of the same id, `status: code`, adds review, notes and a view.
+- `kinds()`: `[{ kind, id, label?, family?, seeded?, tags?, ground? }]`. Each kind is an asset of the catalogue under its `id` with no record needed; `family` is a lower-case path, `tags` words the page's chips filter by, `ground: "water"` draws it on a sheet of the Studio's water instead of the plain floor (props page and `prop-shot`). A record of the same id, `status: code`, adds review, notes and a view.
 - `build(kind, { seed, params })`: a three.js object at once, foot at the origin, metres, Y up. Its root's `userData` may carry `facts` (words shown under Facts), `view` (like the record's `view`) and `update(dt, time)`, called every frame while it is shown.
 - `proposals()` (optional, async): `[{ kind, file, error, build(options) }]`, a proposal built beside the current kind; `kind` null or unknown is shown as a proposal with nothing to compare to.
 - `sourceFile(kind)` (optional, async): the file shown as the asset's source.

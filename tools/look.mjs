@@ -1,7 +1,7 @@
 import { copyFileSync, unlinkSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPng } from './png.mjs';
+import { picturesSheet, readPng, writePng } from './png.mjs';
 import { compare } from './same.mjs';
 import { WORKTREE_VIEWS } from './service.mjs';
 import { PROJECT, isNever } from '../config.mjs';
@@ -30,10 +30,21 @@ export const SWITCH_FLAGS = [
   flag('--crystal <full|cheap>', "the grown crystals' material level (?crystal=, default full: seen through, from a copy of the drawn picture)", { as: oneOf('full', 'cheap') }),
   flag('--far <all>', 'draws the geometry effects at every distance (?far=all), for comparing pictures with and without their distance hiding'),
   flag('--set <id.param=number>', 'one feature setting, repeatable', { many: true }),
+  flag('--without <group|feature,...>', `leaves out every feature of a group (${Object.keys(GROUPS).join(', ')}) or one feature, such as a project's crowd: adds -<feature> to --fx for each`, { as: listOf }),
 ];
+
+function withoutWords(names) {
+  return names.flatMap((name) => {
+    const inGroup = FEATURES.filter((f) => f.group === name && !f.always).map((f) => f.id);
+    if (inGroup.length) return inGroup.map((id) => `-${id}`);
+    if (feature(name)) return [`-${name}`];
+    throw new Error(`--without ${name}: no feature group nor feature of that name (groups: ${Object.keys(GROUPS).join(', ')})`);
+  });
+}
 
 export function switchOptions(options) {
   if (options.lod === 'off') Object.assign(options, { lod: undefined, lodOff: true });
+  if (options.without) Object.assign(options, { fx: [options.fx, ...withoutWords(options.without)].filter(Boolean).join(','), without: undefined });
   return options;
 }
 
@@ -57,13 +68,15 @@ const LOOK = {
           page:<path>[?query][#hash] any page as it opens, its interface hidden unless the project's pages entry says interface: true;
           <path> starts with a project page's name (pages in studio.config.mjs), a Studio page's folder, or is a path from the project's root;
           page: alone is the start page; a page listed in never is refused
+          static:<folder>[/<page>] a built site as plain files, the first folder of the path its root, nothing compiled (ready when loaded, or --ready)
+          file:<path> one file as the browser opens it, such as an SVG picture
           asset:<ID> as --asset <ID>`,
   flags: [
     flag('--size <WxH>', 'pixels of one view (default: the width of one column of a 1600 px sheet, 8 by 5)', { as: (text) => text.split('x').map(Number) }),
     flag('--columns <n>', 'views per row (default 3)', { as: Number }),
     flag('--per <views>', 'views per sheet: more views than that are written as <name>-1.png, <name>-2.png ... (default: all on one sheet in the main checkout, 12 in a worktree, which the shot service holds to)', { as: numberAs('takes a whole number of views', (n) => Number.isInteger(n) && n > 0) }),
     flag('--name <name>', 'the sheet written, <out>/shots/<name>.png (default from the first view)'),
-    flag('--timeout <seconds>', 'seconds one sheet may take before the look gives up and names the step it was at (default 90, or LOOK_TIMEOUT_MS; a first failure is tried once more by itself; the shot service never gives a job more than 240 s from a worktree, 600 s from the main checkout)', { key: 'timeoutMs', as: millisecondsOf }),
+    flag('--timeout <seconds>', 'seconds one sheet may take before the look gives up and names the step it was at (default 90, or LOOK_TIMEOUT_MS; a first failure is tried once more by itself; the shot service gives a job from a worktree what it asks, at least 240 s, and no job more than 600 s)', { key: 'timeoutMs', as: millisecondsOf }),
     flag('--asset <ID>', 'an asset of the catalogue where the scenes place it: says how many copies stand where, prints the notes about it that wait in the inbox, then shoots copies close and in their setting'),
     flag('--sites <n>', 'with --asset, how many copies are shot', { default: '2', as: numberAs('takes a whole number of groups', (n) => Number.isInteger(n) && n > 0) }),
     flag('--near <x,y>', 'with --asset, the copies nearest that plan point', { as: (text) => need(text.split(',').map(Number), (at) => at.length === 2 && at.every(Number.isFinite), 'takes x,y in plan metres') }),
@@ -93,6 +106,7 @@ const LOOK = {
     flag('--every <ms>', 'milliseconds between two --frames (default 41.7, 24 a second); with the page\'s frame hook, the time each frame steps', { as: numberAs('takes milliseconds', (n) => n > 0) }),
     flag('--video <file>', 'joins the --frames into a video with ffmpeg when the machine has it, else says where the frames are'),
     flag('--at <git ref>', 'shoots the same views again from another commit (a temporary worktree of the project, removed after), then says how many pixels differ'),
+    flag('--beside <other>', 'one picture, <name>-beside.png: the sheet as asked on the left, on the right the same sheet under profile:<name>, from at:<git ref>, or of another view (asset:<ID>, a camera path, page:...) with the same flags'),
     flag('--gpu', 'draws on the graphics card instead of in software (default shots.gpu in studio.config.mjs); studio shots gpu says what card the browser reports'),
     flag('--headed', 'opens a visible window instead of a hidden one'),
     flag('--keep-going', "prints the page's errors and warnings instead of failing on its first error"),
@@ -116,7 +130,39 @@ function checkLook(options) {
   options.views = options.asset !== undefined ? [...options.args, `${ASSET_VIEW}${options.asset}`] : viewsOfScene(options);
   if (!options.views.length) throw new Error('give a view');
   if ([options.fxAlone, options.fxMissing, options.fxSteps].filter(Boolean).length > 1) throw new Error('--fx-alone, --fx-missing and --fx-steps make different sheets: take one');
+  if (options.beside !== undefined) {
+    if (options.at || options.twice || options.plain || options.frames) throw new Error('--beside makes one picture of two sheets: not with --at, --twice, --plain or --frames');
+    if (options.beside.startsWith(BESIDE_PROFILE)) profileOf(options.beside.slice(BESIDE_PROFILE.length));
+  }
   return options;
+}
+
+const BESIDE_PROFILE = 'profile:';
+const BESIDE_AT = 'at:';
+
+function besideOptions(options, other) {
+  if (other.startsWith(BESIDE_PROFILE)) return { label: other, options: { ...options, profile: other.slice(BESIDE_PROFILE.length) } };
+  if (other.startsWith(BESIDE_AT)) return { label: other, options, at: other.slice(BESIDE_AT.length) };
+  return { label: other, options: { ...options, asset: undefined, views: [other] } };
+}
+
+async function lookBeside(options, log) {
+  const left = await lookHere(options, log);
+  const right = besideOptions({ ...options, beside: undefined, name: `${options.name ?? basename(left[0], '.png')}-other` }, options.beside);
+  const shootRight = (root) => lookHere({ ...right.options, ...(root && { root }) }, log);
+  const others = right.at ? await atRef(right.at, async (root) => (await shootRight(root)).map((file) => {
+    const kept = join(PROJECT.shots, basename(file));
+    copyFileSync(file, kept);
+    return kept;
+  }), log) : await shootRight(null);
+  const leftLabel = options.profile ? `profile:${options.profile}` : options.asset ? `asset:${options.asset}` : options.views.join(' ');
+  return left.map((sheet, k) => {
+    const file = sheet.replace(/\.png$/, '-beside.png');
+    writePng(file, picturesSheet([readPng(sheet), ...(others[k] ? [readPng(others[k])] : [])], { labels: [leftLabel, right.label] }));
+    for (const half of [sheet, others[k]].filter(Boolean)) unlinkSync(half);
+    log(`beside: ${file}`);
+    return file;
+  });
 }
 
 export const fixedWords = (words) => wordsOf(words).filter((word) => feature(word.replace(/^-/, ''))?.live === false).join(',');
@@ -218,6 +264,7 @@ function shotViews(specs, aspect, options, variants = [{ label: '', fx: options.
 export async function look(options, log = console.log) {
   if (wantsPageJob(options)) return lookPages(options, log);
   if (options.dryRun) return lookDryRun(options, log);
+  if (options.beside !== undefined) return lookBeside(options, log);
   if (!options.at) return lookHere(options, log);
   const sheets = await lookHere(options, log);
   const suffix = `-at-${fileName(options.at, 'ref')}`;

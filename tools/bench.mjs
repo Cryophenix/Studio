@@ -3,8 +3,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROJECT, inProject, studioUrl } from '../config.mjs';
 import { flag, readCommand } from './cli.mjs';
-import { blank, crop, fit, paste, readPng, text, writePng } from './png.mjs';
-import { GAP, shoot } from './shoot.mjs';
+import { GAP, blank, crop, fit, paste, readPng, text, writePng } from './png.mjs';
+import { shoot } from './shoot.mjs';
 import { LAB, NO_LAB, why } from './why.mjs';
 
 const MOVES = ['rest', 'run', 'slash', 'kneel', 'hit'];

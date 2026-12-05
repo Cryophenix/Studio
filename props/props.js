@@ -305,7 +305,7 @@ async function show({ camera = 'fit' } = {}) {
   const figures = PICTURE ? [] : [placeFigures(scaleFigures(), content)];
   const everything = figures.reduce((box, f) => box.union(new THREE.Box3().setFromObject(f)), content.clone());
   state.framed = mode !== 'model' && content.getSize(new THREE.Vector3()).y > FRAME_FIGURES_ABOVE ? everything : content;
-  studio.stage([...objects, ...figures, ...labels], everything);
+  studio.stage([...objects, ...figures, ...labels], everything, { ground: asset.ground });
 
   if (PICTURE) {
     const fitted = viewAt('front', state.framed);

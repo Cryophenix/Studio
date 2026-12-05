@@ -180,6 +180,35 @@ export function paste(target, image, x0, y0) {
   return target;
 }
 
+export const GAP = 4;
+export const SHEET_BACKGROUND = [24, 28, 36];
+
+export function contactSheet(images, columns, cell) {
+  const rows = Math.ceil(images.length / columns);
+  const sheet = blank(columns * cell.width + (columns - 1) * GAP, rows * cell.height + (rows - 1) * GAP, SHEET_BACKGROUND);
+  images.forEach((image, i) => paste(sheet, image, (i % columns) * (cell.width + GAP), Math.floor(i / columns) * (cell.height + GAP)));
+  return sheet;
+}
+
+export function letterbox(image, cell) {
+  const scale = Math.min(cell.width / image.width, cell.height / image.height);
+  const width = Math.max(1, Math.round(image.width * scale));
+  const height = Math.max(1, Math.round(image.height * scale));
+  const out = blank(cell.width, cell.height, SHEET_BACKGROUND);
+  paste(out, fit(image, width, height), Math.floor((cell.width - width) / 2), Math.floor((cell.height - height) / 2));
+  return out;
+}
+
+export function picturesSheet(images, { columns = images.length, labels = null, width = null } = {}) {
+  const cellWidth = width ?? Math.max(...images.map((image) => image.width));
+  const cell = { width: cellWidth, height: Math.max(...images.map((image) => Math.round((image.height * cellWidth) / image.width))) };
+  const cells = images.map((image, k) => {
+    const boxed = letterbox(image, cell);
+    return labels?.[k] ? label(boxed, labels[k]) : boxed;
+  });
+  return contactSheet(cells, Math.max(1, Math.min(columns, images.length)), cell);
+}
+
 export function shade(image, x0, y0, w, h, [r, g, b], alpha) {
   for (let y = Math.max(0, y0); y < Math.min(image.height, y0 + h); y++) {
     for (let x = Math.max(0, x0); x < Math.min(image.width, x0 + w); x++) {

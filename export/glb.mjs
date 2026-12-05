@@ -46,51 +46,52 @@ export function openGlb(file) {
   } catch (error) {
     throw new Error(`${file}: ${error.message}`);
   }
-  const { json, bin } = gltf;
-  const views = new Map();
+  const views = new Map(), accessors = new Map();
   const decoded = (index) => {
-    if (views.has(index)) return views.get(index);
-    const meshopt = json.bufferViews[index].extensions?.[MESHOPT];
-    let out;
-    if (meshopt) {
-      const source = bin.subarray(meshopt.byteOffset ?? 0, (meshopt.byteOffset ?? 0) + meshopt.byteLength);
-      const target = new Uint8Array(meshopt.count * meshopt.byteStride);
-      MeshoptDecoder.decodeGltfBuffer(target, meshopt.count, meshopt.byteStride, source, meshopt.mode, meshopt.filter ?? 'NONE');
-      out = Buffer.from(target.buffer);
-    } else out = viewBytes(gltf, index);
-    views.set(index, out);
-    return out;
+    if (!views.has(index)) views.set(index, decodedView(gltf, index));
+    return views.get(index);
   };
+  const read = (index) => {
+    if (!accessors.has(index)) accessors.set(index, accessorValues(gltf.json, decoded, index));
+    return accessors.get(index);
+  };
+  return { json: gltf.json, bin: gltf.bin, read, viewBytes: decoded, file };
+}
+
+function decodedView(gltf, index) {
+  const meshopt = gltf.json.bufferViews[index].extensions?.[MESHOPT];
+  if (!meshopt) return viewBytes(gltf, index);
+  const source = gltf.bin.subarray(meshopt.byteOffset ?? 0, (meshopt.byteOffset ?? 0) + meshopt.byteLength);
+  const target = new Uint8Array(meshopt.count * meshopt.byteStride);
+  MeshoptDecoder.decodeGltfBuffer(target, meshopt.count, meshopt.byteStride, source, meshopt.mode, meshopt.filter ?? 'NONE');
+  return Buffer.from(target.buffer);
+}
+
+function accessorValues(json, bytesOf, index, Out) {
+  const accessor = json.accessors[index], size = SIZES[accessor.type];
+  const [width, getter, most] = COMPONENTS[accessor.componentType];
+  const scale = accessor.normalized && most ? most : 0;
+  const signed = getter.startsWith('getInt');
+  const value = (v) => (scale ? Math.max(v / scale, -1) : v);
+  const values = new (Out ?? (accessor.componentType === FLOAT || scale || signed ? Float32Array : Uint32Array))(accessor.count * size);
   const raw = (view, offset, componentType, count) => {
-    const [size] = COMPONENTS[componentType], Type = TYPED[componentType];
-    const copy = Buffer.from(decoded(view).subarray(offset, offset + count * size));
+    const Type = TYPED[componentType];
+    const copy = Buffer.from(bytesOf(view).subarray(offset, offset + count * COMPONENTS[componentType][0]));
     return new Type(copy.buffer, copy.byteOffset, count);
   };
-  const accessors = new Map();
-  const read = (index) => {
-    if (accessors.has(index)) return accessors.get(index);
-    const accessor = json.accessors[index], size = SIZES[accessor.type];
-    const [width, getter, most] = COMPONENTS[accessor.componentType];
-    const scale = accessor.normalized && most ? most : 0;
-    const value = (v) => (scale ? Math.max(v / scale, -1) : v);
-    const values = accessor.componentType === FLOAT || accessor.normalized ? new Float32Array(accessor.count * size) : new Uint32Array(accessor.count * size);
-    if (accessor.bufferView !== undefined) {
-      const bytes = decoded(accessor.bufferView), view = json.bufferViews[accessor.bufferView];
-      const stride = view.extensions?.[MESHOPT]?.byteStride ?? view.byteStride ?? size * width;
-      const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      for (let i = 0; i < accessor.count; i++) for (let c = 0; c < size; c++) values[i * size + c] = value(data[getter](i * stride + (accessor.byteOffset ?? 0) + c * width, true));
-    }
-    if (accessor.sparse) {
-      const { count, indices, values: given } = accessor.sparse;
-      const at = raw(indices.bufferView, indices.byteOffset ?? 0, indices.componentType, count);
-      const set = raw(given.bufferView, given.byteOffset ?? 0, accessor.componentType, count * size);
-      for (let k = 0; k < count; k++) for (let c = 0; c < size; c++) values[at[k] * size + c] = value(set[k * size + c]);
-    }
-    const out = { values, size, count: accessor.count, type: accessor.type };
-    accessors.set(index, out);
-    return out;
-  };
-  return { json, bin, read, viewBytes: decoded, file };
+  if (accessor.bufferView !== undefined) {
+    const bytes = bytesOf(accessor.bufferView), view = json.bufferViews[accessor.bufferView];
+    const stride = view.extensions?.[MESHOPT]?.byteStride ?? view.byteStride ?? size * width;
+    const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (let i = 0; i < accessor.count; i++) for (let c = 0; c < size; c++) values[i * size + c] = value(data[getter](i * stride + (accessor.byteOffset ?? 0) + c * width, true));
+  }
+  if (accessor.sparse) {
+    const { count, indices, values: given } = accessor.sparse;
+    const at = raw(indices.bufferView, indices.byteOffset ?? 0, indices.componentType, count);
+    const set = raw(given.bufferView, given.byteOffset ?? 0, accessor.componentType, count * size);
+    for (let k = 0; k < count; k++) for (let c = 0; c < size; c++) values[at[k] * size + c] = value(set[k * size + c]);
+  }
+  return { values, size, count: accessor.count, type: accessor.type };
 }
 
 export function writeGlb(json, chunks) {
@@ -137,13 +138,7 @@ function unpacked(gltf) {
   let length = 0;
   const bufferViews = json.bufferViews.map((view, index) => {
     const meshopt = view.extensions?.[MESHOPT];
-    let bytes;
-    if (meshopt) {
-      const source = bin.subarray(meshopt.byteOffset ?? 0, (meshopt.byteOffset ?? 0) + meshopt.byteLength);
-      const target = new Uint8Array(meshopt.count * meshopt.byteStride);
-      MeshoptDecoder.decodeGltfBuffer(target, meshopt.count, meshopt.byteStride, source, meshopt.mode, meshopt.filter ?? 'NONE');
-      bytes = Buffer.from(target.buffer);
-    } else bytes = viewBytes(gltf, index);
+    const bytes = decodedView(gltf, index);
     const others = Object.fromEntries(Object.entries(view.extensions ?? {}).filter(([name]) => name !== MESHOPT));
     const plain = { ...view, buffer: 0, byteOffset: length, byteLength: bytes.length, ...(meshopt?.mode === 'ATTRIBUTES' && { byteStride: meshopt.byteStride }) };
     if (Object.keys(others).length) plain.extensions = others;
@@ -159,22 +154,8 @@ function unpacked(gltf) {
 }
 
 function readAccessor(gltf, index, Out = Float32Array) {
-  const accessor = gltf.json.accessors[index], width = SIZES[accessor.type];
-  const values = new Out(accessor.count * width);
-  if (accessor.sparse) throw new Error('sparse accessors are not read');
-  if (accessor.bufferView === undefined || !accessor.count) return { values, width };
-  const [size, getter, most] = COMPONENTS[accessor.componentType];
-  const view = gltf.json.bufferViews[accessor.bufferView], stride = view.byteStride || size * width;
-  const bytes = viewBytes(gltf, accessor.bufferView);
-  const data = new DataView(bytes.buffer, bytes.byteOffset + (accessor.byteOffset || 0));
-  const scale = accessor.normalized && most ? most : 0;
-  for (let i = 0; i < accessor.count; i++) {
-    for (let k = 0; k < width; k++) {
-      const v = data[getter](i * stride + k * size, true);
-      values[i * width + k] = scale ? Math.max(v / scale, -1) : v;
-    }
-  }
-  return { values, width };
+  const { values, size } = accessorValues(gltf.json, (view) => decodedView(gltf, view), index, Out);
+  return { values, width: size };
 }
 
 export function primitiveOf(gltf, primitive) {

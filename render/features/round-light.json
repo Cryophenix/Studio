@@ -7,7 +7,7 @@
   "page": true,
   "order": 0,
   "plugs": {
-    "scene": "scene/stage.js: a hemisphere light, the sky colour from above and the ground colour from below, for the pages that show things outside the Hold"
+    "scene": "scene/stage.js: a hemisphere light, the sky colour from above and the ground colour from below, for the pages that show things outside a scene with its own sky"
   },
   "cost": "",
   "params": {

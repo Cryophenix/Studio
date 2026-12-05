@@ -1,5 +1,7 @@
 const COLOURS = { anticipation: '#8d97a6', wind_up_top: '#d4b062', strike: '#e08a3c', contact: '#e0503c', chain: '#7ea6e6', recovery: '#9aa6b8', end: '#ffffff', hold: '#6a7d9a', plant: '#4f8f6a', hand: '#7d5fa8', loop: '#d4b062' };
 const SPAN_ROW = 14;
+const LABEL_ROW = 11;
+const LABEL_GAP = 3;
 
 export function marksOnTimeline(marks, { offset = 0, rate = 1, until = Infinity } = {}) {
   const at = (seconds) => offset + seconds / rate;
@@ -41,11 +43,24 @@ export function drawTimeline(canvas, { length, now, ticks = [], bars = [], spans
     g.fillRect(x(second), height - 6, 1, 6);
     if (Number.isInteger(second)) g.fillText(`${second}s`, x(second) + 2, height - 2);
   }
+  const topOf = (tick) => (tick.tall ? SPAN_ROW : SPAN_ROW + 28);
   for (const tick of ticks) {
     g.fillStyle = tick.colour;
-    const top = tick.tall ? SPAN_ROW : SPAN_ROW + 28;
-    g.fillRect(x(tick.at) - 0.5, top, 2, height - top - 8);
-    if (tick.label) g.fillText(tick.label, x(tick.at) + 3, top + 9);
+    g.fillRect(x(tick.at) - 0.5, topOf(tick), 2, height - topOf(tick) - 8);
+  }
+  const placed = [];
+  const labelled = ticks.filter((tick) => tick.label).sort((a, b) => Number(Boolean(b.tall)) - Number(Boolean(a.tall)) || a.at - b.at);
+  for (const tick of labelled) {
+    const wide = g.measureText(tick.label).width, at = x(tick.at);
+    const left = at + LABEL_GAP + wide > width ? at - LABEL_GAP - wide : at + LABEL_GAP;
+    for (let row = 0; topOf(tick) + LABEL_ROW * (row + 1) <= height - 8; row++) {
+      const y = topOf(tick) + 9 + row * LABEL_ROW;
+      if (placed.some((other) => other.y === y && left < other.right + LABEL_GAP && other.left < left + wide + LABEL_GAP)) continue;
+      placed.push({ y, left, right: left + wide });
+      g.fillStyle = tick.colour;
+      g.fillText(tick.label, left, y);
+      break;
+    }
   }
   g.fillStyle = '#ffd678';
   g.fillRect(x(now) - 1, 0, 2, height);

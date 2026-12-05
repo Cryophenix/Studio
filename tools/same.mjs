@@ -1,7 +1,7 @@
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flag, numberAs, readCommand } from './cli.mjs';
-import { readPng, writePng } from './png.mjs';
+import { picturesSheet, readPng, writePng } from './png.mjs';
 
 const SAME = {
   name: 'same',
@@ -10,6 +10,7 @@ const SAME = {
   flags: [
     flag('--within <0..255>', 'the difference a pixel may have and still count as the same', { default: '0', as: numberAs('takes 0 to 255', (n) => n >= 0 && n <= 255) }),
     flag('--out <diff.png>', 'writes a picture of where they differ: the first picture greyed, the differing pixels red (brighter the more they differ)', { as: resolve }),
+    flag('--sheet <out.png>', 'writes the two side by side, each labelled with its file name, and the picture of where they differ third when they are of one size', { as: resolve }),
   ],
   notes: 'exits 0 when no pixel differs by more than --within, 1 when one does, 2 when the pictures cannot be compared',
   failCode: 2,
@@ -49,6 +50,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const options = readCommand(SAME);
   try {
     const [a, b] = options.files.map(readPng);
+    const sameSize = a.width === b.width && a.height === b.height;
+    if (options.sheet) {
+      const result = sameSize ? compare(a, b, options.within) : null;
+      writePng(options.sheet, picturesSheet([a, b, ...(result ? [differencePicture(a, result, options.within)] : [])], { labels: [...options.args.map((file) => basename(file)), 'where they differ'] }));
+      console.log(`side by side: ${options.sheet}`);
+      if (!sameSize) process.exit(2);
+    }
     const result = compare(a, b, options.within);
     console.log(`${result.beyond} of ${result.pixels} pixels differ by more than ${options.within} (${(result.share * 100).toFixed(4)} %), largest ${result.largest}, mean ${result.mean.toFixed(4)}`);
     if (options.out) {

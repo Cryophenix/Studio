@@ -30,6 +30,7 @@ export class Asset {
     if (written.size !== undefined && !this.size) this.problems.push('size is not three positive numbers (length, depth, height in metres)');
     this.scaleTo = written.scaleTo === SCALE_TO_SIZE && this.size ? SCALE_TO_SIZE : null;
     if (written.scaleTo !== undefined && !this.scaleTo) this.problems.push(`scaleTo is ${JSON.stringify(written.scaleTo)}, not "${SCALE_TO_SIZE}" with a size`);
+    this.ground = written.ground ?? null;
     this.model = { size: isBox(model.size) ? model.size : null, front: model.front || '+X', scale: model.scale, triangles: model.triangles, fit: model.fit, turn: model.turn, tripo: model.tripo, crystals: Array.isArray(model.crystals) ? model.crystals : [] };
     const topsRead = Array.isArray(model.tops) && model.tops.every(isTop);
     this.model.tops = topsRead ? model.tops : [];

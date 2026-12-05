@@ -6,6 +6,6 @@
   "default": true,
   "live": false,
   "order": 6,
-  "plugs": { "scene": "models/placing.js and live/arrivals.js: the models placed by the bake; off, their stand-ins are drawn" },
+  "plugs": { "scene": "models/placing.js: the models placed by the bake; off, their stand-ins are drawn" },
   "cost": ""
 }

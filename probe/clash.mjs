@@ -5,7 +5,7 @@ import { flag, numberAs } from '../tools/cli.mjs';
 import { segmentCrosses } from './floating.mjs';
 import { propsUnder } from './placed.mjs';
 
-const TOLERANCE = 0.02;
+export const TOLERANCE = 0.02;
 const GRID = 24;
 
 export const takesNodes = true;
@@ -117,7 +117,7 @@ function solidPairs(props, solids, tolerance) {
   return pairs;
 }
 
-async function clashesIn(path, { tolerance, meshes }) {
+export async function clashesIn(path, { tolerance = TOLERANCE, meshes = false } = {}) {
   const { top, props, solids, skipped } = await propsUnder(path);
   const pairs = boxPairs(props, tolerance), withSolids = solidPairs(props, solids, tolerance);
   const modelOf = meshes ? modelReader(PROJECT.content) : null;

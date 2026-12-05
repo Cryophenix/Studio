@@ -103,7 +103,7 @@ const loaded = await loadPlace(scene, nodePath, { build: !terrain, batch: asked.
 const diorama = terrain ? await loadDiorama(loaded.place, { invalidate: studio.invalidate }) : null;
 if (diorama) loaded.root.add(diorama.group);
 const meshes = [loaded.root];
-const [gx0, gy0, gx1, gy1] = loaded.place.box;
+const [gx0, gy0, gx1, gy1] = scene.root.written.box ?? loaded.place.box;
 if (diorama) studio.stage(meshes, diorama.box, { sun: diorama.sun.direction, floor: diorama.box.min.y, grid: false });
 else studio.stage(meshes, new Box3(new Vector3(gx0, 0, gy0), new Vector3(gx1, 1, gy1)));
 window.place = { path: nodePath, nodes: loaded.isolation.nodes.length, props: loaded.isolation.props.length, assets: loaded.isolation.assets, files: loaded.isolation.files, geometry: loaded.geometry };

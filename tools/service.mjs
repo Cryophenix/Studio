@@ -10,7 +10,10 @@ import { PROJECT, STUDIO, forgetProjectModules, isNever, oneStudioCopy, oneThree
 import { GPU_PROBE, chromePlan, stopChrome } from './chrome.mjs';
 import { studioCodeOf, studioOf, worktreesOf } from './checkouts.mjs';
 import { flag, readCommand } from './cli.mjs';
-import { codePrint, filesPrint } from './codePrint.mjs';
+import { codePrint, filesPrint, serverCode } from './codePrint.mjs';
+import { codeFiles } from '../bake/inputs.mjs';
+import { EDITS_ROUTE, EVERY_OWNER, WRITING, moduleEdits } from './edits.mjs';
+import { staticFolders } from './staticFiles.mjs';
 import { runPageJob } from './pageJob.mjs';
 import { propsApi } from './propsApi.mjs';
 import { labDesk } from '../lab/server.js';
@@ -35,8 +38,6 @@ const MAIN = PROJECT.main;
 const WORKTREE = PROJECT.worktree;
 const CONTENT_DATA = ['assets', 'materials', 'catalogue', 'data', 'data/floors', 'plants', 'kit'];
 const FALLBACK_DATA = ['assets', 'materials'];
-const WRITING = '.tmp';
-const EVERY_CHECKOUT = null;
 const WORKTREES = ['.claude', 'worktrees'];
 const PAGE_SERVER_START_MS = 90000;
 const PAGE_SERVER_IDLE_MS = 15 * 60 * 1000;
@@ -114,7 +115,7 @@ function dataPrint({ root, paths }) {
 
 function checkoutOfFile(file) {
   const parts = relative(realpathSync(MAIN), resolve(file)).split(sep);
-  if (parts[0] === '..' || parts.includes('node_modules')) return EVERY_CHECKOUT;
+  if (parts[0] === '..' || parts.includes('node_modules')) return EVERY_OWNER;
   if (parts[0] === WORKTREES[0] && parts[1] === WORKTREES[1] && parts.length >= 3) return parts.slice(0, 3).join('/');
   return '';
 }
@@ -132,7 +133,7 @@ async function startService() {
     logLevel: 'warn',
     clearScreen: false,
     optimizeDeps: { noDiscovery: true, include: [] },
-    plugins: [oneThree(), oneStudioCopy(), propsApi(MAIN, (file) => pathsOf(rootOfFile(file))), modelLabDesk(), motionGraphDesk(), labDesk(), projectModules(rootOfFile)],
+    plugins: [staticFolders((within) => join(MAIN, within)), oneThree(),oneStudioCopy(), propsApi(MAIN, (file) => pathsOf(rootOfFile(file))), modelLabDesk(), motionGraphDesk(), labDesk(), projectModules(rootOfFile)],
     server: { host: HOST, port: SERVICE_VITE_PORT, strictPort: true, hmr: false, watch: null, fs: { strict: true, allow: [MAIN] }, headers: { 'Document-Policy': 'js-profiling' } },
   });
   await vite.listen();
@@ -158,7 +159,7 @@ async function startService() {
   const pageServers = new Map();
   async function pageServerOf(checkout) {
     const code = studioCodeOf(checkout.root, STUDIO);
-    const print = filesPrint([join(code, 'tools', 'pageServer.mjs'), join(code, 'config.mjs'), join(checkout.root, 'studio.config.mjs'), ...checkout.paths.desks]);
+    const print = filesPrint([...serverCode(code, 'pageServer.mjs'), join(checkout.root, 'studio.config.mjs'), ...codeFiles(...checkout.paths.desks)]);
     const kept = pageServers.get(checkout.root);
     if (kept && kept.print === print && kept.child.exitCode === null) {
       kept.usedAt = Date.now();
@@ -209,40 +210,17 @@ async function startService() {
     }
   }, 60000).unref();
 
-  const changedAt = new Map();
-  const listings = new Map();
-  let lookedAt = Date.now();
   const codeEdits = new Map();
-  const codeOf = (within) => `${codeEdits.get(EVERY_CHECKOUT) ?? 0}.${codeEdits.get(within) ?? 0}`;
-  const edited = (owner) => codeEdits.set(owner, (codeEdits.get(owner) ?? 0) + 1);
-  function forgetCheckout(owner) {
-    edited(owner);
-    for (const [file, modules] of vite.moduleGraph.fileToModulesMap) if (checkoutOfFile(file) === owner) for (const module of modules) vite.moduleGraph.invalidateModule(module);
-  }
-  function forgetChangedFolders() {
-    const folders = new Set([...vite.moduleGraph.fileToModulesMap.keys()].filter((file) => checkoutOfFile(file) !== EVERY_CHECKOUT).map((file) => dirname(file)));
-    const grown = new Set();
-    for (const folder of folders) {
-      const listing = existsSync(folder) ? readdirSync(folder).filter((name) => !name.endsWith(WRITING)).sort().join('/') : '';
-      if (listings.has(folder) && listings.get(folder) !== listing) grown.add(checkoutOfFile(folder));
-      listings.set(folder, listing);
-    }
-    for (const owner of grown) forgetCheckout(owner);
-  }
+  const codeOf = (within) => `${codeEdits.get(EVERY_OWNER) ?? 0}.${codeEdits.get(within) ?? 0}`;
+  const editsSince = moduleEdits(vite.moduleGraph, checkoutOfFile);
   function forgetEditedModules() {
-    const since = lookedAt;
-    lookedAt = Date.now();
-    for (const [file, modules] of vite.moduleGraph.fileToModulesMap) {
-      if (file.startsWith('\0')) continue;
-      const changed = statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
-      const touched = changedAt.has(file) ? changedAt.get(file) !== changed : changed > since;
-      changedAt.set(file, changed);
-      if (!touched) continue;
-      edited(checkoutOfFile(file));
-      for (const module of modules) vite.moduleGraph.invalidateModule(module);
-    }
-    forgetChangedFolders();
+    for (const owner of editsSince()) codeEdits.set(owner, (codeEdits.get(owner) ?? 0) + 1);
     forgetProjectModules(vite.moduleGraph);
+  }
+  async function pageServerEdits(checkout, path) {
+    if (!isProjectPage(checkout, path)) return '';
+    const reply = await fetch(new URL(EDITS_ROUTE, (await pageServerOf(checkout)).origin)).then((answer) => answer.json()).catch(() => null);
+    return `.${reply?.edits ?? 'unknown'}`;
   }
 
   async function close(key) {
@@ -303,7 +281,7 @@ async function startService() {
     if (request.kind === 'page') return pageAttempt(request, checkout, ticket);
     const { key } = ticket;
     forgetEditedModules();
-    const code = codeOf(checkout.within);
+    const code = `${codeOf(checkout.within)}${await pageServerEdits(checkout, request.path)}`;
     const data = dataPrint(checkout);
     const kept = warm.get(key);
     if (kept && kept.code !== code) await close(key);
@@ -395,9 +373,9 @@ async function startService() {
     const where = (checkout.outside ? relative(dirname(realpathSync(MAIN)), checkout.root) : checkout.within) || 'main';
     if (isNever(checkout.paths, request.path)) throw new Error(`refused: ${request.path} is a page no tool opens (never in studio.config.mjs)`);
     if (checkout.within && request.views.length > WORKTREE_VIEWS) throw new Error(`refused: ${request.views.length} views in one sheet, and a sheet from a worktree takes at most ${WORKTREE_VIEWS}: split it (studio look ... --per ${WORKTREE_VIEWS}) or use a specimen`);
-    const ceilingS = checkout.within ? WORKTREE_JOB_S : MAIN_JOB_S;
     const askedS = (request.timeoutMs ?? PAGE_TIMEOUT_MS) / 1000;
-    const notes = askedS > ceilingS ? [`asked for ${Math.round(askedS)} s, but a job from ${checkout.within ? 'a worktree' : 'the main checkout'} runs at most ${ceilingS} s: it gets ${ceilingS} s`] : [];
+    const ceilingS = checkout.within ? Math.min(MAIN_JOB_S, Math.max(WORKTREE_JOB_S, Math.ceil(askedS))) : MAIN_JOB_S;
+    const notes = askedS > ceilingS ? [`asked for ${Math.round(askedS)} s, but a job runs at most ${MAIN_JOB_S} s: it gets ${ceilingS} s`] : [];
     const tell = request.progress ? ticket.tell : () => {};
     const answered = new Promise((done) => { ticket.answer = done; });
     ticket.stopped = new Promise((done) => { ticket.stop = done; });
@@ -505,7 +483,7 @@ async function startService() {
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
-  console.log(`shot service on :${SERVICE_PORT} (vite :${SERVICE_VITE_PORT}, root ${MAIN}, ${PAGES_AT_ONCE} pages at once, one job per checkout, a job at most ${WORKTREE_JOB_S} s from a worktree and ${MAIN_JOB_S} s from the main checkout, closed after ${WORKTREE_STALL_S} s (${MAIN_STALL_S} s from the main checkout) without a frame or a step, at most ${QUEUE_WAIT_S} s in the queue, at most ${WORKTREE_VIEWS} views in a worktree sheet, ${WARM_PAGES} kept loaded); every checkout sends its shots here`);
+  console.log(`shot service on :${SERVICE_PORT} (vite :${SERVICE_VITE_PORT}, root ${MAIN}, ${PAGES_AT_ONCE} pages at once, one job per checkout, a job from a worktree what it asks with at least ${WORKTREE_JOB_S} s, no job more than ${MAIN_JOB_S} s, closed after ${WORKTREE_STALL_S} s (${MAIN_STALL_S} s from the main checkout) without a frame or a step, at most ${QUEUE_WAIT_S} s in the queue, at most ${WORKTREE_VIEWS} views in a worktree sheet, ${WARM_PAGES} kept loaded); every checkout sends its shots here`);
 }
 
 function askStop() {

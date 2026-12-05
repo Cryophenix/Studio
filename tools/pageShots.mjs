@@ -6,28 +6,29 @@ import { atRef, planLines as refLines, refPlan } from './atRef.mjs';
 import { chromePlan, drawnInSoftware, planLines } from './chrome.mjs';
 import { fileName } from './files.mjs';
 import { joinQuery } from './query.mjs';
-import { decodePng, fit, label, readPng, writePng } from './png.mjs';
+import { GAP, contactSheet, decodePng, fit, label, readPng, writePng } from './png.mjs';
 import { compare } from './same.mjs';
-import { PAGE_TIMEOUT_MS, contactSheet, shoot } from './shoot.mjs';
+import { PAGE_TIMEOUT_MS, shoot } from './shoot.mjs';
 import { failureOf, saidOf, signalsOf } from './signals.mjs';
 import { checkSteps, framesAsSteps } from './steps.mjs';
 import { PAGE_VIEW, pageView } from './views.mjs';
+import { STATIC_READY, isStaticView, staticView } from './staticFiles.mjs';
 
 const DEFAULT_SIZE = [1280, 800];
 export const shownPath = (file) => (relative(process.cwd(), file).startsWith('..') ? file : relative(process.cwd(), file));
 const SHEET_WIDTH = 1600;
 const COLUMNS = 3;
-const GAP = 4;
 const PAGE_HIDDEN_UI = '.app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}.app>aside,#panelToggle,.bar,.tools,.note,#status,#view .tags{display:none!important}.stage{height:100vh!important}';
 const PLAIN_FLAGS = ['plain', 'steps', 'frames', 'view', 'query', 'video', 'out', 'ready'];
 
 export function pageEntryOf(spec) {
+  if (!spec.startsWith(PAGE_VIEW)) return null;
   const name = spec.slice(PAGE_VIEW.length).split(/[/?#]/)[0];
   const entry = PROJECT.config.pages[name];
   return entry?.folder ? { name, ...entry } : null;
 }
 
-export const wantsPageJob = (options) => PLAIN_FLAGS.some((key) => options[key] !== undefined && options[key] !== false) || options.views.some((spec) => spec.startsWith(PAGE_VIEW) && pageEntryOf(spec));
+export const wantsPageJob = (options) => PLAIN_FLAGS.some((key) => options[key] !== undefined && options[key] !== false) || options.views.some((spec) => isStaticView(spec) || (spec.startsWith(PAGE_VIEW) && pageEntryOf(spec)));
 
 const sizeOf = (options, entry) => {
   const dpr = options.dpr ?? 1;
@@ -37,7 +38,7 @@ const sizeOf = (options, entry) => {
 };
 
 function viewsOf(entry, spec, options) {
-  const asked = pageView(spec);
+  const asked = isStaticView(spec) ? staticView(spec) : pageView(spec);
   const named = entry?.views ?? {};
   const picked = options.view ?? Object.keys(named);
   const unknown = picked.filter((name) => !(name in named));
@@ -61,7 +62,7 @@ export function pageRequest(spec, options, root = PROJECT.root) {
     fragment: asked.hash,
     views,
     size: sizeOf(options, entry),
-    ready: signalsOf(options.ready ?? entry?.ready),
+    ready: signalsOf(options.ready ?? entry?.ready ?? (isStaticView(spec) ? STATIC_READY : undefined)),
     failed: failureOf(entry?.failed),
     hide: entry || asked.interface ? '' : PAGE_HIDDEN_UI,
     hooks: entry?.hooks ?? {},
@@ -128,7 +129,7 @@ async function shootOnce(request, options, log, suffix = '') {
 
 export async function lookPages(options, log = console.log) {
   const specs = options.views;
-  if (specs.some((spec) => !spec.startsWith(PAGE_VIEW))) throw new Error('--view, --query, --plain, --steps, --frames, --out and --video take page: views only');
+  if (specs.some((spec) => !spec.startsWith(PAGE_VIEW) && !isStaticView(spec))) throw new Error('--view, --query, --plain, --steps, --frames, --out and --video take page:, static: and file: views only');
   if (options.video && !options.frames) throw new Error('--video joins the pictures of --frames');
   const requests = specs.map((spec) => pageRequest(spec, options));
   if (options.dryRun) {

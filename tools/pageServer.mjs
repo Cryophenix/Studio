@@ -6,6 +6,8 @@ import { modelLabDesk } from '../model-lab/server.js';
 import { motionGraphDesk } from '../motion/graph/server.js';
 import { labDesk } from '../lab/server.js';
 import { PROJECT, STUDIO, oneStudioCopy, oneThree, projectPlugins } from '../config.mjs';
+import { EDITS_ROUTE, EVERY_OWNER, moduleEdits } from './edits.mjs';
+import { staticFolders } from './staticFiles.mjs';
 
 const HOST = '127.0.0.1';
 
@@ -29,6 +31,26 @@ const folderPages = () => ({
   },
 });
 
+const editsSeen = () => ({
+  name: 'studio-edits-seen',
+  configureServer(server) {
+    const editsSince = moduleEdits(server.moduleGraph, (file) => (file.split(/[\\/]/).includes('node_modules') ? EVERY_OWNER : ''));
+    let edits = 0;
+    const look = () => {
+      if (editsSince().size) edits++;
+      return edits;
+    };
+    server.middlewares.use((req, res, next) => {
+      if (req.url === EDITS_ROUTE) {
+        res.setHeader('Content-Type', 'application/json');
+        return res.end(JSON.stringify({ edits: look() }));
+      }
+      if (req.headers['sec-fetch-dest'] === 'document') look();
+      next();
+    });
+  },
+});
+
 const server = await createServer({
   configFile: false,
   root: PROJECT.root,
@@ -36,7 +58,7 @@ const server = await createServer({
   appType: 'mpa',
   logLevel: 'warn',
   clearScreen: false,
-  plugins: [folderPages(), oneThree(PROJECT), oneStudioCopy(), propsDesk(), modelLabDesk(), motionGraphDesk(), labDesk(), ...(await projectPlugins())],
+  plugins: [editsSeen(), staticFolders(() => PROJECT.root), folderPages(), oneThree(PROJECT), oneStudioCopy(), propsDesk(), modelLabDesk(), motionGraphDesk(), labDesk(), ...(await projectPlugins())],
   server: { host: HOST, port: await freePort(), strictPort: false, hmr: false, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`, '**/node_modules/**'] }, headers: { 'Document-Policy': 'js-profiling' } },
 });
 await server.listen();

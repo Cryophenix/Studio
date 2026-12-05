@@ -11,7 +11,7 @@ import { BATCHES, PASS, closeBatch, notedProps, openBatch, readBatches, setRevie
 const COMMAND = {
   name: 'props-pass',
   usage: `props-pass: the pass over every prop, its review states and batches in <content>/props-pass/.
-  studio props-pass inventory          every catalogue id the scenes place: copies, scenes, areas, triangles, source; proposed batches; gives every catalogue entry without a review "created"
+  studio props-pass inventory          every catalogue id the scenes place: copies, scenes, areas, triangles, source, clash (props running into a copy, by probe clash); proposed batches; gives every catalogue entry without a review "created"
   studio props-pass open <n> <ids...>  opens batch n: its props become "pending review"
   studio props-pass close <n>          closes batch n: a prop with a note waiting in the inbox goes back to "created", every other one is accepted
   studio props-pass status             counts by review state, and each batch`,
@@ -33,9 +33,9 @@ function startReviews() {
   return given;
 }
 
-function runInventory() {
+async function runInventory() {
   const given = startReviews();
-  const found = inventory(), proposed = proposeBatches(found.props);
+  const found = await inventory(), proposed = proposeBatches(found.props);
   writeInventory(found, proposed);
   console.log(`${found.props.length} props in use, ${found.unused.length} catalogue ids placed nowhere, ${found.unlisted.length} placed ids made in code without a catalogue file${given ? `; ${given} entries given review "created"` : ''}`);
   console.log(`${proposed.length} batches proposed; written ${shown(PASS)}/inventory.md and inventory.json`);
@@ -55,7 +55,7 @@ function status() {
 }
 
 try {
-  if (action === 'inventory') runInventory();
+  if (action === 'inventory') await runInventory();
   else if (action === 'open') {
     const props = openBatch(numberOf(rest[0]), rest.slice(1));
     console.log(`batch ${rest[0]} opened: ${props.length} props pending review; on the props page pick "Batch ${rest[0]}" to go through them`);
