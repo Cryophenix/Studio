@@ -60,7 +60,7 @@ export function pageRequest(spec, options, root = PROJECT.root) {
   if (isNever(PROJECT, asked.path)) throw new Error(`${asked.path} is a page no tool opens (never in studio.config.mjs)`);
   const steps = options.steps ? checkSteps(JSON.parse(readFileSync(resolve(options.steps), 'utf8'))) : options.frames ? framesAsSteps(options.frames, options.every ?? 1000 / 24) : null;
   const sheet = options.name ? fileName(options.name, 'page') : fileName(`${entry && !entry.held ? entry.name : asked.name}${options.view?.length === 1 ? ` ${options.view[0]}` : ''}`, 'page');
-  const out = options.out ? resolve(options.out) : join(PROJECT.shots, `${sheet}${options.plain || options.frames ? '' : '-pictures'}`);
+  const out = options.plain || options.frames ? (options.out ? resolve(options.out) : join(PROJECT.shots, sheet)) : join(PROJECT.shots, `${sheet}-pictures`);
   return {
     kind: 'page',
     root,
@@ -131,7 +131,7 @@ async function shootOnce(request, options, log, suffix = '') {
     for (const picture of reply.pictures) log(`  ${shownPath(picture.file)}`);
     return { pictures: reply.pictures, sheet: null };
   }
-  const sheet = sheetOf(reply.pictures, join(PROJECT.shots, `${request.sheet}${suffix}.png`));
+  const sheet = sheetOf(reply.pictures, join(options.out ? resolve(options.out) : PROJECT.shots, `${request.sheet}${suffix}.png`));
   for (const picture of reply.pictures) rmSync(picture.file, { force: true });
   if (!reply.saved?.length) rmSync(request.out, { recursive: true, force: true });
   log(`sheet ${relative(process.cwd(), sheet)}  (${reply.pictures.length} pictures, ${(reply.ms / 1000).toFixed(1)} s)`);

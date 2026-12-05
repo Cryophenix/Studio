@@ -102,7 +102,7 @@ const LOOK = {
     flag('--query <query>', "words added to the page's address after its base query and the view's own (a=1&b=2)"),
     flag('--ready <signal>', "when the page is ready, in place of its pages entry's ready: a window word (drawnFrames), body.<class>, gone <selector>, or any expression of the page"),
     flag('--plain', 'one unlabelled full-size picture per view (or per shoot step) into --out, no sheet'),
-    flag('--out <folder>', 'where --plain and --frames write their pictures (default <out>/shots/<name>/)'),
+    flag('--out <folder>', 'where --plain and --frames write their pictures (default <out>/shots/<name>/), or where the sheet is written (default <out>/shots/); made when missing'),
     flag('--steps <file.json>', 'plays the page before shooting: a JSON list of steps (press, hold, click, wait, eval, time, shoot, frames; format in tools/README.md), on each view'),
     flag('--frames <n>', 'n numbered pictures 00000.png on, one every --every ms, into --out, for a video tool to join', { as: numberAs('takes a whole number of frames', (n) => Number.isInteger(n) && n > 0) }),
     flag('--every <ms>', 'milliseconds between two --frames (default 41.7, 24 a second); with the page\'s frame hook, the time each frame steps', { as: numberAs('takes milliseconds', (n) => n > 0) }),
