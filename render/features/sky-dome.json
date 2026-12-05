@@ -5,6 +5,6 @@
   "group": "light",
   "default": true,
   "order": 0,
-  "plugs": { "sky": "live/sky.js: a dome round the camera, drawn after the scene" },
+  "plugs": { "sky": "the page's sky: a dome round the camera, drawn after the scene" },
   "cost": ""
 }

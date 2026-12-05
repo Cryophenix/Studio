@@ -5,7 +5,7 @@
   "group": "light",
   "default": true,
   "order": 0,
-  "plugs": { "scene": "live/sky.js: three.js fog in the horizon colour" },
+  "plugs": { "scene": "the page's sky: three.js fog in the horizon colour" },
   "cost": "",
   "params": {
     "near": {

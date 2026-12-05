@@ -6,6 +6,6 @@
   "default": true,
   "live": false,
   "order": 4,
-  "plugs": { "scene": "hub/panes.js: a lit room drawn behind each window pane of a baked layer; off, the panes show their flat colour" },
+  "plugs": { "scene": "scene/panes.js: a lit room drawn behind each window pane of a baked layer; off, the panes show their flat colour" },
   "cost": ""
 }

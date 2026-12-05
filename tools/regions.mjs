@@ -55,9 +55,9 @@ const REGIONS = {
     flag('--dry-run', 'with --batch: prints what each operation would make and writes nothing'),
   ],
   notes: `writes <content>/regions/<id>.json (corrections stay in it and survive --again) and <out>/shots/regions-<id>.png
-examples: studio regions CHAIR_AUDIENCE --name 4=gilt,5=gilt          studio regions CHAIR_AUDIENCE --merge gilt
-          studio regions CHEST_STRONG --split 0 --plane "x=0.23:0.30" --as iron --band 0.01
-          studio regions COLUMN_IONIC_CAPITAL --split 0 --plane "y<0.12" --as gilt     studio regions CHEST_STRONG --split 0 --crease 35`,
+examples: studio regions CHAIR_BENTWOOD --name 4=wood,5=cloth          studio regions CHAIR_BENTWOOD --merge wood
+          studio regions CRATE_WOOD --split 0 --plane "x=0.23:0.30" --as iron --band 0.01
+          studio regions LAMP_STREET --split 0 --plane "y<0.12" --as iron     studio regions CRATE_WOOD --split 0 --crease 35`,
   check: (options) => {
     const edits = ['name', 'merge', 'split', 'undo'].filter((key) => options[key] !== undefined);
     if (options.batch) {

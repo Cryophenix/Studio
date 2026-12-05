@@ -10,6 +10,6 @@
     "angle": {"value": 1.6, "min": 0, "max": 6, "step": 0.1, "unit": "degrees", "label": "Largest tilt of a pane"},
     "pillow": {"value": 1.2, "min": 0, "max": 6, "step": 0.1, "unit": "degrees", "label": "Sag toward the bars (level 2)"}
   },
-  "input": "The panes of the lattice (bake/kinds/lattice.js), each carrying paneTilt, two numbers from -1 to 1 hashed from its centre, and paneEdge (0 at its centre, 1 at its edge); the shaded normal of the glass layers, before the light and the reflections read it.",
+  "input": "The panes of a lattice layer of the bake, each carrying paneTilt, two numbers from -1 to 1 hashed from its centre, and paneEdge (0 at its centre, 1 at its edge); the shaded normal of the glass layers, before the light and the reflections read it.",
   "cost": "within the noise of perf on the shot service at either level, 0 draws; the bake carries two numbers a pane vertex (paneTilt)"
 }

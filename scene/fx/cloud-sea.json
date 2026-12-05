@@ -3,7 +3,7 @@
   "family": "light",
   "group": "light",
   "plugs": { "sky": "the disc of cloud round the eye, under the dome" },
-  "label": "Sea of clouds below the island",
+  "label": "Sea of clouds below the land",
   "order": 2,
   "replaces": ["cloud-floor"],
   "params": {

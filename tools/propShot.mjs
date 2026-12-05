@@ -35,7 +35,7 @@ const PROP_SHOT = {
     flag('--compare', "stand-in and model side by side when <content>/assets/<id>.glb exists (the page's default)", { set: true }),
     flag('--no-compare', 'the stand-in alone', { key: 'compare', set: false }),
     flag('--model', 'the model alone, at full detail, when <content>/assets/<id>.glb exists'),
-    flag('--profile <name>', 'draws with a rendering profile of studio/render/profiles, such as full for the live Hold\'s look (default: the page\'s studio light)'),
+    flag('--profile <name>', 'draws with a rendering profile of studio/render/profiles, such as full for the scene page\'s look (default: the page\'s studio light)'),
     flag('--camera <yaw,pitch,distance,x,y,z>', 'one more view from that camera (degrees, metres, the point looked at), repeatable: close-ups of joints and materials', { key: 'cameras', many: true, as: (text) => need(text.split(',').map(Number), (n) => n.length === 6 && n.every(Number.isFinite), 'takes six numbers: yaw,pitch,distance,x,y,z') }),
     flag('--walk <x,z,feet,heading,pitch>', 'one more view at eye height, standing as the walk mode does (?walk=: metres, degrees, heading 0 looks to -z), repeatable', { key: 'walks', many: true, as: (text) => need(text, (t) => t.split(',').length === 5 && t.split(',').every((n) => Number.isFinite(Number(n))), 'takes five numbers: x,z,feet,heading,pitch') }),
     flag('--seed <n>', 'the seed given to every seeded asset built by the prop source (?seed=)', { as: numberAs('takes a whole number from 1', (n) => Number.isInteger(n) && n >= 1) }),

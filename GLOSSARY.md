@@ -6,7 +6,7 @@ The words the studio is described in. One word per thing: if the code or a docum
 
 | Term | Meaning | In the code today |
 |---|---|---|
-| **Asset** | One entry of the catalogue, by its upper-case id with the kind first (`CHEST_STRONG`). | `<content>/catalogue/<ID>.json` |
+| **Asset** | One entry of the catalogue, by its upper-case id with the kind first (`CRATE_WOOD`). | `<content>/catalogue/<ID>.json` |
 | **Prop** | An asset placed in a scene: a node of kind `prop`, a leaf of the tree; the props page shows every asset alone. | `kind: "prop"` nodes |
 | **Family** | Where an asset sits in the tree of the props page, general to particular (`furniture/table`); the last word is the kind. | `family` |
 | **Status** | How an asset is drawn: `model` (a glb), `made` (built in code by the bake), `code` (built by the prop source), `stand-in` (a box), `wanted` (requested). | `status` |
