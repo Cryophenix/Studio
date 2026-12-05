@@ -1,6 +1,6 @@
 ---
 title: Rig and motion: the Studio skeleton, rig check, intake maps, clip marks, model lab, motion graph
-status: doing
+status: done
 track: step-2
 needs: [9]
 ---

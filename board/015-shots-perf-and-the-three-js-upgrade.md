@@ -1,6 +1,6 @@
 ---
 title: Shots, perf and the three.js upgrade
-status: doing
+status: done
 track: step-2
 needs: [9]
 ---

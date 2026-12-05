@@ -1,6 +1,6 @@
 ---
 title: Prop page and scene inspector fold-ins
-status: doing
+status: done
 track: step-2
 needs: [9]
 ---
