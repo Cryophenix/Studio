@@ -4,7 +4,7 @@ import { Scene } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PROJECT } from '../config.mjs';
 import { blamePose, measurePose } from '../rig-bench/measure.js';
-import { motionSource } from '../rig-bench/retarget.js';
+import { motionSource } from '../rig-bench/follow.js';
 import { pose, stand } from '../rig-bench/stand.js';
 
 export const LAB = PROJECT.benchFolder;
@@ -45,8 +45,6 @@ async function motionsFor(name) {
   return motionSource(body.scene, [...body.animations, ...extra.flatMap((each) => each.animations)]);
 }
 
-const short = (bone) => bone.replace(/^mixamorig:?/, '');
-
 export async function why(id, moves) {
   if (!LAB) throw new Error(NO_LAB);
   const entry = JSON.parse(readFileSync(join(LAB, 'entries', `${id}.json`), 'utf8'));
@@ -58,8 +56,8 @@ export async function why(id, moves) {
     pose(bench, move);
     const measured = measurePose(bench.meshes, bench.rest);
     const blame = blamePose(bench.meshes, bench.rest);
-    const stretched = blame.stretched.slice(0, SHOWN).map(({ bone, share }) => `${short(bone)} ${(share * 100).toFixed(2)}`).join(', ');
-    const under = blame.under.slice(0, SHOWN).map(({ bone, lowest }) => `${short(bone)} ${(lowest * 100).toFixed(1)} cm`).join(', ');
+    const stretched = blame.stretched.slice(0, SHOWN).map(({ bone, share }) => `${bone} ${(share * 100).toFixed(2)}`).join(', ');
+    const under = blame.under.slice(0, SHOWN).map(({ bone, lowest }) => `${bone} ${(lowest * 100).toFixed(1)} cm`).join(', ');
     console.log(`  ${move.padEnd(6)} ${(measured.stretchedShare * 100).toFixed(2)} % x${measured.worstStretch}, lowest ${(measured.lowest * 100).toFixed(1)} cm`);
     console.log(`         stretched, by the bone that holds it (% of the surface): ${stretched || 'nothing'}`);
     console.log(`         under the floor: ${under || 'nothing'}`);

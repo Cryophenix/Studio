@@ -71,6 +71,7 @@ const VERBS = [
   { verb: 'rig check', tool: node('tools/rigCheck.mjs'), help: 'passes only when each glb is on the Studio skeleton; one line per fault' },
   { verb: 'rig intake', tool: node('tools/rigIntake.mjs'), help: 'a rig of a known family into a character on the Studio skeleton' },
   { verb: 'rig clips', tool: node('tools/rigClips.mjs'), help: "a source rig's clips, once, into clips on the Studio skeleton for one character" },
+  { verb: 'rig report', tool: node('tools/rigReport.mjs'), help: "what the model lab shows of a file: rig check, each clip's marks and distances, or the family map that fits and the intake command" },
   { verb: 'rig chains', tool: node('tools/rigChains.mjs'), help: 'tail, hair, coat and sleeve chains added to a character from a short JSON' },
   { verb: 'marks', tool: node('tools/marks.mjs'), help: "each clip's blows, plants, travel, loop, holds and twos into <clip>.marks.json" },
   { verb: 'clips', tool: node('tools/clips.mjs'), help: 'list | merge | distance | teardown: an index of clips, clips into one file, which clip can follow which, the timing figures of one clip' },

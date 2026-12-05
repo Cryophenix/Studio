@@ -2,9 +2,6 @@ import { openGlb } from '../../export/glb.mjs';
 import { compose, multiply, origin, slerp } from './maths.js';
 
 export const FPS = 30;
-const PREFIX = /^mixamorig\d*:?/;
-
-export const boneName = (name = '') => name.replace(PREFIX, '');
 
 const tuples = ({ values, size, count }) => Array.from({ length: count }, (_, k) => Array.from(values.subarray(k * size, k * size + size)));
 
@@ -59,7 +56,7 @@ export function readClips(file) {
   const read = (index) => tuples(glb.read(index));
   const nodes = gltf.nodes.map((node, index) => ({
     index,
-    name: boneName(node.name),
+    name: node.name ?? '',
     children: node.children ?? [],
     rest: {
       translation: node.translation ?? [0, 0, 0],

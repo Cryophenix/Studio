@@ -1,5 +1,5 @@
 import { Box3, Group, Vector3 } from 'three';
-import { retargeter } from './retarget.js';
+import { follower } from './follow.js';
 import { meshesOf, restLengths } from './measure.js';
 import { swayOf } from './sway.js';
 
@@ -42,7 +42,7 @@ export function stand(entry, root, source, scene) {
   holder.updateMatrixWorld(true);
   const bones = [];
   root.traverse((node) => { if (node.isBone) bones.push(node); });
-  const rig = retargeter(root, bones, source, entry.bones);
+  const rig = follower(root, source);
   rig.asDelivered();
   const rest = restLengths(meshes);
   const height = (delivered.max.y - delivered.min.y) * scale;

@@ -2,7 +2,7 @@ import { Euler, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Plane, Qua
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { defaultEntry, entries, targetFor } from '../rig-bench/load.js';
-import { motionSource } from '../rig-bench/retarget.js';
+import { motionSource } from '../rig-bench/follow.js';
 import { MARGIN, SIDES, dress, frameOn, stage } from '../rig-bench/stage.js';
 import { stand } from '../rig-bench/stand.js';
 import { countDrawnFrame } from '../shared/shot.js';
@@ -25,7 +25,6 @@ const say = (text, bad = false) => {
   sayBox.title = text;
   sayBox.classList.toggle('bad', bad);
 };
-const short = (name) => name.replace(/^mixamorig\d*:?/, '');
 const loader = new GLTFLoader();
 
 const moveName = new URLSearchParams(location.search).get('move');
@@ -72,9 +71,9 @@ const body = await loader.loadAsync(BODY);
 const skeleton = body.scene;
 const bones = [];
 skeleton.traverse((node) => { if (node.isBone) bones.push(node); });
-const bone = Object.fromEntries(bones.map((each) => [short(each.name), each]));
-const names = bones.map((each) => short(each.name));
-const parentOf = (name) => (bone[name].parent && short(bone[name].parent.name) in bone ? short(bone[name].parent.name) : null);
+const bone = Object.fromEntries(bones.map((each) => [each.name, each]));
+const names = bones.map((each) => each.name);
+const parentOf = (name) => (bone[name].parent && bone[name].parent.name in bone ? bone[name].parent.name : null);
 skeleton.updateMatrixWorld(true);
 const restLocal = Object.fromEntries(names.map((name) => [name, bone[name].quaternion.clone()]));
 const restHips = bone.Hips.position.clone();
@@ -125,8 +124,7 @@ async function liftedPose(n) {
       const local = Object.fromEntries(names.map((name) => [name, restLocal[name].clone()]));
       const hips = restHips.clone();
       for (const track of gltf.animations[0].tracks) {
-        const [node, property] = track.name.split('.');
-        const name = short(node);
+        const [name, property] = track.name.split('.');
         if (!(name in local)) continue;
         if (property === 'quaternion') local[name].fromArray(track.values, 0);
         if (property === 'position' && name === 'Hips') hips.fromArray(track.values, 0);

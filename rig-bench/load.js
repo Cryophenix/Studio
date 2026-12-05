@@ -8,7 +8,7 @@ import RECIPES from 'virtual:studio-files/{content}/kit/fighters/*.json';
 import MOTIONS from 'virtual:studio-urls/{content}/kit/motions/*.glb';
 import PARTS from 'virtual:studio-urls/{content}/kit/parts/*.glb';
 import SPECS from 'virtual:studio-files/{content}/kit/motions/*.json';
-import { motionSource } from './retarget.js';
+import { motionSource } from './follow.js';
 
 const KIT = kitFiles({ parts: PARTS, clips: MOTIONS, specs: SPECS });
 

@@ -76,11 +76,8 @@ function facingTurn(at) {
   return bestAngle <= SNAP_DEG ? { turn: best.clone(), snapped: true, off: bestAngle } : { turn: measured, snapped: false, off: bestAngle };
 }
 
-export function sourceRig(src, { family } = {}) {
-  const { json } = src;
-  const tree = treeOf(json);
+export function bonesOf(json, tree = treeOf(json)) {
   const { nodes, parent } = tree;
-  const rest = worldsOf(tree, (index) => localOf(nodes[index]));
   const usedSkins = [...new Set(tree.order.filter((index) => nodes[index].mesh !== undefined && nodes[index].skin !== undefined).map((index) => nodes[index].skin))];
   const joints = new Set(usedSkins.flatMap((skin) => json.skins[skin].joints));
   const skinned = joints.size > 0;
@@ -90,12 +87,26 @@ export function sourceRig(src, { family } = {}) {
   };
   const boneIndices = tree.order.filter((index) => nodes[index].mesh === undefined && nodes[index].camera === undefined && (skinned ? joints.has(index) || underJoint(index) : true));
   const bones = boneIndices.map((index) => ({ index, name: nodes[index].name ?? `node${index}`, joint: skinned ? joints.has(index) : true, parent: parent.get(index) }));
-  const map = family ? mapOf(family) : detect(bones.map((bone) => bone.name), json.asset?.generator);
-  if (!map) throw new Error('no family matches this rig: give --family, or add a map in rig/maps/');
+  return { bones, usedSkins, skinned };
+}
+
+export function withParents(map, bones) {
   const byNormal = new Map(bones.map((bone) => [normal(bone.name), bone]));
   for (const [child, to] of Object.entries(map.parents ?? {})) {
     if (byNormal.has(child) && byNormal.has(to)) byNormal.get(child).parent = byNormal.get(to).index;
   }
+  return bones;
+}
+
+export function sourceRig(src, { family } = {}) {
+  const { json } = src;
+  const tree = treeOf(json);
+  const { nodes, parent } = tree;
+  const rest = worldsOf(tree, (index) => localOf(nodes[index]));
+  const { bones, usedSkins, skinned } = bonesOf(json, tree);
+  const map = family ? mapOf(family) : detect(bones.map((bone) => bone.name), json.asset?.generator);
+  if (!map) throw new Error('no family matches this rig: give --family, or add a map in rig/maps/');
+  withParents(map, bones);
   const kinds = decide(map, bones);
   const { out: faults, sourceOf } = problems(map, bones, kinds);
 
