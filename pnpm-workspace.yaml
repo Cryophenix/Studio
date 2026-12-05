@@ -1,2 +1,5 @@
 packages:
   - .
+supportedArchitectures:
+  os: [current, linux, win32]
+  cpu: [x64, arm64]
