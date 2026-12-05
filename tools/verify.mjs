@@ -87,7 +87,8 @@ function claude() {
 }
 
 function imports() {
-  const broken = [STUDIO, ...projectFolders()].flatMap((folder) => brokenImports(folder, PROJECT.out).map((line) => `${relative(PROJECT.root, folder) || '.'}/${line}`));
+  const mounted = Object.entries(PROJECT.config.pages).filter(([, page]) => page.mounted).map(([name]) => PROJECT.pageFolders[name]);
+  const broken = [STUDIO, ...projectFolders().filter((folder) => !mounted.includes(folder))].flatMap((folder) => brokenImports(folder, PROJECT.out).map((line) => `${relative(PROJECT.root, folder) || '.'}/${line}`));
   return { ok: !broken.length, said: broken.length ? `${broken.length} broken` : 'every import resolves', detail: broken.map((line) => `    ${line}`).join('\n') };
 }
 
