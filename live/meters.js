@@ -73,6 +73,7 @@ export function createMeters(studio, { timed = true } = {}) {
     open(yes) {
       on = yes;
       if (on && !glCalls) glCalls = countedCalls(gl);
+      if (on) show();
       if (on && keepDrawing) requestAnimationFrame(tick);
     },
     before() {

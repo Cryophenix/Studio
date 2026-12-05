@@ -1,9 +1,9 @@
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
 
-const WOOD = new MeshStandardMaterial({ color: 0x9b6b43, roughness: 0.8 });
-const DARK_WOOD = new MeshStandardMaterial({ color: 0x5e3d26, roughness: 0.85 });
-const IRON = new MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.45, metalness: 0.7 });
-const BRASS = new MeshStandardMaterial({ color: 0xc8a046, roughness: 0.35, metalness: 0.8 });
+const WOOD = new MeshStandardMaterial({ name: 'wood', color: 0x9b6b43, roughness: 0.8 });
+const DARK_WOOD = new MeshStandardMaterial({ name: 'dark wood', color: 0x5e3d26, roughness: 0.85 });
+const IRON = new MeshStandardMaterial({ name: 'iron', color: 0x3b3f45, roughness: 0.45, metalness: 0.7 });
+const BRASS = new MeshStandardMaterial({ name: 'brass', color: 0xc8a046, roughness: 0.35, metalness: 0.8 });
 const FIRST_SEED = 1;
 const VANE_TURNS_A_SECOND = 0.15;
 
