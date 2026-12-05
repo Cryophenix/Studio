@@ -16,8 +16,6 @@ const RAISED = new Vector3(0, 0.86, 0.5);
 const GRIPPED = new Vector3(0, 0.15, 1);
 const GRIP = new Vector3(-0.07, -0.02, 0.02);
 
-export const boneKey = (name) => name.replace(/^mixamorig\d*:?/, '');
-
 const loaded = new Map();
 const loader = new GLTFLoader();
 function gltfAt(url) {
@@ -36,7 +34,7 @@ export const standInReady = () => Boolean(STAND_IN_FILES[STAND_IN]);
 function partUrl(name, files) {
   if (name.startsWith('stand-in:')) {
     const url = STAND_IN_FILES[STAND_IN];
-    if (!url) throw new Error('the stand-in fighter needs studio/models/stand-in/Xbot.glb (three.js r170 examples/models/gltf/Xbot.glb, kept out of git)');
+    if (!url) throw new Error('the stand-in fighter needs studio/models/stand-in/Xbot.glb (three.js r170 examples/models/gltf/Xbot.glb through studio rig intake, kept out of git)');
     return url;
   }
   const url = files.parts[name];
@@ -66,23 +64,23 @@ const skinnedIn = (scene) => {
 
 function bonesOf(root) {
   const bones = new Map();
-  root.traverse((node) => node.isBone && bones.set(boneKey(node.name), node));
+  root.traverse((node) => node.isBone && bones.set(node.name, node));
   return bones;
 }
 
 function adoptExtraBones(mesh, bones, extras, name) {
   for (const bone of mesh.skeleton.bones) {
-    if (bones.has(boneKey(bone.name)) || !bone.parent?.isBone || !bones.has(boneKey(bone.parent.name))) continue;
-    const parent = bones.get(boneKey(bone.parent.name));
+    if (bones.has(bone.name) || !bone.parent?.isBone || !bones.has(bone.parent.name)) continue;
+    const parent = bones.get(bone.parent.name);
     if (parent === bone.parent) continue;
     parent.add(bone);
     bone.traverse((own) => {
       if (!own.isBone) return;
-      bones.set(boneKey(own.name), own);
+      bones.set(own.name, own);
       extras.push({ bone: own, rest: own.quaternion.clone() });
     });
   }
-  const missing = mesh.skeleton.bones.filter((bone) => !bones.has(boneKey(bone.name))).map((bone) => bone.name);
+  const missing = mesh.skeleton.bones.filter((bone) => !bones.has(bone.name)).map((bone) => bone.name);
   if (missing.length) throw new Error(`kit part "${name}" is skinned to bones that neither the body nor the part's own chains hold: ${missing.slice(0, 6).join(', ')}`);
 }
 
@@ -98,7 +96,7 @@ function hiddenBy(part) {
 function bindTo(part, root, bones, name, extras) {
   for (const mesh of skinnedIn(part)) {
     adoptExtraBones(mesh, bones, extras, name);
-    const skeleton = new Skeleton(mesh.skeleton.bones.map((bone) => bones.get(boneKey(bone.name))), mesh.skeleton.boneInverses);
+    const skeleton = new Skeleton(mesh.skeleton.bones.map((bone) => bones.get(bone.name)), mesh.skeleton.boneInverses);
     const home = root.getObjectByName(mesh.parent?.name ?? '') ?? root;
     const bindMatrix = mesh.bindMatrix.clone();
     home.add(mesh);
@@ -178,7 +176,7 @@ export async function assemble(recipe, files) {
   const { scene: root, gltf } = await partScene(recipe.body, files);
   root.updateMatrixWorld(true);
   const bones = bonesOf(root);
-  if (!bones.has('Hips')) throw new Error(`kit body "${recipe.body}" has no Mixamo skeleton (no mixamorig Hips bone)`);
+  if (!bones.has('Hips')) throw new Error(`kit body "${recipe.body}" is not on the Studio skeleton (no bone named Hips): convert it once with studio rig intake`);
   const extras = [], hidden = new Set();
   for (const name of [recipe.armour, recipe.tail].filter(Boolean)) {
     const { scene } = await partScene(name, files);
@@ -191,7 +189,7 @@ export async function assemble(recipe, files) {
   const hands = {};
   for (const [slot, name] of rigid) {
     const { scene, bone } = await rigidPart(name, bones, !recipe.standIn, files);
-    const holder = bones.get(boneKey(bone ?? HANGS_ON[slot]));
+    const holder = bones.get(bone ?? HANGS_ON[slot]);
     if (!holder) throw new Error(`kit part "${name}" hangs on a bone the body lacks: ${bone ?? HANGS_ON[slot]}`);
     for (const region of hiddenBy(scene)) hidden.add(region);
     if (!skinnedIn(scene).length) hang(scene, holder);

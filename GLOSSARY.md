@@ -46,6 +46,27 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Switch** | One choice about how a page draws, with a name, a default and words the address and the tools use. | `SWITCHES` in `render/switches.js` |
 | **Profile** | A named set of switches, picked with `profile=<name>` or `--profile <name>`; a switch given beside it wins over it. | `render/profiles/<name>.json` |
 
+## Motion
+
+| Term | Meaning | In the code today |
+|---|---|---|
+| **Clip** | One glTF animation on the Studio skeleton. | `animations` of a glb |
+| **Marks** | What `studio marks` measures on a clip: blows, plants, holds, travel, loop, the true end. | `<clip>.marks.json` |
+| **Sequence** | Clips played one after another through blends, for `motion audit`. | `studio-sequence/1` |
+| **Graph** | One character's states and transitions. | `<content>/graphs/<name>.json`, `studio-graph/1` |
+| **State** | A node of a graph: a clip, a speed, a loop flag. | `states` |
+| **Transition** | An arrow of a graph: from, to, blend seconds, when (a signal or words). | `transitions` |
+| **Signal** | A named reason to take a transition, listed in the graph. | `signals` |
+| **Case** | A named path through a graph, played and audited as a sequence. | `cases` |
+
+## Labs
+
+| Term | Meaning | In the code today |
+|---|---|---|
+| **Lab** | An isolated folder where one agent works on one look, alone, and hands back effects. | `<content>/labs/<name>/` |
+| **Brief** | What a lab's agent is asked for and must hand back. | `BRIEF.md` of a lab |
+| **Parameter set** | Chosen values of an effect's parameters, kept by name. | `sets/<effect>.json` of a lab |
+
 ## Work
 
 | Term | Meaning | In the code today |

@@ -2,7 +2,7 @@ import { DirectionalLight, GridHelper, Group, Matrix4, Mesh, PerspectiveCamera, 
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { countDrawnFrame, drawnAfter } from '../shared/shot.js';
 import { defaultEntry, entries, targetFor } from '../rig-bench/load.js';
-import { motionSource } from '../rig-bench/retarget.js';
+import { motionSource } from '../rig-bench/follow.js';
 import { FOV, MARGIN, SIDES, dress, frameOn, stage } from '../rig-bench/stage.js';
 import { stand } from '../rig-bench/stand.js';
 import { PLACES, outUrl } from '../shared/project.js';
@@ -100,10 +100,9 @@ const fileOf = (path) => files.get(path) ?? files.set(path, load(path)).get(path
 const kitParts = new Map();
 const partOf = (name) => kitParts.get(name) ?? kitParts.set(name, loader.loadAsync(parts[name])).get(name);
 
-const plainBone = (name) => name.replace(/^mixamorig\d*:?/, '');
 const boneIn = (root, wanted) => {
   let found = null;
-  root.traverse((node) => { if (!found && node.isBone && plainBone(node.name) === wanted) found = node; });
+  root.traverse((node) => { if (!found && node.isBone && node.name === wanted) found = node; });
   return found;
 };
 
@@ -135,9 +134,7 @@ async function clipOf(spec) {
   const gltf = await fileOf(path);
   const clip = name ? gltf.animations.find((each) => each.name === name) : gltf.animations[0];
   if (!clip) throw new Error(`no clip ${name ? `"${name}" ` : ''}in ${path} (${gltf.animations.map((each) => each.name).join(', ')})`);
-  const copy = clip.clone();
-  for (const track of copy.tracks) track.name = track.name.replace(/^mixamorig:?/, 'mixamorig');
-  return copy;
+  return clip;
 }
 
 function ground(scene) {

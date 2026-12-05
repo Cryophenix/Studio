@@ -100,6 +100,7 @@ function printTeardown(figures) {
     const { ready } = figures;
     console.log(`  ready (${ready.clip}): starts ${Math.round(ready.start_gap * 100)} hundredths of a leg from its nearest pose; back in it at ${ready.back.at.toFixed(2)} s (frame ${ready.back.frame}, ${Math.round(ready.back.gap * 100)} hundredths of a leg away)`);
   }
+  for (const socket of figures.sockets) console.log(`  ${socket.socket} (${socket.timed_on === 'tip' ? 'its tip' : 'the node'}, against the hips): fastest ${socket.top_m_s} m/s at ${socket.at} s; peaks ${socket.peaks.map((peak) => `${peak.m_s} m/s at ${peak.at} s`).join(', ') || 'none'}`);
   if (!figures.blows.length) {
     const { fastest } = figures;
     console.log(`  no blow in the marks: the fastest end is ${fastest.limb} at ${fastest.m_s} m/s (${fastest.at} s), under the ${figures.slowest_stroke_m_s} m/s a stroke must reach for this body`);
