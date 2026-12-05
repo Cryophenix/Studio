@@ -57,7 +57,7 @@ function shotAsset(id) {
   const asset = assetAt(DESIGN, id);
   if (!asset) throw new Error(`${id} is not in the catalogue: no ${CONTENT}/catalogue/${id}.json in ${PROJECT.root}`);
   if (!asset.size) throw new Error(`${CONTENT}/catalogue/${id}.json has no size of three positive numbers (length, depth, height in metres)`);
-  return { asset, modelSize: asset.model.size ?? assetAt(PROJECT.mainContent, id)?.model.size ?? null };
+  return { asset, modelSize: asset.drawnModelSize ?? assetAt(PROJECT.mainContent, id)?.drawnModelSize ?? null };
 }
 
 function conceptPicture({ asset }) {

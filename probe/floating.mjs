@@ -113,7 +113,7 @@ function segmentToSegment(p1, q1, p2, q2) {
   return dot(gap, gap);
 }
 
-function segmentCrosses(p, q, a, b, c) {
+export function segmentCrosses(p, q, a, b, c) {
   const d = minus(q, p), e1 = minus(b, a), e2 = minus(c, a), h = crossed(d, e2), det = dot(e1, h);
   if (Math.abs(det) < 1e-30) return false;
   const s = minus(p, a), u = dot(s, h) / det;

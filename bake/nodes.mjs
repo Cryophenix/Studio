@@ -4,7 +4,8 @@ import { dirname, join, relative, sep } from 'node:path';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { PROJECT } from '../config.mjs';
 import { writeAtomic } from '../tools/atomic.mjs';
-import { glbOf, placed, readModel, triangleCount } from '../export/glb.mjs';
+import { glbOf, modelBounds, placed, readModel, triangleCount } from '../export/glb.mjs';
+import { assetAt } from '../catalogue/files.mjs';
 import { onDisk, sceneIds, sceneText } from '../scene/disk.mjs';
 import { codeKindOf } from '../catalogue/source.mjs';
 import { modelOf } from '../catalogue/files.mjs';
@@ -22,13 +23,20 @@ function madeFile(id) {
   return entry?.piece ? join(PROJECT.baked, entry.file) : null;
 }
 
-function modelReader(content) {
+export function fittedModel(model, asset) {
+  const { min, max } = modelBounds(model), factor = asset?.drawnScale(max[1] - min[1]) ?? 1;
+  if (factor === 1) return model;
+  const by = new Matrix4().makeScale(factor, factor, factor);
+  return { ...model, parts: model.parts.map((part) => placed(part, by)) };
+}
+
+export function modelReader(content) {
   const read = new Map();
   return (id) => {
     if (!read.has(id)) {
       const { file, pointer } = modelOf({ content, mainContent: PROJECT.mainContent }, assetIdOf(id)), made = file ? null : madeFile(id);
       try {
-        read.set(id, file || made ? { model: readModel(file ?? made) } : { why: pointer ? 'its model is a Git LFS pointer, not fetched' : 'no model file, nor a made piece in the bake' });
+        read.set(id, file ? { model: fittedModel(readModel(file), assetAt(content, assetIdOf(id))) } : made ? { model: readModel(made) } : { why: pointer ? 'its model is a Git LFS pointer, not fetched' : 'no model file, nor a made piece in the bake' });
       } catch (error) {
         read.set(id, { why: error.message.replace(/^\S+ /, '') });
       }
@@ -84,7 +92,7 @@ export function mergedModel(name, props, modelOf) {
   return { model: { name, materials, parts: [...batches.values()].map(joined), extras: {} }, skipped };
 }
 
-function openedNode(path) {
+export function openedNode(path) {
   const wanted = cleanPath(path), id = sceneIdOf(wanted);
   if (!sceneIds().includes(id)) throw new Error(`"${path}" is not a .glb file nor a node path starting with a scene: ${sceneIds().join(', ') || 'none'}`);
   const scene = onDisk(openScene(id));

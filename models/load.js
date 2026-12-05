@@ -183,7 +183,11 @@ async function variantModel(id, asset) {
   return new Model(id, asset, tinted);
 }
 
-async function fresh(id, { from, asset: given, version }) {
+async function fresh(id, options) {
+  return (await unfitted(id, options))?.fitted() ?? null;
+}
+
+async function unfitted(id, { from, asset: given, version }) {
   const asset = await assetOf(id, given);
   if (asset?.variant) return variantModel(id, asset);
   const entry = from === 'delivered' ? null : (await lighterVersions)[id];
@@ -196,7 +200,7 @@ async function fresh(id, { from, asset: given, version }) {
 }
 
 export function loadModel(id, { from = 'best', asset = null, version = '' } = {}) {
-  const key = `${from}|${id}|${version}|${asset ? JSON.stringify([asset.look, asset.gilt, asset.regions, asset.model.crystals]) : ''}`;
+  const key = `${from}|${id}|${version}|${asset ? JSON.stringify([asset.look, asset.gilt, asset.regions, asset.model.crystals, asset.scaleTo, asset.size]) : ''}`;
   if (!loading.has(key)) {
     loading.set(key, fresh(id, { from, asset, version }).catch((error) => {
       console.warn(`model ${id} did not load from ${modelUrl(id)}; nothing is drawn for it`, error);

@@ -4,6 +4,9 @@ import { bakedModels } from './bake/server.js';
 import { propsDesk } from './props/server.js';
 import { feedbackDesk } from './feedback/server.js';
 import { posingDesk } from './posing/server.js';
+import { modelLabDesk } from './model-lab/server.js';
+import { motionGraphDesk } from './motion/graph/server.js';
+import { labDesk } from './lab/server.js';
 import { PROJECT, STUDIO, oneStudioCopy, oneThree, projectPlugins, studioUrl } from './config.mjs';
 
 const HOST = '127.0.0.1';
@@ -27,7 +30,7 @@ const server = await createServer({
   root: PROJECT.root,
   cacheDir: join(PROJECT.out, 'vite'),
   appType: 'mpa',
-  plugins: [startPage(), oneThree(), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), posingDesk(), ...(await projectPlugins())],
+  plugins: [startPage(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), posingDesk(), modelLabDesk(), motionGraphDesk(), labDesk(), ...(await projectPlugins())],
   server: { host: HOST, port: PORT, open: START, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`] } },
 });
 await server.listen();

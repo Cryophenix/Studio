@@ -5,6 +5,8 @@ import { readModel } from '../export/glb.mjs';
 
 const PROBES = {
   floating: { module: '../probe/floating.mjs', help: 'parts of a model, or of the props of a node, that touch neither the ground nor a part that does' },
+  clash: { module: '../probe/clash.mjs', help: "pairs of a node's props whose boxes, or with --meshes whose surfaces, run into each other beyond a tolerance" },
+  reach: { module: '../probe/reach.mjs', help: "places and props of a node a person cannot walk to from where its cameras stand, and cameras standing inside a prop" },
 };
 
 async function inputOf(arg) {
@@ -18,7 +20,7 @@ async function inputOf(arg) {
 
 function listing() {
   const width = Math.max(...Object.keys(PROBES).map((name) => name.length));
-  return ['usage: node studio/bin/studio.mjs probe <probe> [arguments]; <probe> --help prints its flags; every probe takes .glb files or node paths', ...Object.entries(PROBES).map(([name, { help }]) => `  ${name.padEnd(width)}  ${help}`)].join('\n');
+  return ['usage: node studio/bin/studio.mjs probe <probe> [arguments]; <probe> --help prints its flags; floating takes .glb files or node paths, clash and reach node paths', ...Object.entries(PROBES).map(([name, { help }]) => `  ${name.padEnd(width)}  ${help}`)].join('\n');
 }
 
 const [name, ...rest] = process.argv.slice(2);
@@ -31,7 +33,7 @@ if (!name || name === '--help' || name === '-h') {
   const probe = await import(PROBES[name].module);
   try {
     const options = readCommand(probe.command, rest);
-    process.exitCode = await probe.run({ ...options, inputs: await Promise.all(options.args.map(inputOf)) });
+    process.exitCode = await probe.run(probe.takesNodes ? options : { ...options, inputs: await Promise.all(options.args.map(inputOf)) });
   } catch (error) {
     console.error(`probe ${name}: ${error.message}`);
     process.exitCode = 1;

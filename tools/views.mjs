@@ -88,8 +88,12 @@ function resolveViews(specs, { aspect, scene, sites, near }) {
 
 function pagePath(asked) {
   const [first, ...rest] = asked.split('/');
-  const page = rest.length ? PROJECT.config.pages[first] : null;
-  if (page) return { path: `${inProject(PROJECT, PROJECT.pageFolders[first])}/${rest.join('/')}`, interface: Boolean(page.interface) };
+  const page = PROJECT.config.pages[first]?.folder ? PROJECT.config.pages[first] : null;
+  if (page) {
+    const namesFile = rest.length > 0 && rest.at(-1) !== '';
+    const path = `${[inProject(PROJECT, PROJECT.pageFolders[first]), ...rest].filter(Boolean).join('/')}${namesFile ? '' : '/'}`;
+    return { path: path === '/' ? '' : path, interface: Boolean(page.interface) };
+  }
   if (!asked || existsSync(join(STUDIO, first))) return { path: `${studioUrl(PROJECT)}${asked}`, interface: false };
   return { path: asked, interface: false };
 }

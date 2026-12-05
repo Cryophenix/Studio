@@ -46,6 +46,7 @@ export const drawnPerSecond = () => counted.drawnPerS;
 export const steadyMs = (now = performance.now()) => (counted.steadyFrom === null ? 0 : now - counted.steadyFrom);
 export const paceFacts = () => ({ cap, drawnPerS: counted.drawnPerS, steadyS: Math.round(steadyMs() / 1000) });
 globalThis.paceFacts = paceFacts;
+globalThis.studioUncap = () => setFrameCap(Infinity, { keep: false });
 
 export function paceFrames(frame) {
   let last = -Infinity, drawing = false, stopped = false;

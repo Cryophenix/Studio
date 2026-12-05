@@ -275,6 +275,12 @@ export async function measureFrame(work = drawFrame) {
 
 export const frameTimer = () => meter?.timer ?? 'cpu';
 
+globalThis.studioSpend = async () => {
+  if (!bound) return null;
+  const steps = await measureFrame();
+  return steps && Object.fromEntries(steps.map(({ step, ms, draws, triangles }) => [step, { ms, draws, triangles }]));
+};
+
 export function jumped() {
   jumpedForShot();
   for (const step of STEPS) for (const entry of plugged.get(step)) entry.jumped?.();

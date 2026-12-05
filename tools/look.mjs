@@ -1,11 +1,15 @@
-import { unlinkSync } from 'node:fs';
-import { basename } from 'node:path';
+import { copyFileSync, unlinkSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readPng } from './png.mjs';
 import { compare } from './same.mjs';
 import { WORKTREE_VIEWS } from './service.mjs';
 import { PROJECT, isNever } from '../config.mjs';
+import { atRef, planLines as refLines, refPlan } from './atRef.mjs';
 import { askService, serviceStatus } from './browser.mjs';
+import { chromePlan, planLines } from './chrome.mjs';
+import { fileName } from './files.mjs';
+import { lookPages, wantsPageJob } from './pageShots.mjs';
 import { flag, listOf, millisecondsOf, need, numberAs, oneOf, readCommand } from './cli.mjs';
 import { LIVE, shootSheets, shotAspect } from './sheets.mjs';
 import { ASSET_VIEW, PAGE_VIEW, cameraLines, liveViews, pageView, placeNamed, saveView } from './views.mjs';
@@ -79,8 +83,22 @@ const LOOK = {
     flag('--replace', 'with --save, overwrites the camera at that path'),
     flag('--queue', 'prints what the shot service is running and what waits, with seconds'),
     flag('--cancel <sheet|mine>', 'drops one sheet (by the name it is written under) or every sheet of this checkout (mine)'),
+    flag('--view <name>', "a named view of a project page (pages.<name>.views in studio.config.mjs), repeatable; default every view the page names", { many: true }),
+    flag('--query <query>', "words added to the page's address after its base query and the view's own (a=1&b=2)"),
+    flag('--ready <signal>', "when the page is ready, in place of its pages entry's ready: a window word (drawnFrames), body.<class>, gone <selector>, or any expression of the page"),
+    flag('--plain', 'one unlabelled full-size picture per view (or per shoot step) into --out, no sheet'),
+    flag('--out <folder>', 'where --plain and --frames write their pictures (default <out>/shots/<name>/)'),
+    flag('--steps <file.json>', 'plays the page before shooting: a JSON list of steps (press, hold, click, wait, eval, time, shoot, frames; format in tools/README.md), on each view'),
+    flag('--frames <n>', 'n numbered pictures 00000.png on, one every --every ms, into --out, for a video tool to join', { as: numberAs('takes a whole number of frames', (n) => Number.isInteger(n) && n > 0) }),
+    flag('--every <ms>', 'milliseconds between two --frames (default 41.7, 24 a second); with the page\'s frame hook, the time each frame steps', { as: numberAs('takes milliseconds', (n) => n > 0) }),
+    flag('--video <file>', 'joins the --frames into a video with ffmpeg when the machine has it, else says where the frames are'),
+    flag('--at <git ref>', 'shoots the same views again from another commit (a temporary worktree of the project, removed after), then says how many pixels differ'),
+    flag('--gpu', 'draws on the graphics card instead of in software (default shots.gpu in studio.config.mjs); studio shots gpu says what card the browser reports'),
+    flag('--headed', 'opens a visible window instead of a hidden one'),
+    flag('--keep-going', "prints the page's errors and warnings instead of failing on its first error"),
+    flag('--dry-run', 'prints the browser command, the addresses, the ready signal and the steps, and shoots nothing'),
   ],
-  notes: 'writes one contact sheet to <out>/shots/<name>.png',
+  notes: 'writes one contact sheet to <out>/shots/<name>.png; a project page with a pages entry in studio.config.mjs, and any --view, --query, --plain, --steps or --frames, goes through the page path: its own ready signal, views and base query',
   check: checkLook,
 };
 
@@ -198,6 +216,36 @@ function shotViews(specs, aspect, options, variants = [{ label: '', fx: options.
 }
 
 export async function look(options, log = console.log) {
+  if (wantsPageJob(options)) return lookPages(options, log);
+  if (options.dryRun) return lookDryRun(options, log);
+  if (!options.at) return lookHere(options, log);
+  const sheets = await lookHere(options, log);
+  const suffix = `-at-${fileName(options.at, 'ref')}`;
+  const then = await atRef(options.at, async (root) => {
+    const made = await lookHere({ ...options, root, name: `${options.name ?? basename(sheets[0], '.png')}${suffix}` }, log);
+    return made.map((file) => {
+      const kept = join(PROJECT.shots, basename(file));
+      copyFileSync(file, kept);
+      return kept;
+    });
+  }, log);
+  sheets.forEach((sheet, k) => {
+    if (!then[k]) return;
+    const { beyond, pixels } = compare(readPng(sheet), readPng(then[k]));
+    log(`${basename(sheet)} against ${options.at}: ${beyond ? `${beyond} of ${pixels} pixels differ, see ${basename(then[k])}` : 'the same'}`);
+  });
+  return [...sheets, ...then];
+}
+
+function lookDryRun(options, log) {
+  const views = shotViews(options.views, shotAspect(options), options, variantsOf(options));
+  log(planLines(chromePlan({ gpu: options.gpu ?? Boolean(PROJECT.config.shots.gpu), headed: Boolean(options.headed), shots: PROJECT.config.shots })).join('\n'));
+  for (const view of views) log(`  ${view.name}: /${view.path}${view.query ? `?${view.query}` : ''}${view.hash ? `#${view.hash}` : ''}`);
+  if (options.at) log(refLines(refPlan(options.at)).join('\n'));
+  return [];
+}
+
+async function lookHere(options, log) {
   if (options.chosen) log(options.chosen);
   if (options.asset !== undefined) for (const line of [...whereLines(options.asset, options.scene), ...assetNoteLines(options.asset)]) log(line);
   const query = liveQuery(options);

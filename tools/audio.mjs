@@ -330,6 +330,11 @@ async function loop({ args: [code, id], start, end, context }) {
   });
 }
 
+function keptCredits(written = [], sampled) {
+  const named = new Set(written.map((entry) => entry.file));
+  return [...written, ...sampled.filter((file) => !named.has(file)).map((file) => ({ file }))];
+}
+
 async function synth({ args }) {
   const folders = soundFolders();
   const recipes = readData(folders, 'synth.json');
@@ -344,8 +349,8 @@ async function synth({ args }) {
         encode(wav, join(folders.sound, files[k]));
         console.log(`${files[k]}  ${seconds} s`);
       });
-      const sampled = [...new Set(recipe.layers.flatMap((layer) => layer.file ?? []))].map((file) => ({ file: `sources/${file}` }));
-      recordSound(folders, id, { files, made: 'synth', ...(sampled.length ? { from: sampled } : {}) });
+      const from = keptCredits(readJson(folders.manifest, {})[id]?.from, [...new Set(recipe.layers.flatMap((layer) => layer.file ?? []))].map((file) => `sources/${file}`));
+      recordSound(folders, id, { files, made: 'synth', ...(from.length ? { from } : {}) });
     }
   });
 }

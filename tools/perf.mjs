@@ -1,13 +1,13 @@
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { request as httpRequest } from 'node:http';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeJsonAtomic } from './atomic.mjs';
-import { HOST, SERVICE_PORT } from './browser.mjs';
+import { CARD_LIMITS, cardDuring, watchCard } from './cardWatch.mjs';
 import { PROJECT } from '../config.mjs';
 import { flag, listOf, millisecondsOf, need, numberAs, readCommand } from './cli.mjs';
 import { fileName, readJson } from './files.mjs';
+import { flatMeasures, overBudget } from './frameStats.mjs';
+import { eachOf, perfPages } from './pagePerf.mjs';
 import { ISOLATE_FLAG, SWITCH_FLAGS, fixedWords, fxWords, lightestOf, liveWords, profileOf, switchAddress, switchOptions, viewsOfScene } from './look.mjs';
 import { LIVE, LIVE_HIDDEN_UI } from './sheets.mjs';
 import { PAGE_TIMEOUT_MS, shoot } from './shoot.mjs';
@@ -27,14 +27,12 @@ const STEP_FEATURES = { shadows: 'shadows' };
 const round = (v, k = 10) => Math.round(v * k) / k;
 const fine = (v) => round(v, 100);
 const LARGEST_SHOWN = 6;
-const CARD_QUERY = ['temperature.gpu', 'power.draw', 'utilization.gpu', 'clocks.gr'];
-const CARD_LIMITS = { hotC: 80, watts: 120, wattSamples: 2, falseWatts: 250 };
-const CARD_EVERY_MS = 500;
 
 const PERF = {
   name: 'perf',
   usage: `usage: studio perf <view>... [flags]
-  <view>  views of the scene page as look takes them (a saved camera's path or name, <path>/*, x,y,level,heading,pitch in --scene); page: views are refused`,
+  <view>  views of the scene page as look takes them (a saved camera's path or name, <path>/*, x,y,level,heading,pitch in --scene),
+          or page:<path> views of any page, Studio or project, measured by the flags marked page: (frame times standing still and moving, GL counts, GPU timer, bench and spend hooks, load)`,
   flags: [
     flag('--scene <path>', 'a scene of the content\'s scenes, or a place in one by its node path, that the raw views stand in; alone, its cameras'),
     ISOLATE_FLAG,
@@ -45,7 +43,30 @@ const PERF = {
     flag('--against <older perf json>', 'prints every number beside the same number of an older run (<out>/shots/perf-<name>.json), as a difference and a share', { as: (text) => need(resolve(text), existsSync, `finds no older run ${resolve(text)}`) }),
     ...SWITCH_FLAGS,
     flag('--size <WxH>', 'pixels of one view (default 800x500)', { as: (text) => need(text.split('x').map(Number), (size) => size.length === 2 && size.every((n) => n > 0), 'takes WxH') }),
-    flag('--budget <seconds>', 'seconds one set may take, the switching off of each feature included, before it records "over budget" and moves on (default 20)', { as: numberAs('takes seconds per set of effects', (n) => n > 0) }),
+    flag('--set-time <seconds>', 'seconds one set may take, the switching off of each feature included, before it records "over budget" and moves on (default 20)', { as: numberAs('takes seconds per set of effects', (n) => n > 0) }),
+    flag('--budget <file.json>', 'limits to compare with, { "<measure>": most } or { "<view>/<measure>": most }; exit 1 over any; a limit whose measure was not taken is a warning (measures in tools/README.md)', { as: (text) => need(resolve(text), existsSync, `finds no budget file ${resolve(text)}`) }),
+    flag('--view <name>', 'page: a named view of a project page (pages.<name>.views), repeatable; default every view the page names', { many: true }),
+    flag('--query <query>', "page: words added to the page's address after its base query and the view's own"),
+    flag('--ready <signal>', "page: when the page is ready, in place of its pages entry's ready (forms in tools/README.md)"),
+    flag('--no-query', "page: leaves out the page's base query (pages.<name>.query), for its live state rather than its test state"),
+    flag('--forget <storage key>', "page: removes that key from the page's localStorage before it loads, repeatable", { many: true }),
+    flag('--read <selector>', "page: prints the text of that element after the timing, such as the page's own frame meter, repeatable", { many: true }),
+    flag('--each <key=a,b,c>', 'page: a fresh page per value, the key added to the query (q=high,medium,low), each with its own load time', { as: eachOf }),
+    flag('--dpr <n>', 'page: the device pixel ratio of the page (default 1)', { as: numberAs('takes a ratio such as 1.5', (n) => n > 0) }),
+    flag('--capped', "page: keeps vsync, Chrome's frame limit and the page's own frame cap, which perf otherwise lifts so the card runs at full clock"),
+    flag('--pictures', 'page: also a picture of each view after its measure, into <out>/shots/perf-<name>/'),
+    flag('--frames <n>', 'page: frame intervals timed standing still, and again along --move (default 120)', { as: numberAs('takes a whole number of frames', (n) => Number.isInteger(n) && n > 1) }),
+    flag('--warm <seconds>', 'page: seconds the page draws before the timing begins (default 1)', { as: numberAs('takes seconds', (n) => n >= 0) }),
+    flag('--move <name>', "page: a camera move the page exposes, timed after standing still: pages.<name>.hooks.moves.<move> ({ keys } held, or { call } given the seconds), else window.studioMoves[<move>](seconds)"),
+    flag('--cpu-profile', "page: also traces Chrome's threads (the GPU process's busy share) and samples the page's CPU (own time by function and by file)"),
+    flag('--snapshot <file.json>', "page: saves the page state its state hook gives (hooks.state, else window.studioState: save() and restore(saved)), with its address and size"),
+    flag('--replay <file.json>', 'page: restores a saved page state before measuring, at its address and size unless --query or --size say otherwise'),
+    flag('--ab <git ref>', 'page: measures this tree and another commit (a temporary worktree, removed after) in turn, A B then B A, and prints each difference with its spread'),
+    flag('--rounds <n>', 'page: rounds of --ab (default 3)', { as: numberAs('takes a whole number', (n) => Number.isInteger(n) && n > 0) }),
+    flag('--gpu', 'page: draws on the graphics card (default shots.gpu in studio.config.mjs); vsync and the frame limit are always off for perf'),
+    flag('--headed', 'page: a visible window instead of a hidden one'),
+    flag('--json', 'page: prints the whole result as JSON instead of lines'),
+    flag('--dry-run', 'page: prints the browser command, the addresses and what is measured, and measures nothing'),
     flag('--walk <seconds>', 'walks the page instead of measuring features: half the time forward and turning, half standing still, counting the screen frames and the frames drawn per second, and reads the NVIDIA card with nvidia-smi meanwhile (temperature, watts, load, clock); stops the shot service if the card passes --card-limit', { as: numberAs('takes seconds', (n) => n > 0) }),
     flag('--card-limit <C,W>', 'temperature and watts at which --walk stops the shot service at once (default 80,120); watts must be read twice in a row, because nvidia-smi gives a lone false reading now and then (588 W once, left out of the averages)', { as: (text) => need(text.split(',').map(Number), (pair) => pair.length === 2 && pair.every((n) => n > 0), 'takes C,W') }),
     flag('--timeout <seconds>', 'seconds the whole measure may take (default the page load allowance plus the budget of every set)', { key: 'timeoutMs', as: millisecondsOf }),
@@ -55,11 +76,20 @@ a profile's budgetMs is checked against its frame time. Writes <out>/shots/perf-
   check: checkPerf,
 };
 
+const PAGE_ONLY = ['view', 'query', 'ready', 'noQuery', 'forget', 'read', 'dpr', 'capped', 'pictures', 'each', 'frames', 'warm', 'move', 'cpuProfile', 'snapshot', 'replay', 'ab', 'rounds', 'gpu', 'headed', 'json', 'dryRun'];
+
 function checkPerf(options) {
   options.views = viewsOfScene(options);
-  if (!options.views.length) throw new Error('give a view');
+  if (!options.views.length && !options.replay) throw new Error('give a view');
   const pages = options.views.filter((view) => view.startsWith(PAGE_VIEW));
-  if (pages.length) throw new Error(`perf measures the scene page only; ${pages.join(', ')} is a page: look shoots pages`);
+  if (pages.length || (options.replay && !options.views.length)) {
+    if (pages.length !== options.views.length) throw new Error('page: views and scene views are measured apart: give one kind');
+    const sceneOnly = ['isolate', 'batch', 'profiles', 'fx', 'walk', 'against', 'setTime'].filter((key) => options[key] !== undefined && options[key] !== false);
+    if (sceneOnly.length) throw new Error(`${sceneOnly.map((key) => `--${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`).join(', ')} measure the scene page, not a page: view`);
+    return { ...options, page: true };
+  }
+  const pageOnly = PAGE_ONLY.filter((key) => options[key] !== undefined && options[key] !== false);
+  if (pageOnly.length) throw new Error(`${pageOnly.map((key) => `--${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`).join(', ')} measure page: views`);
   if (!options.profiles && options.fx) {
     const lightest = lightestOf(options.fx);
     if (lightest.profile) Object.assign(options, { profiles: [lightest.profile], fx: lightest.fx, chosen: lightest.chosen });
@@ -83,7 +113,7 @@ function request(options, { profile, sets }, name) {
   const [width, height] = options.size ?? SIZE;
   const address = switchAddress({ ...options, profile: profile === 'plain' ? undefined : profile, fx: fixedWords(fxWords(options)) || undefined, standIns: false, lodOff: false, show: undefined });
   const flags = address.hash;
-  const budget = options.budget ?? BUDGET_S;
+  const budget = options.setTime ?? BUDGET_S;
   const query = [address.query, options.batch && 'batch', `perf=${encodeURIComponent(JSON.stringify(sets))}`, `perfBudget=${budget}`, options.walk && `perfWalk=${options.walk}`, `run=${Date.now()}`].filter(Boolean).join('&');
   return {
     root: PROJECT.root,
@@ -229,45 +259,6 @@ function keepCosts(run) {
   writeJsonAtomic(COSTS, { ...kept, ...measuredCosts(run) });
 }
 
-function stopService() {
-  return new Promise((done) => {
-    const ask = httpRequest({ host: HOST, port: SERVICE_PORT, path: '/stop', method: 'POST' }, (reply) => { reply.resume(); reply.on('end', done); });
-    ask.on('error', done);
-    ask.end();
-  });
-}
-
-function watchCard([hotC, watts], log) {
-  const samples = [];
-  let tripped = null, rest = '', overWatts = 0;
-  const reader = spawn('nvidia-smi', [`--query-gpu=${CARD_QUERY.join(',')}`, '--format=csv,noheader,nounits', `-lms=${CARD_EVERY_MS}`], { windowsHide: true });
-  reader.on('error', () => log('no nvidia-smi: the card is not read'));
-  reader.stdout.setEncoding('utf8');
-  reader.stdout.on('data', (chunk) => {
-    const lines = (rest + chunk).split(String.fromCharCode(10));
-    rest = lines.pop();
-    for (const line of lines) {
-      const [c, w, load, mhz] = line.split(',').map(Number);
-      if (![c, w].every(Number.isFinite)) continue;
-      samples.push({ at: Date.now(), c, w, load, mhz });
-      overWatts = w > watts ? overWatts + 1 : 0;
-      if (tripped || (c <= hotC && overWatts < CARD_LIMITS.wattSamples)) continue;
-      tripped = `the card reached ${c} C and ${w} W, past ${hotC} C or ${watts} W: the shot service was stopped`;
-      log(tripped);
-      stopService();
-    }
-  });
-  return { samples, stop: () => { reader.kill(); return tripped; } };
-}
-
-function cardDuring(samples, from, to) {
-  const inside = samples.filter((s) => s.at >= from && s.at <= to && s.w < CARD_LIMITS.falseWatts);
-  if (!inside.length) return null;
-  const avg = (key) => round(inside.reduce((t, s) => t + s[key], 0) / inside.length);
-  const most = (key) => Math.max(...inside.map((s) => s[key]));
-  return { samples: inside.length, wattsAvg: avg('w'), wattsMost: most('w'), tempAvg: avg('c'), tempMost: most('c'), loadAvg: avg('load'), mhzAvg: avg('mhz') };
-}
-
 const runName = (options) => fileName(options.name ?? `${options.scene ?? options.views[0]}${options.isolate ? ' isolated' : ''}${options.batch ? ' batched' : ''}`, 'perf');
 
 async function walkPerf(options, log) {
@@ -302,12 +293,35 @@ async function walkPerf(options, log) {
   return run;
 }
 
+function sceneMeasures(view) {
+  return Object.assign({}, ...view.sets.map((set) => flatMeasures({
+    [set.name]: {
+      frame: { moving: set.frame.moving.ms, still: set.frame.still.ms },
+      step: Object.fromEntries(set.steps.moving.filter((step) => step.draws || step.pixels).map((step) => [step.step, { ms: step.ms, draws: step.draws, triangles: step.triangles }])),
+    },
+  })));
+}
+
+function sceneBudget(run, file, log) {
+  const limits = readJson(file);
+  let over = 0;
+  for (const view of run.views) {
+    const found = overBudget(sceneMeasures(view), limits, view.name);
+    over += found.over;
+    log(`budget ${view.name}: ${found.over ? `${found.over} OVER` : 'within'}`);
+    for (const line of found.lines) log(`  ${line.beyond ? 'OVER' : 'ok  '}  ${line.name} ${shown(line.value)} (at most ${shown(line.most)})`);
+    if (found.missing.length) log(`  warning: not measured here: ${found.missing.join(', ')}`);
+  }
+  if (over) process.exitCode = 1;
+}
+
 export async function perf(options, log = console.log) {
+  if (options.page) return perfPages(options, log);
   if (options.walk) return walkPerf(options, log);
   const pages = pagesOf(options);
   const name = runName(options);
   const older = options.against ? readJson(options.against) : null;
-  const budget = options.budget ?? BUDGET_S;
+  const budget = options.setTime ?? BUDGET_S;
   if (options.chosen) log(options.chosen);
   const began = Date.now();
   const replies = [];
@@ -339,6 +353,7 @@ export async function perf(options, log = console.log) {
   writeJsonAtomic(file, run);
   keepCosts(run);
   log(report(run, older));
+  if (options.budget) sceneBudget(run, options.budget, log);
   log(`\n${relative(process.cwd(), file).split('\\').join('/')}  (${((Date.now() - began) / 1000).toFixed(1)} s, of which ${(waitedMs / 1000).toFixed(1)} s waiting for the shot service)`);
   return run;
 }

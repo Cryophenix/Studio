@@ -30,7 +30,7 @@ keeps only its own facts. A project rule that goes against one of these says it 
   pictures come from `look` and `prop-shot`, which queue on the service.
 - Named views only: every shot names a saved view of the scene (`look --tree` lists them). A spot with no view gets
   a named view first; never guess camera numbers.
-- Check only what a change can reach. Geometric probes (`probe`) run before anyone gives an opinion on a picture.
+- Check only what a change can reach (`verify --changed <ref>`). Geometric probes (`probe floating|clash|reach <node path>`) run before anyone gives an opinion on a picture.
 - At most 3 builders at once, and at most 1 agent using the browser (a Tripo operator, a Chrome check).
 - No machine learning on the GPU: it overheats. Run such models on the CPU, or not at all.
 - Shots under WSL are drawn in software: frame times come from Windows in GPU mode or from the user's Chrome.
