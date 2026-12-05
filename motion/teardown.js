@@ -16,7 +16,8 @@ const signedTurn = (from, to) => {
   while (d < -180) d += 360;
   return d;
 };
-const span = (from, to) => ({ from, frames: to - from, seconds: round((to - from) / FPS, 3) });
+const spanOf = (series) => (from, to) => ({ from: round(series.numbers[from]), frames: round(series.steps(from, to)), seconds: round(series.steps(from, to) / FPS, 3) });
+const indexOf = (series, number) => series.numbers.findIndex((each) => Math.abs(each - number) < 1e-3);
 const indexOfBest = (list, from, to, better) => {
   let best = from;
   for (let f = from; f <= to; f++) if (better(list[f], list[best])) best = f;
@@ -46,13 +47,14 @@ function weightAt(character, frame, planted) {
   return { on: `${round(share * 100, 0)} % toward the front foot (${front.side.toLowerCase()})`, front: round(share) };
 }
 
-function readyOf(character, frames, readyFrames, after) {
+function readyOf(character, series, readyFrames, after) {
+  const { frames, numbers } = series;
   const gaps = frames.map((frame) => Math.min(...readyFrames.map((ready) => poseGap(character, frame, ready))));
   const best = Math.min(...gaps.slice(after));
   const limit = Math.max(LIMITS.returned, best * READY_SLACK);
   let back = after;
   while (back < frames.length - 1 && gaps[back] > limit) back++;
-  return { start_gap: round(gaps[0], 3), back: { frame: back, at: round(back / FPS, 3), gap: round(gaps[back], 3) } };
+  return { start_gap: round(gaps[0], 3), back: { frame: round(numbers[back]), at: round(numbers[back] / FPS, 3), gap: round(gaps[back], 3) } };
 }
 
 export function teardown(file, clipName, ready) {
@@ -67,18 +69,20 @@ export function teardown(file, clipName, ready) {
   const hipsY = frames.map((frame) => frame.at[body.hips][1]);
   const share = (height) => round((height / standing) * 100, 0);
   const lines = bodyLines(character, frames);
-  const planted = (f) => (side) => marks.plants.some((plant) => plant.foot === side && plant.start.frame <= f && f <= plant.end.frame);
+  const { numbers, steps } = series;
+  const span = spanOf(series);
+  const planted = (f) => (side) => marks.plants.some((plant) => plant.foot === side && plant.start.frame <= numbers[f] && numbers[f] <= plant.end.frame);
   const travelled = (a, b) => round(distance(flat(frames[a].at[body.hips]), flat(frames[b].at[body.hips])));
   const blows = marks.strikes.map((strike, k) => {
     const end = body.ends.find((each) => each.name === strike.limb);
     const speed = series.speedOf(end.point);
-    const [a, top, burst, contact, chain, settled] = [strike.anticipation, strike.wind_up_top, strike.strike, strike.contact, strike.chain, strike.recovery.to].map((moment) => moment.frame);
+    const [a, top, burst, contact, chain, settled] = [strike.anticipation, strike.wind_up_top, strike.strike, strike.contact, strike.chain, strike.recovery.to].map((moment) => indexOf(series, moment.frame));
     const fastest = indexOfBest(speed, burst, contact, (x, y) => x > y);
     const peak = speed[fastest] || 1;
     const lowest = indexOfBest(hipsY, contact, chain, (x, y) => x < y);
     const widest = indexOfBest(lines.twist, a, burst, (x, y) => Math.abs(x) > Math.abs(y));
     const leadFrom = Math.max(a, burst - LEAD_FRAMES), leadTo = Math.min(last, contact + 2);
-    const hitStop = marks.holds.find(([at]) => Math.abs(at * FPS - contact) <= 1);
+    const hitStop = marks.holds.find(([at]) => Math.abs(at * FPS - numbers[contact]) <= 1);
     const next = marks.strikes[k + 1];
     return {
       limb: strike.limb,
@@ -101,24 +105,24 @@ export function teardown(file, clipName, ready) {
         highest_before: share(Math.max(...hipsY.slice(a, contact + 1))),
         at_contact: share(hipsY[contact]),
         lowest_after: share(hipsY[lowest]),
-        lowest_frames_after_contact: lowest - contact,
+        lowest_frames_after_contact: round(steps(contact, lowest)),
       },
       twist_deg: { wind_up: Math.round(lines.twist[widest]), contact: Math.round(lines.twist[contact]), chain: Math.round(lines.twist[chain]) },
       fastest_turn_frames_from_contact: {
-        hips: indexOfBest(lines.hipsTurn, leadFrom, leadTo, (x, y) => x > y) - contact,
-        chest: indexOfBest(lines.chestTurn, leadFrom, leadTo, (x, y) => x > y) - contact,
+        hips: round(steps(contact, indexOfBest(lines.hipsTurn, leadFrom, leadTo, (x, y) => x > y))),
+        chest: round(steps(contact, indexOfBest(lines.chestTurn, leadFrom, leadTo, (x, y) => x > y))),
       },
       travel_m: { wind_up: travelled(a, burst), strike: travelled(burst, contact), follow: travelled(contact, chain) },
       weight: { wind_up_top: weightAt(character, frames[top], planted(top)), contact: weightAt(character, frames[contact], planted(contact)) },
       hit_stop_frames: hitStop ? Math.round(hitStop[1] * FPS) : 0,
-      next_contact_frames: next ? next.contact.frame - contact : null,
+      next_contact_frames: next ? round(next.contact.frame - numbers[contact]) : null,
       ...(strike.note ? { note: strike.note } : {}),
     };
   });
   const fastest = body.ends.map((end) => {
     const speed = series.speedOf(end.point);
     const top = Math.max(...speed.slice(1, last));
-    return { limb: end.name, m_s: round(top, 1), at: round(speed.indexOf(top) / FPS, 3) };
+    return { limb: end.name, m_s: round(top, 1), at: round(numbers[speed.indexOf(top)] / FPS, 3) };
   }).reduce((best, each) => (each.m_s > best.m_s ? each : best));
   const result = {
     clip: clipName,
@@ -136,8 +140,8 @@ export function teardown(file, clipName, ready) {
   if (ready) {
     const source = ready.file === file ? character : characterOf(ready.file);
     const readyFrames = framesOn(source, findClip(source, ready.clip), character);
-    const after = blows.length ? blows[blows.length - 1].contact.frame + blows[blows.length - 1].phases.follow.frames : 0;
-    result.ready = { clip: ready.clip, ...readyOf(character, frames, readyFrames, after) };
+    const after = blows.length ? indexOf(series, blows[blows.length - 1].contact.frame + blows[blows.length - 1].phases.follow.frames) : 0;
+    result.ready = { clip: ready.clip, ...readyOf(character, series, readyFrames, after) };
   }
   return result;
 }
