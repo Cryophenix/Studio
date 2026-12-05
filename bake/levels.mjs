@@ -524,15 +524,16 @@ export async function bakeLevels(log = console.log, { force = false } = {}) {
     }
   }
   await madeModels([...catalogueAt(DESIGN)].filter((one) => one.status === 'made' && one.size), settings, before, force, models, failures, remade);
-  await modelGeometry(models, before, force, failures, remade);
+  const grown = [];
+  await modelGeometry(models, before, force, failures, grown);
   const files = new Set([...Object.values(models).flatMap((m) => [m.file, ...m.images, ...Object.values(m.effects ?? {}).map((one) => one.file)])]);
   for (const name of readdirSync(OUT)) if ((/^(model|image)\.[^/]+\.(glb|jpg|png|webp)$/.test(name) || isGeometryFile(name)) && !files.has(name)) rmSync(join(OUT, name), { force: true });
   writeAtomic(LISTING, JSON.stringify({ models }));
   writeAtomic(REGIONS_LISTING, JSON.stringify(regionsListing(DESIGN)));
   const seconds = ((performance.now() - began) / 1000).toFixed(1);
   const asDelivered = `${rigged.length ? `; ${rigged.length} rigged, drawn as delivered (${rigged.join(', ')})` : ''}${CODE_KINDS.length ? `; skipped ${CODE_KINDS.length} built in code by the prop source, drawn as built` : ''}`;
-  log(`levels: ${Object.keys(models).length} models, ${remade.length} remade, ${files.size - new Set(Object.values(models).map((m) => m.file)).size} shared images (${seconds} s)${asDelivered}${remade.length ? `\n  ${remade.join(', ')}` : ''}`);
-  return { failures, remade, said: `${remade.length ? `levels: ${remade.length} of ${Object.keys(models).length} models remade` : `levels unchanged (${Object.keys(models).length} models)`}${asDelivered}` };
+  log(`levels: ${Object.keys(models).length} models, ${remade.length} remade, ${files.size - new Set(Object.values(models).map((m) => m.file)).size} shared images (${seconds} s)${asDelivered}${remade.length ? `\n  ${remade.join(', ')}` : ''}${grown.length ? `\n  geometry effects: ${grown.join(', ')}` : ''}`);
+  return { failures, remade: [...remade, ...grown], said: `${remade.length ? `levels: ${remade.length} of ${Object.keys(models).length} models remade` : `levels unchanged (${Object.keys(models).length} models)`}${grown.length ? `, ${grown.length} geometry effects made` : ''}${asDelivered}` };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === SELF) {
