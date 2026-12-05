@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import { isLfsPointer } from '../catalogue/files.mjs';
@@ -9,11 +10,16 @@ const SOURCES = [
   { folder: 'kit', pattern: '**/*.glb', rigged: (json) => (json.nodes ?? []).some((node) => node.name === 'Hips') },
 ];
 
-const ALL_MODELS = ['assets', 'kit'];
 const posix = (path) => path.split(sep).join('/');
 
 function fetchedCopy(paths, inContent) {
   return [join(paths.content, inContent), join(paths.mainContent, inContent)].find((file) => existsSync(file) && !isLfsPointer(file)) ?? null;
+}
+
+function trackedGlbs(root) {
+  const run = spawnSync('git', ['ls-files', '-z', '--', '*.glb', '*.GLB'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (run.status !== 0) throw new Error(`git ls-files failed in ${root}: ${run.stderr.trim()}`);
+  return run.stdout.split('\0').filter(Boolean);
 }
 
 const BENCH_KEYS = ['entry', 'springed'];
@@ -65,17 +71,22 @@ export function checkCharacters(paths) {
   }
   results.push(...benchResults(paths, new Set(results.map((result) => result.file))));
   const checked = new Set(results.map((result) => result.file));
-  const broken = [];
-  for (const folder of ALL_MODELS) {
-    const names = new Set([paths.content, paths.mainContent].flatMap((content) => (existsSync(join(content, folder)) ? globSync('**/*.glb', { cwd: join(content, folder) }) : [])).map(posix));
-    for (const name of names) {
-      const file = fetchedCopy(paths, `${folder}/${name}`);
-      if (!file) continue;
-      const shown = posix(relative(paths.root, file));
-      if (checked.has(shown)) continue;
-      const json = glbJsonOf(file);
-      if (json) broken.push(...brokenIndices(json).map((fault) => `${shown}: ${fault}`));
+  const broken = [], guarded = { glbs: 0, pointers: 0, other: 0 };
+  for (const shown of trackedGlbs(paths.root)) {
+    if (checked.has(shown)) continue;
+    const file = [join(paths.root, shown), join(paths.main, shown)].find((each) => existsSync(each) && !isLfsPointer(each));
+    if (!file) {
+      if (existsSync(join(paths.root, shown))) guarded.pointers++;
+      continue;
     }
+    const json = glbJsonOf(file);
+    if (!json) {
+      guarded.other++;
+      broken.push(`${shown}: not a GLB (no GLB header and JSON chunk)`);
+      continue;
+    }
+    guarded.glbs++;
+    broken.push(...brokenIndices(json).map((fault) => `${shown}: ${fault}`));
   }
-  return { results, unfetched, broken };
+  return { results, unfetched, broken, guarded };
 }

@@ -10,6 +10,7 @@ const TIME_TOLERANCE = 1e-3;
 const FACING_DEG = 20;
 const HEIGHT_M = [0.3, 5];
 const PART_SHARE = 0.5;
+const WEIGHT_TOLERANCE = 0.01;
 export const isPart = (meshHeight, skeletonHeight) => meshHeight < skeletonHeight * PART_SHARE;
 const extraName = new RegExp(skeleton.extras.name);
 const socketName = new RegExp(skeleton.sockets.name);
@@ -32,6 +33,53 @@ function offRate(times) {
   return null;
 }
 
+const jointNames = (json) => (json.skins?.[0]?.joints ?? []).map((joint) => json.nodes[joint]?.name ?? '');
+const REQUIRED_BELOW_HIPS = skeleton.bones.filter((bone) => bone.required && bone.name !== 'Hips').map((bone) => bone.name);
+const missingOnlyHips = (json) => {
+  const names = new Set(jointNames(json));
+  return names.size > 0 && REQUIRED_BELOW_HIPS.every((name) => names.has(name));
+};
+const partShaped = (json) => json.skins?.length === 1 && jointNames(json).some((name) => body.has(name)) && !missingOnlyHips(json);
+
+function checkPart(src, facts) {
+  const { json } = src;
+  const faults = [];
+  const names = jointNames(json);
+  const unknown = names.filter((name) => !body.has(name) && (!extraName.test(name) || studioName(name) !== name));
+  if (unknown.length) faults.push(`${unknown.length} joints are neither body bones nor extra bones by name: ${unknown.slice(0, 6).map((name) => (studioName(name) !== name ? `${name} (rig intake names it ${studioName(name)})` : name)).join(', ')}`);
+  const twice = names.filter((name, k) => names.indexOf(name) !== k);
+  if (twice.length) faults.push(`joints named twice: ${[...new Set(twice)].join(', ')}`);
+  let vertices = 0;
+  for (const node of json.nodes ?? []) {
+    if (node.mesh === undefined || node.skin === undefined) continue;
+    facts.mesh = true;
+    (json.meshes[node.mesh].primitives ?? []).forEach((primitive, p) => {
+      const where = `${node.name ?? `mesh ${node.mesh}`} primitive ${p}`;
+      const { JOINTS_0: jointsAt, WEIGHTS_0: weightsAt } = primitive.attributes;
+      if (jointsAt === undefined || weightsAt === undefined) {
+        faults.push(`${where}: skinned without JOINTS_0 and WEIGHTS_0`);
+        return;
+      }
+      const joints = src.read(jointsAt).values, weights = src.read(weightsAt).values;
+      let outside = 0, unweighed = 0;
+      for (let v = 0; v < weights.length; v += 4) {
+        let sum = 0;
+        for (let c = 0; c < 4; c++) {
+          if (weights[v + c] > 0 && joints[v + c] >= names.length) outside++;
+          sum += weights[v + c];
+        }
+        if (Math.abs(sum - 1) > WEIGHT_TOLERANCE) unweighed++;
+      }
+      vertices += weights.length / 4;
+      if (outside) faults.push(`${where}: ${outside} weights go to joints the skin does not have (it has ${names.length})`);
+      if (unweighed) faults.push(`${where}: ${unweighed} vertices whose weights do not add up to 1`);
+    });
+  }
+  if (!facts.mesh) faults.push('a skin and no skinned mesh: nothing to judge as a part');
+  Object.assign(facts, { part: true, joints: names.length, bones: names.filter((name) => body.has(name)).length, vertices });
+  return { faults, facts };
+}
+
 export function checkRig(src) {
   const { json } = src;
   const faults = [];
@@ -43,8 +91,9 @@ export function checkRig(src) {
   if (broken.length) return { faults: broken, facts };
   if (skins.length > 1) faults.push(`${skins.length} skins: a character has one`);
   const hips = tree.order.filter((index) => nodes[index].name === 'Hips');
+  if (!hips.length && partShaped(json)) return checkPart(src, facts);
   if (hips.length !== 1) {
-    faults.push(hips.length ? 'two nodes named Hips' : 'no node named Hips: not on the Studio skeleton (run rig intake)');
+    faults.push(hips.length ? 'two nodes named Hips' : `no node named Hips: not on the Studio skeleton (run rig intake)${missingOnlyHips(json) ? '; its skin holds every other required bone, so it is a character that lost its Hips, not a part' : ''}`);
     return { faults, facts };
   }
   const hipsIndex = hips[0];
