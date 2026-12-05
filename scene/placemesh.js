@@ -121,7 +121,25 @@ function* creased(geometry) {
   geometry.setIndex(new BufferAttribute(index, 1));
 }
 
-const effectLook = ({ roughness, metalness, cast = true, offset = false }) => ({ roughness, metalness, cast, offset, rounded: true, shaped: true });
+function withLook(material, look, geometry) {
+  if (look.rooms) roomsBehind(material);
+  if (look.clear) Object.assign(material, { transparent: true, depthWrite: false, side: DoubleSide });
+  if (look.bothSides) Object.assign(material, { side: DoubleSide, shadowSide: BackSide });
+  if (look.glass) glaze(material, look.clear, look.street, Boolean(geometry.attributes.roofed), Boolean(geometry.attributes.paneEdge));
+  if (look.offset) Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  return material;
+}
+
+export const PLACE_LOOKS = Object.keys(LOOKS).filter((kind) => !LOOKS[kind].hidden);
+
+export function lookMaterial(kind, material, geometry) {
+  const look = LOOKS[kind];
+  const made = look.water ? describeSurface(waterMaterial({ foam: true, clear: true }), { layer: kind }) : material;
+  if (look.roughness !== undefined && !look.water) made.roughness = look.roughness;
+  return { material: withLook(made, look, geometry), cast: Boolean(look.cast) };
+}
+
+const effectLook =({ roughness, metalness, cast = true, offset = false }) => ({ roughness, metalness, cast, offset, rounded: true, shaped: true });
 
 export function* placing(layers, surfaces = null, place = {}) {
   const meshes = [];
@@ -132,11 +150,7 @@ export function* placing(layers, surfaces = null, place = {}) {
     const material = look.water ? waterMaterial({ foam: true, clear: true }) : new MeshStandardMaterial({ vertexColors: true, flatShading: !look.rounded, ...(look.roughness !== undefined && { roughness: look.roughness }), metalness: look.metalness ?? 0, visible: !look.hidden });
     describeSurface(material, { place, layer: effect ? `${kind}:${effect.material}` : kind, ...(geometry.attributes.slabSeed && { slabSeed: true }), ...(geometry.attributes.paneSize && { paneSize: true }), ...(geometry.attributes.paneEdge && { paneEdge: true }), ...(geometry.attributes.paneTilt && { paneTilt: true }), ...(geometry.attributes.indoors && { indoors: true }) });
     if (surfaces && !look.hidden && !look.water && !look.rooms) yield* surfaces.dressing(material, geometry, materials);
-    if (look.rooms) roomsBehind(material);
-    if (look.clear) Object.assign(material, { transparent: true, depthWrite: false, side: DoubleSide });
-    if (look.bothSides) Object.assign(material, { side: DoubleSide, shadowSide: BackSide });
-    if (look.glass) glaze(material, look.clear, look.street, Boolean(geometry.attributes.roofed), Boolean(geometry.attributes.paneEdge));
-    if (look.offset) Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    withLook(material, look, geometry);
     geometry.computeBoundingSphere();
     const mesh = new Mesh(geometry, material);
     mesh.castShadow = Boolean(look.cast);

@@ -12,7 +12,7 @@ import { modelOf } from '../catalogue/files.mjs';
 import { assetIdOf } from '../catalogue/piece.js';
 import { bakeGeometry, effectsForPlace, modelOfMeshes, seedOf } from './geometry.mjs';
 import { dataOnDisk, geometryOnDisk } from '../scene/places.mjs';
-import { layersOf } from '../scene/places.js';
+import { drawnMeshes, layersOf } from '../scene/places.js';
 import { SCENE_FORMAT, cleanPath, isProp, levelOf, nodeAt, openScene, placedProp, placesOf, sceneIdOf, subtree } from '../scene/nodes.js';
 
 export const NODES = join(PROJECT.out, 'nodes');
@@ -133,7 +133,7 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
   for (const place of placesOf(entries)) {
     const placed = place.children.filter(isProp).map(placedProp), props = placed.filter((prop) => !codeKindOf(prop.asset));
     built.push(...placed.filter((prop) => codeKindOf(prop.asset)));
-    const own = (await geometryOnDisk(place)).map((mesh) => ({ ...mesh, path: place.path }));
+    const own = drawnMeshes(await geometryOnDisk(place)).map((mesh) => ({ ...mesh, path: place.path }));
     if (!props.length && !own.length) continue;
     const merged = mergedModel(place.path.split('/').join('_'), props, modelOf), left = merged.skipped, model = withPlaceGeometry(merged.model, own);
     skipped.push(...left);

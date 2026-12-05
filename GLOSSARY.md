@@ -31,7 +31,7 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Node** | One entry of a scene's tree: a place or a prop. | `nodes` of a scene file |
 | **Place** | A node that is not a prop (scene, area, building, room, group: its `kind` is a free word). | `kind` |
 | **Place geometry** | A place's own meshes beside its props (its building), given by the project's places module. | `placeGeometry`, `places` in `studio.config.mjs` |
-| **Layer** | A named part of a place geometry (`floor`, `walls`) that effects find it by; each mesh also says whether it is solid for the probes. | `layer`, `solid` of a place mesh |
+| **Layer** | A named part of a place geometry (`floor`, `walls`) that effects find it by; each mesh also says whether it is solid for the probes, drawn at all, which Studio look it takes and which feature shows it. | `layer`, `solid`, `drawn`, `look`, `feature` of a place mesh |
 | **Place data** | Named data a project gives for a place (lamps, room boxes), read by its effects. | `placeData`, `data(name)` |
 | **Area** | The kind of place a converted `scene/1` area became. | `kind: "area"` |
 | **Node path** | The chain of ids from a scene's root to a node, the address every page and tool takes. | `yard/court`, `?node=` |

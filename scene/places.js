@@ -1,4 +1,5 @@
 import { isProp, levelOf } from './nodes.js';
+import { PLACE_LOOKS } from './placemesh.js';
 
 const MATERIAL = { colour: '#b4b0a8', roughness: 0.8, metalness: 0 };
 const loadedData = new Map();
@@ -9,10 +10,13 @@ const isPlain = (value) => value && typeof value === 'object' && !Array.isArray(
 
 function meshOf(path, mesh, k) {
   const fault = (text) => new Error(`the places module: ${path}: mesh ${k} ${text}`);
-  if (!isPlain(mesh)) throw fault('is not { name, layer, material?, solid?, positions, indices, normals?, uvs?, colours?, attributes? }');
+  if (!isPlain(mesh)) throw fault('is not { name, layer, material?, look?, solid?, drawn?, feature?, positions, indices, normals?, uvs?, colours?, attributes? }');
   if (!isText(mesh.name)) throw fault('has no name: the name of its material, which a slot may name');
   if (!isText(mesh.layer)) throw fault('has no layer: the word effects find it by (floor, walls)');
   if (mesh.solid !== undefined && typeof mesh.solid !== 'boolean') throw fault('has a solid that is not true or false');
+  if (mesh.drawn !== undefined && typeof mesh.drawn !== 'boolean') throw fault('has a drawn that is not true or false');
+  if (mesh.look !== undefined && !PLACE_LOOKS.includes(mesh.look)) throw fault(`has a look ${JSON.stringify(mesh.look)}, not one of ${PLACE_LOOKS.join(', ')}`);
+  if (mesh.feature !== undefined && !isText(mesh.feature)) throw fault('has a feature that is not a feature id');
   if (mesh.material !== undefined && !isPlain(mesh.material)) throw fault('has a material that is not { colour, roughness, metalness }');
   const positions = Float32Array.from(mesh.positions ?? []);
   if (!positions.length || positions.length % 3) throw fault('has positions that are not x, y, z threes');
@@ -29,7 +33,7 @@ function meshOf(path, mesh, k) {
     if (!/^[a-z][A-Za-z0-9]*$/.test(name) || !Number.isInteger(width) || width < 1 || width > 4 || read.length !== points * width) throw fault(`has an attribute ${name} that is not { values, width } with width 1 to 4 numbers a point, named in camel case`);
     return [name, { values: read, width }];
   }));
-  return { name: mesh.name, layer: mesh.layer, solid: mesh.solid !== false, material: { ...MATERIAL, ...mesh.material }, positions, normals, indices, uvs, colours, attributes };
+  return { name: mesh.name, layer: mesh.layer, solid: mesh.solid !== false, drawn: mesh.drawn !== false, look: mesh.look ?? null, feature: mesh.feature ?? null, material: { ...MATERIAL, ...mesh.material }, positions, normals, indices, uvs, colours, attributes };
 }
 
 const askedWith = (entry, read) => [entry.written, { path: entry.path, level: levelOf(entry) ?? 0, read }];
@@ -50,7 +54,8 @@ export async function placeDataOf(module, entry, read) {
   return given;
 }
 
-export const layersOf = (meshes) => [...new Set(meshes.map((mesh) => mesh.layer))];
+export const drawnMeshes = (meshes) => meshes.filter((mesh) => mesh.drawn);
+export const layersOf =(meshes) => [...new Set(meshes.map((mesh) => mesh.layer))];
 export const trianglesOf = (meshes) => meshes.reduce((sum, mesh) => sum + mesh.indices.length / 3, 0);
 
 export function boundsOf(meshes) {

@@ -1,10 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PROJECT, inProject } from '../config.mjs';
 import { boundsOf, placeDataOf, placeGeometryOf, trianglesOf } from './places.js';
 import { scenesOnDisk } from './disk.mjs';
 import { holds, padded, placesOf } from './nodes.js';
+import { FEATURES } from '../render/features.js';
 
 async function moduleOf(paths) {
   if (!paths.places) return {};
@@ -17,9 +18,18 @@ async function moduleOf(paths) {
 
 const PLACES = await moduleOf(PROJECT);
 
-export function readProjectFile(file) {
-  const bytes = readFileSync(resolve(PROJECT.root, file));
-  return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+export function readProjectFile(file, range) {
+  if (!range) {
+    const bytes = readFileSync(resolve(PROJECT.root, file));
+    return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
+  const handle = openSync(resolve(PROJECT.root, file), 'r');
+  try {
+    const bytes = new Uint8Array(range.length), read = readSync(handle, bytes, 0, range.length, range.start);
+    return bytes.subarray(0, read);
+  } finally {
+    closeSync(handle);
+  }
 }
 
 export const geometryOnDisk = (entry) => placeGeometryOf(PLACES, entry, readProjectFile);
@@ -34,6 +44,7 @@ export async function checkPlaceGeometry() {
         const meshes = await geometryOnDisk(place);
         await dataOnDisk(place);
         if (!meshes.length) continue;
+        for (const feature of new Set(meshes.map((mesh) => mesh.feature).filter(Boolean))) if (!FEATURES.some((f) => f.id === feature)) problems.push(`${place.path}: a mesh names the feature ${feature}, which no feature note has`);
         Object.assign(counts, { places: counts.places + 1, meshes: counts.meshes + meshes.length, triangles: counts.triangles + trianglesOf(meshes) });
         const { min, max } = boundsOf(meshes), box = place.written.box;
         if (box && !holds(padded(box, place.written.open ?? 0), [min[0], min[2], max[0], max[2]])) warnings.push(`${place.path}: its own geometry runs outside its box`);

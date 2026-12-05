@@ -46,7 +46,8 @@ async function effectsFor(match) {
 export const effectsForAsset = (id, family) => effectsFor((target) => matches(assetIdOf(id), target.assets) || (family && matches(family, target.families)));
 export const effectsForPlace = (path) => effectsFor((target) => matches(path, target.places));
 
-const meshesOf = (model) => model.parts.map((part) => ({ positions: part.attributes.POSITION.values, normals: part.attributes.NORMAL?.values ?? null, indices: part.indices, material: model.materials[part.material]?.name ?? '' }));
+const ownAttributes = (part) => Object.fromEntries(Object.entries(part.attributes).filter(([name]) => name.startsWith('_')).map(([name, { values, width }]) => [name.slice(1), { values, width }]));
+const meshesOf = (model) => model.parts.map((part) => ({ positions: part.attributes.POSITION.values, normals: part.attributes.NORMAL?.values ?? null, indices: part.indices, material: model.materials[part.material]?.name ?? '', attributes: ownAttributes(part) }));
 const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const factorOf = (hex) => [1, 3, 5].map((at) => linear(parseInt(hex.slice(at, at + 2), 16) / 255));
 

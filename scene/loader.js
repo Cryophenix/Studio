@@ -3,6 +3,8 @@ import * as placeModule from 'virtual:studio-place-geometry';
 import { keepPlaceData, layersOf, placeDataOf, placeGeometryOf, trianglesOf } from './places.js';
 import { placeGeometryGroups } from './fxgeometry.js';
 import { describeSurface } from './surfacechain.js';
+import { lookMaterial } from './placemesh.js';
+import { drawn } from '../render/switches.js';
 import { projectUrl } from '../shared/project.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { designFile } from '../catalogue/listing.js';
@@ -84,8 +86,9 @@ export function batched(meshes) {
   return kept;
 }
 
-const readProjectFile = (file) => fetch(projectUrl(file)).then((response) => {
+const readProjectFile = (file, range) => fetch(projectUrl(file), range ? { headers: { Range: `bytes=${range.start}-${range.start + range.length - 1}` } } : {}).then((response) => {
   if (!response.ok) throw new Error(`${file}: ${response.status} ${response.statusText}`);
+  if (range && response.status !== 206) throw new Error(`${file}: the server sent the whole file, not bytes ${range.start} to ${range.start + range.length - 1}`);
   return response.arrayBuffer();
 }).then((bytes) => new Uint8Array(bytes));
 
@@ -99,20 +102,24 @@ function layerMesh(path, own, materials) {
   if (own.colours) geometry.setAttribute('color', new BufferAttribute(own.colours, 3));
   for (const [name, { values, width }] of Object.entries(own.attributes)) geometry.setAttribute(name, new BufferAttribute(values, width));
   const facts = Object.fromEntries(Object.keys(own.attributes).map((name) => [name, true]));
-  const key = `${own.layer}|${own.name}|${JSON.stringify(own.material)}|${Boolean(own.colours)}|${Object.keys(facts).sort()}`;
+  const key = `${own.layer}|${own.name}|${own.look}|${JSON.stringify(own.material)}|${Boolean(own.colours)}|${Object.keys(facts).sort()}`;
   if (!materials.has(key)) {
-    const { colour, roughness, metalness } = own.material;
-    materials.set(key, describeSurface(new MeshStandardMaterial({ name: own.name, color: colour, roughness, metalness, vertexColors: Boolean(own.colours) }), { layer: own.layer, place: path, ...facts }));
+    const { colour, roughness, metalness } = own.material, said = { layer: own.layer, place: path, ...facts };
+    const plain = describeSurface(new MeshStandardMaterial({ name: own.name, color: colour, roughness, metalness, vertexColors: Boolean(own.colours) }), said);
+    const looked = own.look ? lookMaterial(own.look, plain, geometry) : { material: plain, cast: own.solid };
+    materials.set(key, { material: describeSurface(looked.material, said), cast: looked.cast });
   }
-  const mesh = new Mesh(geometry, materials.get(key));
+  const { material, cast } = materials.get(key), mesh = new Mesh(geometry, material);
   mesh.name = `${path}:${own.layer}`;
-  Object.assign(mesh, { castShadow: own.solid, receiveShadow: true });
-  Object.assign(mesh.userData, { node: path, layer: own.layer, solid: own.solid });
+  Object.assign(mesh, { castShadow: cast, receiveShadow: true });
+  Object.assign(mesh.userData, { node: path, layer: own.layer, solid: own.solid, ...(own.look && { look: own.look }), ...(own.feature && { feature: own.feature }) });
   return mesh;
 }
 
+const shownOnPage = (own) => own.drawn && (!own.feature || drawn(own.feature));
+
 async function buildPlaceGeometry(place, group, materials) {
-  const own = await placeGeometryOf(placeModule, place, readProjectFile);
+  const own = (await placeGeometryOf(placeModule, place, readProjectFile)).filter(shownOnPage);
   if (!own.length) return [];
   const meshes = own.map((mesh) => layerMesh(place.path, mesh, materials)), layers = new Group();
   layers.name = `${place.path}:layers`;

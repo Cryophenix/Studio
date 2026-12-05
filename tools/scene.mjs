@@ -129,7 +129,8 @@ async function load({ args, props: listProps }) {
       const own = place.children.filter(isProp), mine = geometry.get(place.path), named = Object.keys(data.get(place.path));
       const layers = layersOf(mine).map((layer) => {
         const of = mine.filter((mesh) => mesh.layer === layer);
-        return `${layer} ${trianglesOf(of)} triangles${of.some((mesh) => mesh.solid) ? '' : ' (not solid)'} [${[...new Set(of.map((mesh) => mesh.name))].join(', ')}]`;
+        const notes = [...new Set(of.flatMap((mesh) => [!mesh.solid && 'not solid', !mesh.drawn && 'not drawn', mesh.look && `look ${mesh.look}`, mesh.feature && `feature ${mesh.feature}`, ...Object.keys(mesh.attributes).map((name) => `attribute ${name}`)].filter(Boolean)))];
+        return `${layer} ${trianglesOf(of)} triangles${notes.length ? ` (${notes.join(', ')})` : ''} [${[...new Set(of.map((mesh) => mesh.name))].join(', ')}]`;
       });
       console.log(`  ${place.path}  (${place.kind}, ${nameOf(place)})  ${own.length} props${layers.length ? `; layers: ${layers.join('; ')}` : ''}${named.length ? `; data: ${named.join(', ')}` : ''}`);
       if (listProps) for (const prop of own) console.log(`    ${prop.id}  ${prop.written.asset} at ${prop.written.at.join(', ')} level ${levelOf(prop) ?? 0}${prop.written.turn ? ` turn ${prop.written.turn}` : ''}`);

@@ -10,8 +10,8 @@ export async function dressSlots(object, asset) {
     for (const material of [node.material].flat()) {
       const slot = slotOf(asset, node.name, material.name);
       if (!slot || jobs.has(material)) continue;
-      describeSurface(material, { slot });
       const chosen = setFor(slot, drawn);
+      describeSurface(material, { slot, ...(chosen && { set: chosen.set }) });
       jobs.set(material, chosen && drawn('textures') ? slotMaterial(material, chosen.set, chosen.tile) : null);
     }
   });

@@ -5,6 +5,7 @@ import { PROJECT } from '../config.mjs';
 import { writeAtomic } from '../tools/atomic.mjs';
 import { scenesOnDisk } from '../scene/disk.mjs';
 import { placesOf } from '../scene/nodes.js';
+import { drawnMeshes } from '../scene/places.js';
 import { dataOnDisk, geometryOnDisk } from '../scene/places.mjs';
 import { bakeGeometry, effectsForPlace, modelOfMeshes, seedOf, stampOf } from './geometry.mjs';
 
@@ -23,7 +24,7 @@ export async function bakePlaceEffects(log = console.log, { force = false } = {}
         const effects = await effectsForPlace(place.path);
         if (!effects.length) continue;
         try {
-          const meshes = await geometryOnDisk(place);
+          const meshes = drawnMeshes(await geometryOnDisk(place));
           if (!meshes.length) continue;
           const data = await dataOnDisk(place), print = printOf(meshes, data), model = modelOfMeshes(place.path, meshes);
           const entry = { effects: {} };

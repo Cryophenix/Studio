@@ -17,7 +17,7 @@ const COLOUR = `
   bool level = an.y >= max(an.x, an.z);
   vec2 p = level ? fxWorld.xz : (an.x > an.z ? fxWorld.zy : fxWorld.xy);
   P_weight = level ? 1.0 : P_walls;
-  P_hash = fxHash32(floor(p / P_cell) + 17.0);
+  P_hash = P_SLAB;
   float mottle = fxValueNoise(p * 3.0 / P_cell) - 0.5;
   P_worn = smoothstep(0.55, 0.85, fxValueNoise(fxWorld.xz / P_wearScale)) * P_wear * P_weight;
   float tone = 1.0 + ((P_hash.x - 0.5) * 2.0 * P_tone + mottle * 2.0 * P_mottle) * P_weight;
@@ -32,14 +32,26 @@ roughnessFactor = clamp(roughnessFactor * (1.0 + (P_hash.z < P_polished ? -P_shi
 
 const SHOW = 'gl_FragColor = vec4(pow(P_hash * P_weight * (1.0 - 0.5 * P_worn), vec3(2.2)), 1.0);';
 
+const SEED_VERTEX_HEAD = `
+attribute float slabSeed;
+varying float P_seed;
+`;
+const SEED_VERTEX = 'P_seed = slabSeed;';
+const SLAB = { grid: 'fxHash32(floor(p / P_cell) + 17.0)', seed: 'fxHash32(vec2(floor(P_seed + 0.5), 17.0))' };
+
 export default {
   uses: ['world', 'worldNormal', 'valueNoise', 'hash3'],
-  key: () => '',
+  key: (params, facts = {}) => (facts.slabSeed ? 'seed' : ''),
   patch(shader, params, options = {}) {
     const P = (code) => code.replace(/P_/g, ID);
     for (const name of NAMES) shader.uniforms[ID + name] = { value: params[name] };
     shader.fragmentShader = insertAfter(shader.fragmentShader, 'common', P(HEAD));
-    shader.fragmentShader = insertAfter(shader.fragmentShader, 'color_fragment', P(COLOUR));
+    if (options.slabSeed) {
+      shader.vertexShader = insertAfter(shader.vertexShader, 'common', P(SEED_VERTEX_HEAD));
+      shader.vertexShader = insertAfter(shader.vertexShader, 'begin_vertex', P(SEED_VERTEX));
+      shader.fragmentShader = insertAfter(shader.fragmentShader, 'common', P('varying float P_seed;\n'));
+    }
+    shader.fragmentShader = insertAfter(shader.fragmentShader, 'color_fragment', P(COLOUR.replace('P_SLAB', options.slabSeed ? SLAB.seed : SLAB.grid)));
     shader.fragmentShader = insertAfter(shader.fragmentShader, 'roughnessmap_fragment', P(ROUGH));
     if (options.show) shader.fragmentShader = insertAfter(shader.fragmentShader, 'opaque_fragment', P(SHOW));
   },
