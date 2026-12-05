@@ -99,7 +99,7 @@ function createPanel(panel, map, { jump }) {
   return { follow, key };
 }
 
-export function createCameraMode(tree, top, { standAtView, steering, plans }) {
+export function createCameraMode(tree, top, { standAtView, steering, plans, here = top }) {
   const button = $('cameras'), hud = $('camera');
   const remembered = new Map();
   let current = null;
@@ -132,7 +132,7 @@ export function createCameraMode(tree, top, { standAtView, steering, plans }) {
     show();
   }
 
-  const enter = () => go(remembered.get(top) ?? camerasOf(top)[0] ?? firstCameraBelow(top));
+  const enter = () => go(remembered.get(here) ?? camerasOf(here)[0] ?? firstCameraBelow(here));
 
   function step(code) {
     const found = current.node;

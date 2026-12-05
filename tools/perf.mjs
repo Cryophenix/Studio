@@ -38,6 +38,7 @@ const PERF = {
   flags: [
     flag('--scene <path>', 'a scene of the content\'s scenes, or a place in one by its node path, that the raw views stand in; alone, its cameras'),
     ISOLATE_FLAG,
+    flag('--batch', "merges each place's props into one mesh per material as it loads (?batch)"),
     flag('--profile <a,b>', 'the profiles measured, each on a page of its own, so each has its own bytes fetched and time to a first picture (default plain, or as look picks one for --fx)', { key: 'profiles', as: listOf }),
     flag('--fx <list>', "one more set measured on the first profile's page: its features changed by these words, as look's --fx takes them; words naming features fixed when the page opens apply to every page"),
     flag('--name <name>', 'the run written, <out>/shots/perf-<name>.json (default from the scene or the first view)'),
@@ -83,7 +84,7 @@ function request(options, { profile, sets }, name) {
   const address = switchAddress({ ...options, profile: profile === 'plain' ? undefined : profile, fx: fixedWords(fxWords(options)) || undefined, standIns: false, lodOff: false, show: undefined });
   const flags = address.hash;
   const budget = options.budget ?? BUDGET_S;
-  const query = [address.query, `perf=${encodeURIComponent(JSON.stringify(sets))}`, `perfBudget=${budget}`, options.walk && `perfWalk=${options.walk}`, `run=${Date.now()}`].filter(Boolean).join('&');
+  const query = [address.query, options.batch && 'batch', `perf=${encodeURIComponent(JSON.stringify(sets))}`, `perfBudget=${budget}`, options.walk && `perfWalk=${options.walk}`, `run=${Date.now()}`].filter(Boolean).join('&');
   return {
     root: PROJECT.root,
     path: LIVE,
@@ -267,7 +268,7 @@ function cardDuring(samples, from, to) {
   return { samples: inside.length, wattsAvg: avg('w'), wattsMost: most('w'), tempAvg: avg('c'), tempMost: most('c'), loadAvg: avg('load'), mhzAvg: avg('mhz') };
 }
 
-const runName = (options) => fileName(options.name ?? `${options.scene ?? options.views[0]}${options.isolate ? ' isolated' : ''}`, 'perf');
+const runName = (options) => fileName(options.name ?? `${options.scene ?? options.views[0]}${options.isolate ? ' isolated' : ''}${options.batch ? ' batched' : ''}`, 'perf');
 
 async function walkPerf(options, log) {
   const name = runName(options);

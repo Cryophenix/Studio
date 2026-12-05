@@ -7,7 +7,7 @@ import { countDrawnFrame, drawnWaitsSettled, jumpedForShot, startDrawing } from 
 import { addressPart, featuresReady, fromAddress as featuresFrom, onFeaturesChange, reloadWanted } from '../render/registry.js';
 import { profileInHash, reloadNeeded } from '../render/switches.js';
 import { jumped } from '../render/frame.js';
-import { createCameraMode } from './cameramode.js';
+import { CAMERA, createCameraMode } from './cameramode.js';
 import { createEffectsPanel } from './fxpanel.js';
 import { guardFrames } from './guard.js';
 import { offerNotes } from './notes.js';
@@ -27,7 +27,7 @@ const SCENE_IDS = Object.keys(byName(SCENE_FILES));
 const VIEWS = byName(VIEW_FILES);
 
 const asked = new URLSearchParams(location.search);
-const nodePath = cleanPath(asked.get(NODE) ?? firstScene(SCENE_IDS));
+const nodePath = cleanPath(asked.get(NODE) ?? (asked.get(CAMERA) ? sceneIdOf(asked.get(CAMERA)) : firstScene(SCENE_IDS)));
 const sceneId = sceneIdOf(nodePath);
 if (!SCENE_IDS.includes(sceneId)) throw new Error(`no scene "${sceneId}" in the content's scenes: ${SCENE_IDS.join(', ')}`);
 const scene = await openSceneFrom(sceneId);
@@ -102,7 +102,16 @@ const tree = cameraTree({ scenes: { [sceneId]: scene }, files: { [sceneId]: VIEW
 const top = nodeAt(tree, sceneId);
 const placesBelow = (found) => found.children.flatMap((child) => [child, ...placesBelow(child)]);
 const plans = Promise.resolve(placesBelow(top).filter((found) => found.box).map((found) => ({ room: found, floor: found.floor, top: Infinity, rings: [ringOf(found.box)] })));
-const cameras = createCameraMode(tree, top, { standAtView, steering: { onManual: (leave) => manual.push(leave) }, plans });
+const loadedPlaces = new Set(loaded.isolation.places.map((place) => place.path));
+function reopenAt(camera) {
+  const query = new URLSearchParams(location.search);
+  query.set(NODE, camera.node.path);
+  query.set(CAMERA, camera.path);
+  location.assign(`${location.pathname}?${query}`);
+  return new Promise(() => {});
+}
+const viewCamera = (camera) => (loadedPlaces.has(camera.node.path) ? standAtView(camera) : reopenAt(camera));
+const cameras = createCameraMode(tree, top, { standAtView: viewCamera, steering: { onManual: (leave) => manual.push(leave) }, plans, here: nodeAt(tree, nodePath) ?? top });
 cameraActive = cameras.active;
 
 createEffectsPanel($('fx'), $('effects'));

@@ -24,7 +24,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 
 ## Folders
 
-- `props/`: the props page (`/studio/props/`): every asset in a tree of families (`nature/vegetation/tree`) with a small picture and tags, searchable, each asset alone at true scale beside a 1.7 m person and a 4 m giant. The picked asset and the search are kept in the address (`?id=<ID>&view=front`).
+- `props/`: the props page (`/studio/props/`): every asset in a tree of families (`nature/vegetation/tree`) with a small picture and tags, searchable, each asset alone at true scale beside a 1.7 m person and a 4 m giant. The picked asset and the search are kept in the address (`?id=<ID>&view=front`); `?node=<path>` lists only the assets placed in that place and the places under it.
 - `live/`: a scene of the content's `scenes/`, or one place of it, walked in first person, with its tree of places and cameras (see its README).
 - `scene/`: the drawing engine every page shares: view, sun, sky, materials, glass, water, the effects in `scene/fx/`, and the scene files' format and node loader (see its README).
 - `render/`: every drawing feature, the drawing switches and the profiles (see its README).
@@ -76,7 +76,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `showroom`: rewrites the content's `scenes/showroom.json`, every modelled prop laid out by family.
 - `look <view>...`: one labelled contact sheet of a scene or any page, in `<out>/shots/`; `--isolate` loads only each camera's place (`?node=`); also saves cameras (`--save`), prints the tree of places and cameras (`--tree`) and shows the shot queue. `page:<path>` takes a project page's name (`page:arena/`), a Studio page's folder (`page:props/`) or a path from the project's root.
 - `look --asset <ID>`: where an asset stands in the scenes and the notes about it that wait in the inbox, then copies shot close and in their setting.
-- `perf <view>... [--isolate]`: per profile the bytes fetched and the time to a first picture, then the cost per step and per feature, in `<out>/shots/perf-<name>.json`; each feature's latest cost in `<out>/shots/costs.json`.
+- `perf <view>... [--isolate] [--batch]`: per profile the bytes fetched and the time to a first picture, then the cost per step and per feature, in `<out>/shots/perf-<name>.json`; each feature's latest cost in `<out>/shots/costs.json`.
 - `prop-shot <ID>... | --in <node path>`: a contact sheet of assets from the props page, with their sizes and warnings.
 - `prop-pictures [<ID>... | --all]`: the props page's small pictures, into `<out>/pictures/`; the page's "Make missing pictures" button runs it.
 - `picture <name> "<prompt>"`: the backup when Tripo refuses a picture: one picture through OpenRouter into the content's `gpt/<folder>/`, with references (`--ref`), its shape and its cost logged in `gpt/log.json`; a refusal prints the model's own words.

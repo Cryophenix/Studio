@@ -37,6 +37,14 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - A project's terrain module gets `loadDiorama(place, { invalidate })`: the root node's fields, `box` and `path` of the loaded place, and `props`, `glows`, `spots` of the loaded places (each prop with its level resolved, `turn` and `scale` filled).
 - `?batch` on the scene page merges the props of each place into one mesh per material when the place loads; those meshes keep no levels of detail.
 - `studio bake <path>` writes `<out>/nodes/<path>.glb` per place with props (its own props merged by material, as the asset files deliver their materials; skinned assets are left out and named) and `<out>/nodes/<path>.tree.json`, the subtree with sub-files read in, each place naming its `glb` from the tree file's folder; the GLBs need the meshopt decoder.
+- The merged GLBs carry the materials the asset files deliver: region looks and surface effects are not applied.
+
+## What a game reads (it imports no Studio code)
+
+- `<out>/nodes/<scene>.tree.json`: `{ format: "scene/2", nodes }`, every node of the scene with sub-files read in; a node's path is `parent` + `/` + `id` (the top node has no `parent`, its path is its id); places carry `kind`, `box`, `level`, `sees`, `glb`; props keep `asset`, `at`, `level`, `turn`, `scale`.
+- `glb` is a path from the tree file's folder to one GLB in world placement (plan x, level, y as three.js x, y, z), one primitive per material, holding only that place's own props: load a node's GLB and those of the places under it.
+- Loading by node: find the node by its path, take it and the places it `sees`, load every `glb` at or under them; a game that ignores the tree loads every GLB of the folder.
+- Skinned props (characters) are not in the GLBs: a game places them from the prop nodes itself.
 
 ## Effects
 

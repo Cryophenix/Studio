@@ -29,10 +29,10 @@
   {
     "name": "The store",
     "under": "yard/store",
-    "at": [10.5, 13],
-    "z": 2.5,
-    "yaw": 0,
-    "pitch": -15,
-    "note": "The crate, the bucket and the pine of the store corner from the south"
+    "at": [6.5, 3],
+    "z": 2.2,
+    "yaw": 100,
+    "pitch": -14,
+    "note": "The crate, the bucket and the pine of the store corner from the west"
   }
 ]
