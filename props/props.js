@@ -515,7 +515,8 @@ function updateControls() {
 }
 
 function select(id, { variant = null, camera = 'fit' } = {}) {
-  const asset = state.byId.get(id) || state.assets[0];
+  const inNode = (each) => Boolean(each) && (!state.nodeAssets || state.nodeAssets.has(each.id));
+  const asset = [state.byId.get(id), state.assets.find(inNode)].find(inNode) || state.assets[0];
   const changed = asset !== state.asset;
   if (changed && asset.seeded && state.seed) {
     asset.variants = seedVariants(state.seed);
