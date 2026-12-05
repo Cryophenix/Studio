@@ -1,0 +1,15 @@
+{
+  "id": "example-tint",
+  "family": "surface",
+  "group": "picture",
+  "label": "Example: a colour laid on surfaces facing up",
+  "order": 50,
+  "appliesTo": "every material",
+  "params": {
+    "colour": {"type": "colour", "value": "#e8eef5", "label": "Colour"},
+    "strength": {"value": 0.6, "min": 0, "max": 1, "step": 0.01, "unit": "", "label": "Strength"},
+    "facing": {"value": 0.7, "min": 0, "max": 1, "step": 0.01, "unit": "", "label": "How flat a surface must be"}
+  },
+  "input": "world normals only",
+  "cost": "not measured: an example"
+}
