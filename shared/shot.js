@@ -39,6 +39,39 @@ export function stillWorking() {
   return new Promise((resume) => setTimeout(resume, 0));
 }
 
+export function longestFrame() {
+  let last = 0, longest = null;
+  return {
+    beat(now) {
+      if (last && (!longest || now - last > longest.end - longest.start)) longest = { start: last, end: now };
+      last = now;
+    },
+    measure(name) {
+      if (longest) performance.measure(`${PHASE}${name}`, longest);
+    },
+  };
+}
+
+export function drawnOut(renderer) {
+  const gl = renderer.getContext();
+  const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  let finished = !sync;
+  return () => {
+    if (!finished) {
+      const status = gl.clientWaitSync(sync, 0, 0);
+      finished = status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED;
+      if (finished) gl.deleteSync(sync);
+    }
+    return finished && renderer.info.programs.every((program) => program.isReady());
+  };
+}
+
+export function aimedAt(search = location.search) {
+  const at = (new URLSearchParams(search).get('at') || '').split(',').map(Number);
+  return at.length === 3 && at.every(Number.isFinite) && at[2] > 0 ? { x: at[0], y: at[1], radius: at[2] } : null;
+}
+
 export const startDrawing = () => performance.mark(DRAWING);
 
 export const reached = (name) => performance.measure(`${PHASE}${name}`, { start: 0, end: performance.now() });

@@ -9,6 +9,8 @@
 - `update.mjs` refuses uncommitted changes in `studio/` or in the project's Claude copies, and commits only `studio` and those copies.
 - `exportCode.mjs`: Studio paths are from the Studio root, `--to` from the project root; `studio-export.json` keeps per file its Studio commit and a hash of its text with LF line ends, so a Windows checkout reads the same; `import.meta.glob` is followed when its pattern is a literal string or array of strings (options ignored), and a computed pattern cannot be followed: it is named and its files must be given by hand.
 - `verify` checks the imports of the files git lists in the Studio and the project's page folders (tracked, and untracked ones not ignored), never under `.claude/`, `node_modules` or the out folder.
+- `atomic.mjs`: a write goes to a temporary file renamed over the old one; on Windows a held file is first renamed aside (`.aside`), and `sweepAside(folder)` deletes the aside files a held file left behind (`compose` sweeps the catalogue folder). `cli.mjs` `usageOf(command)` is the usage text `--help` prints. `files.mjs` `fillLfsPointers(root, kept)` fills a checkout's LFS pointers, folders in `kept` left as they are.
+- `shaderPatches.mjs` (`studio shader-patches`, about 0.2 s): the region finishes and looks, water and the surface effects patched against three.js's `ShaderLib.standard`; only a "shader patch:" error from `patched` counts, any other error (a texture not loaded in Node) puts the case on the browser's list.
 - Exported files are copied unchanged: their JSON imports carry no `with { type: 'json' }`, which bundlers accept and plain Node refuses.
 
 ## Bake and export

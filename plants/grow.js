@@ -1,6 +1,8 @@
 import { Quaternion, Vector3 } from 'three';
 import { columnar } from './habits/columnar.js';
 import * as lowHabits from './habits/low.js';
+import { standard } from './habits/standard.js';
+import { weeping } from './habits/weeping.js';
 
 const TAU = Math.PI * 2;
 const BARK_TILE = 0.6;
@@ -177,16 +179,23 @@ function spreading(plant, random) {
   return { tubes, clusters, crown };
 }
 
-const HABITS = { spreading, columnar, ...lowHabits };
+const HABITS = { spreading, columnar, weeping, standard, ...lowHabits };
 export const BARKS = { warm: 'bark_warm.jpg', pale: 'bark_pale.jpg' };
 const FLOWER_SIZES = { head: [0.5, 0.66], spray: [0.45, 0.6], flower: [0.24, 0.32] };
+
+function patchOf({ tints, patches }, random) {
+  if (!patches) return tints;
+  let left = random();
+  for (const patch of patches) if ((left -= patch.share) <= 0) return patch.tints;
+  return tints;
+}
 
 function dress(leaves, { clusters, crown }, plant, random) {
   const { cluster, flower, leaf, tiles } = plant;
   for (const { centre, radius } of clusters) {
     const outward = new Vector3(centre.x, (centre.y - crown.centre.y) * 1.2, centre.z).normalize();
     const depth = new Vector3().subVectors(centre, crown.centre).divide(crown.radii).length(), fill = 0.6 + 0.4 * smooth(0.35, 0.8, depth), lit = 0.88 + 0.12 * smooth(0.3, 0.9, depth);
-    const scale = (radius / cluster.radius[1]) ** 2, { tints } = flower;
+    const scale = (radius / cluster.radius[1]) ** 2, tints = patchOf(flower, random);
     for (let k = Math.round(cluster.flowers * scale * fill); k > 0; k--) {
       const u = randomUnit(random).addScaledVector(outward, 0.25).normalize(), reach = radius * (0.62 + 0.45 * random());
       const facing = u.clone().addScaledVector(randomUnit(random), flower.scatter ?? 0.55).normalize(), pick = random(), kind = pick < (flower.heads || 0) ? 'head' : pick < (flower.heads || 0) + flower.sprays ? 'spray' : 'flower';

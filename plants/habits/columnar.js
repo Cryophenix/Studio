@@ -52,8 +52,8 @@ export function columnar(plant, random) {
   }
   for (let y = height * 0.88; y < height * 1.01; y += cluster.spacing * 0.8) clusters.push({ centre: axisAt(Math.min(y, height * 0.97)).clone().setY(y), radius: cluster.radius[0] * 0.8 });
 
-  function dress(leaves) {
-    const { leaf, tiles, cardTints, racemes } = plant, names = Object.keys(plant.cards);
+  function dress(leaves, _grown, _plant, _random, crystal) {
+    const { leaf, tiles, cardTints, racemes, ice } = plant, names = Object.keys(plant.cards);
     for (const { centre, radius } of clusters) {
       const h = centre.y / height, axis = axisAt(centre.y), spoke = new Vector3(centre.x - axis.x, 0, centre.z - axis.z);
       const out = spoke.length(), around = Math.atan2(spoke.z, spoke.x), edge = Math.max(0.05, reachAt(clamp01(h), around));
@@ -74,6 +74,7 @@ export function columnar(plant, random) {
         card(leaves, spot, facing, (random() - 0.5) * 0.9, radius * between(plant.size), tiles[name], colour,
           u.clone().multiplyScalar(0.5).add(outward).normalize());
       }
+      if (ice && random() < ice.share) icicle(crystal, centre.clone().addScaledVector(outward, radius * lerp(0.5, 0.95, random())), outward);
       if (racemes && random() < racemes.share) hang(leaves, centre, outward, radius);
     }
   }
@@ -87,6 +88,22 @@ export function columnar(plant, random) {
       const colour = tinted(choose(random, tints), lerp(0.85, 1.05, random())), tile = tiles[choose(random, names)], lit = outward.clone().addScaledVector(UP_AXIS, 0.3).normalize();
       strip(leaves, tip, up, face, long, long * aspect, tile, colour, lit);
       strip(leaves, tip, up, other, long, long * aspect, tile, colour, lit);
+    }
+  }
+
+  function icicle(crystal, at, outward) {
+    const { length, radius: thick, tints, uv } = plant.ice, long = within(random, length), r = thick * lerp(0.7, 1.2, random()), turn = random() * TAU;
+    const colour = tinted(choose(random, tints), lerp(0.9, 1.05, random())), top = at.clone().addScaledVector(UP_AXIS, r * 1.5), tip = at.clone().addScaledVector(DOWN, long).addScaledVector(outward, long * 0.1);
+    const ring = [0, 1, 2, 3, 4].map((k) => at.clone().add(new Vector3(Math.cos(turn + (k / 5) * TAU) * r, 0, Math.sin(turn + (k / 5) * TAU) * r)));
+    for (let k = 0; k < 5; k++) {
+      const a = ring[k], b = ring[(k + 1) % 5];
+      for (const end of [top, tip]) {
+        const normal = new Vector3().crossVectors(new Vector3().subVectors(b, a), new Vector3().subVectors(end, a)).normalize();
+        if (normal.dot(new Vector3().subVectors(a, at)) < 0) normal.negate();
+        const base = crystal.count;
+        for (const p of [a, b, end]) crystal.vertex(p, normal, uv[0], uv[1], colour);
+        crystal.indices.push(base, base + 1, base + 2);
+      }
     }
   }
 

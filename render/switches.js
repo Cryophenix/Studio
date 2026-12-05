@@ -108,6 +108,7 @@ const atLoad = resolveSwitches(here());
 
 export const switches = Object.freeze(atLoad.values);
 export const drawn = (id) => atLoad.features.drawn.has(id);
+export const switchGiven = (name) => atLoad.from[name] !== 'default';
 const fixedAtLoad = FEATURES.filter((feature) => !feature.live);
 export const liveSwitches = () => resolveSwitches(here()).values;
 export const baselineSwitches = () => resolveSwitches({ ...here(), upTo: 'query' }).values;
@@ -132,4 +133,16 @@ export function addressWithProfile(name) {
   if (name !== pageProfile()) query.set(PROFILE, name);
   const position = location.hash.split('&')[0];
   return `${location.pathname}${String(query) ? `?${query}` : ''}${position}`;
+}
+
+export function carriedSwitches() {
+  const query = new URLSearchParams(location.search), local = afterAmpersand(location.hash), carried = new URLSearchParams();
+  const profile = local.get(PROFILE) ?? query.get(PROFILE);
+  if (profile && profile !== pageProfile()) carried.set(PROFILE, profile);
+  for (const spec of SWITCHES) {
+    const given = [query.get(spec.name), local.get(spec.name)].filter((raw) => raw !== null);
+    if (!given.length) continue;
+    carried.set(spec.name, spec.kind === 'features' ? given.join(',') : spec.kind === 'settings' ? given.join(';') : given[given.length - 1]);
+  }
+  return carried;
 }

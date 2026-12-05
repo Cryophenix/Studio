@@ -36,6 +36,24 @@ export function watchLevels(model, meshes, placed) {
   unseen = true;
 }
 
+export function atCoarsest(work) {
+  for (const group of groups) {
+    group.meshes.forEach((mesh, i) => {
+      mesh.visible = true;
+      mesh.geometry = group.levels[i][Math.min(group.hidden - 1, group.levels[i].length - 1)];
+    });
+  }
+  try {
+    return work();
+  } finally {
+    for (const group of groups) {
+      const { level } = group;
+      show(group, Math.max(0, level));
+      group.level = level;
+    }
+  }
+}
+
 function distanceTo({ min, max }, at) {
   const dx = Math.max(min.x - at.x, 0, at.x - max.x), dy = Math.max(min.y - at.y, 0, at.y - max.y), dz = Math.max(min.z - at.z, 0, at.z - max.z);
   return Math.sqrt(dx * dx + dy * dy + dz * dz);

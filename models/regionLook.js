@@ -14,8 +14,10 @@ const ID = 'region_';
 const WOOD = { rings: 260, streaks: 160, pores: 900 };
 const CAVITY = { metal: ['0.66', '0.5', '0.3'], matte: ['0.5', '0.5', '0.5'] };
 const SATIN = { lobe: 2.0, tightness: 7, rim: 0.45 };
+const WATERED = { rate: 150, waver: 0.05, depth: 0.14 };
 const DAMASK = { repeat: 0.16, ground: 0.3, threadMetal: 0.65 };
 const VELVET = { body: 0.72, lift: 1.9, rim: 2.2 };
+const CRUSHED = { broad: 9, close: 26, depth: 0.26 };
 const LEAF = { squares: 11, around: 1.9 };
 const WEAVE = { row: 0.026, stake: 0.05, gap: 0.28 };
 const PIECE_WORDS = { marble: 'Marble' };
@@ -252,6 +254,16 @@ const FINISH_FRAGMENTS = {
   diffuseColor.rgb *= 0.7 + 0.07 * thread;
   ${SATIN_SHEEN('1.0')}
 }`,
+  watered: () => `
+{
+  vec3 g = ${ID}grain;
+  ${FINISH_LIGHT}
+  float thread = ${ID}fine(${ID}noise(vec3(g.x * 900.0, g.y * 900.0, g.z * 30.0)), g.x * 900.0);
+  float wave = (g.x + g.z + ${WATERED.waver.toFixed(3)} * sin(g.y * 37.0 + g.x * 11.0) + ${WATERED.waver.toFixed(3)} * ${ID}noise(g * 23.0)) * ${WATERED.rate.toFixed(1)};
+  float watered = ${ID}fine(0.5 + 0.5 * sin(wave), wave);
+  diffuseColor.rgb *= (0.7 + 0.07 * thread) * (1.0 - ${WATERED.depth.toFixed(2)} * 0.5 + ${WATERED.depth.toFixed(2)} * watered);
+  ${SATIN_SHEEN('(0.75 + 0.5 * watered)')}
+}`,
   damask: (figure) => `
 {
   vec3 g = ${ID}grain;
@@ -269,6 +281,15 @@ const FINISH_FRAGMENTS = {
   float pile = ${ID}fine(${ID}noise(g * 420.0), g.x * 420.0);
   diffuseColor.rgb *= ${VELVET.body.toFixed(2)} + 0.08 * pile;
   totalEmissiveRadiance += (lighter * ${VELVET.lift.toFixed(2)} + 0.02) * pow(1.0 - facing, ${VELVET.rim.toFixed(1)}) * sunColour * 0.3183 * (0.3 + 0.7 * lit);
+}`,
+  crushed: () => `
+{
+  vec3 g = ${ID}grain;
+  ${FINISH_LIGHT}
+  float pile = ${ID}fine(${ID}noise(g * 420.0), g.x * 420.0);
+  float crush = ${ID}noise(g * ${CRUSHED.broad.toFixed(1)}) * 0.6 + ${ID}noise(g * ${CRUSHED.close.toFixed(1)}) * 0.4;
+  diffuseColor.rgb *= (${VELVET.body.toFixed(2)} + 0.08 * pile) * (1.0 - ${CRUSHED.depth.toFixed(2)} * 0.5 + ${CRUSHED.depth.toFixed(2)} * crush);
+  totalEmissiveRadiance += (lighter * ${VELVET.lift.toFixed(2)} * (0.6 + 0.8 * crush) + 0.02) * pow(1.0 - facing, ${VELVET.rim.toFixed(1)}) * sunColour * 0.3183 * (0.3 + 0.7 * lit);
 }`,
   weave: () => `
 {

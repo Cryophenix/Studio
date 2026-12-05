@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const HELD = ['EPERM', 'EBUSY', 'EACCES'];
@@ -47,6 +47,10 @@ export function replaceWith(temporary, file) {
     throw error;
   }
   forget(aside);
+}
+
+export function sweepAside(dir) {
+  for (const name of readdirSync(dir).filter((each) => each.endsWith(ASIDE))) forget(join(dir, name));
 }
 
 function holds(file, data) {

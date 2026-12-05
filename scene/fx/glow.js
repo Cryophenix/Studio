@@ -4,13 +4,13 @@ import { screenPass } from '../framechain.js';
 const prefilterShader = `
   uniform sampler2D tInput;
   uniform vec2 texel;
-  uniform float threshold, knee;
+  uniform float threshold, knee, most;
   varying vec2 vUv;
   vec3 tap(vec2 o) { return texture2D(tInput, vUv + o * texel).rgb; }
   void main() {
     vec3 c = (tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0))) * 0.25;
     if (!(c.r == c.r && c.g == c.g && c.b == c.b)) c = vec3(0.0);
-    c = min(c, vec3(64.0));
+    c = min(c, vec3(most));
     float brightness = max(c.r, max(c.g, c.b));
     float soft = clamp(brightness - threshold + knee, 0.0, 2.0 * knee);
     soft = soft * soft / (4.0 * knee + 1e-4);
@@ -58,7 +58,7 @@ const body = 'c += texture2D(glow_map, vUv).rgb * glow_tint * glow_intensity;';
 export default {
   create(_renderer, params) {
     let current = { ...params };
-    const prefilter = screenPass(prefilterShader, { tInput: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 1 }, knee: { value: 0.5 } });
+    const prefilter = screenPass(prefilterShader, { tInput: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 1 }, knee: { value: 0.5 }, most: { value: 64 } });
     const down = screenPass(downShader, { tInput: { value: null }, texel: { value: new THREE.Vector2() } });
     const up = screenPass(upShader, { tInput: { value: null }, tLower: { value: null }, texel: { value: new THREE.Vector2() }, spread: { value: 1 } });
     const uniforms = { glow_map: { value: null }, glow_tint: { value: new THREE.Color() }, glow_intensity: { value: 1 } };
@@ -78,6 +78,7 @@ export default {
       current = { ...p };
       prefilter.uniforms.threshold.value = p.threshold;
       prefilter.uniforms.knee.value = p.knee;
+      prefilter.uniforms.most.value = p.most;
       up.uniforms.spread.value = 0.35 + p.spread * 0.9;
       uniforms.glow_tint.value.set(p.warmth);
       uniforms.glow_intensity.value = p.intensity;
