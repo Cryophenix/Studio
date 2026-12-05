@@ -1,9 +1,9 @@
 import { Euler, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Plane, Quaternion, Raycaster, SphereGeometry, Vector2, Vector3, WebGLRenderer } from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from '../shared/gltf.js';
 import { defaultEntry, entries, targetFor } from '../rig-bench/load.js';
 import { motionSource } from '../rig-bench/follow.js';
-import { MARGIN, SIDES, dress, frameOn, stage } from '../rig-bench/stage.js';
+import { MARGIN, SIDES, dress, frameOn, placeReady, stage } from '../rig-bench/stage.js';
 import { stand } from '../rig-bench/stand.js';
 import { countDrawnFrame } from '../shared/shot.js';
 import { PLACES, projectUrl } from '../shared/project.js';
@@ -25,7 +25,7 @@ const say = (text, bad = false) => {
   sayBox.title = text;
   sayBox.classList.toggle('bad', bad);
 };
-const loader = new GLTFLoader();
+const loader = gltfLoader();
 
 const moveName = new URLSearchParams(location.search).get('move');
 const listing = await fetch(`${API}/moves`).catch(() => null);
@@ -481,7 +481,11 @@ video.addEventListener('timeupdate', bar);
 video.addEventListener('pause', showPose);
 video.addEventListener('play', () => { holder.visible = false; for (const dot of joints.values()) dot.visible = false; handle.detach(); draw(); });
 new ResizeObserver(fit).observe(view);
+placeReady().catch(() => null).then(drawn);
 
 if (!state.take) say(`no take yet: put the videos in ${PLACES.moves}/${moveName}/takes/`, true);
-else openTake(state.take);
+else {
+  openTake(state.take);
+  if (!state.marks.length) say('no mark yet, so nothing to lift: M marks this frame, L lifts it (SAM 3D Body, an outside install named by posing in the project config)');
+}
 bar();
