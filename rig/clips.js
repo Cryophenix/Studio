@@ -1,14 +1,32 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { studioSkeleton } from './build.js';
 import { skeleton } from './contract.js';
-import { clipsOf, poseAt, treeOf } from './source.js';
+import { clipsOf, poseAt, rigid, treeOf } from './source.js';
 
 const RATE = skeleton.clips.sample_rate;
+export const FINE = 2 * RATE;
+export const HALF_KEY_MISS = skeleton.clips.half_key_miss_m;
+const END_TOLERANCE = 1e-4;
+const MOVED = 1e-5;
 const SOCKET = new RegExp(skeleton.sockets.name);
-const GROUND = { low: 0.25, ramp: 6, vertices: 3000 };
+const GROUND = { low: 0.25, ramp: 6, vertices: 3000, body: 0.5, above: 0.02 };
 const ONE = new Vector3(1, 1, 1);
 
 export const clipName = (name) => name.split('|').pop();
+
+export function sampleTimes(duration, rate = RATE) {
+  if (duration < END_TOLERANCE) return [0, 1 / rate];
+  const whole = Math.round(duration * rate);
+  if (Math.abs(duration - whole / rate) < END_TOLERANCE) return Array.from({ length: whole + 1 }, (_, k) => k / rate);
+  const below = Math.floor((duration - END_TOLERANCE) * rate);
+  return [...Array.from({ length: below + 1 }, (_, k) => k / rate), duration];
+}
+
+export function keptKeys(fine, missed) {
+  const last = fine.length - 1;
+  const endOnGrid = Math.abs(fine[last] * RATE - Math.round(fine[last] * RATE)) < 1e-6;
+  return fine.map((_, k) => k).filter((k) => k === last || k % 2 === 0 || (k + 1 < last || endOnGrid) && missed(k));
+}
 
 export function legLength(at) {
   const side = (s) => at(`${s}UpLeg`).distanceTo(at(`${s}Leg`)) + at(`${s}Leg`).distanceTo(at(`${s}Foot`));
@@ -87,6 +105,7 @@ function meshProbe(character, target, renumber) {
   const ibm = skin.inverseBindMatrices === undefined ? null : read(skin.inverseBindMatrices).values;
   const binds = skin.joints.map((_, k) => (ibm ? new Matrix4().fromArray(ibm, k * 16) : new Matrix4()));
   const vertices = [];
+  const onBody = skin.joints.map((joint) => isBody(json.nodes[joint].name));
   for (const node of json.nodes) {
     if (node.mesh === undefined || node.skin !== 0) continue;
     for (const primitive of json.meshes[node.mesh].primitives) {
@@ -96,6 +115,7 @@ function meshProbe(character, target, renumber) {
       const stride = Math.max(1, Math.ceil(position.count / GROUND.vertices));
       for (let i = 0; i < position.count; i += stride) {
         const weights = [0, 1, 2, 3].filter((c) => weightSet[i * 4 + c] > 0).map((c) => [jointSet[i * 4 + c], weightSet[i * 4 + c]]);
+        if (bodyShare(weights, (slot) => onBody[slot]) < GROUND.body) continue;
         vertices.push({ p: new Vector3().fromArray(position.values, i * 3), weights });
       }
     }
@@ -103,13 +123,77 @@ function meshProbe(character, target, renumber) {
   return vertices.length && slotOf.size ? { joints, binds, vertices } : null;
 }
 
-function groundShift(frames, leg) {
-  const resting = frames.map((frame) => !isFoot(frame.source.name) && frame.source.height < GROUND.low * leg);
-  const shift = frames.map((frame) => frame.shift);
-  return frames.map((_, k) => {
-    for (let d = 0; d <= GROUND.ramp; d++) {
-      const at = [k - d, k + d].find((near) => resting[near]);
-      if (at !== undefined) return shift[at] * (1 - d / (GROUND.ramp + 1));
+function bodyShare(weights, isBodyJoint) {
+  let body = 0;
+  let total = 0;
+  for (const [joint, w] of weights) {
+    total += w;
+    if (isBodyJoint(joint)) body += w;
+  }
+  return total ? body / total : 0;
+}
+
+function sourceProbe(rig, studio) {
+  const { json, read } = rig.src;
+  const vertices = [];
+  const used = new Set();
+  const onBody = (node) => {
+    const bone = rig.boneAt.get(node);
+    return !!bone && studio.weightTo(bone)?.kind === 'body';
+  };
+  for (const index of rig.tree.order) {
+    const node = json.nodes[index];
+    if (node.mesh === undefined || node.skin === undefined) continue;
+    const joints = json.skins[node.skin].joints;
+    const toScene = rig.normalise.clone().multiply(rig.skinSpace.get(node.skin));
+    for (const primitive of json.meshes[node.mesh].primitives) {
+      const position = read(primitive.attributes.POSITION);
+      const sets = [];
+      for (let k = 0; primitive.attributes[`JOINTS_${k}`] !== undefined; k++) sets.push([read(primitive.attributes[`JOINTS_${k}`]).values, read(primitive.attributes[`WEIGHTS_${k}`]).values]);
+      const stride = Math.max(1, Math.ceil(position.count / GROUND.vertices));
+      for (let i = 0; i < position.count; i += stride) {
+        const weights = [];
+        for (const [jointSet, weightSet] of sets) for (let c = 0; c < 4; c++) if (weightSet[i * 4 + c] > 0) weights.push([joints[jointSet[i * 4 + c]], weightSet[i * 4 + c]]);
+        if (bodyShare(weights, onBody) < GROUND.body) continue;
+        weights.forEach(([joint]) => used.add(joint));
+        vertices.push({ p: new Vector3().fromArray(position.values, i * 3).applyMatrix4(toScene), weights });
+      }
+    }
+  }
+  if (!vertices.length) return null;
+  const unbind = new Map([...used].map((joint) => {
+    const { p, q } = rigid(rig.normalise.clone().multiply(rig.scene.get(joint)));
+    return [joint, new Matrix4().compose(p, q, ONE).invert()];
+  }));
+  return { vertices, unbind, floor: Math.min(...vertices.map((vertex) => vertex.p.y)) };
+}
+
+function sourceLowest(probe, pose) {
+  const moved = new Map([...probe.unbind].map(([joint, unbind]) => {
+    const { p, q } = pose.get(joint);
+    return [joint, new Matrix4().compose(p, q, ONE).multiply(unbind).elements];
+  }));
+  let low = Infinity;
+  for (const { p, weights } of probe.vertices) {
+    let y = 0;
+    let total = 0;
+    for (const [joint, w] of weights) {
+      const m = moved.get(joint);
+      y += (m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13]) * w;
+      total += w;
+    }
+    low = Math.min(low, y / total);
+  }
+  return low - probe.floor;
+}
+
+function groundShift(frames, ramp) {
+  return frames.map((frame, k) => {
+    for (let d = 0; d <= ramp; d++) {
+      const at = [k - d, k + d].find((near) => frames[near]?.resting);
+      if (at === undefined) continue;
+      const shift = frames[at].shift * (1 - d / (ramp + 1));
+      return shift < 0 && !frame.mayLower() ? 0 : shift;
     }
     return 0;
   });
@@ -130,15 +214,15 @@ export function convertClips(rig, studio, target, scale, { ground = false, probe
   const targetFloor = Math.min(...target.filter((bone) => isBody(bone.name)).map((bone) => bone.rest.p.y));
   const leg = legLength((name) => studio.items.get(name).p) * scale;
   const grounded = [];
-  const clips = clipsOf(rig).map((clip) => {
-    const steps = Math.max(1, Math.round(clip.duration * RATE));
-    const times = Float32Array.from({ length: steps + 1 }, (_, k) => k / RATE);
-    const rotations = target.map(() => new Float32Array((steps + 1) * 4));
-    const hips = new Float32Array((steps + 1) * 3);
-    const previous = target.map(() => null);
-    const lows = [];
-    for (let k = 0; k <= steps; k++) {
-      const pose = poseAt(rig, clip, Math.min(k / RATE, clip.duration));
+  const sourceClips = clipsOf(rig);
+  const moving = movingExtras(rig, studio, target, byName, sourceClips);
+  const bodySlots = target.map((bone, i) => i).filter((i) => isBody(target[i].name) || SOCKET.test(target[i].name));
+  const lowSource = ground ? sourceProbe(rig, studio) : null;
+  let halfKeys = 0;
+  const clips = sourceClips.map((clip) => {
+    const fine = sampleTimes(clip.duration, FINE);
+    const frames = fine.map((time) => {
+      const pose = poseAt(rig, clip, Math.min(time, clip.duration));
       const world = [];
       target.forEach((bone) => {
         const item = byName.get(bone.key);
@@ -148,37 +232,87 @@ export function convertClips(rig, studio, target, scale, { ground = false, probe
       });
       const hipsSourceAt = pose.get(hipsSource.index).p;
       const hipsAt = targetHips.rest.p.clone().add(hipsSourceAt.clone().sub(hipsRest).multiplyScalar(scale));
-      hips.set([hipsAt.x, hipsAt.y, hipsAt.z], k * 3);
       for (const { end, source } of reach) {
         const goal = hipsAt.clone().add(pose.get(source.index).p.clone().sub(hipsSourceAt).multiplyScalar(scale));
         reachFor(target, world, hipsAt, end, goal);
       }
+      const places = targetPlaces(target, world, hipsAt);
+      const frame = { hipsAt, world, places, locals: world.map((q, i) => (target[i].parent >= 0 ? world[target[i].parent].clone().invert().multiply(q) : q.clone()).normalize()) };
+      frame.moved = moving.map(({ i, source, driver, restOffset, toTarget }) => {
+        const above = pose.get(driver);
+        const offset = pose.get(source).p.clone().sub(above.p).applyQuaternion(above.q.clone().invert()).sub(restOffset);
+        return offset.applyQuaternion(toTarget).multiplyScalar(scale).add(target[i].local.p);
+      });
       if (ground) {
         const source = lowest(sourceBody.map((item) => [item.name, pose.get(item.source.index).p]));
-        const places = targetPlaces(target, world, hipsAt);
         const sourceHeight = (source.y - sourceFloor) * scale;
         const height = probe ? meshLowest(probe, places, world) : lowest(target.map((bone, i) => [bone.name, places[i]]).filter(([name]) => isBody(name))).y - targetFloor - sourceHeight;
-        lows.push({ source: { name: source.name, height: sourceHeight }, shift: -height });
+        let above;
+        const sourceAbove = () => (above ??= lowSource ? sourceLowest(lowSource, pose) * scale > GROUND.above : false);
+        frame.ground = { shift: -height, resting: !isFoot(source.name) && sourceHeight < GROUND.low * leg && !sourceAbove(), mayLower: () => !sourceAbove() };
       }
+      return frame;
+    });
+    const missed = (k) => {
+      const [a, b] = [frames[k - 1], frames[k + 1]];
+      const hipsAt = a.hipsAt.clone().lerp(b.hipsAt, 0.5);
+      const world = [];
       target.forEach((bone, i) => {
-        const local = bone.parent >= 0 ? world[bone.parent].clone().invert().multiply(world[i]) : world[i].clone();
-        local.normalize();
+        const local = a.locals[i].clone().slerp(b.locals[i], 0.5);
+        world.push(bone.parent >= 0 ? world[bone.parent].clone().multiply(local) : local);
+      });
+      const places = targetPlaces(target, world, hipsAt);
+      return bodySlots.some((i) => places[i].distanceTo(frames[k].places[i]) > HALF_KEY_MISS);
+    };
+    const kept = keptKeys(fine, missed);
+    halfKeys += kept.filter((k) => k % 2 && k !== fine.length - 1).length;
+    const times = Float32Array.from(kept, (k) => fine[k]);
+    const hips = new Float32Array(kept.length * 3);
+    const rotations = target.map(() => new Float32Array(kept.length * 4));
+    const translations = moving.map(() => new Float32Array(kept.length * 3));
+    const shifts = ground ? groundShift(frames.map((frame) => frame.ground), 2 * GROUND.ramp) : null;
+    const previous = target.map(() => null);
+    kept.forEach((k, n) => {
+      const frame = frames[k];
+      hips.set([frame.hipsAt.x, frame.hipsAt.y + (shifts ? shifts[k] : 0), frame.hipsAt.z], n * 3);
+      frame.locals.forEach((local, i) => {
         if (previous[i] && previous[i].dot(local) < 0) local.set(-local.x, -local.y, -local.z, -local.w);
         previous[i] = local;
-        rotations[i].set([local.x, local.y, local.z, local.w], k * 4);
+        rotations[i].set([local.x, local.y, local.z, local.w], n * 4);
       });
-    }
-    if (ground) {
-      const shifts = groundShift(lows, leg);
-      shifts.forEach((shift, k) => (hips[k * 3 + 1] += shift));
-      const most = shifts.reduce((best, shift) => (Math.abs(shift) > Math.abs(best) ? shift : best), 0);
-      if (most) grounded.push({ clip: clipName(clip.name), frames: shifts.filter(Boolean).length, most });
+      frame.moved.forEach((p, m) => translations[m].set([p.x, p.y, p.z], n * 3));
+    });
+    if (shifts) {
+      const used = kept.map((k) => shifts[k]);
+      const most = used.reduce((best, shift) => (Math.abs(shift) > Math.abs(best) ? shift : best), 0);
+      if (most) grounded.push({ clip: clipName(clip.name), frames: used.filter(Boolean).length, most });
     }
     const channels = target.map((bone, i) => ({ node: bone.node, path: 'rotation', times, values: rotations[i] }));
     channels.push({ node: targetHips.node, path: 'translation', times, values: hips });
+    moving.forEach(({ i }, m) => channels.push({ node: target[i].node, path: 'translation', times, values: translations[m] }));
     return { name: clipName(clip.name), channels };
   });
-  return { clips, grounded };
+  return { clips, grounded, halfKeys, moving: moving.map(({ i }) => target[i].name) };
+}
+
+function movingExtras(rig, studio, target, byName, sourceClips) {
+  return target.flatMap((bone, i) => {
+    const item = byName.get(bone.key);
+    const parent = item?.parent;
+    if (item?.kind !== 'extra' || !item.source || bone.parent < 0 || !parent?.driver) return [];
+    const moves = sourceClips.some((clip) => {
+      const track = clip.tracks.get(item.source.index)?.translation;
+      if (!track) return false;
+      const { values } = track;
+      for (let k = 3; k < values.length; k++) if (Math.abs(values[k] - values[k % 3]) * rig.unit > MOVED) return true;
+      return false;
+    });
+    if (!moves) return [];
+    const above = rig.rest.get(parent.driver.index);
+    const restOffset = rig.rest.get(item.source.index).p.clone().sub(above.p).applyQuaternion(above.q.clone().invert());
+    const toTarget = target[bone.parent].rest.q.clone().invert().multiply(parent.driverRest);
+    return [{ i, source: item.source.index, driver: parent.driver.index, restOffset, toTarget }];
+  });
 }
 
 export function clipsFor(rig, character, { ground = false } = {}) {
@@ -188,8 +322,9 @@ export function clipsFor(rig, character, { ground = false } = {}) {
   const hips = tree.order.find((index) => nodes[index].name === 'Hips');
   if (hips === undefined) throw new Error('the character has no Hips: it is not on the Studio skeleton (run rig intake on it first)');
   const kept = [];
+  const joints = new Set(character.json.skins?.[0]?.joints ?? nodes.map((_, index) => index));
   const walk = (index) => {
-    if (nodes[index].mesh !== undefined) return;
+    if (nodes[index].mesh !== undefined || !joints.has(index) && !SOCKET.test(nodes[index].name ?? '')) return;
     kept.push(index);
     for (const child of nodes[index].children ?? []) walk(child);
   };
@@ -206,8 +341,8 @@ export function clipsFor(rig, character, { ground = false } = {}) {
   const added = addSockets(studio, outNodes, scale);
   const target = studioTarget({ nodes: outNodes });
   const probe = ground ? meshProbe(character, target, renumber) : null;
-  const { clips: animations, grounded } = convertClips(rig, studio, target, scale, { ground, probe });
-  return { model: { generator: 'studio rig clips', roots: [0], nodes: outNodes, meshes: [], skins: [], animations }, scale, studio, added, grounded };
+  const { clips: animations, grounded, halfKeys, moving } = convertClips(rig, studio, target, scale, { ground, probe });
+  return { model: { generator: 'studio rig clips', roots: [0], nodes: outNodes, meshes: [], skins: [], animations }, scale, studio, added, grounded, halfKeys, moving };
 }
 
 function addSockets(studio, outNodes, scale) {

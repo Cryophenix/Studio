@@ -80,7 +80,7 @@ export function decide(map, bones) {
     else if (map.bones[stripped(map, name)]) result = { kind: 'body', to: map.bones[stripped(map, name)] };
     else if (map.test.fold.some((pattern) => pattern.test(name))) result = { kind: 'fold' };
     else if (map.test.drop.some((pattern) => pattern.test(name))) result = { kind: 'drop' };
-    else if (!bone.joint) result = { kind: isLeaf(bone) && parentOf(bone) && kindOf(parentOf(bone)).kind === 'extra' ? 'extra' : 'drop', to: studioName(bone.name) };
+    else if (!bone.joint) result = { kind: isLeaf(bone) && parentOf(bone) && kindOf(parentOf(bone)).kind === 'extra' ? 'extra' : 'helper', to: studioName(bone.name) };
     else if (map.test.extras.some((pattern) => pattern.test(name))) result = { kind: 'extra', to: studioName(bone.name) };
     else result = { kind: 'refused' };
     kinds.set(bone.index, result);
@@ -97,7 +97,7 @@ export function decide(map, bones) {
     for (let at = parentOf(hips); at; at = parentOf(at)) above.add(at.index);
     for (const bone of bones) {
       if (above.has(bone.index)) kinds.set(bone.index, { kind: 'above' });
-      else if (!under(bone) && kinds.get(bone.index).kind !== 'drop') kinds.set(bone.index, { kind: 'apart' });
+      else if (!under(bone) && !['drop', 'helper'].includes(kinds.get(bone.index).kind)) kinds.set(bone.index, { kind: 'apart' });
     }
   }
   const extras = bones.filter((bone) => kinds.get(bone.index).kind === 'extra' && !body.has(kinds.get(bone.index).to));

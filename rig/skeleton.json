@@ -93,6 +93,7 @@
     { "name": "RightToe_End", "parent": "RightToeBase", "required": false, "aim": null, "dir": [0, 0, 1], "roll": [0, 1, 0], "tolerance_deg": 20 }
   ],
   "extras": { "name": "^(?!socket_)[A-Za-z][A-Za-z0-9_-]*$", "parent": ["body", "extra"] },
+  "helpers": { "joint": false, "name": "^(?!socket_)[A-Za-z][A-Za-z0-9_-]*$", "parent": ["body", "extra", "socket", "helper"], "keys": "none" },
   "sockets": {
     "name": "^socket_[A-Za-z0-9_]+$",
     "parent": ["body", "extra"],
@@ -115,9 +116,11 @@
   "clips": {
     "container": "glTF animations",
     "sample_rate": 30,
+    "half_key_miss_m": 0.01,
+    "last_key": "true_end",
     "time_unit": "s",
     "rotation_tracks": "every bone",
-    "translation_tracks": ["Hips"],
+    "translation_tracks": ["Hips", "extra bones the source moves"],
     "scale_tracks": [],
     "hips_travel_on_load": {
       "removed": ["x", "z"],

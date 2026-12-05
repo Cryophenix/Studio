@@ -7,7 +7,7 @@ import { flag, numberAs, oneOf, readCommand } from './cli.mjs';
 
 const RIG_INTAKE = {
   name: 'rig intake',
-  usage: `usage: node tools/rigIntake.mjs <file.glb> --out <file.glb> [--family <name>] [--height <metres>] [--keep-clips]
+  usage: `usage: node tools/rigIntake.mjs <file.glb> --out <file.glb> [--family <name>] [--height <metres>] [--keep-clips] [--no-parts]
   converts a rig of a known family to a character on the Studio skeleton, prints what it did, then runs rig check on the result`,
   flags: [
     flag('--out <file.glb>', 'where the character is written'),
@@ -34,10 +34,12 @@ writeModel(options.out, model);
 const partFile = (name) => options.out.replace(/(\.glb)?$/i, `.${name}.glb`);
 for (const part of parts) writeModel(partFile(part.name), part.model);
 const { bones } = report;
-console.log(`family ${report.family}; bones: ${bones.body} body, ${bones.folded} folded, ${bones.dropped} dropped, ${bones.extra} extra, ${bones.sockets} sockets${bones.apart ? `, ${bones.apart} of another rig left out` : ''}`);
+console.log(`family ${report.family}; bones: ${bones.body} body, ${bones.folded} folded, ${bones.dropped} dropped, ${bones.extra} extra, ${bones.sockets} sockets${bones.apart ? `, ${bones.apart} of another rig left out` : ''}; ${report.helpers.length} helper nodes kept`);
+if (report.helpers.length) console.log(`helper nodes (no weight, never keyed, on the bone their parent became or the scene): ${report.helpers.slice(0, 12).join(', ')}${report.helpers.length > 12 ? ` and ${report.helpers.length - 12} more` : ''}`);
+for (const line of report.renamed) console.log(`renamed: ${line}, the name is a skeleton node's`);
 console.log(`inserted: ${report.inserted.join(', ') || 'nothing'}; turned to the T-pose: ${report.turned.map(({ bone, degrees }) => `${bone} ${degrees}`).join(', ') || 'nothing'}`);
 console.log(`facing ${report.facing}; source unit ${report.unit}; height ${report.height} m${report.heightGiven ? ' (given)' : ''}; leg ${report.legLength} m; clips ${report.clips}`);
-for (const part of report.parts) console.log(`separate rig ${part.name} (${part.bones} bones, ${part.meshes} meshes, rest pose only) written to ${partFile(part.name)}, ${part.on ? `hung on ${part.on} (${part.held ?? `named in its extras, placed as at rest`})` : part.asked ? `not hung: its extras name ${part.asked}, which the character lacks` : 'not hung: no socket holds it in the clips and its extras name none, placed as in the source'}`);
+for (const part of report.parts) console.log(`separate rig ${part.name} (${part.bones} bones, ${part.meshes} meshes, ${part.clips ? `${part.clips} clips of the source, named and timed as the body's` : 'rest pose only'}) written to ${partFile(part.name)}, ${part.on ? `hung on ${part.on} (${part.held ?? `named in its extras, placed as at rest`})` : part.asked ? `not hung: its extras name ${part.asked}, which the character lacks` : 'not hung: no socket holds it in the clips and its extras name none, placed as in the source'}`);
 const written = new Set(report.parts.flatMap((part) => part.meshNames));
 const notWritten = report.leftOut.filter((name) => !written.has(name));
 if (notWritten.length) console.log(`left out (skinned to another rig${options.noParts ? ', --no-parts' : ''}): ${notWritten.join(', ')}`);

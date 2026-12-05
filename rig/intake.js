@@ -2,8 +2,8 @@ import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { USHORT, UINT, data, imagesOf } from './gltf.js';
 import { studioSkeleton, localsOf } from './build.js';
 import { convertClips, legLength } from './clips.js';
-import { sourceRig, worldsOf, localOf } from './source.js';
-import { skeleton } from './contract.js';
+import { sourceRig, worldsOf, localOf, rigid } from './source.js';
+import { skeleton, studioName, uniqueNames } from './contract.js';
 import { askedOf, itemNamed, separateRigs } from './apart.js';
 
 const STRAY_WEIGHT = 0.1;
@@ -106,6 +106,63 @@ function skinPrimitive({ primitive, read, joints, weightTo, rig, faults, stray, 
   return { positions, normals, tangents, perVertex, targets };
 }
 
+function facingSaid({ turn, snapped, off }) {
+  if (!snapped) return `measured, ${off.toFixed(1)} degrees from any axis, that turn applied`;
+  const degrees = Math.round((2 * Math.acos(Math.min(1, Math.abs(turn.w))) * 180) / Math.PI);
+  const kept = off < 0.5 ? '' : `, the ${off.toFixed(1)} degrees it stands off the axes kept`;
+  return `${degrees ? `turned ${degrees} degrees onto the axes` : 'as delivered'}${kept}`;
+}
+
+function keptHelpers({ rig, studio, sceneWorld, final, finalWorld, nodes, roots, taken }) {
+  const { tree } = rig;
+  const holding = new Set();
+  for (const index of tree.order) {
+    if (tree.nodes[index].mesh === undefined && !rig.boneAt.get(index)?.joint) continue;
+    for (let at = index; at !== undefined && !holding.has(at); at = tree.parent.get(at)) holding.add(at);
+  }
+  const inPart = (index) => {
+    for (let at = index; at !== undefined; at = tree.parent.get(at)) if (rig.kinds.get(at)?.kind === 'apart') return true;
+    return false;
+  };
+  const isHelper = (index) => {
+    if (holding.has(index) || tree.nodes[index].mesh !== undefined) return false;
+    return !rig.boneAt.has(index) || (rig.kinds.get(index).kind === 'helper' && !inPart(index));
+  };
+  const kept = new Map();
+  const names = [];
+  for (const index of tree.order) {
+    if (!isHelper(index)) continue;
+    let parent = null;
+    let item = null;
+    for (let at = tree.parent.get(index); at !== undefined; at = tree.parent.get(at)) {
+      if (kept.has(at)) {
+        parent = kept.get(at);
+        item = parent.item;
+        break;
+      }
+      if (studio.itemOfSource.has(at)) {
+        item = studio.itemOfSource.get(at);
+        break;
+      }
+    }
+    const sceneOf = rig.scene.get(index) ?? sceneWorld.get(index);
+    const world = rigid(final.clone().multiply(item ? item.turn : new Matrix4()).multiply(rig.normalise).multiply(sceneOf));
+    const above = parent ? parent.world : item ? finalWorld(item) : { p: new Vector3(), q: new Quaternion() };
+    const inverse = above.q.clone().invert();
+    const [name] = uniqueNames([studioName(tree.nodes[index].name ?? `node${index}`)], taken);
+    taken.add(name);
+    const k = nodes.length;
+    const extras = tree.nodes[index].extras;
+    nodes.push({ name, translation: world.p.clone().sub(above.p).applyQuaternion(inverse).toArray(), rotation: inverse.multiply(world.q).normalize().toArray(), ...(extras ? { extras } : {}) });
+    if (parent) (nodes[parent.k].children ??= []).push(k);
+    else if (item) (nodes[studio.ordered.indexOf(item)].children ??= []).push(k);
+    else roots.push(k);
+    kept.set(index, { k, world, item });
+    names.push(name);
+  }
+  return names;
+}
+
 export async function intake(src, { family, height, keepClips, withParts = true }) {
   const rig = sourceRig(src, { family });
   const faults = new Set(rig.faults);
@@ -161,10 +218,29 @@ export async function intake(src, { family, height, keepClips, withParts = true 
 
   const nodes = [];
   const roots = [];
+  const hipsSource = studio.items.get('Hips').source.index;
+  const aboveHips = [];
+  for (let at = rig.tree.parent.get(hipsSource); at !== undefined; at = rig.tree.parent.get(at)) aboveHips.unshift(at);
+  const extrasOf = (item) => {
+    const own = item.source ? json.nodes[item.source.index].extras : undefined;
+    if (item.source?.index !== hipsSource) return own;
+    const merged = Object.assign({}, ...aboveHips.map((index) => json.nodes[index].extras ?? {}), own ?? {});
+    return Object.keys(merged).length ? merged : undefined;
+  };
   studio.ordered.forEach((item, k) => {
     const local = locals[k];
-    nodes.push({ name: item.name, translation: local.p.toArray().map((x) => +x.toFixed(6)), rotation: local.q.toArray().map((x) => +x.toFixed(7)) });
+    const extras = extrasOf(item);
+    nodes.push({ name: item.name, translation: local.p.toArray().map((x) => +x.toFixed(6)), rotation: local.q.toArray().map((x) => +x.toFixed(7)), ...(extras ? { extras } : {}) });
   });
+  const taken = new Set(nodes.map((node) => node.name));
+  const renamed = [];
+  const meshNodeName = (name) => {
+    if (name === undefined) return undefined;
+    const [safe] = uniqueNames([name], taken);
+    taken.add(safe);
+    if (safe !== name) renamed.push(`${name} (mesh node) named ${safe}`);
+    return safe;
+  };
   studio.ordered.forEach((item, k) => {
     if (item.parent) (nodes[studio.ordered.indexOf(item.parent)].children ??= []).push(k);
     else roots.push(k);
@@ -214,14 +290,14 @@ export async function intake(src, { family, height, keepClips, withParts = true 
       if (skinned.tangents) attributes.TANGENT = data(skinned.tangents, 'VEC4');
       attributes.JOINTS_0 = data(jointsOut, 'VEC4', USHORT);
       attributes.WEIGHTS_0 = data(weightsOut, 'VEC4');
-      const out = { attributes, ...(primitive.material !== undefined ? { material: primitive.material } : {}), ...(primitive.mode !== undefined ? { mode: primitive.mode } : {}) };
+      const out = { attributes, ...(primitive.material !== undefined ? { material: primitive.material } : {}), ...(primitive.mode !== undefined ? { mode: primitive.mode } : {}), ...(primitive.extras ? { extras: primitive.extras } : {}) };
       if (primitive.indices !== undefined) out.indices = data(read(primitive.indices).values, 'SCALAR', UINT);
       if (skinned.targets.length) out.targets = skinned.targets.map((target) => Object.fromEntries(Object.entries(target).map(([semantic, { to }]) => [semantic, data(semantic === 'POSITION' ? to.map((x) => x * scale) : to, 'VEC3')])));
       return out;
     });
-    outMeshes.push({ name: mesh.name ?? name, primitives: outPrimitives, ...(mesh.weights ? { weights: mesh.weights } : {}) });
+    outMeshes.push({ name: mesh.name ?? name, primitives: outPrimitives, ...(mesh.weights ? { weights: mesh.weights } : {}), ...(mesh.extras ? { extras: mesh.extras } : {}) });
     roots.push(nodes.length);
-    nodes.push({ name, mesh: outMeshes.length - 1, skin: 0 });
+    nodes.push({ name: meshNodeName(name), mesh: outMeshes.length - 1, skin: 0, ...(node.extras ? { extras: node.extras } : {}) });
   }
 
   const sceneWorld = worldsOf(rig.tree, (index) => localOf(json.nodes[index]));
@@ -263,16 +339,18 @@ export async function intake(src, { family, height, keepClips, withParts = true 
           const values = read(index);
           return [semantic, data(values.values, values.type)];
         }));
-        return { attributes, ...(primitive.indices !== undefined ? { indices: data(read(primitive.indices).values, 'SCALAR', UINT) } : {}), ...(primitive.material !== undefined ? { material: primitive.material } : {}), ...(primitive.mode !== undefined ? { mode: primitive.mode } : {}) };
+        return { attributes, ...(primitive.indices !== undefined ? { indices: data(read(primitive.indices).values, 'SCALAR', UINT) } : {}), ...(primitive.material !== undefined ? { material: primitive.material } : {}), ...(primitive.mode !== undefined ? { mode: primitive.mode } : {}), ...(primitive.extras ? { extras: primitive.extras } : {}) };
       }),
+      ...(mesh.extras ? { extras: mesh.extras } : {}),
     });
     const k = nodes.length;
     const extras = asked && holder ? { ...node.extras, [RIGID_KEY]: holder.name } : node.extras;
-    nodes.push({ name: node.name, mesh: outMeshes.length - 1, translation: p.toArray(), rotation: q.toArray(), scale: s.toArray(), ...(extras ? { extras } : {}) });
+    nodes.push({ name: meshNodeName(node.name), mesh: outMeshes.length - 1, translation: p.toArray(), rotation: q.toArray(), scale: s.toArray(), ...(extras ? { extras } : {}) });
     if (holder) (nodes[studio.ordered.indexOf(holder)].children ??= []).push(k);
     else roots.push(k);
     rigidParts.push(`${node.name ?? 'mesh'} on ${holder ? holder.name : 'the scene'}${asked ? ` (named in its extras: ${asked.bone})` : ''}`);
   }
+  const helpers = keptHelpers({ rig, studio, sceneWorld, final, finalWorld, nodes, roots, taken });
   if (faults.size) return { faults: [...faults], report };
   const parts = withParts ? separateRigs({ src, rig, studio, leftOut, final, finalWorld, scale }) : [];
 
@@ -293,7 +371,9 @@ export async function intake(src, { family, height, keepClips, withParts = true 
     bones: { body: studio.ordered.filter((item) => item.kind === 'body' && item.source).length, folded: counts.fold ?? 0, dropped: counts.drop ?? 0, extra: counts.extra ?? 0, sockets: counts.socket ?? 0, apart: counts.apart ?? 0 },
     inserted: studio.inserted,
     turned: studio.turned,
-    facing: rig.facing.snapped ? (rig.facing.off < 0.5 ? 'as delivered' : `turned to the nearest axes (${rig.facing.off.toFixed(1)} degrees off)`) : `measured, ${rig.facing.off.toFixed(1)} degrees from any axis`,
+    helpers,
+    renamed,
+    facing: facingSaid(rig.facing),
     unit: rig.unit === 1 ? 'metres' : 'centimetres',
     height: +(measured * scale).toFixed(3),
     heightGiven: !!height,
@@ -308,6 +388,7 @@ export async function intake(src, { family, height, keepClips, withParts = true 
     generator: 'studio rig intake',
     extensionsUsed: json.extensionsUsed,
     extensionsRequired: json.extensionsRequired,
+    sceneExtras: json.scenes?.[json.scene ?? 0]?.extras,
     roots,
     nodes,
     meshes: outMeshes,
