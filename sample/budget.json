@@ -1,10 +1,10 @@
 {
-  "load.mb": 40,
-  "still.draws": 300,
-  "still.triangles": 200000,
-  "still.calls": 1500,
-  "allocations.programs": 120,
-  "spend.scene.draws": 300,
-  "spend.scene.triangles": 200000,
-  "spend.shadows.draws": 300
+  "load.mb": 24,
+  "still.draws": 140,
+  "still.triangles": 42000,
+  "still.calls": 470,
+  "allocations.programs": 4,
+  "spend.scene.draws": 62,
+  "spend.scene.triangles": 17000,
+  "spend.sky.draws": 2
 }
