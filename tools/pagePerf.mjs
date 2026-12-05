@@ -9,6 +9,7 @@ import { fileName } from './files.mjs';
 import { flatMeasures, frameStats, median, medianPerKey, overBudget, pairedDifference } from './frameStats.mjs';
 import { DEFAULT_HOOKS } from './pageJob.mjs';
 import { pageEntryOf, pageRequest, requestLines } from './pageShots.mjs';
+import { joinQuery } from './query.mjs';
 import { shoot } from './shoot.mjs';
 
 const FRAMES = 120;
@@ -37,21 +38,23 @@ export function eachOf(text) {
 
 function perfRequest(spec, options, root, replay) {
   const entry = pageEntryOf(spec);
-  const request = pageRequest(spec, { ...options, size: options.size ?? replay?.size, query: [replay?.query, options.query].filter(Boolean).join('&') || undefined, plain: false }, root);
-  const views = options.each ? request.views.flatMap((view) => options.each.values.map((value) => ({ name: `${view.name} ${options.each.key}=${value}`, query: [view.query, `${options.each.key}=${encodeURIComponent(value)}`].filter(Boolean).join('&') }))) : request.views;
+  const request = pageRequest(spec, { ...options, size: options.size ?? replay?.size, query: joinQuery(replay?.query, options.query) || undefined, plain: false }, root);
+  const views = options.each ? request.views.flatMap((view) => options.each.values.map((value) => ({ name: `${view.name} ${options.each.key}=${value}`, query: joinQuery(view.query, `${options.each.key}=${encodeURIComponent(value)}`) }))) : request.views;
   const frames = options.frames ?? FRAMES;
   const named = (hook) => Boolean(entry?.hooks?.[hook]);
   return {
     ...request,
     views,
     sheet: `perf-${request.sheet}`,
+    out: join(PROJECT.shots, `perf-${request.sheet}`),
     tolerant: true,
-    browser: { ...request.browser, unpaced: true },
+    browser: { ...request.browser, unpaced: !options.capped },
     measure: {
-      frames, warmMs: (options.warm ?? WARM_S) * 1000, gpuTimer: true, uncap: true,
+      frames, warmMs: (options.warm ?? WARM_S) * 1000, gpuTimer: true, uncap: !options.capped,
       move: moveOf(entry, options.move, Math.ceil(frames / 30)), moveName: options.move ?? null,
       bench: true, benchNamed: named('bench'), spend: true, spendNamed: named('spend'),
-      profile: Boolean(options.cpuProfile), snapshot: Boolean(options.snapshot), replay: replay?.state ?? null, shoot: false,
+      profile: Boolean(options.cpuProfile), snapshot: Boolean(options.snapshot), replay: replay?.state ?? null, shoot: Boolean(options.pictures),
+      forget: options.forget ?? [], read: options.read ?? [],
     },
     timeoutMs: options.timeoutMs ?? Math.round((MEASURE_ALLOWANCE_S + views.length * (frames / 10 + (options.warm ?? WARM_S) + (options.cpuProfile ? frames / 5 : 0))) * 1000),
   };
@@ -75,6 +78,8 @@ function summary(facts) {
     spend: facts.spend ?? null,
     threads: facts.threads ? { gpuProcessShare: facts.threads.gpuProcessMs === null ? null : facts.threads.gpuProcessMs / facts.threads.wallMs, gpuProcessMsPerFrame: facts.threads.gpuProcessMs === null ? null : facts.threads.gpuProcessMs / Math.max(1, facts.threads.frames), pageShare: facts.threads.pageMs === null ? null : facts.threads.pageMs / facts.threads.wallMs } : null,
     profile: facts.profile ?? null,
+    read: facts.read ?? null,
+    picture: facts.picture ?? null,
     uncapped: facts.uncapped ?? false,
     snapshot: facts.snapshot,
     warnings: facts.warnings,
@@ -107,11 +112,13 @@ export function runLines(run) {
   const lines = [
     `${run.name}: ready ${run.load.ms} ms after loading began; fetched ${run.load.mb.toFixed(1)} MB in ${run.load.files} files${fetched ? `: ${fetched}` : ''}${run.load.heapMB !== null ? `; JS heap ${run.load.heapMB} MB` : ''}${run.uncapped ? '; frame cap lifted by the page' : ''}`,
     framesLine('standing still,', run.still),
+    run.read && `  read on the page: ${Object.entries(run.read).map(([selector, text]) => `${selector} "${text ?? 'not found'}"`).join(', ')}`,
     framesLine('moving,', run.moving),
     run.bench && `  bench, median of ${3} after a warm-up: ${Object.entries(run.bench).map(([key, value]) => `${key} ${ms(value)}`).join(', ')}`,
     ...spendLines(run.spend),
     run.threads && `  threads: Chrome's GPU process busy ${run.threads.gpuProcessShare === null ? 'n/a' : `${Math.round(run.threads.gpuProcessShare * 100)}% of the time (${ms(run.threads.gpuProcessMsPerFrame)} ms a frame)`}, the page's main thread ${run.threads.pageShare === null ? 'n/a' : `${Math.round(run.threads.pageShare * 100)}%`}`,
     ...(run.profile ? [`  CPU: busy ${ms(run.profile.busyMs / Math.max(1, run.profile.frames))} ms a frame over ${run.profile.frames} frames; own time by function:`, ...run.profile.functions.slice(0, 8).map((row) => `    ${ms(row.ms / Math.max(1, run.profile.frames)).padStart(7)} ms  ${row.key}`), '  by file:', ...run.profile.files.slice(0, 5).map((row) => `    ${ms(row.ms / Math.max(1, run.profile.frames)).padStart(7)} ms  ${row.key}`)] : []),
+    run.picture && `  picture ${relative(process.cwd(), run.picture)}`,
     ...run.warnings.map((warning) => `  warning: ${warning}`),
   ];
   return lines.filter(Boolean);
@@ -158,7 +165,7 @@ export async function perfPages(options, log = console.log) {
   if (options.dryRun) {
     for (const request of requests) {
       log(requestLines(request).join('\n'));
-      log(`  measure: ${request.measure.warmMs} ms warm-up, then ${request.measure.frames} frame intervals standing still${request.measure.moveName ? ` and along ${request.measure.moveName} (${request.measure.move.keys ? `keys ${request.measure.move.keys.join('+')} held` : `${request.measure.move.call}(${request.measure.move.seconds})`})` : ''}; bench ${request.hooks.bench ?? DEFAULT_HOOKS.bench} once then 3 times; spend ${request.hooks.spend ?? DEFAULT_HOOKS.spend}${request.measure.profile ? '; then a trace of the browser threads and a CPU profile' : ''}${request.measure.replay ? '; the saved page state restored first' : ''}`);
+      log(`  measure: ${request.measure.warmMs} ms warm-up, then ${request.measure.frames} frame intervals standing still${request.measure.moveName ? ` and along ${request.measure.moveName} (${request.measure.move.keys ? `keys ${request.measure.move.keys.join('+')} held` : `${request.measure.move.call}(${request.measure.move.seconds})`})` : ''}; bench ${request.hooks.bench ?? DEFAULT_HOOKS.bench} once then 3 times; spend ${request.hooks.spend ?? DEFAULT_HOOKS.spend}${request.measure.profile ? '; then a trace of the browser threads and a CPU profile' : ''}${request.measure.replay ? '; the saved page state restored first' : ''}${request.measure.forget.length ? `; localStorage ${request.measure.forget.join(', ')} removed before loading` : ''}${request.measure.read.length ? `; then reads ${request.measure.read.join(', ')}` : ''}`);
     }
     if (options.ab) log(`${refLines(refPlan(options.ab)).join('\n')}\n  ${options.rounds ?? ROUNDS} rounds, this tree and ${options.ab} in turn (A B, then B A)`);
     return null;

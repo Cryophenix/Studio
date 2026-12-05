@@ -85,6 +85,7 @@ const LOOK = {
     flag('--cancel <sheet|mine>', 'drops one sheet (by the name it is written under) or every sheet of this checkout (mine)'),
     flag('--view <name>', "a named view of a project page (pages.<name>.views in studio.config.mjs), repeatable; default every view the page names", { many: true }),
     flag('--query <query>', "words added to the page's address after its base query and the view's own (a=1&b=2)"),
+    flag('--ready <signal>', "when the page is ready, in place of its pages entry's ready: a window word (drawnFrames), body.<class>, gone <selector>, or any expression of the page"),
     flag('--plain', 'one unlabelled full-size picture per view (or per shoot step) into --out, no sheet'),
     flag('--out <folder>', 'where --plain and --frames write their pictures (default <out>/shots/<name>/)'),
     flag('--steps <file.json>', 'plays the page before shooting: a JSON list of steps (press, hold, click, wait, eval, time, shoot, frames; format in tools/README.md), on each view'),

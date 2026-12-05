@@ -47,7 +47,14 @@ const PERF = {
     flag('--budget <file.json>', 'limits to compare with, { "<measure>": most } or { "<view>/<measure>": most }; exit 1 over any; a limit whose measure was not taken is a warning (measures in tools/README.md)', { as: (text) => need(resolve(text), existsSync, `finds no budget file ${resolve(text)}`) }),
     flag('--view <name>', 'page: a named view of a project page (pages.<name>.views), repeatable; default every view the page names', { many: true }),
     flag('--query <query>', "page: words added to the page's address after its base query and the view's own"),
+    flag('--ready <signal>', "page: when the page is ready, in place of its pages entry's ready (forms in tools/README.md)"),
+    flag('--no-query', "page: leaves out the page's base query (pages.<name>.query), for its live state rather than its test state"),
+    flag('--forget <storage key>', "page: removes that key from the page's localStorage before it loads, repeatable", { many: true }),
+    flag('--read <selector>', "page: prints the text of that element after the timing, such as the page's own frame meter, repeatable", { many: true }),
     flag('--each <key=a,b,c>', 'page: a fresh page per value, the key added to the query (q=high,medium,low), each with its own load time', { as: eachOf }),
+    flag('--dpr <n>', 'page: the device pixel ratio of the page (default 1)', { as: numberAs('takes a ratio such as 1.5', (n) => n > 0) }),
+    flag('--capped', "page: keeps vsync, Chrome's frame limit and the page's own frame cap, which perf otherwise lifts so the card runs at full clock"),
+    flag('--pictures', 'page: also a picture of each view after its measure, into <out>/shots/perf-<name>/'),
     flag('--frames <n>', 'page: frame intervals timed standing still, and again along --move (default 120)', { as: numberAs('takes a whole number of frames', (n) => Number.isInteger(n) && n > 1) }),
     flag('--warm <seconds>', 'page: seconds the page draws before the timing begins (default 1)', { as: numberAs('takes seconds', (n) => n >= 0) }),
     flag('--move <name>', "page: a camera move the page exposes, timed after standing still: pages.<name>.hooks.moves.<move> ({ keys } held, or { call } given the seconds), else window.studioMoves[<move>](seconds)"),
@@ -69,7 +76,7 @@ a profile's budgetMs is checked against its frame time. Writes <out>/shots/perf-
   check: checkPerf,
 };
 
-const PAGE_ONLY = ['view', 'query', 'each', 'frames', 'warm', 'move', 'cpuProfile', 'snapshot', 'replay', 'ab', 'rounds', 'gpu', 'headed', 'json', 'dryRun'];
+const PAGE_ONLY = ['view', 'query', 'ready', 'noQuery', 'forget', 'read', 'dpr', 'capped', 'pictures', 'each', 'frames', 'warm', 'move', 'cpuProfile', 'snapshot', 'replay', 'ab', 'rounds', 'gpu', 'headed', 'json', 'dryRun'];
 
 function checkPerf(options) {
   options.views = viewsOfScene(options);

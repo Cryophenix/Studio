@@ -6,9 +6,9 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createVite } from 'vite';
 import { HOST, PRIVATE_SERVICE, SERVICE_DIR, SERVICE_PORT, SERVICE_VITE_PORT, launchBrowser, listening, openPage } from './browser.mjs';
-import { PROJECT, STUDIO, forgetProjectModules, isNever, oneStudioCopy, oneThree, projectModules, projectPaths, studioUrl } from '../config.mjs';
+import { PROJECT, STUDIO, forgetProjectModules, isNever, oneStudioCopy, oneThree, projectModules, projectPaths } from '../config.mjs';
 import { GPU_PROBE, chromePlan, stopChrome } from './chrome.mjs';
-import { studioCodeOf, worktreesOf } from './checkouts.mjs';
+import { studioCodeOf, studioOf, worktreesOf } from './checkouts.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { codePrint, filesPrint } from './codePrint.mjs';
 import { runPageJob } from './pageJob.mjs';
@@ -88,7 +88,8 @@ async function checkoutOf(root) {
   const outside = inside.startsWith('..') || isAbsolute(inside) || resolve(main, inside) !== real;
   if (outside && !worktreesOf(main).some((tree) => tree.path === real)) throw new Error(`${root} is not the main checkout, a folder inside it, nor one of its worktrees (git worktree list in ${main})`);
   const paths = await pathsOf(real);
-  return { root: real, within: outside ? real : inside.split(sep).join('/'), outside, paths, studio: studioUrl(paths) };
+  const ownStudio = studioOf(real);
+  return { root: real, within: outside ? real : inside.split(sep).join('/'), outside, paths, studio: ownStudio.submodule ? `${ownStudio.path}/` : '' };
 }
 
 const isProjectPage = (checkout, path) => checkout.outside || !path.replace(/^\/+/, '').startsWith(checkout.studio);

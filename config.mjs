@@ -269,5 +269,6 @@ export async function projectPlugins(paths = PROJECT) {
 }
 
 export function projectFolders(paths = PROJECT) {
-  return [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, ...paths.desks].filter(Boolean).map((file) => dirname(file))])];
+  const folders = [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, ...paths.desks].filter(Boolean).map((file) => dirname(file))])];
+  return folders.filter((folder) => !folders.some((other) => other !== folder && withinFolder(other, folder)));
 }

@@ -5,6 +5,7 @@ import { PROJECT, isNever } from '../config.mjs';
 import { atRef, planLines as refLines, refPlan } from './atRef.mjs';
 import { chromePlan, drawnInSoftware, planLines } from './chrome.mjs';
 import { fileName } from './files.mjs';
+import { joinQuery } from './query.mjs';
 import { decodePng, fit, label, readPng, writePng } from './png.mjs';
 import { compare } from './same.mjs';
 import { PAGE_TIMEOUT_MS, contactSheet, shoot } from './shoot.mjs';
@@ -17,7 +18,7 @@ const SHEET_WIDTH = 1600;
 const COLUMNS = 3;
 const GAP = 4;
 const PAGE_HIDDEN_UI = '.app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}.app>aside,#panelToggle,.bar,.tools,.note,#status,#view .tags{display:none!important}.stage{height:100vh!important}';
-const PLAIN_FLAGS = ['plain', 'steps', 'frames', 'view', 'query', 'video', 'out'];
+const PLAIN_FLAGS = ['plain', 'steps', 'frames', 'view', 'query', 'video', 'out', 'ready'];
 
 export function pageEntryOf(spec) {
   const name = spec.slice(PAGE_VIEW.length).split(/[/?#]/)[0];
@@ -28,9 +29,10 @@ export function pageEntryOf(spec) {
 export const wantsPageJob = (options) => PLAIN_FLAGS.some((key) => options[key] !== undefined && options[key] !== false) || options.views.some((spec) => spec.startsWith(PAGE_VIEW) && pageEntryOf(spec));
 
 const sizeOf = (options, entry) => {
-  if (options.size) return { width: options.size[0], height: options.size[1] || Math.round(options.size[0] * 0.625) };
+  const dpr = options.dpr ?? 1;
+  if (options.size) return { width: options.size[0], height: options.size[1] || Math.round(options.size[0] * 0.625), dpr };
   const [width, height] = entry?.size ? entry.size.split('x').map(Number) : DEFAULT_SIZE;
-  return { width, height };
+  return { width, height, dpr };
 };
 
 function viewsOf(entry, spec, options) {
@@ -54,10 +56,10 @@ export function pageRequest(spec, options, root = PROJECT.root) {
     kind: 'page',
     root,
     path: asked.path,
-    query: [entry?.query, asked.query, options.query].filter(Boolean).join('&'),
+    query: joinQuery(options.noQuery ? '' : entry?.query, asked.query, options.query),
     views,
     size: sizeOf(options, entry),
-    ready: signalsOf(entry?.ready),
+    ready: signalsOf(options.ready ?? entry?.ready),
     failed: failureOf(entry?.failed),
     hide: entry || asked.interface ? '' : PAGE_HIDDEN_UI,
     hooks: entry?.hooks ?? {},
@@ -73,12 +75,12 @@ export function pageRequest(spec, options, root = PROJECT.root) {
 
 export function requestLines(request) {
   const plan = chromePlan({ ...request.browser, shots: PROJECT.config.shots });
-  const address = (view) => `${request.path.replace(/^\/+/, '/')}${[request.query, view.query].filter(Boolean).length ? `?${[request.query, view.query].filter(Boolean).join('&')}` : ''}`;
+  const address = (view) => `/${request.path.replace(/^\/+/, '')}${joinQuery(request.query, view.query) ? `?${joinQuery(request.query, view.query)}` : ''}`;
   return [
     ...planLines(plan),
-    `page ${request.path || '/'} at ${request.size.width}x${request.size.height}, ready when ${saidOf(request.ready)}${request.failed ? `, failed when ${saidOf(request.failed.when)}${request.failed.why ? ` (why: ${request.failed.why})` : ''}` : ''}`,
+    `page /${request.path} at ${request.size.width}x${request.size.height}${request.size.dpr !== 1 ? ` at device scale ${request.size.dpr}` : ''}, ready when ${saidOf(request.ready)}${request.failed ? `, failed when ${saidOf(request.failed.when)}${request.failed.why ? ` (why: ${request.failed.why})` : ''}` : ''}`,
     ...request.views.map((view) => `  view ${view.name}: ${address(view)}`),
-    ...(request.steps ? ['  then on each view:', ...request.steps.map((step, k) => `    ${k + 1}. ${step.said}`)] : []),
+    ...(request.steps ? ['  then on each view:', ...request.steps.map((step, k) => `    ${k + 1}. ${step.said}${step.action === 'time' ? ` through ${request.hooks.time ?? 'window.studioTime'}(hour)` : ''}`)] : []),
     ...(request.frameHook ? [`  each frame calls ${request.frameHook}(frame, every) before its picture`] : []),
     ...(request.measure ? [] : [`  pictures into ${request.out}`]),
   ];

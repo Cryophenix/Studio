@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { GPU_PROBE } from './chrome.mjs';
 import { fileName } from './files.mjs';
 import { profileSummary, threadBusy } from './frameStats.mjs';
+import { joinQuery } from './query.mjs';
 import { SIGNALS_HOLD, WHY_FAILED, saidOf } from './signals.mjs';
 import { runSteps } from './steps.mjs';
 
@@ -16,7 +17,7 @@ const BENCH_CALLS = 3;
 export const DEFAULT_HOOKS = { bench: 'window.studioBench', state: 'window.studioState', spend: 'window.studioSpend', uncap: 'window.studioUncap', time: 'window.studioTime', frame: 'window.studioFrame', moves: 'window.studioMoves' };
 
 const addressOf = (base, request, view) => {
-  const query = [request.query, view.query].filter(Boolean).join('&');
+  const query = joinQuery(request.query, view.query);
   return `${base}${request.path.replace(/^\/+/, '')}${query ? `?${query}` : ''}`;
 };
 
@@ -150,6 +151,7 @@ async function measureView(session, browser, base, request, view, step) {
   }
   await step(`warming up for ${measure.warmMs} ms`, page.waitForTimeout(measure.warmMs));
   facts.still = await step(`timing ${measure.frames} frames standing still`, framesOn(page, measure.frames, measure.gpuTimer));
+  if (measure.read?.length) facts.read = await page.evaluate((selectors) => Object.fromEntries(selectors.map((selector) => [selector, document.querySelector(selector)?.textContent?.trim() ?? null])), measure.read);
   if (measure.move) facts.moving = await step(`timing ${measure.frames} frames along ${measure.moveName}`, held(page, measure.move, () => framesOn(page, measure.frames, measure.gpuTimer)));
   if (measure.bench) {
     const first = await step('calling the bench hook once to warm up', callHook(page, request, 'bench', []));
@@ -186,6 +188,7 @@ export async function runPageJob({ openFresh, browser, base }, request, step) {
       const session = await openFresh();
       try {
         await session.page.addInitScript({ content: MEASURE_SCRIPT });
+        if (request.measure.forget?.length) await session.page.addInitScript((keys) => { for (const key of keys) localStorage.removeItem(key); }, request.measure.forget);
         measures.push(await measureView(session, browser, base, request, view, (name, promise) => step(name, promise, session)));
         measures.at(-1).warnings.push(...session.warnings);
       } finally {
