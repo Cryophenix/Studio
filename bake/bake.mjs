@@ -21,24 +21,36 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { force = false, jobs = defaultJobs(), args } = readCommand({
     name: 'bake',
     usage: `usage: studio bake [<node path>...] [--force]
-  every catalogue model's levels of detail and its textures compressed for the graphics card, into <out>/baked/;
-  with node paths, then for each node and every place under it one GLB of its own props merged by material into <out>/nodes/<path>.glb,
+  every catalogue model's levels of detail, the place geometry effects and the textures compressed for the graphics card, into <out>/baked/;
+  with node paths, only the levels of the models placed under those nodes, then for each node and every place under it one GLB of its own props merged by material into <out>/nodes/<path>.glb,
   and the tree of those nodes, each naming its GLB, into <out>/nodes/<path>.tree.json`,
     flags: [flag('--force', 'remakes every model, changed or not'), jobsFlag()],
   });
-  const { failures, remade, said } = await bakeAll(console.log, { force, jobs });
-  for (const failure of failures) console.error(failure);
-  process.send?.({ remade, said });
-  if (args.length) {
-    const { bakeNodes } = await import('./nodes.mjs');
+  if (!args.length) {
+    const { failures, remade, said } = await bakeAll(console.log, { force, jobs });
+    for (const failure of failures) console.error(failure);
+    process.send?.({ remade, said });
+    if (failures.length) process.exit(1);
+  } else {
+    const { bakeNodes, nodeAssets } = await import('./nodes.mjs');
+    const failures = [], only = new Set();
+    for (const path of args) {
+      try {
+        for (const asset of nodeAssets(path)) only.add(asset);
+      } catch (error) {
+        failures.push(`bake ${path}: ${error.message}`);
+      }
+    }
+    if (existsSync(PROJECT.baked)) sweepAside(PROJECT.baked);
+    failures.push(...(await bakeLevels(console.log, { force, jobs, only })).failures);
     for (const path of args) {
       try {
         await bakeNodes(path);
       } catch (error) {
         failures.push(`bake ${path}: ${error.message}`);
-        console.error(`bake ${path}: ${error.message}`);
       }
     }
+    for (const failure of failures) console.error(failure);
+    if (failures.length) process.exit(1);
   }
-  if (failures.length) process.exit(1);
 }

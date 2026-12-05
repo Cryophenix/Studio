@@ -412,7 +412,7 @@ function placedPieces() {
   return pieces;
 }
 
-async function madeModels(plan, made, settings, before, force, failures) {
+async function madeModels(plan, made, settings, before, force, failures, wanted) {
   const placed = placedPieces();
   for (const asset of made) {
     let found;
@@ -424,12 +424,12 @@ async function madeModels(plan, made, settings, before, force, failures) {
     }
     const { file, maker } = found, { make } = rulesFor(settings, asset.id, asset.family), stamp = `made/${filesPrint(codeFiles(file))}/${bakingPrint()}/${JSON.stringify(make.bits)}`;
     const own = maker.defaultPiece(asset.id, asset.size);
-    for (const id of new Set([own, ...(placed.get(asset.id) ?? [])])) {
+    for (const id of [...new Set([own, ...(placed.get(asset.id) ?? [])])].filter((one) => wanted(one) || (one === own && wanted(asset.id)))) {
       const kept = before.models?.[id];
       if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file))) plan.keep(id, kept);
       else plan.make(id, { kind: 'made', id, maker: asset.maker, make }, ({ glb, triangles, errors }) => ({ file: levelFile(id), piece: id, stamp, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards: false, bytes: glb.length, images: [] }));
     }
-    plan.alias(asset.id, own);
+    if (wanted(asset.id)) plan.alias(asset.id, own);
   }
 }
 
@@ -512,13 +512,14 @@ function readSettings() {
   return withProjectRules(studio, project);
 }
 
-export async function bakeLevels(log = console.log, { force = false, jobs = defaultJobs() } = {}) {
+export async function bakeLevels(log = console.log, { force = false, jobs = defaultJobs(), only = null } = {}) {
   const began = performance.now();
   mkdirSync(OUT, { recursive: true });
   const settings = readSettings();
   const before = existsSync(LISTING) ? JSON.parse(readFileSync(LISTING, 'utf8')) : { models: {} };
   const models = {}, failures = [], remade = [], rigged = [], plan = levelPlan();
-  for (const asset of [...catalogueAt(DESIGN)].filter((one) => one.modelled)) {
+  const wanted = (id) => !only || only.has(id);
+  for (const asset of [...catalogueAt(DESIGN)].filter((one) => one.modelled && wanted(one.id))) {
     const { id } = asset;
     if (composedProp(plan, asset, settings, before, force)) continue;
     const source = sourceOf(id);
@@ -532,13 +533,13 @@ export async function bakeLevels(log = console.log, { force = false, jobs = defa
     if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file)) && kept.images.every((file) => existsSync(join(OUT, file)))) plan.keep(id, { ...kept, source: read });
     else plan.make(id, { kind: 'plain', id, source, rules, listed: { regions: asset.regions, looks: asset.looks } }, ({ glb, images, triangles, errors, cards }) => ({ file: levelFile(id), stamp, source: read, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards, bytes: glb.length, images: [...new Set(images.map((i) => i.file))] }));
   }
-  await madeModels(plan, [...catalogueAt(DESIGN)].filter((one) => one.status === 'made' && one.size), settings, before, force, failures);
+  await madeModels(plan, [...catalogueAt(DESIGN)].filter((one) => one.status === 'made' && one.size), settings, before, force, failures, wanted);
   plan.settle(await runPool(SELF, LEVELS_ROLE, plan.jobs, threadsFor(plan.jobs.length, jobs), levelJob), models, failures, remade);
   const grown = [];
   await modelGeometry(models, before, force, failures, grown);
   const files = new Set([...Object.values(models).flatMap((m) => [m.file, ...m.images, ...Object.values(m.effects ?? {}).map((one) => one.file)])]);
-  for (const name of readdirSync(OUT)) if ((/^(model|image)\.[^/]+\.(glb|jpg|png|webp)$/.test(name) || isGeometryFile(name)) && !files.has(name)) rmSync(join(OUT, name), { force: true });
-  writeAtomic(LISTING, JSON.stringify({ models }));
+  if (!only) for (const name of readdirSync(OUT)) if ((/^(model|image)\.[^/]+\.(glb|jpg|png|webp)$/.test(name) || isGeometryFile(name)) && !files.has(name)) rmSync(join(OUT, name), { force: true });
+  writeAtomic(LISTING, JSON.stringify({ models: only ? { ...before.models, ...models } : models }));
   writeAtomic(REGIONS_LISTING, JSON.stringify(regionsListing(DESIGN)));
   const seconds = ((performance.now() - began) / 1000).toFixed(1);
   const asDelivered = `${rigged.length ? `; ${rigged.length} rigged, drawn as delivered (${rigged.join(', ')})` : ''}${CODE_KINDS.length ? `; skipped ${CODE_KINDS.length} built in code by the prop source, drawn as built` : ''}`;

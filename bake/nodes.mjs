@@ -123,6 +123,8 @@ export function openedNode(path) {
   return { scene, top, entries: onDisk(subtree(scene, top)) };
 }
 
+export const nodeAssets = (path) => openedNode(path).entries.filter(isProp).map((entry) => placedProp(entry).asset).filter((asset) => !codeKindOf(asset));
+
 export function withPlaceGeometry(model, meshes) {
   if (!meshes.length) return model;
   const own = modelOfMeshes(model.name, meshes.map((mesh) => ({ ...mesh, source: `${mesh.path}:${mesh.layer}` }))), base = model.materials.length;
