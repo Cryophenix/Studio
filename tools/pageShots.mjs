@@ -120,12 +120,14 @@ async function shootOnce(request, options, log, suffix = '') {
   if (reply.errors?.length) throw new Error(reply.errors.join(' | '));
   if (reply.gpu) log(`drawn by ${reply.gpu.renderer}${drawnInSoftware(reply.gpu.renderer) ? ' (software)' : ''}${reply.chrome ? `; ${reply.chrome}` : ''}`);
   for (const load of reply.loads ?? []) log(`  ${load.name}: ready ${load.ms} ms after loading began`);
+  for (const file of reply.saved ?? []) log(`  saved ${shownPath(file)}`);
   if (options.plain || options.frames) {
     for (const picture of reply.pictures) log(`  ${shownPath(picture.file)}`);
     return { pictures: reply.pictures, sheet: null };
   }
   const sheet = sheetOf(reply.pictures, join(PROJECT.shots, `${request.sheet}${suffix}.png`));
-  rmSync(request.out, { recursive: true, force: true });
+  for (const picture of reply.pictures) rmSync(picture.file, { force: true });
+  if (!reply.saved?.length) rmSync(request.out, { recursive: true, force: true });
   log(`sheet ${relative(process.cwd(), sheet)}  (${reply.pictures.length} pictures, ${(reply.ms / 1000).toFixed(1)} s)`);
   return { pictures: reply.pictures, sheet };
 }
