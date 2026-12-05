@@ -69,7 +69,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 ## Verbs
 
 - `dev`: the start page (`/studio/`, or `/` when the Studio runs alone) listing Studio pages, the project's titled pages and the scenes, every page with live reload, for people; it bakes by itself at start and when a catalogue, region, composed or model file changes. Tools never use it.
-- `bake [--force]`: every model's levels of detail into `<out>/baked/`, and every model texture compressed for the graphics card (KTX2: about 2 minutes on 4 cores the first time, kept afterwards).
+- `bake [--force]`: every model's levels of detail into `<out>/baked/`, and every model texture compressed for the graphics card (KTX2: about 2 minutes on 4 cores the first time, kept afterwards); a WebP texture stays WebP, since Node has no WebP decoder to feed the KTX2 encoder.
 - `verify`: checks the project config, the Claude copies (`claude sync --check`, when the project's `.claude/` holds the synced hook), that every import of the Studio and of the project's pages resolves, bakes, then runs the project's own checks; last line `verify: ok` or what failed.
 - A fresh checkout (a cloud session) has nothing baked: run `verify` before the first shot there, else the models draw as delivered, a game shot stalls on its play steps and the triangle counts read several times too high.
 - `showroom`: rewrites the content's `scenes/showroom.json`, every modelled prop laid out by family.
