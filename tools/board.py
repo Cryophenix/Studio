@@ -35,7 +35,7 @@ def read_layout(cards_dir):
     path = cards_dir / LAYOUT
     if not path.exists():
         cards_dir.mkdir(parents=True, exist_ok=True)
-        path.write_text(DEFAULT_LAYOUT.read_text(encoding='utf-8'), encoding='utf-8')
+        path.write_text(DEFAULT_LAYOUT.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
         print(f'no {LAYOUT} in {cards_dir}: wrote the Studio default one there', file=sys.stderr)
     return json.loads(path.read_text(encoding='utf-8'))
 
@@ -142,7 +142,7 @@ class Board:
         chosen = self.chosen(later)
         notes = path.read_text(encoding='utf-8').split(heading)[0].rstrip('\n') if path.exists() else ''
         lines = '\n'.join(self.line(n, c) for n, c in chosen)
-        path.write_text(notes + f'\n\n{heading}\n\n{later["intro"]}\n\n' + lines + '\n', encoding='utf-8')
+        path.write_text(notes + f'\n\n{heading}\n\n{later["intro"]}\n\n' + lines + '\n', encoding='utf-8', newline='\n')
 
     def entry(self, number, card):
         return {
@@ -189,7 +189,7 @@ def main():
     if args.json:
         print(json.dumps(board.json()))
         return 0
-    args.out.write_text(board.markdown(), encoding='utf-8')
+    args.out.write_text(board.markdown(), encoding='utf-8', newline='\n')
     if args.later and 'later' in board.layout:
         board.later(args.later)
     print(f'wrote {args.out.name}: {len(board.cards)} cards, next number {board.next_number()}')

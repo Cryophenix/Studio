@@ -1,0 +1,19 @@
+* text=auto eol=lf
+*.glb binary
+*.gltf binary
+*.bin binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ktx2 binary
+*.mp3 binary
+*.mp4 binary
+*.wav binary
+*.ogg binary
+*.fbx binary
+*.blend binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.vsix binary
