@@ -189,6 +189,32 @@ async function virtualModule(name, root) {
   throw new Error(`no module ${VIRTUAL}${name}`);
 }
 
+const ownModules = { terrain: ['terrain', `terrain-${NO_TERRAIN}`], props: ['props', NO_PROPS], 'place-geometry': ['places', NO_PLACES] };
+
+export async function standaloneModule(spec, besideFile, root = PROJECT.root) {
+  if (!spec.startsWith(VIRTUAL)) throw new Error(`${spec} is not a Studio virtual module`);
+  const name = spec.slice(VIRTUAL.length), paths = await projectPaths(root);
+  const near = (file) => {
+    const path = posixPath(relative(dirname(besideFile), file));
+    return JSON.stringify(path.startsWith('.') ? path : `./${path}`);
+  };
+  if (name in ownModules) {
+    const [key, none] = ownModules[name];
+    return paths[key] ? `export * from ${near(paths[key])};\n` : `${await virtualModule(none, root)}\n`;
+  }
+  const [kind, ...pattern] = name.split('/');
+  if (!['files', 'urls', 'lazy', 'modules'].includes(kind)) return `${await virtualModule(name, root)}\n`;
+  const entries = filesOf(paths, pattern.join('/')).map((file) => {
+    const key = JSON.stringify(fromRoot(paths.root, file));
+    if (kind === 'urls') return `  ${key}: new URL(${near(file)}, import.meta.url).href,`;
+    if (kind === 'lazy') return `  ${key}: () => import(${near(file)}).then((module) => module.default),`;
+    if (kind === 'modules') return `  ${key}: () => import(${near(file)}),`;
+    if (file.endsWith('.json')) return `  ${key}: ${readFileSync(file, 'utf8').trim()},`;
+    throw new Error(`${spec}: ${fromRoot(paths.root, file)} is not JSON, so its content cannot be written as data`);
+  });
+  return `export default {\n${entries.join('\n')}\n};\n`;
+}
+
 export function projectModules(rootOf = () => PROJECT.root) {
   return {
     name: 'studio-project-modules',
@@ -247,7 +273,7 @@ function studioOriginal(file) {
   const kept = manifest?.files[fromRoot(manifest.folder, file)];
   const original = kept && join(STUDIO, fromRoot(manifest.folder, file));
   if (!original || !existsSync(original)) return null;
-  return exportHash(file) === kept.hash && exportHash(original) === kept.hash ? original : null;
+  return exportHash(file) === (kept.copied ?? kept.hash) && exportHash(original) === kept.hash ? original : null;
 }
 
 export const oneStudioCopy = () => ({

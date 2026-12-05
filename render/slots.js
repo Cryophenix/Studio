@@ -30,7 +30,8 @@ async function onDisk() {
   };
 }
 
-const read = import.meta.env ? { table: Object.values((await import('virtual:studio-files/{content}/slots.json')).default)[0] ?? {}, sets: null } : await onDisk();
+const fromModule = async () => ({ table: Object.values((await import('virtual:studio-files/{content}/slots.json')).default)[0] ?? {}, sets: null });
+const read = import.meta.env ? await fromModule() : await onDisk().catch(fromModule);
 export const SLOTS = read.table;
 
 const isPlain = (value) => value && typeof value === 'object' && !Array.isArray(value);
