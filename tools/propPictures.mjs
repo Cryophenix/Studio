@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { PROJECT, studioUrl } from '../config.mjs';
 import { flag, numberAs, readCommand } from './cli.mjs';
-import { crop, encodePng, readPng } from './png.mjs';
-import { GAP, shoot } from './shoot.mjs';
+import { GAP, crop, encodePng, readPng } from './png.mjs';
+import { shoot } from './shoot.mjs';
 import { buildCatalogue } from '../catalogue/index.js';
 import { sceneNodesOnDisk } from '../scene/disk.mjs';
 import { catalogueAt } from '../catalogue/files.mjs';

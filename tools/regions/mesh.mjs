@@ -11,7 +11,7 @@ export function geometryPrint(parts) {
   return hash.digest('hex').slice(0, 16);
 }
 
-const glbParts = (gltf) => gltf.json.meshes.flatMap((mesh, m) => mesh.primitives.map((primitive) => ({ mesh: m, ...primitiveOf(gltf, primitive) }))).filter((part) => part.indices.length);
+export const glbParts = (gltf) => gltf.json.meshes.flatMap((mesh, m) => mesh.primitives.map((primitive, p) => ({ mesh: m, primitive: p, ...primitiveOf(gltf, primitive) }))).filter((part) => part.indices.length);
 
 function inPlace(part, worlds) {
   const world = worlds.get(part.mesh) ?? new Matrix4();

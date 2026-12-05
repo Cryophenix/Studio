@@ -5,36 +5,18 @@ import { GPU_PROBE } from './chrome.mjs';
 import { PROJECT } from '../config.mjs';
 import { checkoutFile, fileName } from './files.mjs';
 import { decodePicture } from './lighten.mjs';
-import { blank, crop, decodePng, fit, label, paste, writePng } from './png.mjs';
+import { SHEET_BACKGROUND, blank, contactSheet, crop, decodePng, fit, label, letterbox, writePng } from './png.mjs';
 
 export const PAGE_TIMEOUT_MS = Number(process.env.LOOK_TIMEOUT_MS) || 90000;
-export const GAP = 4;
 const WORKTREE_GIVES_UP_S = 530;
 const MAIN_GIVES_UP_S = 960;
 const ANSWER_MARGIN_S = 15;
 const GIVES_UP_S = PROJECT.worktree ? WORKTREE_GIVES_UP_S : MAIN_GIVES_UP_S;
-const BACKGROUND = [24, 28, 36];
 
 export const sheetFile = (outDir, request) => join(outDir, `${fileName(String(request.sheet), 'shot')}.png`);
 
-export function contactSheet(images, columns, cell) {
-  const rows = Math.ceil(images.length / columns);
-  const sheet = blank(columns * cell.width + (columns - 1) * GAP, rows * cell.height + (rows - 1) * GAP, BACKGROUND);
-  images.forEach((image, i) => paste(sheet, image, (i % columns) * (cell.width + GAP), Math.floor(i / columns) * (cell.height + GAP)));
-  return sheet;
-}
-
-function letterbox(image, cell) {
-  const scale = Math.min(cell.width / image.width, cell.height / image.height);
-  const width = Math.max(1, Math.round(image.width * scale));
-  const height = Math.max(1, Math.round(image.height * scale));
-  const out = blank(cell.width, cell.height, BACKGROUND);
-  paste(out, fit(image, width, height), Math.floor((cell.width - width) / 2), Math.floor((cell.height - height) / 2));
-  return out;
-}
-
 async function pictureCell(page, root, view, cell) {
-  if (!view.image) return blank(cell.width, cell.height, BACKGROUND);
+  if (!view.image) return blank(cell.width, cell.height, SHEET_BACKGROUND);
   const image = await decodePicture(readFileSync(checkoutFile(view.image, root)), page);
   const [x, y, w, h] = view.crop ?? [0, 0, image.width, image.height];
   return letterbox(crop(image, x, y, w, h), cell);

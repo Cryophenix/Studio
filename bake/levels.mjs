@@ -9,8 +9,8 @@ import { makeRng } from '../shared/grid.js';
 import { matches, rulesFor } from './lodrules.js';
 import { catalogueAt, regionsListing } from '../catalogue/files.mjs';
 import { codeFiles, filesPrint } from './inputs.mjs';
-import { geometryPrint } from '../tools/regions/mesh.mjs';
-import { meshoptPacker, primitiveOf, readable, readGlb, viewBytes, writeGlb } from '../export/glb.mjs';
+import { geometryPrint, glbParts } from '../tools/regions/mesh.mjs';
+import { meshoptPacker, readable, readGlb, viewBytes, writeGlb } from '../export/glb.mjs';
 import { drawnColour, drawnGroups, FINISHES, regionLabels, REGION_WORDS } from '../models/regionWords.js';
 import { CODE_KINDS } from '../catalogue/source.mjs';
 
@@ -200,7 +200,7 @@ function deriveAsset(id, bytes, rules, listed) {
     const data = viewBytes(gltf, image.bufferView);
     return { data, file: imageFile(createHash('sha1').update(data).digest('hex').slice(0, 20), image.mimeType), image };
   });
-  const delivered = json.meshes.flatMap((mesh, m) => mesh.primitives.map((primitive, p) => ({ mesh: m, primitive: p, ...primitiveOf(gltf, primitive) }))).filter((part) => part.indices.length);
+  const delivered = glbParts(gltf);
   const parts = listed.regions ? byRegions(id, json, delivered) : delivered;
   if (!parts.length) throw new Error('no triangles');
   const extent = extentOf(parts);
@@ -349,15 +349,13 @@ const partsRead = new Map();
 function partModel(asset) {
   const source = sourceOf(asset);
   if (!source) throw new Error(`the part ${asset} has no model in the content's assets`);
-  const gltf = readable(readGlb(readFileSync(source))), position = [], normal = [], indices = [];
-  for (const mesh of gltf.json.meshes) {
-    for (const one of mesh.primitives) {
-      const part = primitiveOf(gltf, one), normals = part.attributes.find((a) => a.name === 'NORMAL'), base = position.length / 3;
-      if (!normals) throw new Error(`the part ${asset} has no normals`);
-      position.push(...part.position);
-      normal.push(...normals.values);
-      for (const i of part.indices) indices.push(base + i);
-    }
+  const position = [], normal = [], indices = [];
+  for (const part of glbParts(readable(readGlb(readFileSync(source))))) {
+    const normals = part.attributes.find((a) => a.name === 'NORMAL'), base = position.length / 3;
+    if (!normals) throw new Error(`the part ${asset} has no normals`);
+    position.push(...part.position);
+    normal.push(...normals.values);
+    for (const i of part.indices) indices.push(base + i);
   }
   return { position, normal, indices };
 }

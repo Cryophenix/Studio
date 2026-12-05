@@ -4,7 +4,7 @@ import { flag, numberAs } from '../tools/cli.mjs';
 import { segmentCrosses } from './floating.mjs';
 import { propsUnder } from './placed.mjs';
 
-const TOLERANCE = 0.02;
+export const TOLERANCE = 0.02;
 const GRID = 24;
 
 export const takesNodes = true;
@@ -95,7 +95,7 @@ function meshDepth(modelA, modelB, region, tolerance) {
   return { depth: crossings ? Math.max(0, Math.min(...overlapOf(unionA, unionB))) : 0, crossings };
 }
 
-function clashesIn(path, { tolerance, meshes }) {
+export function clashesIn(path, { tolerance = TOLERANCE, meshes = false } = {}) {
   const { top, props, skipped } = propsUnder(path);
   const pairs = boxPairs(props, tolerance);
   const modelOf = meshes ? modelReader(PROJECT.content) : null;

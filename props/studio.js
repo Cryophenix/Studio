@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { createView, orbit } from '../scene/stage.js';
+import { waterMaterial } from '../scene/water.js';
 import { switches } from '../render/switches.js';
 import { BODY } from '../live/body.js';
 import { createWalker } from '../live/walker.js';
@@ -41,6 +42,13 @@ function grids(size) {
   major.position.y = 0.002;
   group.position.y = 0.001;
   return group;
+}
+
+function waterSheet(scene) {
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), waterMaterial());
+  sheet.receiveShadow = true;
+  scene.add(sheet);
+  return sheet;
 }
 
 function groundSquare(side, cx, cz) {
@@ -89,7 +97,7 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
-  let grid = null;
+  let grid = null, water = null;
 
   const content = new THREE.Group();
   scene.add(content);
@@ -226,7 +234,7 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     return { yaw, pitch: pose.pitch, distance: round(fitDistance(radius) * (pose.reach || 1)), target: target.map((x) => round(x)) };
   }
 
-  function stage(objects, box, { sun = SUN_DIRECTION, floor = 0, grid: gridShown = true } = {}) {
+  function stage(objects, box, { sun = SUN_DIRECTION, floor = 0, grid: gridShown = true, ground: underfoot = null } = {}) {
     disposeOwned(content);
     content.clear();
     for (const object of objects) content.add(object);
@@ -241,15 +249,22 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
     const span = Math.max(size.x, size.z, size.y);
     const side = Math.min(GROUND.most, Math.max(GROUND.least, Math.ceil((span * GROUND.share) / MAJOR_EVERY) * MAJOR_EVERY));
+    const onWater = underfoot === 'water';
     ground.scale.set(side * 4, side * 4, 1);
     ground.position.y = floor;
-    ground.visible = gridShown;
+    ground.visible = gridShown && !onWater;
+    if (onWater) water ??= waterSheet(scene);
+    if (water) {
+      water.scale.copy(ground.scale);
+      water.position.set(Math.round(centre.x), floor, Math.round(centre.z));
+      water.visible = onWater;
+    }
     if (grid) scene.remove(grid);
     grid = grids(side);
     grid.position.set(Math.round(centre.x), floor + 0.001, Math.round(centre.z));
-    grid.visible = gridShown;
+    grid.visible = gridShown && !onWater;
     scene.add(grid);
-    walkable = groundSquare(side, grid.position.x, grid.position.z);
+    walkable = { ...groundSquare(side, grid.position.x, grid.position.z), water: onWater };
     solids = null;
     const reach = Math.max(2, size.length() / 2 + 1);
     view.shine({ centre, direction: sun, distance: reach * 3, reach, near: 0.1, far: reach * 6, bias: -0.0004, normalBias: (reach / switches.shadow) * 1.5 });

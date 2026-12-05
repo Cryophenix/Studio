@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { catalogueAt } from '../../catalogue/files.mjs';
 import { PROJECT } from '../../config.mjs';
-import { propsOnDisk } from '../../scene/disk.mjs';
+import { propsOnDisk, scenesOnDisk } from '../../scene/disk.mjs';
+import { clashesIn } from '../../probe/clash.mjs';
 
 const BAKED = PROJECT.baked;
 const DESIGN = PROJECT.content;
@@ -29,13 +30,29 @@ function bakedTriangles() {
   return triangles;
 }
 
+function clashingWith(assetAt) {
+  const others = new Map();
+  const note = (path, other) => {
+    const id = baseId(assetAt.get(path));
+    others.set(id, (others.get(id) ?? new Set()).add(other));
+  };
+  for (const scene of scenesOnDisk().keys()) {
+    for (const { a, b } of clashesIn(scene).clashes) {
+      note(a, b);
+      note(b, a);
+    }
+  }
+  return new Map([...others].map(([id, paths]) => [id, paths.size]));
+}
+
 const tallied = (map) => [...map].map(([where, copies]) => ({ where, copies })).sort((a, b) => b.copies - a.copies || a.where.localeCompare(b.where));
 
 export function inventory() {
   const catalogue = catalogueAt(DESIGN), triangles = bakedTriangles();
-  const seen = new Map(), unlisted = new Map();
+  const seen = new Map(), unlisted = new Map(), assetAt = new Map();
   for (const { scene: name, entry: node, prop } of propsOnDisk()) {
     const id = prop.asset;
+    assetAt.set(node.path, id);
     if (!catalogue.get(id)) {
       unlisted.set(id, (unlisted.get(id) ?? 0) + 1);
       continue;
@@ -46,11 +63,12 @@ export function inventory() {
     entry.rooms.set(room, (entry.rooms.get(room) ?? 0) + 1);
     seen.set(id, entry);
   }
+  const clashing = clashingWith(assetAt);
   const props = [...seen].map(([id, entry]) => {
     const asset = catalogue.get(id);
     return {
       id, label: asset.label, family: asset.family ?? 'unsorted', ...sourceOf(asset), review: asset.review,
-      copies: entry.copies, places: tallied(entry.places), rooms: tallied(entry.rooms),
+      copies: entry.copies, places: tallied(entry.places), rooms: tallied(entry.rooms), clashes: clashing.get(id) ?? 0,
       triangles: triangles.get(id) ?? asset.model.triangles ?? null,
     };
   }).sort((a, b) => b.copies - a.copies || a.id.localeCompare(b.id));

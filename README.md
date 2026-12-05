@@ -65,7 +65,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 
 - Every tool runs as `node studio/bin/studio.mjs <verb> [arguments]` from anywhere in the project (`node bin/studio.mjs` inside the Studio); alone or with `help` it lists the verbs, `<verb> --help` prints the tool's flags, and `--dry-run` before the verb prints the command instead of running it.
 - The project root is `STUDIO_PROJECT` when set (the command line sets it), else the nearest folder above the current one holding `studio.config.mjs`; inside the Studio that is the Studio itself, working on `sample/`.
-- Pages and pictures: `dev`, `look`, `shots serve`, `shots gpu`, `perf`, `same`, `prop-shot`, `prop-pictures`, `showroom`, `scene`, `bake`, `verify`.
+- Pages and pictures: `dev`, `look`, `shots serve`, `shots gpu`, `perf`, `same`, `sheet`, `prop-shot`, `prop-pictures`, `showroom`, `scene`, `bake`, `verify`.
 - Models: `take-download`, `intake`, `regions`, `compose`, `plants`, `pieces`, `before-after`, `props-pass`, `bench`, and the paid `picture`.
 - Board and wiki: `board`, `card`, `wiki`, their folders from `board` and `wiki` in `studio.config.mjs`.
 - Materials and sounds: `pbr` (`build`, `set`, `tint`, `audit`) and `audio` (`search`, `music`, `voice`, `effects`, `add`, `edit`, `keep`, `process`, `loop`, `synth`, `check`), each sub-verb in `tools/README.md`; their code in `intake/pbr/` and `intake/audio/`, the paid services every tool calls in `intake/services.mjs`.
@@ -91,10 +91,11 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `verify --changed <ref>`: only the checks whose inputs changed since that commit.
 - `look --asset <ID>`: where an asset stands in the scenes and the notes about it that wait in the inbox, then copies shot close and in their setting.
 - `perf <view>... [--isolate] [--batch]`: per profile the bytes fetched and the time to a first picture, then the cost per step and per feature, in `<out>/shots/perf-<name>.json`; each feature's latest cost in `<out>/shots/costs.json`.
-- `prop-shot <ID>... | --in <node path>`: a contact sheet of assets from the props page, with their sizes and warnings; `--seed <n>` and `--grid` shoot a seeded asset's seed and its 3 by 3 seed grid, `--view own` the asset's own view.
+- `prop-shot <ID>... | --in <node path>`: a contact sheet of assets from the props page, with their sizes and warnings; `--seed <n>` and `--grid` shoot a seeded asset's seed and its 3 by 3 seed grid, `--view own` the asset's own view, `--specimens` a row for the asset and one for each of its catalogue variants.
 - `prop-pictures [<ID>... | --all]`: the props page's small pictures, into `<out>/pictures/`; the page's "Make missing pictures" button runs it.
 - `picture <name> "<prompt>"`: the backup when Tripo refuses a picture: one picture through OpenRouter into the content's `gpt/<folder>/`, with references (`--ref`), its shape and its cost logged in `gpt/log.json`; a refusal prints the model's own words.
-- `same a.png b.png`: compares two pictures; exit 1 when they differ.
+- `same a.png b.png`: compares two pictures; exit 1 when they differ; `--sheet <out.png>` writes them side by side with where they differ.
+- `sheet <out.png> <pictures.png...>`: one contact sheet of pictures already taken (`--cols`, `--labels`).
 - `bench <technique>/<model>... | --all | --table | --compare <model> | --why <technique>/<model>...`: a rig bench entry shot in five moves from three sides into the bench folder's `sheets/`, its measures into `results/`, and `RESULTS.md` rewritten. `--why` shoots nothing: it prints, for each move, which bones hold the stretched surface and what is under the floor.
 - `inbox`: every note the user sent from the browser, with its picture, where it was taken, what its marks point at, its address and the `look` command that shoots the same view; `inbox done <id>...` removes the ones dealt with (a note about an asset moves to `<inbox>/done/`, which keeps its history); `inbox about <ID>` every comment about one asset, waiting and dealt with.
 - `take-download <ID> --kind image|model`: takes a downloaded file out of Downloads for the intake.

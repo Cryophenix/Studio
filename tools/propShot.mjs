@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { PROJECT, inProject, studioUrl } from '../config.mjs';
 import { flag, need, numberAs, readCommand } from './cli.mjs';
 import { shoot } from './shoot.mjs';
-import { assetAt } from '../catalogue/files.mjs';
+import { assetAt, catalogueAt } from '../catalogue/files.mjs';
 import { assetNoteLines } from '../feedback/lines.mjs';
 import { whereLines } from './inPlace.mjs';
 import { assetsUnder } from '../scene/disk.mjs';
@@ -40,12 +40,18 @@ const PROP_SHOT = {
     flag('--walk <x,z,feet,heading,pitch>', 'one more view at eye height, standing as the walk mode does (?walk=: metres, degrees, heading 0 looks to -z), repeatable', { key: 'walks', many: true, as: (text) => need(text, (t) => t.split(',').length === 5 && t.split(',').every((n) => Number.isFinite(Number(n))), 'takes five numbers: x,z,feet,heading,pitch') }),
     flag('--seed <n>', 'the seed given to every seeded asset built by the prop source (?seed=)', { as: numberAs('takes a whole number from 1', (n) => Number.isInteger(n) && n >= 1) }),
     flag('--grid', 'the variations: for a seeded asset its seed and the eight after it, in a 3 by 3 grid (?grid=1)'),
+    flag('--specimens', 'each id given and, below it, a row for every catalogue variant of it (records whose variant.of is that id); with --grid each row also shows its own variations'),
     flag('--lods',"the model's levels of detail 0 to 3 alone, side by side for each view, from <out>/baked/ (studio bake)"),
   ],
   notes: 'writes one sheet to <out>/shots/<name>.png: one row per asset, its concept crop first, then the views',
   check: (options) => {
     if (options.in !== undefined) Object.assign(options, { args: [...new Set([...options.args, ...assetsUnder(options.in)])], name: options.name ?? options.in.replace(/\//g, '-') });
     if (!options.args.length) throw new Error(options.in ? 'the node holds no prop' : 'give an asset id, or --in <node path>');
+    if (options.specimens) {
+      if (options.variants) throw new Error('--specimens shows every variant: not with --variant');
+      const records = [...catalogueAt(DESIGN)];
+      options.args = options.args.flatMap((id) => [id, ...records.filter((asset) => asset.variant?.of === id).map((asset) => asset.id).sort()]);
+    }
     const assets = options.args.map((id, k) => ({ id, ...(options.variants?.[k] && { variant: options.variants[k] }) }));
     if (options.model && options.compare !== undefined) throw new Error('--model and --compare or --no-compare exclude each other');
     return { ...options, assets, compare: options.compare ?? null, lods: options.lods ?? false, model: options.model ?? false, profile: options.profile ?? null, views: options.views ?? (options.lods ? LEVEL_VIEWS : DEFAULT_VIEWS) };
