@@ -4,6 +4,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 NAME = re.compile(r'^(\d+)-[a-z0-9-]+\.md$')
 LAYOUT = 'layout.json'
@@ -72,8 +73,9 @@ def read_cards(cards_dir, layout):
 
 
 class Board:
-    def __init__(self, cards_dir, out, layout):
+    def __init__(self, cards_dir, out, layout, scene_page=None):
         self.layout = layout
+        self.scene_page = scene_page
         self.cards, self.problems = read_cards(cards_dir, layout)
         self.finished = layout.get('finished', ['done'])
         self.link_base = Path(os.path.relpath(cards_dir.resolve(), out.resolve().parent)).as_posix()
@@ -101,7 +103,11 @@ class Board:
     def line(self, number, card):
         open_needs = self.after(card)
         suffix = f" · after {', '.join('#' + n for n in open_needs)}" if open_needs else ''
-        return f"- **#{number}** [{card['title']}]({self.link_base}/{card['file']}) · {' / '.join(self.tags(card))}{suffix}"
+        place = f" · [{card['node']}]({self.place(card)})" if self.place(card) else ''
+        return f"- **#{number}** [{card['title']}]({self.link_base}/{card['file']}) · {' / '.join(self.tags(card))}{place}{suffix}"
+
+    def place(self, card):
+        return f"{self.scene_page}?node={quote(card['node'], safe='/')}" if self.scene_page and card.get('node') else ''
 
     def table(self, section):
         rows_field, columns_field = section['rows'], section['columns']
@@ -151,6 +157,7 @@ class Board:
             'needs': card.get('needs') or [], 'after': self.after(card),
             'file': f"{self.path_base}/{card['file']}", 'last': card['last'],
             'body': card['body'], 'images': card.get('images') or [],
+            'node': card.get('node', ''), 'place': self.place(card),
             'answered': card.get('answered') == 'yes',
             'finished': card.get('status') in self.finished,
         }
@@ -183,9 +190,10 @@ def main():
     parser.add_argument('--cards', required=True, type=Path)
     parser.add_argument('--out', required=True, type=Path)
     parser.add_argument('--later', type=Path)
+    parser.add_argument('--scene-page')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()
-    board = Board(args.cards, args.out, read_layout(args.cards))
+    board = Board(args.cards, args.out, read_layout(args.cards), args.scene_page)
     if args.json:
         print(json.dumps(board.json()))
         return 0

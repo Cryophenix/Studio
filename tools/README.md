@@ -4,7 +4,7 @@
 
 - `../bin/studio.mjs` holds one table of verbs, each naming its tool, a one-line help and how its arguments are built: a new verb is one entry there.
 - Tools run in the folder the command was typed in (`dev` in the Studio folder), with `STUDIO_PROJECT` set to the project root; Python is `python3`, `python` on Windows.
-- `board`, `card` and `wiki` fill `--cards`, `--out`, `--later`, `--wiki` and `--root` from `studio.config.mjs`; the rest of the line is passed on.
+- `board`, `card` and `wiki` fill `--cards`, `--out`, `--later`, `--scene-page` (the dev server's scene page), `--wiki` and `--root` from `studio.config.mjs`; the rest of the line is passed on.
 - `claude sync` adds `--project <project root>` unless the line names one or it runs inside the Studio.
 - `update.mjs` refuses uncommitted changes in `studio/` or in the project's Claude copies, and commits only `studio` and those copies.
 - `exportCode.mjs`: Studio paths are from the Studio root, `--to` from the project root; `studio-export.json` keeps per file its Studio commit and a hash of its text with LF line ends (and `copied`, the hash of the copy, when its virtual imports were rewritten), and under `virtual` each written module's `spec` and hash, so a Windows checkout reads the same; `import.meta.glob` is followed when its pattern is a literal string or array of strings (options ignored), and a computed pattern cannot be followed: it is named and its files must be given by hand.
@@ -48,6 +48,7 @@ Every picture and measure goes through the shot service (`service.mjs`); Chrome 
 - `--snapshot <file>` writes `{ page, query, size, view, state }` from the state hook, `query` the whole query of the view it was saved at; `--replay <file>` opens that one address (the page entry's base query is not added again) at that size, restores the state, then measures.
 - With `--gpu`, `nvidia-smi` is read meanwhile (watts, temperature, load, clock) and the shot service is stopped past 80 C or 120 W (`cardWatch.mjs`).
 - The Studio's own pages: `render/pace.js` gives `window.studioUncap`, `render/frame.js` gives `window.studioSpend` (the frame's steps: ms, draws, triangles).
+- A scene view's "first picture" is the time from the page's start to the first frame it reports drawn (`countDrawnFrame` of `shared/shot.js`, the frame that also raises `window.drawnFrames`).
 - `studio shots gpu [--gpu] [--dry-run]`: the machine, the Chrome command and environment, then the renderer and vendor strings the browser reports and whether it has a timer query.
 
 ## Checks
@@ -80,7 +81,7 @@ Python 3 with numpy, scipy and pillow (`pip install numpy scipy pillow`); `STUDI
 - `studio pbr build <name> [--joints courses|darker|flat] [--strength <k>] [--rough <r>] [--size <px>] [--tile <m>]`: `<name>_normal.png` and `<name>_orm.png` derived from `<name>.png`, and both named in `<name>.json`.
 - `studio pbr set <name> <downloaded folder> [--contrast <k>] [--saturation <k>] [--level x,y] [--relief <k>] [--flip] [--size <px>] [--tile <m>]`: a Poly Haven (`*_diff`, `*_nor_gl`, `*_arm`) or ambientCG (`*_Color`, `*_NormalGL`, `*_Roughness`, `*_AmbientOcclusion`) set made into the material, tinted to the mean colour of the `<name>.png` already there, the set kept in `source/<name>/`.
 - `studio pbr tint <name> (--colour <#rrggbb> | --like <picture>) [--from <picture>] [--contrast <k>] [--saturation <k>]`: the colour picture moved to another mean colour, its pattern kept.
-- `studio pbr audit [--most <px>] [--json]`: maps missing or not named, sizes, files no json names, painted light; exit 1 on a problem.
+- `studio pbr audit [--most <px>] [--json]`: maps missing or not named, sizes (a relief may differ from the other maps), files no json names, painted light; exit 1 on a problem.
 - A material is `<name>.png` (colour, sRGB), `<name>_normal.png` (OpenGL: green up), `<name>_orm.png` (red occlusion, green roughness, blue 0) and `<name>.json` (`tile` in metres, `normal`, `orm`, `metal: true` for metals, `source`: how the maps were made, enough to make them again).
 
 ## Sounds
@@ -124,7 +125,7 @@ ffmpeg on the PATH; `process`, `loop` and `synth` also need Python 3 with numpy 
 
 Python 3, standard library only. Run from the project root; every path is from there.
 
-- `python3 studio/tools/board.py --cards <board folder> --out <BOARD.md> [--later <LATER.md>] [--json]`: builds the board page from the cards and the `layout.json` of the cards folder (format in `claude/board.md`; a folder without one gets `claude/board.layout.json`), prints the next free number, the answered cards and every problem (exit 1); `--later` receives the cards of the layout's `later` block; `--json` prints the board for the VS Code panel instead of writing.
+- `python3 studio/tools/board.py --cards <board folder> --out <BOARD.md> [--later <LATER.md>] [--scene-page <address>] [--json]`: builds the board page from the cards and the `layout.json` of the cards folder (format in `claude/board.md`; a folder without one gets `claude/board.layout.json`), prints the next free number, the answered cards and every problem (exit 1); `--later` receives the cards of the layout's `later` block; a card's `node` shows as a link to `<scene page>?node=<node>`; `--json` prints the board for the VS Code panel instead of writing.
 - `python3 studio/tools/card.py --cards <board folder> new "<title>" --status <status> [--field key=value]... [--needs 3,4] [--body "<text>"] [--log "<text>"]` makes a card with the next free number and prints its path; `card.py --cards <board folder> log <number> "<text>"` adds a dated log line; `card.py --cards <board folder> status <number> <status> [--log "<text>"]` changes its status. Values are checked against `layout.json`.
 - `python3 studio/tools/wiki.py --wiki <wiki folder> [--root <project root>]`: writes the wiki's `open.md`, `to-make.md` and each folder's `## Pages` list, prints every problem (exit 1). Optional `<wiki folder>/wiki.json`: `command` (the command named in the gathered pages, default `node studio/bin/studio.mjs wiki`; pages name the wiki folder from the root, never an absolute path), `catalogue` (asset records folder, for wanted props), `icons` (svg folder for the `icons` key), `people` (wiki folder of people pages), `tiers` (key to label, in order), `panel` (read by the VS Code panel only, see `vscode/README.md`).
 

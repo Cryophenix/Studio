@@ -108,6 +108,7 @@ function fail(member, error) {
   member.cell.classList.remove('waiting');
   member.cell.classList.add('failed');
   member.cell.querySelector('i').textContent = member.failed;
+  member.cell.title = member.failed;
   dirty = true;
 }
 

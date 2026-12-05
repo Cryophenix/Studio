@@ -1,7 +1,7 @@
 import { chooseFeatures, features, featuresReady, fromAddress, isFeatureOn } from '../render/registry.js';
 import { frameTimer, measureFrame } from '../render/frame.js';
 import { drawn } from '../render/switches.js';
-import { PHASE, stillWorking } from '../shared/shot.js';
+import { FIRST_PICTURE, PHASE, stillWorking } from '../shared/shot.js';
 import { graphicsMemory } from '../render/gpumemory.js';
 import { pacedFrame } from '../render/pace.js';
 
@@ -14,7 +14,7 @@ const LARGEST_FILES = 12;
 const WALK_S = Number(asked.get('perfWalk')) || 0;
 const WALK_TURN_S = 3;
 const LOOKUPS = /\b(?:texture|texture2D|textureLod)\s*\(/g;
-const PHASES = ['modules', 'view', 'bakes', 'textures', 'meshes', 'terrain', 'reach survey', 'first picture', 'models', 'first model drawn', 'all models drawn', 'longest frame while loading', 'map', 'first frame', 'glass probe face'];
+const PHASES = ['modules', 'view', 'bakes', 'textures', 'meshes', 'terrain', 'reach survey', 'models', 'first model drawn', 'all models drawn', 'longest frame while loading', 'map', 'first frame', 'glass probe face'];
 const KINDS = [['bakes', /\.bin(\?|$)/], ['models', /\.glb(\?|$)/], ['images', /\.(png|jpe?g|webp|ktx2)(\?|$)/i], ['data', /\.json(\?|$)/], ['code', /./]];
 
 const ALL_RESOURCES = 100000;
@@ -231,7 +231,7 @@ function loadFacts() {
   const start = measures.length ? Math.min(...measures.map((m) => m.startTime)) : 0;
   spent.set('modules', start);
   const end = measures.length ? Math.max(...measures.map((m) => m.startTime + m.duration)) : 0;
-  const pictured = measures.find((m) => m.name === `${PHASE}first picture`);
+  const [pictured] = performance.getEntriesByName(FIRST_PICTURE, 'measure');
   const bytes = Object.fromEntries(KINDS.map(([kind]) => [kind, 0]));
   const files = Object.fromEntries(KINDS.map(([kind]) => [kind, 0]));
   const sized = [];

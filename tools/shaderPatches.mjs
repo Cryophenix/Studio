@@ -4,6 +4,7 @@ import { REVISION, ShaderLib, Vector3 } from 'three';
 import { PROJECT, STUDIO } from '../config.mjs';
 import { FEATURES, PROJECT_SOURCE } from '../render/features.js';
 import { importAsVite } from './asVite.mjs';
+import { readCommand } from './cli.mjs';
 import { layPatch, regionMaterial } from '../models/regionLook.js';
 import { FINISHES, REGION_WORDS } from '../models/regionWords.js';
 import { waterMaterial } from '../scene/water.js';
@@ -83,6 +84,7 @@ export async function shaderPatchStep() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  readCommand({ name: 'shader-patches', usage: "usage: studio shader-patches\n  runs every material and effect shader patch Node can build against three.js's own chunks; exit 1 when a chunk is gone" });
   const { ok, said, detail } = await shaderPatchStep();
   console.log(said);
   if (detail) console.log(detail);

@@ -238,7 +238,7 @@ def audit(job):
         name = note_path.stem
         note = json.loads(note_path.read_text(encoding='utf-8'))
         named.add(note_path.name)
-        maps = {'colour': f'{name}.png', 'normal': note.get('normal'), 'orm': note.get('orm')}
+        maps = {'colour': f'{name}.png', 'normal': note.get('normal'), 'orm': note.get('orm'), 'relief': note.get('relief')}
         row = {'name': name, 'tile': note.get('tile'), 'sizes': {}}
         for kind, file in maps.items():
             if not file:
@@ -256,8 +256,9 @@ def audit(job):
                 problems.append(f'{name}: {file} is {width}x{height}, not a power of two')
             if max(width, height) > most:
                 problems.append(f'{name}: {file} is {width}x{height}, over {most}')
-        if len({tuple(size) for size in row['sizes'].values()}) > 1:
-            problems.append(f"{name}: its maps differ in size ({', '.join(f'{k} {w}x{h}' for k, (w, h) in row['sizes'].items())})")
+        shading = {kind: size for kind, size in row['sizes'].items() if kind != 'relief'}
+        if len({tuple(size) for size in shading.values()}) > 1:
+            problems.append(f"{name}: its maps differ in size ({', '.join(f'{k} {w}x{h}' for k, (w, h) in shading.items())})")
         for kind, suffix in (('normal', '_normal.png'), ('orm', '_orm.png')):
             if not maps[kind] and (materials / f'{name}{suffix}').exists():
                 problems.append(f'{name}: {name}{suffix} is on disk but its json names no {kind}')

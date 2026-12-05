@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { PROJECT, studioUrl } from '../config.mjs';
+import { PROJECT, devPage } from '../config.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { fileName, readJson } from './files.mjs';
 import { writeAtomic } from './atomic.mjs';
@@ -11,7 +11,7 @@ const DESIGN = PROJECT.content;
 const SHOTS = PROJECT.shots;
 const VIEWS = ['front', 'back', 'side'];
 const SIZE = 448;
-const PROPS_PAGE = `http://127.0.0.1:5173/${studioUrl(PROJECT)}props/`;
+const PROPS_PAGE = devPage(PROJECT, 'props');
 
 const BEFORE_AFTER = {
   name: 'before-after',

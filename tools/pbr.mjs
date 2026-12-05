@@ -117,10 +117,10 @@ const SUBS = {
 };
 
 function printAudit({ materials }) {
-  console.log(`${'material'.padEnd(28)} ${'colour'.padEnd(10)} ${'normal'.padEnd(10)} ${'orm'.padEnd(10)} albedo out`);
+  console.log(`${'material'.padEnd(28)} ${'colour'.padEnd(10)} ${'normal'.padEnd(10)} ${'orm'.padEnd(10)} ${'relief'.padEnd(10)} albedo out`);
   for (const row of materials) {
     const size = (kind) => (row.sizes[kind] ? row.sizes[kind].join('x') : '-').padEnd(10);
-    console.log(`${row.name.padEnd(28)} ${size('colour')} ${size('normal')} ${size('orm')} ${row.albedo_out === undefined ? '' : `${Math.round(100 * row.albedo_out)} %`}`);
+    console.log(`${row.name.padEnd(28)} ${size('colour')} ${size('normal')} ${size('orm')} ${size('relief')} ${row.albedo_out === undefined ? '' : `${Math.round(100 * row.albedo_out)} %`}`);
   }
 }
 
