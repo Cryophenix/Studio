@@ -8,13 +8,15 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 
 `studio.config.mjs` at the project's root, read only by `config.mjs` (`projectPaths()` gives every absolute path; no other file builds a project path). Every key is optional; paths are from the project's root.
 
-- `content` (default `content`): the content folder, holding `catalogue/`, `assets/`, `regions/`, `scenes/`, `views/`, `materials/`, `composed/`, `plants/`, `kit/`, `graphs/` (motion graphs), `labs/` (look labs).
+- `content` (default `content`): the content folder, holding `catalogue/`, `assets/`, `regions/`, `scenes/`, `views/`, `materials/`, `composed/`, `plants/`, `kit/`, `graphs/` (motion graphs), `labs/` (look labs), and `lod.json`: `{ "overrides": [{ "ids"?, "families"?, "onScreen"?, "make"? }] }`, the project's level-of-detail rules per asset id or family glob, applied after `bake/lod.json`'s.
 - `out` (default `.studio`): every generated file: `baked/`, `shots/`, `pictures/` (the props page's small pictures). Never committed.
 - `board` (a folder, or `{ cards, out, later }`, default `board` and `BOARD.md`), `wiki`, `inbox`: the board, the wiki, the notes from the browser (written in the main checkout).
 - `pages`: the project's own pages, `name: { folder, group?, title?, note?, interface?, notes? }`, or `name: { link, group, title, note }` for a start page entry that opens an address (from the project's root). A page with a title is listed on the start page; `interface: true` keeps its interface on in a `look` sheet; `notes: false` keeps the note tool off its pages, for a page whose keyboard is taken.
 - `desks`: dev-server pieces, each a module whose default export makes a Vite plugin.
 - `terrain`: the module that draws a scene's `terrain` grid, imported by the scene page as `virtual:studio-terrain`.
 - `props`: the prop source, a module that builds props in code, imported by the pages as `virtual:studio-props` and by the tools in Node (its contract in `catalogue/README.md`).
+- `effects`, `features`, `profiles`: folders of the project's own effects (`<id>.js` and `<id>.json` in the effects contract of `lab/README.md`, data in `<id>/`), feature notes (`<id>.json`, like `render/features/`) and profiles (`<name>.json`, like `render/profiles/`), joined to the Studio's in the one registry for every page and tool; one with the id or name of a Studio one is refused unless its json says `"override": true`, and then drawn instead of the Studio's. `studio fx list` lists them all.
+- `makers`: a folder of the project's maker modules, run by `bake` beside `bake/made/` for the catalogue records of status `made` that name them (contract in `catalogue/README.md`).
 - `verify`: shell commands run at the project's root by `verify`.
 - `never`: page files no tool opens (`look` and the shot service refuse them).
 - `tripo`: `{ pbr, maxCredits, floor }` for the model intake.
@@ -32,7 +34,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `lab/`: the look labs: `studio lab new|list` makes and lists isolated lab folders in the content's `labs/` (a brief, the effects contract, an example effect), the page `/studio/lab/?lab=<name>` runs one effect of a lab on a small test scene with sliders, A/B and kept sets; the effects contract, written once, is in its README.
 - `render/`: every drawing feature, the drawing switches and the profiles (see its README).
 - `models/`: a catalogue model loaded once, dressed in its look, drawn at its level of detail wherever it is placed; `kit.js` a fighter assembled from the content's `kit/` parts on the Studio skeleton, with its body's clips and the states its motions file names; the caller hands it those files (`kitFiles`), so a game can export it and pass its own.
-- `bake/`: the models' levels of detail and compressed textures into `<out>/baked/`; `bake/made/` makes the lamps and banners in code.
+- `bake/`: the models' levels of detail and compressed textures into `<out>/baked/`; `bake/made/` makes the lamps and banners in code; `makers.mjs` finds a record's maker there or in the project's `makers` folder.
 - `export/`: one reader and writer of still GLBs, a reader of three.js objects, and the rules of a GLB Unreal imports cleanly (see its README).
 - `probe/`: geometric checks of a model run before any picture, one module each (see its README).
 - `catalogue/`: the one reader of `catalogue/<ID>.json`, the prop source's reader (`source.js` in a page, `source.mjs` in Node) and the list of every asset (fields, files and the prop source in its README).
@@ -52,7 +54,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `tools/wiki.py`: the wiki's gathered pages and checks (see `tools/README.md`).
 - `vscode/`: the board and wiki panels for VS Code (see `vscode/README.md`).
 - `tools/stats.mjs`: hours and tokens per project and kind of work, read from Claude Code transcripts (details in `tools/README.md`).
-- `sample/`: a small CC0 content set (one rigged character with clips and a motion graph of them, seven props, a prop source of two kinds built from boxes and cylinders, one seeded and one moving, their catalogue records, the yard scene, three levels deep with a `sees` link and a sub-file, and its cameras) laid out like a project's content folder: the Studio's own `studio.config.mjs` names it, so the Studio runs without a game (sources in `sample/README.md`).
+- `sample/`: a small CC0 content set (one rigged character with clips and a motion graph of them, eight props, a prop source of two kinds built from boxes and cylinders, one seeded and one moving, a maker of a signpost from boxes with a variant, one project effect and one profile, their catalogue records, the yard scene, three levels deep with a `sees` link, a sub-file and a place open to the outside, and its cameras) laid out like a project's content folder: the Studio's own `studio.config.mjs` names it, so the Studio runs without a game (sources in `sample/README.md`).
 - `motion/`: what the Studio measures on clips (formats and measures in `motion/README.md`): `studio marks <clips.glb>` each clip's blows, wind-up, feet planted, travel, loop, holds and twos into `<clip>.marks.json`; `studio clips list|distance|merge|teardown` an index of clips, which clip can follow which, clips merged onto one character, the timing figures of one clip; `studio motion audit <sequence.json>` a sequence of clips played through its blends, failing on a pop; `studio motion graph check|case` a graph of states (`studio-graph/1`) checked, and its cases as sequences; the page `motion/graph/` (`/studio/motion/graph/?graph=<name>&case=<case>`) draws and edits the graph, plays a path through it with its blends and retimes it on a timeline.
 - `GLOSSARY.md`: the agreed words.
 
@@ -65,6 +67,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - Board and wiki: `board`, `card`, `wiki`, their folders from `board` and `wiki` in `studio.config.mjs`.
 - Materials and sounds: `pbr` (`build`, `set`, `tint`, `audit`) and `audio` (`search`, `music`, `voice`, `effects`, `add`, `edit`, `keep`, `process`, `loop`, `synth`, `check`), each sub-verb in `tools/README.md`; their code in `intake/pbr/` and `intake/audio/`, the paid services every tool calls in `intake/services.mjs`.
 - Agents: `worktree-ready`, `merge-agent`, `claude sync [--check]`, `stats`, `lab new|list`.
+- Rendering: `fx list`: every feature, effect and profile, the Studio's and the project's, with its file, and the problems of their notes (exit 1 on one); `verify`'s config step fails on the same problems.
 - `update`: in a project, moves `studio/` to the newest pushed Studio main, installs, syncs the Claude copies if the project has them, verifies, and commits the new pointer; on a failure it puts everything back.
 - `export code <Studio paths>... --to <folder>`: copies Studio code and every file it imports into the game, which then owns it, with the declaration file beside a module (`pace.d.ts` beside `pace.js`) when there is one; `--check` reports drift.
 - Bake and export: `bake prop` (a generated model to a light game-ready GLB), `export ue` (GLBs or a project's builder module to GLBs Unreal imports cleanly), `probe floating` (parts touching nothing, in a model or a node's props), each in `tools/README.md`.
@@ -129,7 +132,10 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - Gold leaf reads warm painted colours as gilt; an asset written `"gilt": false` is wood, fur or cloth and keeps its paint.
 - People and animals (families `people`, `nature/animal`) keep their painted Tripo texture and have no region file.
 - If an intake comes in sideways, set `model.turn` in the catalogue and run the intake again.
-- Lamps and banners are made in code (`bake/made/`), never a catalogue model: their catalogue status is `made`, and the bake builds each one's default piece under the asset's id.
+- Lamps and banners are made in code (`bake/made/`), never a catalogue model: their catalogue status is `made` with the `maker` that builds them, and the bake builds each one's default piece under the asset's id and every piece the scenes place (`<ID>~<variant>`).
+- A maker and the prop source both build props in code: a maker runs at bake time in Node and writes a GLB with levels of detail, drawn like any model and merged into node GLBs a game loads; the prop source builds three.js objects at view time, never baked, seeded or moving. Take a maker for a fixed piece a game ships, the prop source for what varies by seed or moves.
+- A page reads the project's effects, feature notes, profiles and `lod.json` through the `virtual:studio-` modules, so a game's own dev server that imports Studio render code adds `projectModules()` of `config.mjs`.
+- `.gitattributes` keeps every text file LF on every platform; `board`, `card` and `wiki` write LF on Windows too.
 - A composed prop keeps the `front` of the model it replaces. Composed kinds: block, lathe, fluted, sweep, tube, cushion, plate, drape, drawer, hinge, knob, stud, model, globe, stave, rope, row, canopy, valance; any part takes `around`, `scale`, `prints`; materials may carry `finish` (`satin`, `damask`, `velvet`, `leaf`, `weave`).
 - The `fx/*.json` costs were measured in an earlier project, on its baked places; nothing here has re-measured them yet.
 - A hub scene's places carry `spots: [{ id, at: [x, y], faces }]`, where people stand: plan metres, `faces` in degrees, 0 north, 90 east.

@@ -4,7 +4,7 @@ One registry of everything the pages draw, the drawing switches that pick from i
 
 - `features/<id>.json`: the features drawn by default (sun, sky, fog, shadows, textures, relief, glass, panes, water, props, levels, compressed-textures, looks, crystals, smoothing, tone, grass).
 - `../scene/fx/<id>.json` and `.js`: the effects, off by default; adding one is dropping its two files there.
-- `features.js`: the one reader of the feature notes and profiles, for the browser, the bake and the tools.
+- `features.js`: the one reader of the feature notes and profiles, the Studio's and the project's (`effects`, `features`, `profiles` in `studio.config.mjs`, `lab/README.md`), for the browser, the bake and the tools; `NOTE_PROBLEMS` is what `verify` and `studio fx list` report.
 - `registry.js`: the features at work on a page; `adoptEffect` adds a lab's effect at run time as a feature on trial (the lab page, `lab/README.md`); `kit.js`: the helpers every effect shares.
 - `gpumemory.js`: counts the graphics memory the page holds (textures, buffers, render buffers, the window), naming the code that made each; `perf` prints it and the scene page's guard reads it.
 - `glass-probes` captures one cube face a frame, only after the scene's meshes have stayed the same for `quiet` seconds; a dome's glass uses its capture once all six faces are drawn.

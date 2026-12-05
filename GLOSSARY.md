@@ -10,6 +10,8 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Prop** | An asset placed in a scene: a node of kind `prop`, a leaf of the tree; the props page shows every asset alone. | `kind: "prop"` nodes |
 | **Family** | Where an asset sits in the tree of the props page, general to particular (`furniture/table`); the last word is the kind. | `family` |
 | **Status** | How an asset is drawn: `model` (a glb), `made` (built in code by the bake), `code` (built by the prop source), `stand-in` (a box), `wanted` (requested). | `status` |
+| **Maker** | A module that builds a `made` asset at bake time into a GLB. | `bake/made/`, `makers` in `studio.config.mjs` |
+| **Piece** | One build of a made asset, `<ID>~<variant>`, placed in a scene as its `asset`. | `defaultPiece`, `pieceLevels` |
 | **Prop source** | A project module that builds props in code from a kind and a seed. | `props` in `studio.config.mjs` |
 | **Proposal** | A candidate for an asset, shown beside the current one until accepted or dropped. | `<content>/proposals/<ID>.glb`, `proposals()` |
 | **Variant** | An asset drawn as another's model with parts swapped or recoloured. | `variant` |
@@ -42,9 +44,9 @@ The words the studio is described in. One word per thing: if the code or a docum
 | Term | Meaning | In the code today |
 |---|---|---|
 | **Feature** | Something the pages can draw, on by default or not. | `render/features/<id>.json` |
-| **Effect** | A feature off by default, in its own two files. | `scene/fx/<id>.js`, `.json` |
+| **Effect** | A feature off by default, in its own two files. | `scene/fx/<id>.js`, `.json`; a project's `effects` folder |
 | **Switch** | One choice about how a page draws, with a name, a default and words the address and the tools use. | `SWITCHES` in `render/switches.js` |
-| **Profile** | A named set of switches, picked with `profile=<name>` or `--profile <name>`; a switch given beside it wins over it. | `render/profiles/<name>.json` |
+| **Profile** | A named set of switches, picked with `profile=<name>` or `--profile <name>`; a switch given beside it wins over it. | `render/profiles/<name>.json`; a project's `profiles` folder |
 
 ## Motion
 

@@ -6,8 +6,14 @@ A lab is an isolated folder where one agent works on one look alone (frost, ligh
 - `studio lab list` lists the labs, their effects and their kept parameter sets.
 - The page `/studio/lab/?lab=<name>` (hash `fx=<id>`, `b=<id or set>`, `split`): the lab's small scene (`scene.js` here, or the lab's own `scene.glb`), drawn by the Studio's own view, light and effect chains; one effect of the lab on, with a slider per parameter of its json; A/B: the current values against a kept set, the json's values or another effect of the lab, shown side by side as two still pictures (`split`) or one after the other (B held down); Keep saves the values as a named set in `sets/<effect>.json`, Make default writes them into the effect's json as each parameter's `value`.
 - `scaffold.mjs`: the folder made by `lab new`, the list. `page.js`, `scene.js`: the page. `server.js`: its desk (`POST /api/lab/keep {lab, effect, name, values}`, `POST /api/lab/default {lab, effect, values}`).
-- A lab's effects are adopted by the page's feature registry at load (`adoptEffect` in `render/registry.js`), so they run through the same chains as `scene/fx/`; an id the Studio already has is refused.
-- Porting a lab's result is copying `effects/<id>.js`, `<id>.json` and `<id>/` into `scene/fx/` and taking `trial` off once chosen.
+- A lab's effects are adopted by the page's feature registry at load (`adoptEffect` in `render/registry.js`), so they run through the same chains as `scene/fx/`; an id the registry already has (the Studio's or the project's) is refused.
+- Porting a lab's result is copying `effects/<id>.js`, `<id>.json` and `<id>/` into `scene/fx/` (a Studio effect) or into the project's `effects` folder (`studio.config.mjs`), and taking `trial` off once chosen.
+
+## Project effects
+
+- A project's `effects` folder holds effects in this contract, its `features` folder feature notes and its `profiles` folder profiles; `render/features.js` joins them to the Studio's, so every page (scene, props, lab), the shot path, `look --fx`, `perf --profile` and `studio fx list` know them.
+- One with the id of a Studio effect or feature, or the name of a Studio profile, is refused (a problem in `fx list` and `verify`) unless its json says `"override": true`; then it is drawn in place of the Studio's. An `override` with nothing to replace is a problem too.
+- `verify` checks each project note: the id is the file name, family, group, label, params shaped as below, plugs, and the `.js` beside an effect; its imports resolve.
 - The agent brief for a lab is the `lab` skill (`claude/skills/lab/SKILL.md`).
 
 ## The effects contract
@@ -25,7 +31,7 @@ The one contract of every effect, in `scene/fx/` and in a lab's `effects/`.
 - `params`: `{ "<name>": { "value", "min", "max", "step", "unit", "label" } }`, or `{ "type": "colour", "value": "#rrggbb", "label" }`.
 - `input`: what it reads from the geometry or the scene, in words; `appliesTo`: which materials, in words; `applies` (optional): a regular expression of the material names it acts on.
 - `cost`: measured, alone, with the machine and the size of the picture; never guessed.
-- Optional: `needs` (feature ids it needs on), `plugs` (`{ "<step>": "<what>" }`, the frame steps it adds to beyond its family's own), `depth: true` (a frame effect that reads depth), `trial: true` (wired, not yet chosen: off, left out of `all` and groups unless named).
+- Optional: `override: true` (a project effect drawn in place of the Studio's of the same id), `needs` (feature ids it needs on), `plugs` (`{ "<step>": "<what>" }`, the frame steps it adds to beyond its family's own), `depth: true` (a frame effect that reads depth), `trial: true` (wired, not yet chosen: off, left out of `all` and groups unless named).
 
 ### surface
 
