@@ -32,7 +32,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `bake/`: the models' levels of detail and compressed textures into `<out>/baked/`; `bake/made/` makes the lamps and banners in code.
 - `export/`: one reader and writer of still GLBs, a reader of three.js objects, and the rules of a GLB Unreal imports cleanly (see its README).
 - `probe/`: geometric checks of a model run before any picture, one module each (see its README).
-- `catalogue/`: the one reader of `catalogue/<ID>.json` and the list of every asset.
+- `catalogue/`: the one reader of `catalogue/<ID>.json` and the list of every asset (fields and files in its README).
 - `composed/`: props built from parts (`composed/<ID>.json`).
 - `plants/`, `pieces/`, `crystals/`, `banners/`: plants grown in code, stone pieces made in code, crystals grown from a recipe and a seed, banners made from design files.
 - `shared/`: what every page and tool uses (cameras, the shot helpers, the side panel, seeded grids, `project.js` for addresses in the project).
