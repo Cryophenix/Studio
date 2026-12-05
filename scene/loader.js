@@ -96,10 +96,13 @@ function layerMesh(path, own, materials) {
   geometry.setIndex(new BufferAttribute(own.indices, 1));
   if (own.normals) geometry.setAttribute('normal', new BufferAttribute(own.normals, 3));
   else geometry.computeVertexNormals();
-  const key = `${own.layer}|${own.name}|${JSON.stringify(own.material)}`;
+  if (own.colours) geometry.setAttribute('color', new BufferAttribute(own.colours, 3));
+  for (const [name, { values, width }] of Object.entries(own.attributes)) geometry.setAttribute(name, new BufferAttribute(values, width));
+  const facts = Object.fromEntries(Object.keys(own.attributes).map((name) => [name, true]));
+  const key = `${own.layer}|${own.name}|${JSON.stringify(own.material)}|${Boolean(own.colours)}|${Object.keys(facts).sort()}`;
   if (!materials.has(key)) {
     const { colour, roughness, metalness } = own.material;
-    materials.set(key, describeSurface(new MeshStandardMaterial({ name: own.name, color: colour, roughness, metalness }), { layer: own.layer, place: path }));
+    materials.set(key, describeSurface(new MeshStandardMaterial({ name: own.name, color: colour, roughness, metalness, vertexColors: Boolean(own.colours) }), { layer: own.layer, place: path, ...facts }));
   }
   const mesh = new Mesh(geometry, materials.get(key));
   mesh.name = `${path}:${own.layer}`;

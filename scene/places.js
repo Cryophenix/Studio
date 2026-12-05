@@ -9,7 +9,7 @@ const isPlain = (value) => value && typeof value === 'object' && !Array.isArray(
 
 function meshOf(path, mesh, k) {
   const fault = (text) => new Error(`the places module: ${path}: mesh ${k} ${text}`);
-  if (!isPlain(mesh)) throw fault('is not { name, layer, material?, solid?, positions, indices, normals?, uvs? }');
+  if (!isPlain(mesh)) throw fault('is not { name, layer, material?, solid?, positions, indices, normals?, uvs?, colours?, attributes? }');
   if (!isText(mesh.name)) throw fault('has no name: the name of its material, which a slot may name');
   if (!isText(mesh.layer)) throw fault('has no layer: the word effects find it by (floor, walls)');
   if (mesh.solid !== undefined && typeof mesh.solid !== 'boolean') throw fault('has a solid that is not true or false');
@@ -19,9 +19,17 @@ function meshOf(path, mesh, k) {
   const points = positions.length / 3, indices = Uint32Array.from(mesh.indices ?? []);
   if (!indices.length || indices.length % 3 || indices.some((i) => i >= points)) throw fault('has indices that are not triangles of its points');
   const normals = mesh.normals ? Float32Array.from(mesh.normals) : null, uvs = mesh.uvs ? Float32Array.from(mesh.uvs) : null;
+  const colours = mesh.colours ? Float32Array.from(mesh.colours) : null;
   if (normals && normals.length !== positions.length) throw fault('has a normal count unlike its point count');
   if (uvs && uvs.length !== points * 2) throw fault('has a uv count unlike its point count');
-  return { name: mesh.name, layer: mesh.layer, solid: mesh.solid !== false, material: { ...MATERIAL, ...mesh.material }, positions, normals, indices, uvs };
+  if (colours && colours.length !== positions.length) throw fault('has a colour count unlike its point count');
+  if (mesh.attributes !== undefined && !isPlain(mesh.attributes)) throw fault('has attributes that are not { <name>: { values, width } }');
+  const attributes = Object.fromEntries(Object.entries(mesh.attributes ?? {}).map(([name, { values, width } = {}]) => {
+    const read = Float32Array.from(values ?? []);
+    if (!/^[a-z][A-Za-z0-9]*$/.test(name) || !Number.isInteger(width) || width < 1 || width > 4 || read.length !== points * width) throw fault(`has an attribute ${name} that is not { values, width } with width 1 to 4 numbers a point, named in camel case`);
+    return [name, { values: read, width }];
+  }));
+  return { name: mesh.name, layer: mesh.layer, solid: mesh.solid !== false, material: { ...MATERIAL, ...mesh.material }, positions, normals, indices, uvs, colours, attributes };
 }
 
 const askedWith = (entry, read) => [entry.written, { path: entry.path, level: levelOf(entry) ?? 0, read }];

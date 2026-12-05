@@ -52,10 +52,16 @@ const factorOf = (hex) => [1, 3, 5].map((at) => linear(parseInt(hex.slice(at, at
 
 export function modelOfMeshes(name, meshes) {
   const materials = meshes.map(({ name: own, material: { colour = '#ffffff', roughness = 0.8, metalness = 0 } }) => ({ name: own, pbrMetallicRoughness: { baseColorFactor: [...factorOf(colour), 1], roughnessFactor: roughness, metallicFactor: metalness } }));
-  const parts = meshes.map(({ positions, normals, uvs, indices, source }, k) => ({
+  const parts = meshes.map(({ positions, normals, uvs, colours, attributes = {}, indices, source }, k) => ({
     source: source ?? name,
     material: k,
-    attributes: { POSITION: { values: positions, width: 3 }, ...(normals && { NORMAL: { values: normals, width: 3 } }), ...(uvs && { TEXCOORD_0: { values: uvs, width: 2 } }) },
+    attributes: {
+      POSITION: { values: positions, width: 3 },
+      ...(normals && { NORMAL: { values: normals, width: 3 } }),
+      ...(uvs && { TEXCOORD_0: { values: uvs, width: 2 } }),
+      ...(colours && { COLOR_0: { values: colours, width: 3 } }),
+      ...Object.fromEntries(Object.entries(attributes).map(([own, values]) => [`_${own}`, values])),
+    },
     indices,
   }));
   return { name, materials, parts, extras: {} };

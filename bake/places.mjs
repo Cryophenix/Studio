@@ -11,7 +11,7 @@ import { bakeGeometry, effectsForPlace, modelOfMeshes, seedOf, stampOf } from '.
 export const PLACES_LISTING = 'places.json';
 export const placeEffectFile = (effect, path) => `place.${effect}.${path.replaceAll('/', '_')}.glb`;
 const isPlaceEffectFile = (name) => /^place\.[^/]+\.glb$/.test(name);
-const printOf = (meshes, data) => createHash('sha1').update(JSON.stringify([meshes.map(({ name, layer, solid, material, positions, normals, indices }) => [name, layer, solid, material, [...positions], normals && [...normals], [...indices]]), data])).digest('hex');
+const printOf = (meshes, data) => createHash('sha1').update(JSON.stringify([meshes, data], (key, value) => (ArrayBuffer.isView(value) ? Array.from(value) : value))).digest('hex');
 
 export async function bakePlaceEffects(log = console.log, { force = false } = {}) {
   const listing = join(PROJECT.baked, PLACES_LISTING), failures = [], grown = [];
