@@ -4,7 +4,7 @@ const API = '/api/model-lab';
 
 export async function reportFor(path, dropped = null) {
   if (dropped) {
-    const response = await fetch(`${API}/drop?name=${encodeURIComponent(dropped.name)}`, { method: 'POST', body: dropped });
+    const response = await fetch(`${API}/drop?name=${encodeURIComponent(dropped.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(await dropped.arrayBuffer()) });
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? 'the rig check of a dropped file needs studio dev');
     return response.json();
   }

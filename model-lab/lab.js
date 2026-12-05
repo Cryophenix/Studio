@@ -5,6 +5,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 import MODELS from 'virtual:studio-urls/{content}/**/*.glb';
+import CATALOGUE from 'virtual:studio-files/{content}/catalogue/*.json';
+import { PLACES } from '../shared/project.js';
+import { countDrawnFrame } from '../shared/shot.js';
 import { reportFor } from './ask.js';
 import { retractablePanel } from '../shared/panel.js';
 import { fadeWeight, inPlace, player } from '../shared/player.js';
@@ -478,9 +481,25 @@ renderer.setAnimationLoop((now) => {
   drawStrip();
   renderer.render(scene, camera);
   labels.render(scene, camera);
-  if (state.ready) window.drawnFrames = (window.drawnFrames ?? 0) + 1;
+  if (state.ready) countDrawnFrame();
 });
 
+function firstCharacter() {
+  const people = Object.entries(CATALOGUE).filter(([, asset]) => asset.status === 'model' && /^(people|nature\/animal)(\/|$)/.test(asset.family ?? '')).map(([path]) => `${PLACES.content}/assets/${path.split('/').pop().replace(/\.json$/, '.glb')}`);
+  return people.find((path) => MODELS[path]) ?? Object.keys(MODELS)[0] ?? '';
+}
+
+addEventListener('hashchange', () => {
+  const asked = new URLSearchParams(location.hash.slice(1));
+  state.playing = !asked.has('paused');
+  if (asked.has('at')) state.time = Math.min(Number(asked.get('at')), totalLength());
+  pose();
+});
+
+if (!MODELS[state.file]) state.file = firstCharacter();
 listModels();
-if (state.file && MODELS[state.file]) open(state.file);
-else say($('check'), 'Pick a model, or drop a .glb on the page.');
+if (state.file) open(state.file);
+else {
+  say($('check'), 'No glb in the content folder: drop one on the page.');
+  state.ready = true;
+}

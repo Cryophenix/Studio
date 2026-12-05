@@ -18,7 +18,7 @@ export const DEFAULT_HOOKS = { bench: 'window.studioBench', state: 'window.studi
 
 const addressOf = (base, request, view) => {
   const query = joinQuery(request.query, view.query);
-  return `${base}${request.path.replace(/^\/+/, '')}${query ? `?${query}` : ''}`;
+  return `${base}${request.path.replace(/^\/+/, '')}${query ? `?${query}` : ''}${request.fragment ? `#${request.fragment}` : ''}`;
 };
 
 const hookOf = (request, name) => request.hooks?.[name] ?? DEFAULT_HOOKS[name];

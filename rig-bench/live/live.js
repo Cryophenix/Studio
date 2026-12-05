@@ -2,12 +2,16 @@ import { PerspectiveCamera, WebGLRenderer } from 'three';
 import { countDrawnFrame, drawnAfter } from '../../shared/shot.js';
 import MODEL_FILES from 'virtual:studio-files/{bench}/models.json';
 import RESULTS from 'virtual:studio-files/{bench}/results/*.json';
-import { entries, motionsFor, ownClip, targetFor } from '../load.js';
+import { NO_BENCH, entries, motionsFor, ownClip, targetFor } from '../load.js';
 import { FOV, MARGIN, SIDES, dress, frameOn, stage } from '../stage.js';
 import { MOVES, stand } from '../stand.js';
 
 const MODELS = Object.values(MODEL_FILES)[0] ?? [];
-if (!MODELS.length) throw new Error('no bench models: the project config names no bench { folder } holding a models.json');
+if (!MODELS.length) {
+  document.body.append(Object.assign(document.createElement('p'), { className: 'empty', textContent: `${NO_BENCH}, with its models.json` }));
+  window.drawnFrames = 1;
+  throw new Error(NO_BENCH);
+}
 const results = Object.fromEntries(Object.values(RESULTS).map((result) => [result.entry, result.summary]));
 
 const SPEEDS = { '1': 1, '1/2': 0.5, '1/4': 0.25, '1/8': 0.125 };
