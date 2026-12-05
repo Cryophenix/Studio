@@ -9,7 +9,7 @@ import { PROJECT, isNever } from '../config.mjs';
 import { atRef, planLines as refLines, refPlan } from './atRef.mjs';
 import { askService, serviceStatus } from './browser.mjs';
 import { chromePlan, planLines } from './chrome.mjs';
-import { CLOCK_FLAG, SEED_FLAG, clockOf, clockWords } from './clock.mjs';
+import { CLOCK_FLAG, MOMENT_FLAG, SEED_FLAG, clockOf, clockWords } from './clock.mjs';
 import { fileName } from './files.mjs';
 import { lookPages, wantsPageJob } from './pageShots.mjs';
 import { flag, listOf, millisecondsOf, need, numberAs, oneOf, readCommand } from './cli.mjs';
@@ -110,6 +110,7 @@ const LOOK = {
     flag('--at <git ref>', 'shoots the same views again from another commit (a temporary worktree of the project, removed after), then says how many pixels differ'),
     flag('--beside <other>', 'one picture, <name>-beside.png: the sheet as asked on the left, on the right the same sheet under profile:<name>, from at:<git ref>, of another view (asset:<ID>, a camera path, page:...) with the same flags, or a picture file:<path>[#x,y,w,h] (PNG, JPEG or WebP, cropped, fitted to the sheet\'s height)'),
     CLOCK_FLAG,
+    MOMENT_FLAG,
     SEED_FLAG,
     flag('--gpu', 'draws on the graphics card instead of in software (default shots.gpu in studio.config.mjs); studio shots gpu says what card the browser reports'),
     flag('--headed', 'opens a visible window instead of a hidden one'),

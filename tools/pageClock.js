@@ -6,7 +6,7 @@
   const RealDate = Date;
   const noon = new RealDate(2026, 5, 21, 12).getTime();
   const seen = new WeakMap();
-  let now = START, phase = 'loading', pending = 0, finished = null, lastFrame = null, looping = false, shots = 0;
+  let now = START, mark = settings.markMs, phase = 'loading', pending = 0, finished = null, lastFrame = null, looping = false, shots = 0;
   let calls = 0, extra = 0, resetting = false;
 
   const resetCalls = () => {
@@ -23,7 +23,7 @@
     if (calls > settings.callsPerTask) extra += settings.leakMs;
     return now + extra;
   };
-  const dateNow = () => Math.floor(noon + read() - settings.markMs);
+  const dateNow = () => Math.floor(noon + read() - mark);
 
   function startOf(thing) {
     if (!seen.has(thing)) seen.set(thing, shots ? now : START);
@@ -121,9 +121,10 @@
       phase = 'loading';
       keepTicking();
     },
-    shoot(frames) {
+    shoot(frames, pictureMs) {
       shots += 1;
-      now = settings.markMs;
+      mark = pictureMs;
+      now = pictureMs - Math.max(1, frames) * settings.stepMs;
       holdAnimations();
       return step(frames);
     },
