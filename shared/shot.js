@@ -1,4 +1,5 @@
 export const PHASE = 'phase:';
+export const FIRST_PICTURE = 'studio:first picture';
 const DRAWING = 'studio:drawing';
 
 const awaited = new Set();
@@ -29,7 +30,10 @@ export function jumpedForShot() {
 export function countDrawnFrame() {
   if (awaited.size) return false;
   ready = true;
-  if (!window.drawnFrames && performance.getEntriesByName(DRAWING).length) performance.measure(`${PHASE}first frame`, DRAWING);
+  if (!window.drawnFrames) {
+    performance.measure(FIRST_PICTURE, { start: 0, end: performance.now() });
+    if (performance.getEntriesByName(DRAWING).length) performance.measure(`${PHASE}first frame`, DRAWING);
+  }
   window.drawnFrames = (window.drawnFrames ?? 0) + 1;
   return true;
 }

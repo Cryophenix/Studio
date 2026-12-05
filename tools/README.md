@@ -48,6 +48,7 @@ Every picture and measure goes through the shot service (`service.mjs`); Chrome 
 - `--snapshot <file>` writes `{ page, query, size, view, state }` from the state hook, `query` the whole query of the view it was saved at; `--replay <file>` opens that one address (the page entry's base query is not added again) at that size, restores the state, then measures.
 - With `--gpu`, `nvidia-smi` is read meanwhile (watts, temperature, load, clock) and the shot service is stopped past 80 C or 120 W (`cardWatch.mjs`).
 - The Studio's own pages: `render/pace.js` gives `window.studioUncap`, `render/frame.js` gives `window.studioSpend` (the frame's steps: ms, draws, triangles).
+- A scene view's "first picture" is the time from the page's start to the first frame it reports drawn (`countDrawnFrame` of `shared/shot.js`, the frame that also raises `window.drawnFrames`).
 - `studio shots gpu [--gpu] [--dry-run]`: the machine, the Chrome command and environment, then the renderer and vendor strings the browser reports and whether it has a timer query.
 
 ## Checks
