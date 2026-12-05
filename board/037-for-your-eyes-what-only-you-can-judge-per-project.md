@@ -44,3 +44,4 @@ Unreal
 ## Log
 - 2026-12-05: water: the Studio kept lab A (pool floor seen under the surface, light patterns, shore, ripple rings, cheaper). Lab B, not ported, had sharper waves, a computed sky reflection and a sun sparkle, at about twice the cost. Say if B's look should be brought over.
 - 2026-12-05: Chrome on Windows: the code and config are there, but it never ran from the tools on this machine (Windows Chrome started from WSL fails here); the Windows projects were shot with the Linux Chrome on their mounted files.
+- 2026-12-05: Challenge, after the merge: in the air lab's death clip a floating weapon part now ends above the player's head (it follows her back, where it used to stay in the air where she stood). A real difference, not fixed: say if it matters in play.
