@@ -86,7 +86,7 @@ async function checkoutOf(root) {
   const main = realpathSync(MAIN);
   const inside = relative(main, real);
   const outside = inside.startsWith('..') || isAbsolute(inside) || resolve(main, inside) !== real;
-  if (outside && !worktreesOf(main).some((tree) => tree.path === real)) throw new Error(`${root} is not the main checkout, a folder inside it, nor one of its worktrees (git worktree list in ${main})`);
+  if (outside && !worktreesOf(main).some((tree) => tree.path === real) && !worktreesOf(real).length) throw new Error(`${root} is not in a git checkout: the shot service serves the main checkout, folders inside it, its worktrees, and any other project's checkout or worktree`);
   const paths = await pathsOf(real);
   const ownStudio = studioOf(real);
   return { root: real, within: outside ? real : inside.split(sep).join('/'), outside, paths, studio: ownStudio.submodule ? `${ownStudio.path}/` : '' };
@@ -267,6 +267,13 @@ async function startService() {
     const openFresh = async () => {
       const session = { ...(await openPage(browser, new URL(base).origin, request.size, { tolerant: Boolean(request.tolerant), outside: true })), busy: true, doing: 'starting', movedAt: Date.now() };
       session.page.on('requestfinished', () => { session.movedAt = Date.now(); });
+      await session.page.addInitScript(() => {
+        const tick = () => {
+          window.studioTicks = (window.studioTicks ?? 0) + 1;
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
       ticket.session = session;
       return session;
     };
@@ -358,7 +365,7 @@ async function startService() {
     ticket.limitS = Math.max(1, Math.floor(Math.min(ticket.ceilingS, left)));
     const bound = ticket.limitS < ticket.ceilingS ? `the ${ticket.limitS} s its client had left` : `the ${ticket.ceilingS} s ceiling for a job from ${ticket.within ? 'a worktree' : 'the main checkout'}`;
     const ceiling = setTimeout(() => cancel(ticket, `stopped at ${bound}, while ${ticket.session?.doing ?? 'opening a page'}: split the sheet or use a specimen`), ticket.limitS * 1000);
-    const watch = setInterval(() => watchStall(ticket, request.kind === 'page' ? 'shotProgress' : request.ready), WATCH_EVERY_MS);
+    const watch = setInterval(() => watchStall(ticket, request.kind === 'page' ? 'studioTicks' : request.ready), WATCH_EVERY_MS);
     const bounded = { ...request, timeoutMs: Math.min(request.timeoutMs ?? PAGE_TIMEOUT_MS, ticket.limitS * 1000) };
     const tries = async () => {
       const first = await attempt(bounded, checkout, ticket);

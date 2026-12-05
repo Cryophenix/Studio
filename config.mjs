@@ -95,7 +95,10 @@ export async function projectPaths(root = projectRoot()) {
 export const PROJECT = await projectPaths();
 
 export const studioCommand = (verb) => `node ${posixPath(relative(process.cwd(), join(STUDIO, 'bin', 'studio.mjs')))} ${verb}`;
-export const studioUrl = (paths) => (paths.root === STUDIO ? '' : `${fromRoot(paths.root, STUDIO)}/`);
+export const studioUrl = (paths) => {
+  if (paths.root === STUDIO) return '';
+  return withinFolder(paths.root, STUDIO) ? `${fromRoot(paths.root, STUDIO)}/` : `${FS.slice(1)}${posixPath(STUDIO)}/`;
+};
 export const inProject = (paths, file) => fromRoot(paths.root, file);
 export const pageFile = (path) => (path.endsWith('/') || path === '' ? join(path, 'index.html') : path);
 export const isNever = (paths, path) => paths.never.includes(resolve(paths.root, pageFile(path)));

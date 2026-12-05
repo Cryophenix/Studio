@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { PROJECT } from '../config.mjs';
 import { writeJsonAtomic } from './atomic.mjs';
@@ -216,6 +216,7 @@ export async function perfPages(options, log = console.log) {
     }
   }
   const file = join(PROJECT.shots, `perf-${name}.json`);
+  mkdirSync(PROJECT.shots, { recursive: true });
   writeJsonAtomic(file, result);
   if (options.json) log(JSON.stringify(result, null, 2));
   else log(relative(process.cwd(), file).split('\\').join('/'));
