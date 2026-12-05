@@ -45,3 +45,6 @@ Unreal
 - 2026-12-05: water: the Studio kept lab A (pool floor seen under the surface, light patterns, shore, ripple rings, cheaper). Lab B, not ported, had sharper waves, a computed sky reflection and a sun sparkle, at about twice the cost. Say if B's look should be brought over.
 - 2026-12-05: Chrome on Windows: the code and config are there, but it never ran from the tools on this machine (Windows Chrome started from WSL fails here); the Windows projects were shot with the Linux Chrome on their mounted files.
 - 2026-12-05: Challenge, after the merge: in the air lab's death clip a floating weapon part now ends above the player's head (it follows her back, where it used to stay in the air where she stood). A real difference, not fixed: say if it matters in play.
+- 2026-12-05: Unreal's hall, still different from the old page: pale glass ribs where they were gold, no rib shadows or sun patches, no carved band at the top of the walls, a flat carpet, cooler stone.
+- 2026-12-05: Unreal's warm verify took 52 to 70 s on a loaded machine against 18 s earlier; one ground probe alone takes 34 s. To measure again on a quiet machine.
+- 2026-12-05: the first project does not import the Studio's shared rules: two lines differ from its own rules (which board rules to follow; when a comment is allowed). Its own file stands.
