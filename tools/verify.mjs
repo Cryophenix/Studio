@@ -100,8 +100,8 @@ async function scenes() {
 }
 
 async function loader() {
-  const { problems, places, importMs, firstMs, othersMs } = await loadEveryPlace();
-  const cost = `code ${Math.round(importMs)} ms, first place ${Math.round(firstMs)} ms, then ${othersMs.toFixed(1)} ms a place`;
+  const { problems, places, importMs, loadMs } = await loadEveryPlace();
+  const cost = `code ${Math.round(importMs)} ms, places ${Math.round(loadMs)} ms`;
   return { ok: !problems.length, said: problems.length ? `${problems.length} problems in the page's node loader` : `${places} places loaded through the page's node loader, ${cost}`, detail: problems.map((line) => `    ${line}`).join('\n') };
 }
 

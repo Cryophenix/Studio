@@ -1,4 +1,4 @@
-import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PROJECT, inProject } from '../config.mjs';
@@ -32,14 +32,26 @@ export function readProjectFile(file, range) {
   }
 }
 
-const kept = { geometry: new Map(), data: new Map() };
+const kept = { geometry: new Map(), data: new Map(), box: new Map() };
+const filesRead = new Map();
 const keptOnce = (store, entry, read) => {
   if (!store.has(entry.path)) store.set(entry.path, read());
   return store.get(entry.path);
 };
+const readerFor = (entry) => (file, range) => {
+  if (!filesRead.has(entry.path)) filesRead.set(entry.path, new Set());
+  filesRead.get(entry.path).add(file);
+  return readProjectFile(file, range);
+};
 
-export const geometryOnDisk = (entry) => keptOnce(kept.geometry, entry, () => placeGeometryOf(PLACES, entry, readProjectFile));
-export const dataOnDisk = (entry) => keptOnce(kept.data, entry, () => placeDataOf(PLACES, entry, readProjectFile));
+export const fileStamp = (file) => {
+  const stat = statSync(file, { throwIfNoEntry: false });
+  return stat ? `${stat.size}:${stat.mtimeMs}` : 'none';
+};
+export const geometryOnDisk = (entry) => keptOnce(kept.geometry, entry, () => placeGeometryOf(PLACES, entry, readerFor(entry)));
+export const dataOnDisk = (entry) => keptOnce(kept.data, entry, () => placeDataOf(PLACES, entry, readerFor(entry)));
+export const boxOnDisk = (entry) => keptOnce(kept.box, entry, () => placeBoxOf(PLACES, entry, readerFor(entry)));
+export const filesReadFor = (entry) => Object.fromEntries([...(filesRead.get(entry.path) ?? [])].sort().map((file) => [file, fileStamp(resolve(PROJECT.root, file))]));
 
 const reachOf = (module) => module.reach ?? 0;
 const allowed = (place) => padded(place.written.box, (place.written.open ?? 0) + reachOf(PLACES));
@@ -52,7 +64,7 @@ export async function checkPlaceGeometry() {
     for (const place of placesOf(entries)) {
       try {
         if (PLACES.placeBox) {
-          const box = await placeBoxOf(PLACES, place, readProjectFile);
+          const box = await boxOnDisk(place);
           if (box && place.written.box && !holds(allowed(place), box)) warnings.push(`${place.path}: its own geometry runs outside its box`);
           await dataOnDisk(place);
           continue;

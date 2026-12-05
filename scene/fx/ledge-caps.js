@@ -11,16 +11,27 @@ const unit = (v) => {
   return v.map((x) => x / length);
 };
 
+const SPAN = 67108864;
+const edgeOf = (a, b) => (a < b ? a * SPAN + b : b * SPAN + a);
+
 function upwardFaces(positions, indices, up, least) {
   const point = (i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]];
+  const welded = new Map(), idOf = new Int32Array(positions.length / 3).fill(-1);
+  const keyOf = (i) => {
+    if (idOf[i] < 0) {
+      const at = `${mm(positions[i * 3])},${mm(positions[i * 3 + 1])},${mm(positions[i * 3 + 2])}`;
+      if (!welded.has(at)) welded.set(at, welded.size);
+      idOf[i] = welded.get(at);
+    }
+    return idOf[i];
+  };
   const faces = [];
   for (let t = 0; t < indices.length; t += 3) {
-    const corners = [point(indices[t]), point(indices[t + 1]), point(indices[t + 2])];
-    const n = cross(sub(corners[1], corners[0]), sub(corners[2], corners[0])), twice = Math.hypot(...n);
+    const a = point(indices[t]), n = cross(sub(point(indices[t + 1]), a), sub(point(indices[t + 2]), a)), twice = Math.hypot(...n);
     if (!twice || dot(n, up) / twice < least) continue;
-    faces.push({ corners, keys: corners.map((p) => p.map(mm).join(',')), normal: n.map((x) => x / twice), area: twice / 2 });
+    faces.push({ t, keys: [keyOf(indices[t]), keyOf(indices[t + 1]), keyOf(indices[t + 2])], normal: n.map((x) => x / twice), area: twice / 2 });
   }
-  return faces;
+  return { faces, cornersOf: (face) => [0, 1, 2].map((k) => point(indices[face.t + k])) };
 }
 
 function ledgesOf(faces, bend) {
@@ -29,7 +40,7 @@ function ledgesOf(faces, bend) {
   const byEdge = new Map();
   faces.forEach((face, k) => {
     for (let e = 0; e < 3; e++) {
-      const edge = [face.keys[e], face.keys[(e + 1) % 3]].sort().join('|');
+      const edge = edgeOf(face.keys[e], face.keys[(e + 1) % 3]);
       if (!byEdge.has(edge)) byEdge.set(edge, []);
       byEdge.get(edge).push(k);
     }
@@ -50,21 +61,22 @@ function flatEnough(faces, curve) {
   return faces.every((face) => dot(face.normal, mean) >= curve);
 }
 
-function addLedge(out, faces, up, thickness, inset) {
+function addLedge(out, faces, cornersOf, up, thickness, inset) {
   const uses = new Map();
   for (const face of faces) for (let e = 0; e < 3; e++) {
-    const edge = [face.keys[e], face.keys[(e + 1) % 3]].sort().join('|');
+    const edge = edgeOf(face.keys[e], face.keys[(e + 1) % 3]);
     uses.set(edge, (uses.get(edge) ?? 0) + 1);
   }
   const inward = new Map(), points = new Map();
   const borders = [];
   for (const face of faces) for (let e = 0; e < 3; e++) {
     const [a, b, c] = [e, (e + 1) % 3, (e + 2) % 3];
-    if (uses.get([face.keys[a], face.keys[b]].sort().join('|')) !== 1) continue;
-    let towards = unit(cross(up, sub(face.corners[b], face.corners[a])));
-    if (dot(towards, sub(face.corners[c], face.corners[a])) < 0) towards = towards.map((x) => -x);
+    if (uses.get(edgeOf(face.keys[a], face.keys[b])) !== 1) continue;
+    const corners = cornersOf(face);
+    let towards = unit(cross(up, sub(corners[b], corners[a])));
+    if (dot(towards, sub(corners[c], corners[a])) < 0) towards = towards.map((x) => -x);
     for (const k of [a, b]) {
-      points.set(face.keys[k], face.corners[k]);
+      points.set(face.keys[k], corners[k]);
       inward.set(face.keys[k], (inward.get(face.keys[k]) ?? [0, 0, 0]).map((v, i) => v + towards[i]));
     }
     borders.push([face.keys[a], face.keys[b]]);
@@ -83,7 +95,7 @@ function addLedge(out, faces, up, thickness, inset) {
     }
     for (let k = 1; k + 1 < corners.length; k++) out.indices.push(base, base + k, base + k + 1);
   };
-  for (const { corners, keys } of faces) face(corners.map((p, k) => high(keys[k], p)));
+  for (const one of faces) face(cornersOf(one).map((p, k) => high(one.keys[k], p)));
   for (const [a, b] of borders) face([low(a, points.get(a)), low(b, points.get(b)), high(b, points.get(b)), high(a, points.get(a))]);
 }
 
@@ -92,12 +104,13 @@ export default {
     const least = Math.cos(params.steepest * DEG), bend = Math.cos(params.bend * DEG), curve = Math.cos(params.curve * DEG);
     const out = { positions: [], normals: [], indices: [] };
     for (const { positions, indices } of meshes) {
-      for (const faces of ledgesOf(upwardFaces(positions, indices, up, least), bend)) {
+      const { faces: upward, cornersOf } = upwardFaces(positions, indices, up, least);
+      for (const faces of ledgesOf(upward, bend)) {
         if (faces.reduce((sum, face) => sum + face.area, 0) < params.smallest || !flatEnough(faces, curve)) continue;
-        const p = faces[0].corners[0];
+        const [p] = cornersOf(faces[0]);
         if (hash2(mm(p[0]) + mm(p[1]) * 7, mm(p[2]), seed) > params.coverage) continue;
         const thickness = params.thickness * (1 - params.variation / 2 + params.variation * hash2(mm(p[2]), mm(p[0]), seed + 1));
-        addLedge(out, faces, up, thickness, params.inset);
+        addLedge(out, faces, cornersOf, up, thickness, params.inset);
       }
     }
     if (!out.indices.length) return [];
