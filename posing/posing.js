@@ -208,7 +208,7 @@ function fit() {
   renderer.setSize(w, h, false);
   camera.aspect = aspect;
   camera.updateProjectionMatrix();
-  frameOn(camera, bench.height, SIDES[view3d.side ?? 'three'] ?? Number(view3d.side), view3d.room ?? MARGIN);
+  frameOn(camera, bench.height, SIDES[view3d.side ?? 'three'] ?? Number(view3d.side), view3d.room ?? MARGIN, { place: false });
   if (view3d.centre) {
     const [x, z, y = 0] = view3d.centre;
     camera.position.add(new Vector3(x, y, z));

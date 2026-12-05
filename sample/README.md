@@ -18,8 +18,11 @@ Every file is by Quaternius under CC0 1.0 (public domain dedication, https://cre
 - `graphs/adventurer.json`: a motion graph of the character's clips with three cases, written for this repo, CC0.
 - `props.js`: the sample prop source, written for this repo, CC0: a seeded crate stack (with a proposal) and a weather vane whose vane turns.
 - `makers/signposts.js`: the sample maker, written for this repo, CC0: a signpost from boxes, `~one` board (its default piece) or `~two`; both stand in the yard's court, one scaled per axis.
+- `composed/BENCH_PLANK.json`: a plank bench built from three blocks by `studio compose`, written for this repo, CC0; it stands in the court, so `bake yard/court` proves a composed prop reaches the node GLB.
 - `places.js`: the sample places module, written for this repo, CC0: the court's pavilion from boxes: two `floor` slabs (`court-floor`, look `floor`, a `slabSeed` per slab), `walls` (`court-wall`, a part of the `wall-stone` slot) with a doorway, a `glass` panel (look `glass`), a rail drawn by nobody (`drawn: false`, for the probes) and a standing figure (layer `crowd`, feature `people`, not solid); the doorway as place data; a bucket stands on a slab.
 - `slots.json`, `materials/stone_grey.*`, `stone_warm.*` (32-pixel pictures generated in code), `features/swap-warm-walls.json`: the walls' slot, its two material sets and the swap the `yard` profile draws; `geometry.json`: where the bake runs `ledge-caps`.
+- `wiki/`: two wiki pages and the gathered `open.md` and `to-make.md`, so `studio wiki` runs on the Studio alone; written for this repo.
+- `budget.json`: a counts-only budget for `perf page:live/?node=yard/court --budget sample/budget.json` (draws, triangles, GL calls, programs, megabytes fetched, the frame steps' spend), counts that hold on any machine; written for this repo.
 - `effects/vignette.js`, `.json`, `profiles/yard.json`, `lod.json`: the sample's own effect (darker corners), profile and level-of-detail override, written for this repo, CC0, named in the Studio's `studio.config.mjs`.
 
 ## Facts the files do not tell

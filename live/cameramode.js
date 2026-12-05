@@ -1,8 +1,8 @@
 import { camerasOf } from '../shared/cameras.js';
+import { CAMERA } from '../scene/address.js';
 import { createCameraMap } from './cameramap.js';
 import { addressWithProfile, currentProfile, profiles } from '../render/switches.js';
 
-export const CAMERA = 'camera';
 const STEPS = { ArrowLeft: -1, ArrowRight: 1 };
 const SHORTCUTS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 const PAGES = { PageUp: -1, PageDown: 1 };

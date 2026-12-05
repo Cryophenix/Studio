@@ -1,6 +1,6 @@
 import { Raycaster } from 'three';
 import { currentProfile } from '../render/switches.js';
-import { CAMERA } from './cameramode.js';
+import { CAMERA } from '../scene/address.js';
 import { identify } from './inspector.js';
 
 const tenth = (value) => Math.round(value * 10) / 10;

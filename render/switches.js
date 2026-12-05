@@ -61,6 +61,8 @@ export function checkProfile(name, profile) {
   return problems;
 }
 
+export const profileProblems = (profiles = PROFILES) => Object.entries(profiles).flatMap(([name, profile]) => checkProfile(name, profile).map((problem) => `profile ${problem}`));
+
 export function lightestProfile(words, profiles = PROFILES) {
   const groups = new Set([...pickFeatures(words).on].filter((id) => !feature(id).default).map((id) => feature(id).group));
   const [group] = groups;

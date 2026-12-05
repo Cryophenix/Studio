@@ -1,4 +1,5 @@
 import { ACESFilmicToneMapping, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, PCFShadowMap, Scene, SRGBColorSpace } from 'three';
+import { CAMERA, NODE } from '../scene/address.js';
 
 export const SIDES = { front: 0, side: 90, back: 180, three: 35 };
 export const FOV = 26;
@@ -11,6 +12,34 @@ export function dress(renderer) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   return renderer;
+}
+
+const ADDRESS = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+const placed = ADDRESS && (ADDRESS.has(NODE) || ADDRESS.has(CAMERA)) ? import('../scene/addressed.js').then((module) => module.placeStage(ADDRESS)) : null;
+const viewers = [];
+let placedView = null;
+
+function applyView(camera, controls) {
+  camera.position.set(...placedView.position);
+  if (controls) {
+    controls.target.set(...placedView.target);
+    controls.update();
+  } else camera.lookAt(...placedView.target);
+}
+
+placed?.then((found) => {
+  placedView = found?.view ?? null;
+  if (placedView) for (const { camera, controls } of viewers) applyView(camera, controls);
+}).catch((error) => console.error(`?${NODE}=${ADDRESS.get(NODE) ?? ''}: ${error.message}`));
+
+export const placeReady = () => placed ?? Promise.resolve(null);
+
+export function placeView(camera, controls = null) {
+  if (!placed) return false;
+  if (!viewers.some((viewer) => viewer.camera === camera)) viewers.push({ camera, controls });
+  if (!placedView) return false;
+  applyView(camera, controls);
+  return true;
 }
 
 export function stage(shadow = 2048) {
@@ -27,10 +56,12 @@ export function stage(shadow = 2048) {
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
+  placed?.then((found) => found && scene.add(found.group.clone())).catch(() => {});
   return scene;
 }
 
-export function frameOn(camera, height, degrees, room = MARGIN) {
+export function frameOn(camera, height, degrees, room = MARGIN, { place = true } = {}) {
+  if (place && placeView(camera)) return;
   const turn = (degrees * Math.PI) / 180;
   const reach = (height * room) / 2 / Math.tan((FOV * Math.PI) / 360) / Math.min(1, camera.aspect);
   camera.position.set(Math.sin(turn) * reach, height * 0.55, Math.cos(turn) * reach);

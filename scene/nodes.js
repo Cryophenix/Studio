@@ -5,7 +5,9 @@ export const PROP = 'prop';
 export const SCENE_KIND = 'scene';
 
 const FIELDS = ['id', 'name', 'kind', 'parent', 'box', 'level', 'sees', 'asset', 'at', 'turn', 'scale', 'open', 'file', 'note', 'terrain', 'light', 'glows', 'spots', 'paths', 'glb'];
-const ROOT_ONLY = ['terrain', 'light', 'paths'];
+const ROOT_ONLY = ['terrain', 'light'];
+const WALK = 'walk';
+export const BED = 'bed';
 const GATHERED = ['glows', 'spots'];
 const MERGED_AWAY = ['file', 'parent'];
 const PLACE_PAD = 1.5;
@@ -15,7 +17,23 @@ const isBox = (box) => Array.isArray(box) && box.length === 4 && box.every(isNum
 const isPoint = (at) => Array.isArray(at) && at.length === 2 && at.every(isNumber);
 const isScale = (scale) => (isNumber(scale) && scale > 0) || (Array.isArray(scale) && scale.length === 3 && scale.every((v) => isNumber(v) && v > 0));
 
-export const scaleOf = (written) => (Array.isArray(written.scale) ? written.scale : [0, 1, 2].map(() => written.scale ?? 1));
+const isLinePoint = (point) => Array.isArray(point) && (point.length === 2 || point.length === 3) && point.every(isNumber);
+const OUTLINE_POINTS = 4;
+export const isOutline = (line) => line.length >= OUTLINE_POINTS && line[0][0] === line.at(-1)[0] && line[0][1] === line.at(-1)[1];
+
+function pathProblems(paths) {
+  if (!Array.isArray(paths)) return ['paths is not a list of { line, width?, level?, area? }'];
+  return paths.flatMap((path, n) => {
+    const said = [];
+    if (!Array.isArray(path?.line) || path.line.length < 2 || !path.line.every(isLinePoint)) said.push(`paths[${n}].line is not two or more points [x, y] or [x, y, h]`);
+    if (path?.width !== undefined && !(isNumber(path.width) && path.width > 0)) said.push(`paths[${n}].width is not metres above 0`);
+    if (path?.level !== undefined && !isNumber(path.level)) said.push(`paths[${n}].level is not a number`);
+    if (path?.area !== undefined && ![WALK, BED].includes(path.area)) said.push(`paths[${n}].area is ${JSON.stringify(path.area)}, not ${WALK} or ${BED}`);
+    return said;
+  });
+}
+
+export const scaleOf =(written) => (Array.isArray(written.scale) ? written.scale : [0, 1, 2].map(() => written.scale ?? 1));
 
 export const pathOf = (parent, id) => (parent ? `${parent}/${id}` : id);
 export const parentPathOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : null);
@@ -70,7 +88,9 @@ function fieldProblems(written) {
   if (written.turn !== undefined && !isNumber(written.turn)) said.push('turn is not a number of degrees');
   if (written.scale !== undefined && !isScale(written.scale)) said.push('scale is not a positive number nor three: [length, depth, height]');
   if (written.open !== undefined && !(isNumber(written.open) && written.open > 0)) said.push('open is not the metres of ground around the place, above 0');
+  if (written.paths !== undefined) said.push(...pathProblems(written.paths));
   if (written.kind === PROP) {
+    if (written.paths !== undefined) said.push('is a prop with paths: paths belong to a place');
     if (written.open !== undefined) said.push('is a prop with open: only a place opens outside');
     if (typeof written.asset !== 'string') said.push('is a prop with no asset');
     if (!isPoint(written.at)) said.push('is a prop with no at [x, y]');
@@ -98,6 +118,7 @@ function* readInto(scene, file, pointer) {
     }
     pointer.written = { ...pointer.written, ...top, file: pointer.written.file, parent: pointer.written.parent };
     pointer.kind = pointer.written.kind;
+    if (top.paths !== undefined) for (const said of pathProblems(top.paths)) problem(`${pointer.path} ${said}`);
     topEntry = pointer;
   } else {
     if (top.id !== scene.id) problem(`its top node is ${top.id}, but the file is named ${scene.id}`);
@@ -249,8 +270,9 @@ export function* isolationOf(scene, path) {
 
 export function placeOf(scene, isolation) {
   const gathered = Object.fromEntries(GATHERED.map((key) => [key, isolation.places.flatMap((entry) => entry.written[key] ?? [])]));
+  const paths = [scene.root, ...isolation.places.filter((entry) => entry !== scene.root)].flatMap((entry) => entry.written.paths ?? []);
   const { nodes: _nodes, ...root } = scene.root.written;
-  return { ...root, ...gathered, path: isolation.path, box: isolation.box ?? scene.root.written.box, props: isolation.props.map(placedProp) };
+  return { ...root, ...gathered, paths, path: isolation.path, box: isolation.box ?? scene.root.written.box, props: isolation.props.map(placedProp) };
 }
 
 export function checkScene(scene, entries, { assetSize, cameras = [] } = {}) {

@@ -8,7 +8,7 @@ const SKIPPED_ROLES = ['look', 'glass', 'panes', 'water'];
 const BARE_LAYERS = ['glass', 'panes', 'clear', 'windows', 'water', 'crowd'];
 const DIM = 'gl_FragColor = vec4(0.06, 0.06, 0.06, 1.0);';
 const STONE_REGIONS = ['marble', 'stone', 'plaster', 'lapis'];
-const skipped = ({ layer, region, roles = [] }) => roles.some((role) => SKIPPED_ROLES.includes(role)) || BARE_LAYERS.includes(layer) || Boolean(layer?.startsWith('fx:')) || Boolean(region && !STONE_REGIONS.includes(region));
+const skipped = ({ layer, region, living, roles = [] }) => Boolean(living) || roles.some((role) => SKIPPED_ROLES.includes(role)) || BARE_LAYERS.includes(layer) || Boolean(layer?.startsWith('fx:')) || Boolean(region && !STONE_REGIONS.includes(region));
 
 const PATTERN = `
 float P_pattern(vec2 q, float dB, float px) {

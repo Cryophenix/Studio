@@ -12,6 +12,7 @@ import { retractablePanel } from '../shared/panel.js';
 import { createView, orbit } from '../scene/stage.js';
 import { adoptEffect, featuresReady, paramValues, setParam, showAlone, switchFeature } from '../render/registry.js';
 import { SIZE, testScene } from './scene.js';
+import { CAMERA, NODE } from '../scene/address.js';
 
 const API = '/api/lab';
 const JSON_VALUES = 'json';
@@ -197,12 +198,19 @@ async function openLab() {
   const brief = ownOf(state.lab, BRIEFS)[0];
   if (brief) $('brief').textContent = (await (await fetch(brief[1])).text()).split('\n').find((line) => line.trim() && !line.startsWith('#')) ?? '';
   const own3d = ownOf(state.lab, SCENES)[0];
-  const scene = own3d ? (await new GLTFLoader().loadAsync(own3d[1])).scene : testScene();
-  scene.traverse((node) => {
+  const place = query.has(NODE) || query.has(CAMERA) ? await (await import('../scene/addressed.js')).placeStage(query) : null;
+  const scene = place ? place.group : own3d ? (await new GLTFLoader().loadAsync(own3d[1])).scene : testScene();
+  if (!place) scene.traverse((node) => {
     if (!node.isMesh) return;
     node.castShadow = true;
     node.receiveShadow = true;
   });
+  const placeView = place && (place.view ?? place.firstView);
+  if (placeView) {
+    view.camera.position.set(...placeView.position);
+    controls.target.set(...placeView.target);
+    controls.update();
+  }
   view.scene.add(scene);
   view.restate();
   await loadSets();

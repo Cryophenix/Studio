@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import PROJECT_TABLE from 'virtual:studio-urls/{effects}/grade/table.png';
+import { identityTable } from './grade/table.js';
 
 const head = `
   uniform sampler2D grade_tableMap;
@@ -50,7 +52,8 @@ const head = `
 let tableImage = null;
 
 function tableOf() {
-  const texture = tableImage ? new THREE.Texture(tableImage) : new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  const identity = identityTable();
+  const texture = tableImage ? new THREE.Texture(tableImage) : new THREE.DataTexture(identity.pixels, identity.width, identity.height);
   Object.assign(texture, { flipY: false, colorSpace: THREE.NoColorSpace, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true });
   return texture;
 }
@@ -59,7 +62,8 @@ const PARAMS = ['table', 'contrast', 'pivot', 'saturation', 'blue', 'gold', 'sha
 
 export default {
   async load() {
-    tableImage = await new THREE.ImageLoader().loadAsync(new URL('./grade/table.png', import.meta.url).href).catch(() => null);
+    const own = Object.values(PROJECT_TABLE)[0];
+    tableImage = own ? await new THREE.ImageLoader().loadAsync(own) : null;
   },
   create(_renderer, params) {
     const tableTexture = tableOf();

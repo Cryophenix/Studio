@@ -12,7 +12,6 @@ const f = (x) => x.toFixed(3);
 const FAR_LEAVES = `
 {
   vec2 lookTexel = vMapUv * vec2(textureSize(map, 0));
-  // mip level of the atlas here: small far cards lose their cut-out coverage in the smaller mips, so their alpha is raised with it
   float lookMip = max(0.0, 0.5 * log2(max(dot(dFdx(lookTexel), dFdx(lookTexel)), dot(dFdy(lookTexel), dFdy(lookTexel)))));
   diffuseColor.a *= 1.0 + lookMip * ${f(FOLIAGE.farCover)};
 }`;

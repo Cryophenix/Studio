@@ -8,7 +8,7 @@ import { PLACES } from '../../shared/project.js';
 import { retractablePanel } from '../../shared/panel.js';
 import { inPlace, player } from '../../shared/player.js';
 import { drawTimeline, marksOnTimeline, timeAt } from '../../shared/timeline.js';
-import { dress, stage } from '../../rig-bench/stage.js';
+import { dress, placeView, stage } from '../../rig-bench/stage.js';
 import { reportFor } from '../../model-lab/ask.js';
 import { GRAPH_FORMAT, caseOf, graphProblems, isSignal, layersAt, pathSteps, placedSteps, startOf, transitionOf } from '../graph.js';
 
@@ -325,6 +325,7 @@ function everything() {
 }
 
 function frame(root) {
+  if (placeView(camera, controls)) return;
   const box = new Box3().setFromObject(root, true);
   const height = Math.max(0.1, box.max.y - box.min.y), centre = box.getCenter(new Vector3());
   const reach = (height * 1.4) / 2 / Math.tan((FOV * Math.PI) / 360) / Math.min(1, camera.aspect);

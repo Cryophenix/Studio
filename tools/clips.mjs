@@ -1,10 +1,10 @@
 import { resolve } from 'node:path';
-import { distances, listOf, merge } from '../motion/clips.js';
+import { cut, distances, listOf, merge } from '../motion/clips.js';
 import { LIMITS } from '../motion/marks/measure.js';
 import { teardown } from '../motion/teardown.js';
 import { flag, listOf as wordsOf, readCommand } from './cli.mjs';
 
-const SUBVERBS = ['list', 'merge', 'distance', 'teardown'];
+const SUBVERBS = ['list', 'merge', 'distance', 'teardown', 'cut'];
 const USAGE = `usage: node tools/clips.mjs <${SUBVERBS.join('|')}> ... (each takes --help)`;
 
 const filesNeeded = (options) => {
@@ -13,6 +13,24 @@ const filesNeeded = (options) => {
 };
 
 const COMMANDS = {
+  cut: {
+    name: 'clips cut',
+    usage: `usage: node tools/clips.mjs cut <clips.glb> --clip <name> --name <new clip> --out <file.glb> [--from <s>] [--to <s>] [--speed <k>]
+  a window of one clip, played at a speed, added as a new clip to a copy of the file, resampled on the skeleton's rate; then rig check`,
+    flags: [
+      flag('--clip <name>', 'the clip to cut from'),
+      flag('--name <new clip>', 'the new clip\'s name'),
+      flag('--out <file.glb>', 'where the file with the new clip is written', { as: resolve }),
+      flag('--from <s>', 'where the window starts (default 0)', { as: Number }),
+      flag('--to <s>', 'where it ends (default the clip\'s end)', { as: Number }),
+      flag('--speed <k>', 'how fast the window plays (default 1; 0.5 is twice as long)', { as: Number }),
+    ],
+    check: (options) => {
+      if (options.args.length !== 1) throw new Error('give one glb');
+      if (!options.clip || !options.name || !options.out) throw new Error('needs --clip, --name and --out');
+      return { ...options, file: resolve(options.args[0]) };
+    },
+  },
   list: {
     name: 'clips list',
     usage: `usage: node tools/clips.mjs list <clips.glb>... [--json]
@@ -136,6 +154,11 @@ try {
     const found = distances(options.files, options);
     if (options.json) console.log(JSON.stringify(found, null, 2));
     else printDistances(found);
+  } else if (subverb === 'cut') {
+    const { faults, seconds, frames } = cut(options.file, options);
+    for (const fault of faults) console.log(fault);
+    if (faults.length) process.exit(1);
+    console.log(`clips cut: ${options.name}, ${seconds.toFixed(3)} s in ${frames} frames, from ${options.clip} ${options.from ?? 0} to ${options.to ?? 'its end'} s at speed ${options.speed ?? 1}, into ${options.out}; rig check: ok`);
   } else if (subverb === 'teardown') {
     const ready = options.ready ? { clip: options.ready, file: options.readyIn ?? options.file } : null;
     const figures = teardown(options.file, options.clip, ready);

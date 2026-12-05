@@ -129,5 +129,5 @@
   },
   "cost": "3.1 ms (quality 0: 1.8 ms)",
   "color": "#eef4ff",
-  "input": "the shaded normal after earlier patches (bevels, normal maps), world position, roughness and metalness; skips glass, panes, water, metal and glossy ice"
+  "input": "the shaded normal after earlier patches (bevels, normal maps), world position, roughness and metalness; skips glass, panes, water, metal, glossy ice and living things (the fact living: plants, animals, people)"
 }

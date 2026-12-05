@@ -9,6 +9,6 @@
   "needs": [
     "textures"
   ],
-  "plugs": { "scene": "scene/materials.js: the normal and occlusion images beside the material images; off, the textures lie flat" },
+  "plugs": { "scene": "models/regionLook.js (textured): the normal and occlusion images of a material set; no code reads this switch yet, so the images follow textures alone" },
   "cost": ""
 }

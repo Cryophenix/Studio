@@ -4,6 +4,9 @@ import { openGlb } from '../export/glb.mjs';
 import { modelOf, writeModel } from '../rig/gltf.js';
 import { measureFile } from './marks/marks.js';
 import { characterOf, framesOn, hipsMove, poseGap } from './pose.js';
+import { skeleton } from '../rig/contract.js';
+
+const RATE = skeleton.clips.sample_rate;
 
 export function listOf(files) {
   return files.flatMap((file) => measureFile(file).map((marks) => {
@@ -101,4 +104,39 @@ export async function merge(characterFile, files, { only, out }) {
   writeModel(out, model);
   const { faults: after } = checkRig(openGlb(out));
   return { faults: after.map((fault) => `${out}: ${fault}`), added, total: model.animations.length };
+}
+
+export function valueAt({ times, values }, width, t) {
+  const last = times.length - 1;
+  if (t <= times[0] || last === 0) return Array.from(values.subarray(0, width));
+  if (t >= times[last]) return Array.from(values.subarray(last * width, last * width + width));
+  let k = 1;
+  while (times[k] < t) k++;
+  const share = (t - times[k - 1]) / (times[k] - times[k - 1]), a = values.subarray((k - 1) * width, k * width), b = values.subarray(k * width, (k + 1) * width);
+  if (width !== 4) return Array.from(a, (value, i) => value + (b[i] - value) * share);
+  const same = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
+  const mixed = Array.from(a, (value, i) => value + (same * b[i] - value) * share), length = Math.hypot(...mixed);
+  return mixed.map((value) => value / length);
+}
+
+export function cut(file, { clip, from = 0, to = Infinity, speed = 1, name, out }) {
+  const model = modelOf(openGlb(file));
+  const source = model.animations.find((animation) => animation.name === clip);
+  if (!source) throw new Error(`no clip ${clip} in ${basename(file)}: ${model.animations.map((animation) => animation.name).join(', ')}`);
+  if (model.animations.some((animation) => animation.name === name)) throw new Error(`${basename(file)} already has a clip ${name}`);
+  const length = Math.max(...source.channels.map((channel) => channel.times.at(-1)));
+  const end = Math.min(to, length);
+  if (!(from >= 0 && end > from && speed > 0)) throw new Error(`the window ${from} to ${to} s at speed ${speed} is empty: ${clip} lasts ${length.toFixed(3)} s`);
+  const frames = Math.max(1, Math.round(((end - from) / speed) * RATE));
+  const times = Float32Array.from({ length: frames + 1 }, (_, k) => k / RATE);
+  const channels = source.channels.map((channel) => {
+    const width = channel.path === 'rotation' ? 4 : 3, values = new Float32Array(times.length * width);
+    times.forEach((t, k) => values.set(valueAt(channel, width, Math.min(end, from + t * speed)), k * width));
+    return { ...channel, times, values };
+  });
+  model.animations.push({ name, channels });
+  model.generator = 'studio clips cut';
+  writeModel(out, model);
+  const { faults } = checkRig(openGlb(out));
+  return { faults: faults.map((fault) => `${out}: ${fault}`), seconds: frames / RATE, frames: frames + 1 };
 }

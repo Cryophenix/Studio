@@ -5,9 +5,20 @@ A lab is an isolated folder where one agent works on one look alone (frost, ligh
 - `studio lab new <name> [--topic "<words>"]` makes `<content>/labs/<name>/`: `BRIEF.md` (from `brief.md` here, the topic filled in), `CONTRACT.md` (the section below, copied), `effects/` with one working example effect, `sets/`, `reference/` for the pictures to match, and `README.md` with the page's address.
 - `studio lab list` lists the labs, their effects and their kept parameter sets.
 - The page `/studio/lab/?lab=<name>` (hash `fx=<id>`, `b=<id or set>`, `split`): the lab's small scene (`scene.js` here, or the lab's own `scene.glb`), drawn by the Studio's own view, light and effect chains; one effect of the lab on, with a slider per parameter of its json; A/B: the current values against a kept set, the json's values or another effect of the lab, shown side by side as two still pictures (`split`) or one after the other (B held down); Keep saves the values as a named set in `sets/<effect>.json`, Make default writes them into the effect's json as each parameter's `value`.
+- `?node=<node path>` (and `?camera=`) draws that place of the content alone in place of the small scene, seen from the camera asked or the place's first camera (`../scene/README.md`), so a look is tried on a real place.
 - `scaffold.mjs`: the folder made by `lab new`, the list. `page.js`, `scene.js`: the page. `server.js`: its desk (`POST /api/lab/keep {lab, effect, name, values}`, `POST /api/lab/default {lab, effect, values}`).
 - A lab's effects are adopted by the page's feature registry at load (`adoptEffect` in `render/registry.js`), so they run through the same chains as `scene/fx/`; an id the registry already has (the Studio's or the project's) is refused.
 - Porting a lab's result is copying `effects/<id>.js`, `<id>.json` and `<id>/` into `scene/fx/` (a Studio effect) or into the project's `effects` folder (`studio.config.mjs`), and taking `trial` off once chosen.
+
+## What the five first labs left in the Studio
+
+The labs themselves live outside this repo; what came in is code here.
+
+- Water: `../scene/water.js` grew from lab A (the pool floor drawn under the surface, traced caustics, a rim distance field, ripple rings, `clear`; about 0.8 ms), switched by the `water` feature (`../render/features/water.json`: `colour`, `speed`, `flow`), with Studio hooks lab A had not (`bed`, `rimWater`, flowing in real time, frozen in shots). Lab B (sharp wave layers, an analytic sky, a sun sparkle, a shallow floor; about 1.2 to 1.5 ms) is not here. Both labs exported `waterMaterial({ foam, clear })` and `flowWater(ms)`, so trying B is replacing the body of `scene/water.js` with B's module while keeping its exports and its `patchMaterial`, `drawn` and `feature` calls; A against B stays the user's choice.
+- Frost: `snow-roof`, `frost-walls`, `frost-ground`, `snow-sparkle` (`../scene/fx/`) are the lab's surface effects; its snow caps became `ledge-caps`, which finds upturned faces itself instead of a hand-made list of ledges. Left out: icicles under eaves and drifts at wall feet, which need lists of eaves and wall feet a project's bake would have to write.
+- Light: `sun`, `sky-clouds`, `cloud-sea`, `fill-light`, `ambient-occlusion`, `haze`, `glow`, `grade`, `sharpen` (`../scene/fx/`). Left out: lamp light (its lamps came from one project's props), a baked sky occlusion (a volume rebaked with every geometry change), lit windows as an effect (`panes`, `../scene/panes.js`, draws rooms behind panes instead); the lab's colour table was fitted to one project and is gone (`grade` makes the identity table in code).
+- Stone: `gold-leaf` (`../scene/fx/`), and `tile-variation`, still on trial, the generic part of the lab's slab variation (a world grid, or a place mesh's `slabSeed`). Left out: bevelled slabs (7 to 8 ms for 350 slabs), parallax depth (about 10 ms), marble blocks and veins (project textures), and the window interiors, which `panes` covers.
+- Crystal: `../crystals/` (`grow.js`, `look.js`, `looks.json`, `recipes.json`, `part.js`, `grown.mjs`) and the `crystals` feature are the lab's generator and material, grown further since. Left out of the lab's own list of what was missing: thick white rime, leaf-shaped blades, stronger cracks and glitter.
 
 ## Project effects
 
@@ -31,7 +42,7 @@ The one contract of every effect, in `scene/fx/` and in a lab's `effects/`.
 - `params`: `{ "<name>": { "value", "min", "max", "step", "unit", "label" } }`, or `{ "type": "colour", "value": "#rrggbb", "label" }`.
 - `input`: what it reads from the geometry or the scene, in words; `appliesTo`: which materials, in words; `applies` (optional): a regular expression of the material names it acts on.
 - `cost`: measured, alone, with the machine and the size of the picture; never guessed.
-- Optional: `override: true` (a project effect drawn in place of the Studio's of the same id), `needs` (feature ids it needs on), `plugs` (`{ "<step>": "<what>" }`, the frame steps it adds to beyond its family's own), `depth: true` (a frame effect that reads depth), `trial: true` (wired, not yet chosen: off, left out of `all` and groups unless named).
+- Optional: `override: true` (a project effect drawn in place of the Studio's of the same id; without a `.js` beside it, the Studio's code runs with this json), `needs` (feature ids it needs on), `plugs` (`{ "<step>": "<what>" }`, the frame steps it adds to beyond its family's own), `depth: true` (a frame effect that reads depth), `trial: true` (wired, not yet chosen: off, left out of `all` and groups unless named).
 
 ### surface
 
@@ -41,7 +52,7 @@ The one contract of every effect, in `scene/fx/` and in a lab's `effects/`.
 - Every name it adds starts with `fx_<id>_` (an id's dashes as `_`); uniforms are made from the parameters by name, so a slider changes a uniform without a recompile.
 - `uses`: the shared preludes it reads (`world` gives `fxWorld`, `worldNormal` `fxWorldNormal`, `worldWidth`, `faceNormal`, `shadedNormal`, `valueNoise`, `gradientNoise`, `hash3`).
 - `slots` in its json (optional): the surface slots (`render/README.md`) it acts on alone; the fact `slot` names a material's slot.
-- The fact `layer` names the layer of a place's own geometry (`floor`, `walls`; `scene/README.md`) and `place` its node path; `applies` is tested against `layer`, else `model` for a model, else `massing`. The fact `set` names the material set its slot is drawn with.
+- The fact `layer` names the layer of a place's own geometry (`floor`, `walls`; `scene/README.md`) and `place` its node path; `applies` is tested against `layer`, else `model` for a model, else `massing`. The fact `set` names the material set its slot is drawn with. The fact `living` is set on a model whose catalogue family is under `nature/vegetation`, `nature/animal` or `people` (`living` of `catalogue/asset.js`, given by `models/load.js`); `frost-walls` skips it.
 - Each per-point attribute a place mesh carries is the fact `<name>: true`; an effect reads it by declaring `attribute <type> <name>;` in the vertex `common` only when its fact is true (the one name not starting with `fx_<id>_`), passing it on in a varying of its own (`tile-variation` reads `slabSeed` so).
 - `key` returns every parameter compiled in and every fact its code reads; `options` holds the host's facts of the material and `show`: with `show` it paints its own mask.
 - It works without texture coordinates; anything it needs from the geometry is named in `input`.

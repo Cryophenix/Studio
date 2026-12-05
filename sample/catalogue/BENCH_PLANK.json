@@ -1,0 +1,22 @@
+{
+  "status": "model",
+  "label": "Plank bench",
+  "family": "furniture/bench",
+  "notes": "A plank seat on two slab legs, built from parts by compose.",
+  "size": [
+    1.2,
+    0.32,
+    0.45
+  ],
+  "review": "created",
+  "model": {
+    "parts": "composed/BENCH_PLANK.json",
+    "front": "+Z",
+    "size": [
+      1.2,
+      0.32,
+      0.45
+    ],
+    "triangles": 132
+  }
+}
