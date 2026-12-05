@@ -29,10 +29,10 @@ function offRate(times) {
     const above = (grid + 1) / RATE;
     if (near(times[k], above)) grid++;
     else if (k < last && near(times[k], (below + above) / 2) && near(times[k + 1], above)) between++;
-    else if (k !== last || times[k] <= times[k - 1] || times[k] >= above) return `a key at ${times[k].toFixed(4)} s`;
+    else if (k !== last || times[k] <= times[k - 1] || times[k] >= above) return { fault: `a key at ${times[k].toFixed(4)} s` };
   }
-  if (between > times.length * MOST_BETWEEN) return `${between} of its ${times.length} keys sit halfway between samples, over ${Math.round(MOST_BETWEEN * 100)} %`;
-  return null;
+  if (between > times.length * MOST_BETWEEN) return { warning: `${between} of its ${times.length} keys sit halfway between samples, over ${Math.round(MOST_BETWEEN * 100)} %` };
+  return {};
 }
 
 const jointNames = (json) => (json.skins?.[0]?.joints ?? []).map((joint) => json.nodes[joint]?.name ?? '');
@@ -79,24 +79,25 @@ function checkPart(src, facts) {
   }
   if (!facts.mesh) faults.push('a skin and no skinned mesh: nothing to judge as a part');
   Object.assign(facts, { part: true, joints: names.length, bones: names.filter((name) => body.has(name)).length, vertices });
-  return { faults, facts };
+  return { faults, warnings: [], facts };
 }
 
 export function checkRig(src) {
   const { json } = src;
   const faults = [];
+  const warnings = [];
   const tree = treeOf(json);
   const nodes = json.nodes ?? [];
   const skins = json.skins ?? [];
   const facts = { bones: 0, extras: [], sockets: [], helpers: [], clips: (json.animations ?? []).length, mesh: false };
   const broken = brokenIndices(json);
-  if (broken.length) return { faults: broken, facts };
+  if (broken.length) return { faults: broken, warnings, facts };
   if (skins.length > 1) faults.push(`${skins.length} skins: a character has one`);
   const hips = tree.order.filter((index) => nodes[index].name === 'Hips');
   if (!hips.length && partShaped(json)) return checkPart(src, facts);
   if (hips.length !== 1) {
     faults.push(hips.length ? 'two nodes named Hips' : `no node named Hips: not on the Studio skeleton (run rig intake)${missingOnlyHips(json) ? '; its skin holds every other required bone, so it is a character that lost its Hips, not a part' : ''}`);
-    return { faults, facts };
+    return { faults, warnings, facts };
   }
   const hipsIndex = hips[0];
   for (let at = tree.parent.get(hipsIndex); at !== undefined; at = tree.parent.get(at)) if (!isIdentity(nodes[at])) faults.push(`${nodes[at].name ?? `node ${at}`} above Hips carries a transform`);
@@ -154,7 +155,7 @@ export function checkRig(src) {
   const missing = skeleton.bones.filter((bone) => bone.required && !byName.has(bone.name)).map((bone) => bone.name);
   if (missing.length) faults.push(`missing ${missing.length} required bones: ${named(missing)}`);
   facts.bones = skeleton.bones.filter((bone) => byName.has(bone.name)).length;
-  if (missing.length) return { faults, facts };
+  if (missing.length) return { faults, warnings, facts };
 
   if (skins.length) {
     const skin = skins[0];
@@ -245,6 +246,7 @@ export function checkRig(src) {
     const rotated = new Set();
     let moved = false;
     const said = new Set();
+    let warned = null;
     const once = (text) => {
       if (said.has(text)) return;
       said.add(text);
@@ -262,12 +264,14 @@ export function checkRig(src) {
       if (channel.target.path === 'rotation') rotated.add(node);
       const times = src.read(sampler.input).values;
       if (Math.abs(times[0]) > TIME_TOLERANCE) once(`starts at ${times[0].toFixed(3)} s, not 0`);
-      const off = offRate(times);
-      if (off !== null) once(`not sampled at ${RATE} a second (${off})`);
+      const { fault, warning } = offRate(times);
+      if (fault) once(`not sampled at ${RATE} a second (${fault})`);
+      if (warning && !warned) warned = `clip ${name}: not sampled at ${RATE} a second (${warning})`;
     }
+    if (warned) warnings.push(warned);
     const missing = keyed.filter((index) => !rotated.has(index));
     if (missing.length) once(`no rotation keys on ${missing.length} bones (${missing.slice(0, 4).map((index) => nodes[index].name).join(', ')}${missing.length > 4 ? ' ...' : ''})`);
     if (!moved) once('no translation keys on Hips');
   }
-  return { faults, facts };
+  return { faults, warnings, facts };
 }

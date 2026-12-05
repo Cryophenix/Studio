@@ -273,7 +273,7 @@ A game imports no Studio code; it reads files, or owns copies.
 
 - Tripo delivers every model about 1 m tall: give the true `--height` at intake, never guess it.
 - On load, a clip's hips keep their height and lose their travel across the floor.
-- A clip whose length is not a whole number of samples ends on one more key at its true end. A track with over a third of its keys between samples is refused: it was keyed 60 times a second.
+- A clip whose length is not a whole number of samples ends on one more key at its true end. A track with over a third of its keys between samples was keyed 60 times a second: its clip is named as a warning and passes.
 - `rig clips` grounds lying, kneeling and hand-down poses unless `--no-ground`; frames where a foot is lowest never change.
 - The marks' limits were tuned on a small set of hand-marked clips; contact is within about 2 frames of the hand mark. A ground punch reads as a landing, a raised fist as a gesture, and a socket's tip is one forearm along it, for an unknown weapon length.
 - `motion audit` blends are the plain textbook fade and inertial blend; a game whose blend differs is judged by the closer one. Its limits judge only what a change adds over the two clips played alone.

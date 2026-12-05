@@ -66,8 +66,9 @@ async function step(name, run, inputs = INPUTS[name]) {
     return;
   }
   const began = Date.now();
-  const { ok, said, detail } = await run();
+  const { ok, said, detail, warnings } = await run();
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name.padEnd(9)} ${seconds(Date.now() - began).padStart(7)}  ${said}`);
+  if (warnings) console.log(warnings);
   if (!ok) {
     if (detail) console.log(detail);
     failures.push(name);
@@ -123,6 +124,7 @@ function forbid() {
 function rig() {
   const { results, unfetched, broken, guarded } = checkCharacters(PROJECT);
   const failed = results.filter((result) => result.faults.length);
+  const warned = results.flatMap(({ file, warnings = [] }) => warnings.map((warning) => `    ${file}: warning: ${warning}`));
   const ms = results.reduce((sum, result) => sum + result.ms, 0);
   const fetched = unfetched.length ? `, ${unfetched.length} not fetched here` : '';
   const characters = failed.length ? `${failed.length} of ${results.length} characters off the Studio skeleton (studio rig check)` : `${results.length} characters on the Studio skeleton, ${Math.round(ms / Math.max(1, results.length))} ms each${fetched}`;
@@ -130,7 +132,8 @@ function rig() {
   const others = `indices of ${guarded.glbs} other tracked GLBs${pointers}`;
   return {
     ok: !failed.length && !broken.length,
-    said: broken.length ? `${characters}; ${others}: ${broken.length} faults` : `${characters}; ${others} sound`,
+    said: `${broken.length ? `${characters}; ${others}: ${broken.length} faults` : `${characters}; ${others} sound`}${warned.length ? `; ${warned.length} clips keyed mostly between samples` : ''}`,
+    warnings: warned.join('\n'),
     detail: [...failed.flatMap(({ file, faults }) => faults.map((fault) => `    ${file}: ${fault}`)), ...broken.map((fault) => `    ${fault}`)].join('\n'),
   };
 }
