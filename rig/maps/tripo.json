@@ -76,7 +76,7 @@
   "fold": [],
   "drop": [],
   "sockets": {},
-  "extras": ["^(?!mixamorig)"],
+  "extras": ["^(?!mixamorig)", "^mixamorig[0-9]*(Left|Right)?(Eye|Eyebrow|Eyelid|Jaw|Tongue|Teeth|Lip|Cheek|Nose|Ear)"],
   "rest": {
     "pose": "varies",
     "arm_down_deg_seen": [11, 14, 69],

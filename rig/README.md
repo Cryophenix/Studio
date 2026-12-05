@@ -18,6 +18,8 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - Names are Mixamo's without the `mixamorig:` prefix: 65 bones, 20 of them required.
 - Metres, Y up, the character faces +Z, its left hand is on +X.
 - The Hips joint sits at x = 0, z = 0; the lowest point of the skinned mesh at rest is at y = 0 (`placement`, 1 cm tolerance).
+- A part of a kit (a head piece, a boot, a tail: a mesh skinned to the whole skeleton) is told from a character by its mesh being under half the skeleton's height (the head top's rest height, `isPart` in `check.js`): `rig check` then judges its height by the skeleton and does not ask its lowest point to be on the ground, and `rig intake` sizes it by the skeleton and keeps it where its skeleton puts it (no lift to the floor).
+- A face bone a family carries (eyes, eyebrows, eyelids, jaw, tongue, teeth, lips, cheeks, nose, ears) is an extra bone kept as it is (`mixamorig:LeftEye` reads `mixamorigLeftEye`).
 - Every node above Hips has an identity transform, and no node of the skeleton carries a scale.
 - Hips is the top bone: there is no root bone; root motion is the Hips translation.
 - Rest pose is a T-pose: each bone points from its joint towards its `aim` child along `dir`, within `tolerance_deg`.
@@ -124,7 +126,7 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 7. Rename body bones and sockets; drop optional bones whose Studio parent is absent; make plain body nodes into skin joints with no weight.
 8. Pose to T: turn each body bone, parents first, so it points along `dir` (exactly for Arm, ForeArm and Hand; the others only when outside `tolerance_deg`), skin the mesh in that pose and take it as the new rest.
 9. Set every bone's frame by the rule (Y to aim child, Z from roll, X = Y cross Z) and rewrite local transforms and inverse bind matrices; the mesh does not move.
-10. Scale to the height given at intake when the family is `height_normalised`; place Hips at x = z = 0 and the lowest rest vertex at y = 0.
+10. Scale to the height given at intake when the family is `height_normalised`; place Hips at x = z = 0 and the lowest rest vertex at y = 0 (a part: scaled by its skeleton's height and left at its source height).
 11. Clips: each Studio bone keeps the world turn of its source bone (Studio world = source world x inverse source rest world x inverse T-pose turn x Studio rest world); where folded bones sit between two body bones in a chain, the upper body bone takes the turn of the last folded bone of that run.
 12. Clips: Hips translation in metres (scaled by the hips-height ratio when the clip goes to another body), resampled to 30 a second with the true end and half-step keys, tracks of folded and dropped bones removed, extras' and moving sockets' tracks re-expressed in their new frames.
 13. Write one glb (one skin, Studio names, extra bones, sockets and helper nodes kept, the glTF `extras` of the scene, of kept nodes, meshes and primitives kept, the extras of the nodes above the Hips merged onto Hips), then run `rig check` on it.
