@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 const LINUX_CHROME = '/usr/bin/google-chrome';
 const WINDOWS_CHROME = '/mnt/c/Program Files/Google/Chrome/Application/chrome.exe';
 const WSL_LIBS = '/usr/lib/wsl/lib';
-const SOFTWARE = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const SOFTWARE = ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const CARD = {
   wsl: ['--enable-gpu', '--use-angle=gl', '--ignore-gpu-blocklist'],
   windows: ['--use-angle=d3d11', '--ignore-gpu-blocklist'],
@@ -16,7 +16,7 @@ const CARD = {
 const UNPACED = ['--disable-gpu-vsync', '--disable-frame-rate-limit'];
 const QUIET = ['--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars'];
 const DEBUG_PORT = 9333;
-const CONNECT_TRIES = 60;
+const CONNECT_TRIES = 30;
 const CONNECT_EVERY_MS = 250;
 
 export function machine() {
@@ -42,7 +42,7 @@ export function chromePlan({ gpu = false, headed = false, unpaced = false, shots
     Object.assign(env, { GALLIUM_DRIVER: 'd3d12', LD_LIBRARY_PATH: [WSL_LIBS, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':') });
     if (shots.adapter) env.MESA_D3D12_DEFAULT_ADAPTER_NAME = shots.adapter;
   }
-  const args = [...QUIET, ...(gpu ? CARD[side] : SOFTWARE), ...(unpaced ? UNPACED : [])];
+  const args = [...(gpu ? [...QUIET, ...CARD[side]] : SOFTWARE), ...(unpaced ? UNPACED : [])];
   const drawn = !gpu ? 'software (SwiftShader): the same picture on every machine, frame times meaningless'
     : side === 'wsl' ? `the graphics card through Mesa d3d12 under WSL${shots.adapter ? ` (adapter ${shots.adapter})` : ' (the first adapter; shots.adapter names another)'}`
       : overPort ? 'the graphics card, by the Windows Chrome driven from WSL over its debugging port'
@@ -76,8 +76,11 @@ function windowsHost() {
   return /via (\S+)/.exec(route)?.[1] ?? null;
 }
 
+const OPEN_WITHIN_MS = 500;
+
 const open = (host, port) => new Promise((done) => {
   const socket = createConnection({ host, port });
+  socket.setTimeout(OPEN_WITHIN_MS, () => { socket.destroy(); done(false); });
   socket.once('connect', () => { socket.destroy(); done(true); });
   socket.once('error', () => done(false));
 });
@@ -96,7 +99,8 @@ async function overPort(plan) {
     await new Promise((done) => setTimeout(done, CONNECT_EVERY_MS));
   }
   child.kill();
-  throw new Error(`the Windows Chrome did not open its debugging port ${plan.port} on ${hosts.join(' or ')} within ${(CONNECT_TRIES * CONNECT_EVERY_MS) / 1000} s`);
+  spawnSync('powershell.exe', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Where-Object { $_.CommandLine -like '*studio-chrome*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"], { stdio: 'ignore', cwd: '/mnt/c' });
+  throw new Error(`the Windows Chrome's debugging port ${plan.port} cannot be reached from WSL on ${hosts.join(' or ')}: Chrome listens on the Windows 127.0.0.1 only, which WSL reaches only in mirrored networking (wslinfo --networking-mode says which); run the tool from Windows instead`);
 }
 
 export async function startChrome(plan) {

@@ -27,7 +27,8 @@ export function medianPerKey(readings) {
 
 export function pairedDifference(first, second) {
   const pairs = Math.min(first.length, second.length);
-  const differences = Array.from({ length: pairs }, (_, k) => second[k] - first[k]).filter(Number.isFinite);
+  const number = (value) => typeof value === 'number' && Number.isFinite(value);
+  const differences = Array.from({ length: pairs }, (_, k) => (number(first[k]) && number(second[k]) ? second[k] - first[k] : null)).filter(number);
   if (!differences.length) return null;
   const base = median(first);
   const difference = median(differences);

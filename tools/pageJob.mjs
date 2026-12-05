@@ -195,13 +195,13 @@ export async function runPageJob({ openFresh, browser, base }, request, step) {
         await session.page.close().catch(() => {});
       }
     }
-    return { measures, pictures: [], loads: measures.map((m) => ({ name: m.name, ms: m.loadMs })), gpu: measures[0]?.device ?? null, ms: Date.now() - began, errors: [], warnings: [] };
+    return { measures, views: measures.map((m) => ({ name: m.name })), pictures: [], loads: measures.map((m) => ({ name: m.name, ms: m.loadMs })), gpu: measures[0]?.device ?? null, ms: Date.now() - began, errors: [], warnings: [] };
   }
   const session = await openFresh();
   try {
     const { pictures, loads } = await shootViews(session, base, request, (name, promise) => step(name, promise, session));
     const gpu = await session.page.evaluate(GPU_PROBE);
-    return { pictures, loads, gpu, ms: Date.now() - began, errors: [], warnings: session.warnings };
+    return { pictures, views: loads.map((load) => ({ name: load.name })), loads, gpu, ms: Date.now() - began, errors: [], warnings: session.warnings };
   } finally {
     await session.page.close().catch(() => {});
   }

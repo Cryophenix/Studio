@@ -93,7 +93,7 @@ export function budgetMeasures(run) {
 
 function framesLine(label, value) {
   if (!value) return null;
-  const gpu = value.gpu !== null ? `; gpu ${ms(value.gpu)} ms (p95 ${ms(value.gpuP95)}) by timer query` : value.pageTimesGpu ? '; gpu: the page times the graphics card itself (read its spend hook)' : '; gpu: no timer query in this browser';
+  const gpu = value.gpu !== null ? `; gpu ${ms(value.gpu)} ms (p95 ${ms(value.gpuP95)}) by timer query` : value.pageTimesGpu ? '; gpu: the page times the graphics card itself (read its spend hook)' : value.draws ? '; gpu: no timer query in this browser' : '; gpu: nothing drawn to time';
   const made = Object.entries(value.made ?? {}).filter(([, n]) => n).map(([kind, n]) => `${n} ${kind}`).join(', ');
   return [
     `  ${label} ${value.frames} frames: mean ${ms(value.mean)} ms (${Math.round(value.fps)} a second), p50 ${ms(value.p50)}, p95 ${ms(value.p95)}, p99 ${ms(value.p99)}, worst ${ms(value.worst)}${gpu}`,
@@ -161,7 +161,7 @@ export async function perfPages(options, log = console.log) {
   const replay = options.replay ? JSON.parse(readFileSync(resolve(options.replay), 'utf8')) : null;
   const specs = replay && !options.views.length ? [replay.page] : options.views;
   const requests = specs.map((spec) => perfRequest(spec, options, PROJECT.root, replay));
-  const name = fileName(options.name ?? `${requests[0].sheet}${options.ab ? ` ab ${options.ab}` : ''}`, 'perf');
+  const name = fileName(options.name ?? `${requests[0].sheet.replace(/^perf-/, '')}${options.ab ? ` ab ${options.ab}` : ''}`, 'perf');
   if (options.dryRun) {
     for (const request of requests) {
       log(requestLines(request).join('\n'));

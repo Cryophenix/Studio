@@ -1,4 +1,4 @@
-export const DEFAULT_READY = 'drawnFrames';
+export const DEFAULT_READY = 'window.drawnFrames || window.propsReady';
 const BARE = /^[A-Za-z_$][\w$]*$/;
 const GONE = /^gone\s+(.+)$/s;
 const CLASS = /^body\.([\w-]+)$/;

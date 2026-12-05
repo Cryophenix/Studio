@@ -14,6 +14,7 @@ import { checkSteps, framesAsSteps } from './steps.mjs';
 import { PAGE_VIEW, pageView } from './views.mjs';
 
 const DEFAULT_SIZE = [1280, 800];
+export const shownPath = (file) => (relative(process.cwd(), file).startsWith('..') ? file : relative(process.cwd(), file));
 const SHEET_WIDTH = 1600;
 const COLUMNS = 3;
 const GAP = 4;
@@ -105,7 +106,7 @@ function video(options, request, pictures, log) {
   const pattern = join(request.out, `${basename(pictures[0].file).replace(/\d{5}\.png$/, '')}%05d.png`);
   const file = resolve(options.video);
   const run = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', fps, '-i', pattern, '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', file], { stdio: 'inherit' });
-  log(run.status === 0 ? `video ${relative(process.cwd(), file)}` : `ffmpeg failed (${run.status}); the frames stay in ${request.out}`);
+  log(run.status === 0 ? `video ${shownPath(file)}` : `ffmpeg failed (${run.status}); the frames stay in ${request.out}`);
 }
 
 async function shootOnce(request, options, log, suffix = '') {
@@ -115,7 +116,7 @@ async function shootOnce(request, options, log, suffix = '') {
   if (reply.gpu) log(`drawn by ${reply.gpu.renderer}${drawnInSoftware(reply.gpu.renderer) ? ' (software)' : ''}${reply.chrome ? `; ${reply.chrome}` : ''}`);
   for (const load of reply.loads ?? []) log(`  ${load.name}: ready ${load.ms} ms after loading began`);
   if (options.plain || options.frames) {
-    for (const picture of reply.pictures) log(`  ${relative(process.cwd(), picture.file)}`);
+    for (const picture of reply.pictures) log(`  ${shownPath(picture.file)}`);
     return { pictures: reply.pictures, sheet: null };
   }
   const sheet = sheetOf(reply.pictures, join(PROJECT.shots, `${request.sheet}${suffix}.png`));
