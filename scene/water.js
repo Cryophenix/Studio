@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { patchMaterial } from './surfacechain.js';
+import { after, patched } from '../render/kit.js';
 import { drawn } from '../render/switches.js';
 import { feature } from '../render/features.js';
 import { drain, inSlices } from '../shared/slices.js';
@@ -685,15 +686,15 @@ export function waterMaterial({ foam = false, clear = false, bed = false } = {})
     if (foam) shader.defines.WATER_FOAM = '';
     if (clear) shader.defines.WATER_CLEAR = '';
     if (bed) shader.defines.WATER_BED = '';
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\n' + vertexHead)
-      .replace('#include <project_vertex>', '#include <project_vertex>\n' + vertexBody);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + fragmentHead)
-      .replace('#include <color_fragment>', '')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + fragmentBody)
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n' + radianceBody)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + lightBody);
+    shader.vertexShader = patched(shader.vertexShader,
+      after('common', '\n' + vertexHead),
+      after('project_vertex', '\n' + vertexBody));
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', '\n' + fragmentHead),
+      ['#include <color_fragment>', ''],
+      after('normal_fragment_maps', '\n' + fragmentBody),
+      after('lights_fragment_maps', '\n' + radianceBody),
+      after('lights_fragment_end', '\n' + lightBody));
   }, `water-${foam ? 1 : 0}${clear ? 1 : 0}${bed ? 1 : 0}`);
   return material;
 }

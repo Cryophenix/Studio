@@ -60,7 +60,7 @@ const lifted = new Set(found.lifted);
 const camera = new PerspectiveCamera(26, 4 / 3, 0.05, 50);
 const view3d = move.camera ?? {};
 
-const renderer = dress(new WebGLRenderer({ antialias: true, alpha: true }));
+const renderer = dress(new WebGLRenderer({ antialias: true, alpha: true, reversedDepthBuffer: true }));
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setClearColor(0x000000, 0);
 view.append(renderer.domElement);

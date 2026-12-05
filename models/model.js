@@ -8,6 +8,12 @@ export function grownPart(mesh, part) {
   part.crystal.seeThrough?.([mesh]);
 }
 
+class FixedPart extends Mesh {
+  updateWorldMatrix(updateParents, updateChildren) {
+    super.updateWorldMatrix(updateParents, updateChildren, true);
+  }
+}
+
 export class Model {
   constructor(id, asset, parts, lighter = null) {
     this.id = id;
@@ -31,7 +37,7 @@ export class Model {
   object(level = 0) {
     const object = new Group();
     for (const part of this.parts) {
-      const mesh = new Mesh(part.levels[Math.min(level, part.levels.length - 1)], part.material);
+      const mesh = new FixedPart(part.levels[Math.min(level, part.levels.length - 1)], part.material);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(part.matrix);
       grownPart(mesh, part);

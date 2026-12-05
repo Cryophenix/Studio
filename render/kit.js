@@ -3,7 +3,14 @@ import { drain, inSlices } from '../shared/slices.js';
 
 export const after = (chunk, code) => [`#include <${chunk}>`, `#include <${chunk}>${code}`];
 
-export const insertAfter = (src, chunk, code) => src.replace(...after(chunk, `\n${code}`));
+export function patched(source, ...swaps) {
+  return swaps.reduce((text, [target, replacement]) => {
+    if (!text.includes(target)) throw new Error(`shader patch: "${target}" is not in the shader; three.js changed this chunk`);
+    return text.replace(target, replacement);
+  }, source);
+}
+
+export const insertAfter = (src, chunk, code) => patched(src, after(chunk, `\n${code}`));
 
 export function rng(seed) {
   let a = seed >>> 0;

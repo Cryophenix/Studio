@@ -16,7 +16,7 @@ const body = `
   float rise = direction.y * distanceToPoint * k;
   float spread = abs(rise) > 1e-3 ? (1.0 - exp(-rise)) / rise : 1.0 - 0.5 * rise;
   float optical = haze_density * 0.001 * distanceToPoint * exp(-(haze_eye.y - haze_baseHeight) * k) * spread;
-  float amount = min(1.0 - exp(-optical), haze_maxAmount) * (fx_depth >= 1.0 ? 0.0 : 1.0);
+  float amount = min(1.0 - exp(-optical), haze_maxAmount) * (fx_sky ? 0.0 : 1.0);
   float towardSun = pow(max(dot(direction, haze_sunDirection), 0.0), 8.0);
   c = mix(c, mix(haze_colour, haze_sunColour, towardSun * 0.7), amount);
 `;

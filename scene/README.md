@@ -12,6 +12,8 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 
 - An effect is `fx/<id>.js` and `fx/<id>.json` (families geometry, surface, light, frame); data it reads at load sits in `fx/<id>/`. Looks are made in isolated labs first, then ported.
 - With no surface effect on, every shader is byte for byte what the project's own patches make; with no frame effect on, the scene draws straight to the screen.
+- Every patch of a three.js shader goes through `patched` (`render/kit.js`), which throws when the text it replaces is gone, so a three.js upgrade cannot drop a patch silently.
+- Every renderer is made with `reversedDepthBuffer: true`: depth 0 is far, so a shader that reads depth tests the sky with `fx_isSky` (`framechain.js`) or `USE_REVERSED_DEPTH_BUFFER`, never against 1.0; three.js flips depth tests, polygon offsets, depth clears and shadows itself, but its CSS2DRenderer does not, so `stage.js` places the tags with a copy of the camera in forward depth (else tags behind the camera show). The frame effects' depth texture is float, where reversed depth gains precision; the window's own depth buffer stays 24-bit.
 - A surface effect's `key` must hold every parameter compiled in and every fact its code reads, or a switch will not recompile what changed.
 - Every effect on costs two full-screen passes (the joined one and sharpen).
 - Water costs about 0.8 ms a frame on the Intel GPU.
@@ -27,3 +29,4 @@ What every page draws with: the view, the sun and sky, the materials, glass and 
 - The view and the arriving models wait at most 5 s for shaders (`compiledWithin` in `render/frame.js`), then draw and warn.
 - After a jump to a view, `jumped()` must run so walking history (levels, sun shadow box) is forgotten.
 - Materials are world-aligned from plan metres.
+- A model's parts keep a fixed matrix (`matrixAutoUpdate` off) and always recompute their world matrix when asked: since r185 three.js skips that for such objects when only the parent moved, so boxes taken from a moved model came out at its old place.

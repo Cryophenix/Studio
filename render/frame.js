@@ -1,4 +1,4 @@
-import { BackSide, DoubleSide, FrontSide, MeshBasicMaterial, MeshDepthMaterial, RGBADepthPacking, Scene, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three';
+import { BackSide, DoubleSide, FrontSide, MeshBasicMaterial, MeshDepthMaterial, Scene, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three';
 import { createFrames } from '../scene/framechain.js';
 import { STEPS, feature } from './features.js';
 import { arrivedLate, jumpedForShot } from '../shared/shot.js';
@@ -295,7 +295,7 @@ function shadowCasters(scene, twins, lit = false) {
       const key = [object.isInstancedMesh, !!object.instanceColor, !!object.morphTexture, object.isSkinnedMesh, object.isBatchedMesh, side, material.map?.channel ?? -1, !!material.alphaMap, material.alphaTest > 0, !!material.displacementMap,
         Object.keys(geometry.attributes).sort().join(), Object.keys(geometry.morphAttributes).sort().join()].join('|');
       if (objects.has(key)) continue;
-      if (!twins.has(key)) twins.set(key, new MeshDepthMaterial({ depthPacking: RGBADepthPacking, side, map: material.map, alphaMap: material.alphaMap, alphaTest: material.alphaTest, displacementMap: material.displacementMap }));
+      if (!twins.has(key)) twins.set(key, new MeshDepthMaterial({ side, map: material.map ?? null, alphaMap: material.alphaMap ?? null, alphaTest: material.alphaTest ?? 0, displacementMap: material.displacementMap ?? null }));
       objects.set(key, Object.assign(Object.create(object), { material: twins.get(key) }));
     }
   });

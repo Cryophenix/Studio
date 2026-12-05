@@ -21,7 +21,7 @@ const seek = (seconds) => new Promise((done) => {
   video.currentTime = Math.min(seconds, (video.duration || 99) - 0.02);
 });
 
-const renderer = dress(new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }));
+const renderer = dress(new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, reversedDepthBuffer: true }));
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(viewWidth(), innerHeight);
 if (video) renderer.domElement.style.marginLeft = '50vw';

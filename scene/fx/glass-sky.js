@@ -1,4 +1,4 @@
-import { after } from '../../render/kit.js';
+import { after, patched } from '../../render/kit.js';
 import { SKY_MAP, SKY_MAP_GLSL } from '../skymap.js';
 
 const READERS = ['glass', 'panes', 'look'];
@@ -21,11 +21,11 @@ export default {
   key: (params, facts) => (reads(facts) ? 'sky' : null),
   patch(shader, params, facts) {
     if (!reads(facts)) {
-      if (facts.show) shader.fragmentShader = shader.fragmentShader.replace(...after('opaque_fragment', DIM));
+      if (facts.show) shader.fragmentShader = patched(shader.fragmentShader, after('opaque_fragment', DIM));
       return;
     }
     Object.assign(shader.uniforms, SKY_MAP);
-    shader.fragmentShader = shader.fragmentShader.replace(...after('common', COMMON));
-    if (facts.show) shader.fragmentShader = shader.fragmentShader.replace(...after('opaque_fragment', facts.roles.includes('glass') ? MASK : DIM));
+    shader.fragmentShader = patched(shader.fragmentShader, after('common', COMMON));
+    if (facts.show) shader.fragmentShader = patched(shader.fragmentShader, after('opaque_fragment', facts.roles.includes('glass') ? MASK : DIM));
   },
 };
