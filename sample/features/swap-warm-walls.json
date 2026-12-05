@@ -1,11 +1,14 @@
 {
   "id": "swap-warm-walls",
-  "label": "Yard walls: warm sandstone in place of the grey stone",
+  "label": "Yard walls in warm sandstone, courses shifted and each block its own stone; the court's floor slabs each one grey stone",
   "family": "surface",
   "group": "stone",
   "live": false,
   "order": 10,
   "needs": ["textures"],
-  "swap": { "wall-stone": { "to": "stone_warm", "tile": 1.2 } },
+  "swap": {
+    "wall-stone": { "to": "stone_warm", "tile": 1.2, "shuffle": true, "cut": { "rows": 4, "columns": 2, "stagger": 0.5, "margin": 0.07 } },
+    "court-floor": { "to": "stone_grey", "tile": 10, "cut": { "rows": 4, "columns": 2, "stagger": 0.5, "margin": 0.07 } }
+  },
   "cost": "not measured yet"
 }

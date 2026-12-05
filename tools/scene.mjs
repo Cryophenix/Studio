@@ -18,6 +18,7 @@ import { viewsOnDisk } from '../scene/disk.mjs';
 import { EYE_LENS } from '../live/onfoot.js';
 import { PROFILES, pickFeatures } from '../render/features.js';
 import { checkProfile } from '../render/switches.js';
+import { slotProblems } from '../render/slots.js';
 
 const PICTURE = [1600, 1000];
 const REACH = 0.05;
@@ -58,7 +59,7 @@ const SUBS = {
     command: {
       name: 'scene check',
       usage: `usage: studio scene check [--quiet]
-  every scene/2 file of <content>/scenes and its sub-files, and the cameras of <content>/views: exit 1 on a problem; warnings do not fail`,
+  every scene/2 file of <content>/scenes and its sub-files, the cameras of <content>/views, the place geometry, the slots and swaps: exit 1 on a problem; warnings do not fail`,
       flags: [flag('--quiet', 'prints the problems and the last line only')],
     },
     job: check,
@@ -183,7 +184,7 @@ function convert({ args, views, dryRun }) {
 
 async function check({ quiet }) {
   const { problems, warnings, counts } = checkScenes(), own = await checkPlaceGeometry();
-  problems.push(...own.problems);
+  problems.push(...own.problems, ...slotProblems());
   warnings.push(...own.warnings);
   if (!quiet) {
     for (const { id, nodes, props, files, cameras } of counts) console.log(`${id}: ${nodes} nodes (${props} props) in ${files} file${files === 1 ? '' : 's'}, ${cameras} cameras`);

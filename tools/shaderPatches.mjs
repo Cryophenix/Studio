@@ -1,15 +1,21 @@
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { REVISION, ShaderLib } from 'three';
+import { REVISION, ShaderLib, Vector3 } from 'three';
 import { PROJECT, STUDIO } from '../config.mjs';
 import { FEATURES, PROJECT_SOURCE } from '../render/features.js';
 import { importAsVite } from './asVite.mjs';
-import { regionMaterial } from '../models/regionLook.js';
+import { layPatch, regionMaterial } from '../models/regionLook.js';
 import { FINISHES, REGION_WORDS } from '../models/regionWords.js';
 import { waterMaterial } from '../scene/water.js';
+import { scenesOnDisk } from '../scene/disk.mjs';
+import { placesOf } from '../scene/nodes.js';
+import { dataOnDisk } from '../scene/places.mjs';
 
-const FACTS = [{}, { layer: 'glass' }, { layer: 'windows' }, { region: 'gilt' }, { model: true }, { model: true, look: 'stone' }, { place: true }, { show: true }];
+const FACTS = [{}, { layer: 'glass' }, { layer: 'windows' }, { region: 'gilt' }, { model: true }, { model: true, look: 'stone' }, { place: true }, { show: true }, { slot: 'slot', set: 'set', relief: true }, { slot: 'slot', set: 'set', relief: true, show: true, blocks: true }, { layer: 'floor', slabSeed: true }];
 const WATERS = [{}, { foam: true, clear: true }, { bed: true }];
+const RAISED = { normal: true, orm: true };
+const LAYS = [[{ map: 'uv' }, {}], [{ shuffle: true }, RAISED], [{ cut: { rows: 4, columns: 2 } }, {}], [{ cut: { rows: 4, columns: 2, stagger: 0.5, margin: 0.05 }, shuffle: true }, { ...RAISED, relief: true }], [{}, { relief: true }]];
+const setLike = (maps) => ({ colour: null, normal: maps.normal ? {} : null, orm: maps.orm ? {} : null, relief: maps.relief ? {} : null, mean: new Vector3(1, 1, 1), ormMean: new Vector3(1, 1, 1), tile: 1 });
 
 const fresh = () => ({ vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {}, defines: {} });
 
@@ -37,26 +43,35 @@ async function regionCases() {
 
 const codeOf = (note) => (note.codeSource === PROJECT_SOURCE ? resolve(PROJECT.root, note.codeFile) : join(STUDIO, note.codeFile));
 
+async function placeDataReader() {
+  const byPath = [];
+  for (const { entries } of scenesOnDisk().values()) for (const place of placesOf(entries)) byPath.push([place.path, await dataOnDisk(place)]);
+  return (name) => byPath.filter(([, data]) => name in data).map(([path, data]) => ({ path, value: data[name] }));
+}
+
+const valuesOf = (note) => Object.fromEntries(Object.entries(note.params ?? {}).map(([key, param]) => [key, param.value]));
+
 async function effectCases() {
   importAsVite();
   const notes = FEATURES.filter((note) => note.effect && note.family === 'surface');
+  const data = notes.some((note) => note.data) ? await placeDataReader() : null;
   const loaded = await Promise.all(notes.map(async (note) => {
     try {
-      return { note, effect: (await import(pathToFileURL(codeOf(note)).href)).default };
+      const effect = (await import(pathToFileURL(codeOf(note)).href)).default;
+      if (note.data) await effect.load?.(valuesOf(note), { data });
+      return { note, effect };
     } catch {
       return { note, effect: null };
     }
   }));
-  const cases = loaded.filter(({ effect }) => effect).flatMap(({ note, effect }) => {
-    const values = Object.fromEntries(Object.entries(note.params ?? {}).map(([key, param]) => [key, param.value]));
-    return FACTS.map((facts) => [`effect ${note.id} ${JSON.stringify(facts)}`, (shader) => effect.patch(shader, values, facts)]);
-  });
+  const cases = loaded.filter(({ effect }) => effect).flatMap(({ note, effect }) => FACTS.map((facts) => [`effect ${note.id} ${JSON.stringify(facts)}`, (shader) => effect.patch(shader, valuesOf(note), facts)]));
   return { cases, unread: loaded.filter(({ effect }) => !effect).map(({ note }) => note.id) };
 }
 
 export async function shaderPatchStep() {
   const effects = await effectCases();
-  const cases = [...(await regionCases()), ...WATERS.map((options) => [`water ${JSON.stringify(options)}`, (shader) => waterMaterial(options).onBeforeCompile(shader, null)]), ...effects.cases];
+  const slots = LAYS.map(([chosen, maps]) => [`slot ${JSON.stringify({ ...chosen, ...maps })}`, (shader) => layPatch(setLike(maps), chosen, 0).patch(shader)]);
+  const cases = [...(await regionCases()), ...WATERS.map((options) => [`water ${JSON.stringify(options)}`, (shader) => waterMaterial(options).onBeforeCompile(shader, null)]), ...slots, ...effects.cases];
   const results = cases.map(([name, patch]) => tried(name, patch)), problems = results.filter((result) => result.problem);
   const browser = [...effects.unread, ...new Set(results.filter((result) => result.browser).map((result) => result.name.split(' ').slice(0, 2).join(' ')))];
   const checked = results.length - results.filter((result) => result.browser).length;

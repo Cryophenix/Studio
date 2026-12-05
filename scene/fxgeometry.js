@@ -3,6 +3,7 @@ import { bakedUrl } from '../catalogue/listing.js';
 import { placedMatrix } from '../models/frame.js';
 import { ranked } from '../render/frame.js';
 import { drawnAfter } from '../shared/shot.js';
+import { describeSurface } from './surfacechain.js';
 
 const holders = new Set();
 const files = new Map();
@@ -18,7 +19,24 @@ const listed = () => {
   return listing;
 };
 
-export const wantedGeometry = (entry, isOn) => Object.entries(entry?.effects ?? {}).filter(([id]) => isOn(id)).map(([id, { file }]) => ({ id, file }));
+export const wantedGeometry = (entry, isOn) => Object.entries(entry?.effects ?? {}).filter(([id]) => isOn(id)).map(([id, { file, attributes = [] }]) => ({ id, file, attributes }));
+
+function ownNames(part, attributes) {
+  for (const name of attributes) {
+    const read = part.geometry.getAttribute(`_${name.toLowerCase()}`);
+    if (!read || part.geometry.getAttribute(name)) continue;
+    part.geometry.setAttribute(name, read);
+    part.geometry.deleteAttribute(`_${name.toLowerCase()}`);
+  }
+  return Object.fromEntries(attributes.filter((name) => part.geometry.getAttribute(name)).map((name) => [name, true]));
+}
+
+async function dressed(holder, parts) {
+  const { model: path, attributes, level } = holder.userData;
+  for (const part of parts) describeSurface(part.material, { place: path, level, ...ownNames(part, attributes) });
+  const { dressSlots } = await import('../models/slots.js');
+  await dressSlots(holder, '*');
+}
 
 function partsOf(file) {
   if (!files.has(file)) {
@@ -35,7 +53,7 @@ function partsOf(file) {
 }
 
 function fill(holder) {
-  holder.userData.filled ??= partsOf(holder.userData.file).then((parts) => {
+  holder.userData.filled ??= partsOf(holder.userData.file).then(async (parts) => {
     const placed = holder.userData.placements.map(placedMatrix);
     for (const [k, part] of parts.entries()) {
       const mesh = new InstancedMesh(part.geometry, part.material, placed.length);
@@ -46,6 +64,7 @@ function fill(holder) {
       ranked(mesh, `3|${holder.userData.effect}|${holder.userData.model}|${k}`);
       holder.add(mesh);
     }
+    if (holder.userData.layerMeshes) await dressed(holder, parts);
     bound?.restate?.(holder.children);
   }, (error) => console.warn(`no ${holder.userData.effect} geometry for ${holder.userData.model}: run "studio bake"`, error));
   return holder.userData.filled;
@@ -62,11 +81,11 @@ export async function geometryGroups(model, placements) {
   });
 }
 
-export async function placeGeometryGroups(path, layerMeshes) {
+export async function placeGeometryGroups(path, layerMeshes, level = 0) {
   placeListing ??= fetch(bakedUrl('places.json')).then((response) => (response.ok ? response.json() : {})).then((read) => read.places ?? {}).catch(() => ({}));
-  const made = wantedGeometry((await placeListing)[path], () => true).map(({ id, file }) => {
+  const made = wantedGeometry((await placeListing)[path], () => true).map(({ id, file, attributes }) => {
     const holder = new Group();
-    Object.assign(holder.userData, { fxGeometry: id, effect: id, model: path, file, placements: [IN_PLACE], layerMeshes });
+    Object.assign(holder.userData, { fxGeometry: id, effect: id, model: path, file, attributes, level, placements: [IN_PLACE], layerMeshes });
     holder.visible = on.has(id);
     holders.add(holder);
     if (holder.visible) drawnAfter(fill(holder));

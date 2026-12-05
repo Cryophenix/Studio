@@ -4,10 +4,12 @@ import { join } from 'node:path';
 import { PROJECT } from '../config.mjs';
 import { writeAtomic } from '../tools/atomic.mjs';
 import { scenesOnDisk } from '../scene/disk.mjs';
-import { placesOf } from '../scene/nodes.js';
+import { isProp, levelOf, placedProp, placesOf } from '../scene/nodes.js';
 import { drawnMeshes } from '../scene/places.js';
 import { dataOnDisk, geometryOnDisk } from '../scene/places.mjs';
-import { bakeGeometry, effectsForPlace, modelOfMeshes, seedOf, stampOf } from './geometry.mjs';
+import { codeKindOf } from '../catalogue/source.mjs';
+import { builtGeometry, effectsForPlace, seedOf, stampOf } from './geometry.mjs';
+import { modelReader, placeEffectMeshes } from './nodes.mjs';
 
 export const PLACES_LISTING = 'places.json';
 export const placeEffectFile = (effect, path) => `place.${effect}.${path.replaceAll('/', '_')}.glb`;
@@ -25,27 +27,29 @@ function printOf(meshes, data) {
 export async function bakePlaceEffects(log = console.log, { force = false } = {}) {
   const listing = join(PROJECT.baked, PLACES_LISTING), failures = [], grown = [];
   const before = existsSync(listing) ? JSON.parse(readFileSync(listing, 'utf8')).places ?? {} : {};
-  const places = {};
+  const places = {}, modelOf = modelReader(PROJECT.content);
   if (PROJECT.places) {
     for (const { entries } of scenesOnDisk().values()) {
       for (const place of placesOf(entries)) {
         const effects = await effectsForPlace(place.path);
         if (!effects.length) continue;
         try {
-          const meshes = drawnMeshes(await geometryOnDisk(place));
-          if (!meshes.length) continue;
-          const data = await dataOnDisk(place), print = printOf(meshes, data), model = modelOfMeshes(place.path, meshes);
+          const own = drawnMeshes(await geometryOnDisk(place));
+          const props = place.children.filter(isProp).map(placedProp).filter((prop) => !codeKindOf(prop.asset));
+          const data = await dataOnDisk(place);
           const entry = { effects: {} };
           for (const effect of effects) {
-            const file = placeEffectFile(effect.f.id, place.path), stamp = stampOf(effect, print), kept = before[place.path]?.effects?.[effect.f.id];
+            const meshes = placeEffectMeshes(effect, own, props, { modelOf });
+            if (!meshes.length) continue;
+            const file = placeEffectFile(effect.f.id, place.path), stamp = stampOf(effect, printOf(meshes, data)), kept = before[place.path]?.effects?.[effect.f.id];
             if (!force && kept?.stamp === stamp && existsSync(join(PROJECT.baked, file))) {
               entry.effects[effect.f.id] = kept;
               continue;
             }
-            const glb = await bakeGeometry(effect, model, place.path, seedOf(place.path), data);
-            if (!glb) continue;
-            writeAtomic(join(PROJECT.baked, file), glb);
-            entry.effects[effect.f.id] = { file, stamp };
+            const built = await builtGeometry(effect, meshes, place.path, seedOf(place.path), data, levelOf(place) ?? 0);
+            if (!built) continue;
+            writeAtomic(join(PROJECT.baked, file), built.glb);
+            entry.effects[effect.f.id] = { file, stamp, ...(built.attributes.length && { attributes: built.attributes }) };
             grown.push(`${place.path} ${effect.f.id}`);
           }
           if (Object.keys(entry.effects).length) places[place.path] = entry;
