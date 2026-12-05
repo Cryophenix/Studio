@@ -10,6 +10,7 @@ import { onDisk, sceneIds, sceneText } from '../scene/disk.mjs';
 import { codeKindOf } from '../catalogue/source.mjs';
 import { modelOf } from '../catalogue/files.mjs';
 import { assetIdOf } from '../catalogue/piece.js';
+import { bakeGeometry, effectsForPlace, seedOf } from './geometry.mjs';
 import { SCENE_FORMAT, cleanPath, isProp, levelOf, nodeAt, openScene, placedProp, placesOf, sceneIdOf, subtree } from '../scene/nodes.js';
 
 export const NODES = join(PROJECT.out, 'nodes');
@@ -113,7 +114,7 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
   if (scene.problems.length) throw new Error(`the scene ${scene.id} has problems: ${scene.problems.join('; ')} (studio scene check)`);
   const modelOf = modelReader(content);
   const treeFile = join(out, `${wanted}.tree.json`);
-  const written = new Map(), lines = [], skipped = [], built = [];
+  const written = new Map(), effectsOf = new Map(), lines = [], skipped = [], built = [];
   for (const place of placesOf(entries)) {
     const placed = place.children.filter(isProp).map(placedProp), props = placed.filter((prop) => !codeKindOf(prop.asset));
     built.push(...placed.filter((prop) => codeKindOf(prop.asset)));
@@ -127,10 +128,18 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
     writeAtomic(file, glb);
     written.set(place.path, posix(relative(dirname(treeFile), file)));
     lines.push(`  ${place.path}: ${props.length - left.length} props, ${model.parts.length} draws (one per material), ${triangleCount(model)} triangles, ${Math.round(glb.length / 1024)} KB -> ${posix(relative(process.cwd(), file))}`);
+    for (const effect of await effectsForPlace(place.path)) {
+      const extra = await bakeGeometry(effect, model, place.path, seedOf(place.path));
+      if (!extra) continue;
+      const effectFile = join(out, `${place.path}.${effect.f.id}.glb`);
+      writeAtomic(effectFile, extra);
+      effectsOf.set(place.path, { ...effectsOf.get(place.path), [effect.f.id]: posix(relative(dirname(treeFile), effectFile)) });
+      lines.push(`    ${effect.f.id}: ${Math.round(extra.length / 1024)} KB -> ${posix(relative(process.cwd(), effectFile))}`);
+    }
   }
   const nodes = entries.map((entry) => {
     const { file: _file, id: nodeId, name, kind, parent, ...kept } = entry.written;
-    return { id: nodeId, ...(name !== undefined && { name }), kind, ...(entry !== top && { parent }), ...kept, ...(written.has(entry.path) && { glb: written.get(entry.path) }) };
+    return { id: nodeId, ...(name !== undefined && { name }), kind, ...(entry !== top && { parent }), ...kept, ...(written.has(entry.path) && { glb: written.get(entry.path) }), ...(effectsOf.has(entry.path) && { effects: effectsOf.get(entry.path) }) };
   });
   mkdirSync(dirname(treeFile), { recursive: true });
   writeAtomic(treeFile, sceneText({ format: SCENE_FORMAT, nodes }));

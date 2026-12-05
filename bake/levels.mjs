@@ -8,12 +8,13 @@ import { writeAtomic } from '../tools/atomic.mjs';
 import { makeRng } from '../shared/grid.js';
 import { lodProblems, matches, rulesFor, withProjectRules } from './lodrules.js';
 import { makerOf } from './makers.mjs';
+import { bakeGeometry, effectsForAsset, geometryFile, isGeometryFile, seedOf, stampOf } from './geometry.mjs';
 import { assetIdOf, isPiece } from '../catalogue/piece.js';
 import { propsOnDisk } from '../scene/disk.mjs';
 import { catalogueAt, modelOf, regionsListing } from '../catalogue/files.mjs';
 import { codeFiles, filesPrint } from './inputs.mjs';
 import { geometryPrint } from '../tools/regions/mesh.mjs';
-import { meshoptPacker, primitiveOf, readable, readGlb, viewBytes, writeGlb } from '../export/glb.mjs';
+import { meshoptPacker, primitiveOf, readable, readGlb, readModel, viewBytes, writeGlb } from '../export/glb.mjs';
 import { drawnColour, drawnGroups, FINISHES, regionLabels, REGION_WORDS } from '../models/regionWords.js';
 import { CODE_KINDS } from '../catalogue/source.mjs';
 
@@ -448,6 +449,36 @@ async function madeModels(made, settings, before, force, models, failures, remad
 
 const sourceOf = (id) => modelOf(PROJECT, id).file;
 
+async function modelGeometry(models, before, force, failures, remade) {
+  const catalogue = catalogueAt(DESIGN);
+  for (const [id, entry] of Object.entries(models)) {
+    if (entry.piece && entry.piece !== id) continue;
+    const effects = await effectsForAsset(id, catalogue.get(assetIdOf(id))?.family);
+    if (!effects.length) continue;
+    const keptEffects = before.models?.[id]?.effects ?? {};
+    entry.effects = {};
+    let model = null;
+    for (const effect of effects) {
+      const stamp = stampOf(effect, entry.version), kept = keptEffects[effect.f.id];
+      if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file))) {
+        entry.effects[effect.f.id] = kept;
+        continue;
+      }
+      try {
+        model ??= readModel(join(OUT, entry.file));
+        const glb = await bakeGeometry(effect, model, id, seedOf(id));
+        if (!glb) continue;
+        const file = geometryFile(effect.f.id, id);
+        writeAtomic(join(OUT, file), glb);
+        entry.effects[effect.f.id] = { file, stamp };
+        remade.push(`${id} ${effect.f.id}`);
+      } catch (error) {
+        failures.push(`${effect.f.id} on ${id}: ${error.message}`);
+      }
+    }
+  }
+}
+
 const settingsPrint = (settings) => createHash('sha1').update(JSON.stringify([settings.make, settings.overrides.map((o) => [o.ids, o.families, o.make])])).update(filesPrint(codeFiles(SELF))).digest('hex').slice(0, 16);
 
 function readSettings() {
@@ -493,8 +524,9 @@ export async function bakeLevels(log = console.log, { force = false } = {}) {
     }
   }
   await madeModels([...catalogueAt(DESIGN)].filter((one) => one.status === 'made' && one.size), settings, before, force, models, failures, remade);
-  const files = new Set([...Object.values(models).flatMap((m) => [m.file, ...m.images])]);
-  for (const name of readdirSync(OUT)) if (/^(model|image)\.[^/]+\.(glb|jpg|png|webp)$/.test(name) && !files.has(name)) rmSync(join(OUT, name), { force: true });
+  await modelGeometry(models, before, force, failures, remade);
+  const files = new Set([...Object.values(models).flatMap((m) => [m.file, ...m.images, ...Object.values(m.effects ?? {}).map((one) => one.file)])]);
+  for (const name of readdirSync(OUT)) if ((/^(model|image)\.[^/]+\.(glb|jpg|png|webp)$/.test(name) || isGeometryFile(name)) && !files.has(name)) rmSync(join(OUT, name), { force: true });
   writeAtomic(LISTING, JSON.stringify({ models }));
   writeAtomic(REGIONS_LISTING, JSON.stringify(regionsListing(DESIGN)));
   const seconds = ((performance.now() - began) / 1000).toFixed(1);
