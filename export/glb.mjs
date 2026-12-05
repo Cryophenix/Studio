@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
-import { basename, extname } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
@@ -351,7 +351,8 @@ export function readModel(file, { coarsest = false } = {}) {
   const { json, bin } = gltf;
   if (json.skins?.length) throw new Error(`${basename(file)} is skinned; only still models are read`);
   const pictures = (json.images ?? []).map((image, k) => {
-    if (image.bufferView === undefined) throw new Error(`${basename(file)}: image ${image.name ?? k} is not embedded`);
+    if (image.bufferView === undefined && image.uri && !image.uri.startsWith('data:')) return { bytes: readFileSync(join(dirname(file), decodeURIComponent(image.uri))), mimeType: image.mimeType, name: image.name };
+    if (image.bufferView === undefined) throw new Error(`${basename(file)}: image ${image.name ?? k} is neither embedded nor a file beside it`);
     const view = json.bufferViews[image.bufferView];
     return { bytes: bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength), mimeType: image.mimeType, name: image.name };
   });

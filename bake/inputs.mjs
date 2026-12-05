@@ -7,13 +7,13 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const IMPORTED = /\b(?:from|import)\s*['"]([^'"\n]+)['"]/g;
 const ABSENT = 'absent';
 
-const contentPrint = (file) => (existsSync(file) ? createHash('sha1').update(readFileSync(file)).digest('hex') : ABSENT);
+export const contentPrint = (file) => (existsSync(file) ? createHash('sha1').update(readFileSync(file)).digest('hex') : ABSENT);
 
 const printOf = (parts) => parts.reduce((hash, part) => hash.update(part).update('\0'), createHash('sha1')).digest('hex');
 
 export const filesPrint = (files) => printOf(files.map((file) => `${relative(ROOT, file).replaceAll('\\', '/')} ${contentPrint(file)}`));
 
-function packageFile(specifier) {
+export function packageFile(specifier) {
   const name = specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
   for (let dir = ROOT; ; dir = dirname(dir)) {
     const file = join(dir, 'node_modules', name, 'package.json');

@@ -122,11 +122,12 @@ export function composed(id, description, trianglesOf) {
   const file = `composed/${id}.json`;
   if (!front) throw new Error(`${file}: front is ${JSON.stringify(description.front)}, not +Z or +X`);
   const regions = regionsOf(description.materials, file), words = Object.fromEntries(Object.entries(regions).map(([key, region]) => [key, region.material]));
-  const levels = LEVELS.map((q) => {
+  const levels = [];
+  for (const q of LEVELS) {
     const mesh = new Mesh();
     placeAll(mesh, description.parts ?? [], front, q, { materials: regions, trianglesOf, random: seeded(seedOf(id)) }, file);
-    return mesh.finish(OCCLUSION_REACH, words);
-  });
+    levels.push(mesh.finish(OCCLUSION_REACH, words, levels[0]));
+  }
   const crystals = (description.crystals ?? []).map((crystal, n) => crystalIn(crystal, front, `${file}: crystals[${n}]`));
   const min = levels[0].bounds.min.slice(), max = levels[0].bounds.max.slice();
   for (const { corners } of crystals) for (const corner of corners) for (let a = 0; a < 3; a++) { min[a] = Math.min(min[a], corner[a]); max[a] = Math.max(max[a], corner[a]); }

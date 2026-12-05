@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { bakeAll } from '../bake/bake.mjs';
+import { defaultJobs, jobsFlag } from '../bake/pool.mjs';
 import { PROJECT, STUDIO, configProblems, projectFolders } from '../config.mjs';
 import { changedSince, touches } from './changed.mjs';
 import { flag, readCommand } from './cli.mjs';
@@ -19,6 +20,7 @@ const VERIFY = {
   usage: 'usage: studio verify [flags]\n  checks the project config, the Claude copies, the imports of the Studio and of the project\'s pages, the scenes and their cameras, the shader patches, every character against the Studio skeleton, bakes, then runs the project\'s own checks (verify in studio.config.mjs); last line verify: ok or what failed',
   flags: [
     flag('--force', 'bakes every model, changed or not'),
+    jobsFlag(),
     flag('--changed <git ref>', 'runs only the checks whose inputs changed since that commit (committed, staged, unstaged and new files); a project check written as a plain command runs on any change, one written { run, inputs } only when its inputs changed'),
   ],
   check: (options) => {
@@ -29,7 +31,7 @@ const VERIFY = {
 
 const TAIL_LINES = 12;
 const SYNCED = join('.claude', 'hooks', 'fill-studio.mjs');
-const { force = false, changed: since } = readCommand(VERIFY);
+const { force = false, jobs = defaultJobs(), changed: since } = readCommand(VERIFY);
 const failures = [];
 const changes = since === undefined ? null : (() => {
   try {
@@ -134,7 +136,7 @@ function rig() {
 }
 
 async function bake() {
-  const { failures: failed, remade, said } = await bakeAll(() => {}, { force });
+  const { failures: failed, remade, said } = await bakeAll(() => {}, { force, jobs });
   return { ok: !failed.length, said: [remade?.length ? `remade ${remade.length} models` : 'no model changed', said, failed.length && `${failed.length} failed`].filter(Boolean).join('; '), detail: failed.map((failure) => `    ${failure}`).join('\n') };
 }
 

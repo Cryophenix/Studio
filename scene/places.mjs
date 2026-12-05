@@ -1,4 +1,4 @@
-import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PROJECT, inProject } from '../config.mjs';
@@ -44,14 +44,10 @@ const readerFor = (entry) => (file, range) => {
   return readProjectFile(file, range);
 };
 
-export const fileStamp = (file) => {
-  const stat = statSync(file, { throwIfNoEntry: false });
-  return stat ? `${stat.size}:${stat.mtimeMs}` : 'none';
-};
 export const geometryOnDisk = (entry) => keptOnce(kept.geometry, entry, () => placeGeometryOf(PLACES, entry, readerFor(entry)));
 export const dataOnDisk = (entry) => keptOnce(kept.data, entry, () => placeDataOf(PLACES, entry, readerFor(entry)));
 export const boxOnDisk = (entry) => keptOnce(kept.box, entry, () => placeBoxOf(PLACES, entry, readerFor(entry)));
-export const filesReadFor = (entry) => Object.fromEntries([...(filesRead.get(entry.path) ?? [])].sort().map((file) => [file, fileStamp(resolve(PROJECT.root, file))]));
+export const filesReadFor = (entry) => [...(filesRead.get(entry.path) ?? [])].sort();
 
 const reachOf = (module) => module.reach ?? 0;
 const allowed = (place) => padded(place.written.box, (place.written.open ?? 0) + reachOf(PLACES));

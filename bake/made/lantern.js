@@ -80,7 +80,7 @@ export class Geo {
     return this;
   }
   triangles() { return Object.values(this.parts).reduce((n, s) => n + s.idx.length / 3, 0); }
-  finish(reach = 0, order = MATERIALS) {
+  finish(reach = 0, order = MATERIALS, finer = null) {
     const mats = order.filter((m) => this.parts[m] && this.parts[m].idx.length);
     let nv = 0, ni = 0;
     for (const m of mats) { nv += this.parts[m].pos.length; ni += this.parts[m].idx.length; }
@@ -97,7 +97,7 @@ export class Geo {
     }
     const bmin = [Infinity, Infinity, Infinity], bmax = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < position.length; i += 3) for (let k = 0; k < 3; k++) { bmin[k] = Math.min(bmin[k], position[i + k]); bmax[k] = Math.max(bmax[k], position[i + k]); }
-    const occlusion = bakeOcclusion(position, normal, index, groups, reach);
+    const occlusion = finer ? carriedOcclusion(position, normal, index, groups, finer, reach) : bakeOcclusion(position, normal, index, groups, reach);
     return { position, normal, index, occlusion, groups, triangles: ni / 3, bounds: { min: bmin, max: bmax } };
   }
 }
@@ -111,20 +111,29 @@ const AO_RAYS = (() => {
   return out;
 })();
 
+function gridOf(clouds, R) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], at = (v) => Math.floor(v / R);
+  for (const P of clouds) for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { const c = at(P[i + k]); lo[k] = Math.min(lo[k], c); hi[k] = Math.max(hi[k], c); }
+  const origin = lo.map((c) => c - GRID_MARGIN), nx = hi[0] - lo[0] + 2 * GRID_MARGIN + 1, ny = hi[1] - lo[1] + 2 * GRID_MARGIN + 1;
+  return { at, key: (x, y, z) => x - origin[0] + nx * (y - origin[1] + ny * (z - origin[2])) };
+}
+
+const GRID_MARGIN = 4;
+const CULL_SLACK = 1e-6;
+const UNSHADED = new Set(['glass', 'flame']);
+
 export function bakeOcclusion(P, N, I, groups, R) {
   const occ = new Float32Array(P.length / 3).fill(1);
-  if (!R) return occ;
+  if (!R || !P.length) return occ;
   const blockers = [], receivers = new Set();
   for (const gr of groups) {
-    if (gr.material === 'glass' || gr.material === 'flame') continue;
+    if (UNSHADED.has(gr.material)) continue;
     for (let t = gr.start; t < gr.start + gr.count; t += 3) {
       blockers.push(t);
       receivers.add(I[t]); receivers.add(I[t + 1]); receivers.add(I[t + 2]);
     }
   }
-  const cells = new Map();
-  const key = (x, y, z) => `${x},${y},${z}`;
-  const ci = (v) => Math.floor(v / R);
+  const cells = new Map(), { at: ci, key } = gridOf([P], R);
   for (const t of blockers) {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) { const v = P[3 * I[t + j] + k]; lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); }
@@ -135,13 +144,15 @@ export function bakeOcclusion(P, N, I, groups, R) {
       c.push(t);
     }
   }
-  const nt = I.length / 3, E = new Float64Array(nt * 9);
+  const nt = I.length / 3, E = new Float64Array(nt * 9), B = new Float64Array(nt * 6);
   for (const t of blockers) {
-    const i0 = 3 * I[t], i1 = 3 * I[t + 1], i2 = 3 * I[t + 2], e = (t / 3) * 9;
+    const i0 = 3 * I[t], i1 = 3 * I[t + 1], i2 = 3 * I[t + 2], e = (t / 3) * 9, b = (t / 3) * 6;
     E[e] = P[i0]; E[e + 1] = P[i0 + 1]; E[e + 2] = P[i0 + 2];
     E[e + 3] = P[i1] - P[i0]; E[e + 4] = P[i1 + 1] - P[i0 + 1]; E[e + 5] = P[i1 + 2] - P[i0 + 2];
     E[e + 6] = P[i2] - P[i0]; E[e + 7] = P[i2 + 1] - P[i0 + 1]; E[e + 8] = P[i2 + 2] - P[i0 + 2];
+    for (let k = 0; k < 3; k++) { B[b + k] = Math.min(P[i0 + k], P[i1 + k], P[i2 + k]); B[b + 3 + k] = Math.max(P[i0 + k], P[i1 + k], P[i2 + k]); }
   }
+  const behind = -R * CULL_SLACK, farthest = (R * (1 + CULL_SLACK)) ** 2;
   const stamp = new Int32Array(nt).fill(-1);
   const eps = R * 0.004;
   const cand = new Int32Array(nt);
@@ -152,7 +163,17 @@ export function bakeOcclusion(P, N, I, groups, R) {
     const cx = ci(ox), cy = ci(oy), cz = ci(oz);
     for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (let z = cz - 1; z <= cz + 1; z++) {
       const c = cells.get(key(x, y, z));
-      if (c) for (const t of c) { const tt = t / 3; if (stamp[tt] !== v) { stamp[tt] = v; cand[nc++] = tt * 9; } }
+      if (c) for (const t of c) {
+        const tt = t / 3;
+        if (stamp[tt] === v) continue;
+        stamp[tt] = v;
+        const e = tt * 9, b = tt * 6;
+        const gx = Math.max(B[b] - ox, 0, ox - B[b + 3]), gy = Math.max(B[b + 1] - oy, 0, oy - B[b + 4]), gz = Math.max(B[b + 2] - oz, 0, oz - B[b + 5]);
+        if (gx * gx + gy * gy + gz * gz > farthest) continue;
+        const d0 = (E[e] - ox) * nx + (E[e + 1] - oy) * ny + (E[e + 2] - oz) * nz;
+        if (d0 < behind && d0 + E[e + 3] * nx + E[e + 4] * ny + E[e + 5] * nz < behind && d0 + E[e + 6] * nx + E[e + 7] * ny + E[e + 8] * nz < behind) continue;
+        cand[nc++] = e;
+      }
     }
     const u = norm(Math.abs(ny) < 0.9 ? cross([nx, ny, nz], UP) : cross([nx, ny, nz], [1, 0, 0])), w = cross([nx, ny, nz], u);
     let shade = 0;
@@ -177,6 +198,53 @@ export function bakeOcclusion(P, N, I, groups, R) {
       shade += 1 - best / R;
     }
     occ[v] = 1 - shade / AO_RAYS.length;
+  }
+  return occ;
+}
+
+const SAME_SIDE = 0.5;
+const SEARCH_RINGS = 3;
+
+function materialOfVertex(I, groups, count, names) {
+  const out = new Int32Array(count).fill(-1);
+  for (const { material, start, count: n } of groups) {
+    const m = names.indexOf(material);
+    for (let k = start; k < start + n; k++) out[I[k]] = m;
+  }
+  return out;
+}
+
+export function carriedOcclusion(P, N, I, groups, finer, R) {
+  const occ = new Float32Array(P.length / 3).fill(1);
+  if (!R || !P.length) return occ;
+  const FP = finer.position, FN = finer.normal, names = [...new Set([...finer.groups, ...groups].map((g) => g.material))];
+  const fineMaterial = materialOfVertex(finer.index, finer.groups, FP.length / 3, names), ownMaterial = materialOfVertex(I, groups, P.length / 3, names);
+  const cells = new Map(), { at, key } = gridOf([FP, P], R);
+  for (let v = 0; v < fineMaterial.length; v++) {
+    if (fineMaterial[v] < 0) continue;
+    const kk = key(at(FP[3 * v]), at(FP[3 * v + 1]), at(FP[3 * v + 2]));
+    let c = cells.get(kk);
+    if (!c) cells.set(kk, (c = []));
+    c.push(v);
+  }
+  for (let v = 0; v < ownMaterial.length; v++) {
+    const m = ownMaterial[v];
+    if (m < 0) continue;
+    const px = P[3 * v], py = P[3 * v + 1], pz = P[3 * v + 2], nx = N[3 * v], ny = N[3 * v + 1], nz = N[3 * v + 2];
+    const cx = at(px), cy = at(py), cz = at(pz);
+    let facing = -1, facingAt = Infinity, any = -1, anyAt = Infinity;
+    for (let ring = 1; ring <= SEARCH_RINGS && any < 0; ring++) {
+      for (let x = cx - ring; x <= cx + ring; x++) for (let y = cy - ring; y <= cy + ring; y++) for (let z = cz - ring; z <= cz + ring; z++) {
+        const c = cells.get(key(x, y, z));
+        if (c) for (const f of c) {
+          if (fineMaterial[f] !== m) continue;
+          const dx = FP[3 * f] - px, dy = FP[3 * f + 1] - py, dz = FP[3 * f + 2] - pz, d = dx * dx + dy * dy + dz * dz;
+          if (d < anyAt) { anyAt = d; any = f; }
+          if (d < facingAt && FN[3 * f] * nx + FN[3 * f + 1] * ny + FN[3 * f + 2] * nz >= SAME_SIDE) { facingAt = d; facing = f; }
+        }
+      }
+    }
+    if (any >= 0) occ[v] = finer.occlusion[facing >= 0 ? facing : any];
   }
   return occ;
 }
@@ -540,5 +608,7 @@ export function pierLantern({ size = 'newel' } = {}) {
   const gate = size === 'gate';
   const s = gate ? 0.56 / 0.34 : 1;
   const xg = gate ? 0.1 : 0, xb = gate ? 0.0486 : 0;
-  return { lods: [0, 1, 2].map((q) => new Geo().add(pierGeo(q, xg, xb), mS(s)).finish(0.035 * s)) };
+  const lods = [];
+  for (const q of [0, 1, 2]) lods.push(new Geo().add(pierGeo(q, xg, xb), mS(s)).finish(0.035 * s, MATERIALS, lods[0]));
+  return { lods };
 }
