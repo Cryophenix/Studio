@@ -4,7 +4,7 @@ export const SCENE_FORMAT = 'scene/2';
 export const PROP = 'prop';
 export const SCENE_KIND = 'scene';
 
-const FIELDS = ['id', 'name', 'kind', 'parent', 'box', 'level', 'sees', 'asset', 'at', 'turn', 'scale', 'open', 'file', 'note', 'terrain', 'light', 'glows', 'spots', 'paths', 'glb'];
+const FIELDS = ['id', 'name', 'kind', 'parent', 'box', 'level', 'sees', 'asset', 'at', 'turn', 'scale', 'open', 'file', 'note', 'terrain', 'light', 'glows', 'spots', 'paths', 'glb', 'stand'];
 const ROOT_ONLY = ['terrain', 'light'];
 const WALK = 'walk';
 export const BED = 'bed';
@@ -89,7 +89,9 @@ function fieldProblems(written) {
   if (written.scale !== undefined && !isScale(written.scale)) said.push('scale is not a positive number nor three: [length, depth, height]');
   if (written.open !== undefined && !(isNumber(written.open) && written.open > 0)) said.push('open is not the metres of ground around the place, above 0');
   if (written.paths !== undefined) said.push(...pathProblems(written.paths));
+  if (written.stand !== undefined && !isPoint(written.stand)) said.push('stand is not a plan point [x, y]');
   if (written.kind === PROP) {
+    if (written.stand !== undefined) said.push('is a prop with stand: a stand point belongs to a place');
     if (written.paths !== undefined) said.push('is a prop with paths: paths belong to a place');
     if (written.open !== undefined) said.push('is a prop with open: only a place opens outside');
     if (typeof written.asset !== 'string') said.push('is a prop with no asset');
@@ -293,7 +295,11 @@ export function checkScene(scene, entries, { assetSize, cameras = [] } = {}) {
       if (written.seed !== undefined && !Number.isInteger(written.seed)) problems.push(`${entry.path}: seed is not a whole number`);
       const parentBox = entry.parent?.written.box;
       if (parentBox && size && !holds(parentBox, footprint(entry, size))) warnings.push(`${entry.path}: its footprint runs outside ${entry.parent.path}'s box`);
-    } else if (written.box && entry.parent?.written.box && !holds(entry.parent.written.box, written.box)) warnings.push(`${entry.path}: its box runs outside ${entry.parent.path}'s box`);
+    } else {
+      if (written.box && entry.parent?.written.box && !holds(entry.parent.written.box, written.box)) warnings.push(`${entry.path}: its box runs outside ${entry.parent.path}'s box`);
+      const box = boxOf(entry);
+      if (isPoint(written.stand) && box && !holds(box, [...written.stand, ...written.stand])) problems.push(`${entry.path}: its stand point ${written.stand.join(', ')} is outside its box`);
+    }
   }
   const byCamera = new Map();
   for (const { file, camera } of cameras) {

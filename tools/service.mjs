@@ -5,7 +5,7 @@ import { createServer as createHttp, request as httpRequest } from 'node:http';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createVite } from 'vite';
-import { HOST, PRIVATE_SERVICE, SERVICE_DIR, SERVICE_PORT, SERVICE_VITE_PORT, launchBrowser, listening, openPage } from './browser.mjs';
+import { HOST, PRIVATE_SERVICE, SERVICE_DIR, SERVICE_PORT, SERVICE_VITE_PORT, freePort, launchBrowser, listening, openPage } from './browser.mjs';
 import { PROJECT, STUDIO, forgetProjectModules, isNever, oneStudioCopy, oneThree, projectModules, projectPaths } from '../config.mjs';
 import { GPU_PROBE, chromePlan, stopChrome } from './chrome.mjs';
 import { clockKey, clockScript } from './clock.mjs';
@@ -125,7 +125,9 @@ const rootOfFile = (file) => join(realpathSync(MAIN), checkoutOfFile(file ?? MAI
 
 async function startService() {
   if (WORKTREE && !PRIVATE_SERVICE) throw new Error('the shot service runs in the main checkout only (a private one on another port, SHOT_SERVICE_PORT, may run from a worktree)');
-  for (const port of [SERVICE_PORT, SERVICE_VITE_PORT]) if (await listening(port)) throw new Error(`port ${port} is taken: is the shot service already running?`);
+  if (await listening(SERVICE_PORT)) throw new Error(`port ${SERVICE_PORT} is taken: is the shot service already running?`);
+  if (SERVICE_VITE_PORT && (await listening(SERVICE_VITE_PORT))) throw new Error(`port ${SERVICE_VITE_PORT} (SHOT_SERVICE_VITE_PORT) is taken: name another, or leave it out and the service takes a free one`);
+  const vitePort = SERVICE_VITE_PORT ?? (await freePort());
   const vite = await createVite({
     configFile: false,
     root: MAIN,
@@ -135,10 +137,10 @@ async function startService() {
     clearScreen: false,
     optimizeDeps: { noDiscovery: true, include: [] },
     plugins: [staticFolders((within) => join(MAIN, within)), oneThree(),oneStudioCopy(), propsApi(MAIN, (file) => pathsOf(rootOfFile(file))), modelLabDesk(), motionGraphDesk(), labDesk(), projectModules(rootOfFile)],
-    server: { host: HOST, port: SERVICE_VITE_PORT, strictPort: true, hmr: false, watch: null, fs: { strict: true, allow: [MAIN] }, headers: { 'Document-Policy': 'js-profiling' } },
+    server: { host: HOST, port: vitePort, strictPort: true, hmr: false, watch: null, fs: { strict: true, allow: [MAIN] }, headers: { 'Document-Policy': 'js-profiling' } },
   });
   await vite.listen();
-  const origin = `http://${HOST}:${SERVICE_VITE_PORT}`;
+  const origin = `http://${HOST}:${vitePort}`;
   const startedCode = codePrint();
   const warm = new Map();
   const chromes = new Map();
@@ -486,7 +488,7 @@ async function startService() {
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
-  console.log(`shot service on :${SERVICE_PORT} (vite :${SERVICE_VITE_PORT}, root ${MAIN}, ${PAGES_AT_ONCE} pages at once, one job per checkout, a job from a worktree what it asks with at least ${WORKTREE_JOB_S} s, no job more than ${MAIN_JOB_S} s, closed after ${WORKTREE_STALL_S} s (${MAIN_STALL_S} s from the main checkout) without a frame or a step, at most ${QUEUE_WAIT_S} s in the queue, at most ${WORKTREE_VIEWS} views in a worktree sheet, ${WARM_PAGES} kept loaded); every checkout sends its shots here`);
+  console.log(`shot service on :${SERVICE_PORT} (vite :${vitePort}, root ${MAIN}, ${PAGES_AT_ONCE} pages at once, one job per checkout, a job from a worktree what it asks with at least ${WORKTREE_JOB_S} s, no job more than ${MAIN_JOB_S} s, closed after ${WORKTREE_STALL_S} s (${MAIN_STALL_S} s from the main checkout) without a frame or a step, at most ${QUEUE_WAIT_S} s in the queue, at most ${WORKTREE_VIEWS} views in a worktree sheet, ${WARM_PAGES} kept loaded); every checkout sends its shots here`);
 }
 
 function askStop() {

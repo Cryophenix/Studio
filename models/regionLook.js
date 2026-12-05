@@ -355,7 +355,7 @@ function lit(material, { glow, clear }) {
   if (glow) Object.assign(material, { emissive: new Color(glow[0], glow[1], glow[2]), emissiveIntensity: glow[3] });
   if (clear) {
     Object.assign(material, { transparent: true, depthWrite: false, side: DoubleSide });
-    glaze(material, true);
+    glaze(material, { clear: true });
   }
 }
 

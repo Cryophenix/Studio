@@ -47,6 +47,7 @@ export function noteLines(note) {
     ...(note.marks ?? []).map((mark, k) => row(`mark ${k + 1}`, markText(mark))),
     ...(note.eye ? [row('eye', eyeText(note.eye, note.size))] : []),
     ...(note.url ? [row('address', note.url)] : []),
+    ...(note.url && new URL(note.url).searchParams.get(NODE) ? [row('node', new URL(note.url).searchParams.get(NODE))] : []),
     ...(note.url && note.size ? [row('again', againText(note))] : []),
     ...facts.map(([name, value]) => row(name, typeof value === 'string' ? value : JSON.stringify(value))),
   ];

@@ -189,6 +189,32 @@ async function virtualModule(name, root) {
   throw new Error(`no module ${VIRTUAL}${name}`);
 }
 
+const ownModules = { terrain: ['terrain', `terrain-${NO_TERRAIN}`], props: ['props', NO_PROPS], 'place-geometry': ['places', NO_PLACES] };
+
+export async function standaloneModule(spec, besideFile, root = PROJECT.root) {
+  if (!spec.startsWith(VIRTUAL)) throw new Error(`${spec} is not a Studio virtual module`);
+  const name = spec.slice(VIRTUAL.length), paths = await projectPaths(root);
+  const near = (file) => {
+    const path = posixPath(relative(dirname(besideFile), file));
+    return JSON.stringify(path.startsWith('.') ? path : `./${path}`);
+  };
+  if (name in ownModules) {
+    const [key, none] = ownModules[name];
+    return paths[key] ? `export * from ${near(paths[key])};\n` : `${await virtualModule(none, root)}\n`;
+  }
+  const [kind, ...pattern] = name.split('/');
+  if (!['files', 'urls', 'lazy', 'modules'].includes(kind)) return `${await virtualModule(name, root)}\n`;
+  const entries = filesOf(paths, pattern.join('/')).map((file) => {
+    const key = JSON.stringify(fromRoot(paths.root, file));
+    if (kind === 'urls') return `  ${key}: new URL(${near(file)}, import.meta.url).href,`;
+    if (kind === 'lazy') return `  ${key}: () => import(${near(file)}).then((module) => module.default),`;
+    if (kind === 'modules') return `  ${key}: () => import(${near(file)}),`;
+    if (file.endsWith('.json')) return `  ${key}: ${readFileSync(file, 'utf8').trim()},`;
+    throw new Error(`${spec}: ${fromRoot(paths.root, file)} is not JSON, so its content cannot be written as data`);
+  });
+  return `export default {\n${entries.join('\n')}\n};\n`;
+}
+
 export function projectModules(rootOf = () => PROJECT.root) {
   return {
     name: 'studio-project-modules',
@@ -247,7 +273,7 @@ function studioOriginal(file) {
   const kept = manifest?.files[fromRoot(manifest.folder, file)];
   const original = kept && join(STUDIO, fromRoot(manifest.folder, file));
   if (!original || !existsSync(original)) return null;
-  return exportHash(file) === kept.hash && exportHash(original) === kept.hash ? original : null;
+  return exportHash(file) === (kept.copied ?? kept.hash) && exportHash(original) === kept.hash ? original : null;
 }
 
 export const oneStudioCopy = () => ({
@@ -261,14 +287,44 @@ export const oneStudioCopy = () => ({
   },
 });
 
-const ownPageFile = (paths, importer) => Boolean(importer) && !withinFolder(STUDIO, importer) && Object.values(paths.pageFolders).some((folder) => withinFolder(folder, importer));
+const SPECIFIERS = /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s*['"]([^'"]+)['"]|\bsrc\s*=\s*["']([^"']+)["']/g;
+const PAGE_CODE = /\.(m?js|html)$/;
+const studioFreeFiles = new Map();
+
+function pageFilesOf(paths, folder) {
+  const reached = new Set(), waiting = globSync('**/*.{html,js,mjs}', { cwd: folder, exclude: (name) => name === 'node_modules' }).map((file) => join(folder, file));
+  let usesStudio = false;
+  while (waiting.length) {
+    const file = waiting.pop();
+    if (reached.has(file) || !existsSync(file) || !statSync(file).isFile()) continue;
+    reached.add(file);
+    for (const match of readFileSync(file, 'utf8').matchAll(SPECIFIERS)) {
+      const spec = (match[1] ?? match[2] ?? match[3] ?? match[4]).split(/[?#]/)[0];
+      if (spec.startsWith(VIRTUAL)) usesStudio = true;
+      if (!spec.startsWith('.') && !spec.startsWith('/')) continue;
+      const target = spec.startsWith('/') ? join(paths.root, spec) : resolve(dirname(file), spec);
+      if (withinFolder(STUDIO, target)) usesStudio = true;
+      else if (PAGE_CODE.test(target) && !target.includes(`${sep}node_modules${sep}`)) waiting.push(target);
+    }
+  }
+  return usesStudio ? new Set() : reached;
+}
+
+function ownThreeFile(paths, importer) {
+  if (!importer || withinFolder(STUDIO, importer)) return false;
+  for (const folder of Object.values(paths.pageFolders)) {
+    if (!studioFreeFiles.has(folder)) studioFreeFiles.set(folder, pageFilesOf(paths, folder));
+    if (studioFreeFiles.get(folder).has(importer)) return true;
+  }
+  return false;
+}
 
 export const oneThree = (paths = null) => ({
   name: 'studio-one-three',
   enforce: 'pre',
   async resolveId(id, importer, options) {
     if ((id !== 'three' && !id.startsWith('three/')) || importer === STUDIO_IMPORTER) return null;
-    if (paths && ownPageFile(paths, importer.split('?')[0])) {
+    if (paths && ownThreeFile(paths, importer.split('?')[0])) {
       const own = await this.resolve(id, importer, { ...options, skipSelf: true });
       if (own) return own;
     }

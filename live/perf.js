@@ -112,7 +112,9 @@ function heaviest(samples, key, count) {
 
 async function profiled() {
   if (!sampler) return;
-  const samples = stacksOf(await sampler.stop());
+  const stopping = sampler;
+  sampler = null;
+  const samples = stacksOf(await stopping.stop());
   for (const frame of longFrames) {
     const inside = samples.filter((s) => s.at >= frame.at && s.at <= frame.at + frame.ms);
     if (!inside.length) continue;

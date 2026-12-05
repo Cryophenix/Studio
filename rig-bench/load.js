@@ -1,5 +1,5 @@
 import { AnimationMixer } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from '../shared/gltf.js';
 import { assemble, kitFiles } from '../models/kit.js';
 import bench from 'virtual:studio-bench';
 import ENTRIES from 'virtual:studio-files/{bench}/entries/*/*.json';
@@ -23,8 +23,8 @@ const motions = Object.fromEntries(Object.entries(MOTIONS).map(([path, url]) => 
 export async function motionsFor(name) {
   const url = motions[name];
   if (!url) throw new Error(`no kit motions "${name}" (${Object.keys(motions).join(', ')})`);
-  const gltf = await new GLTFLoader().loadAsync(url);
-  const extra = await Promise.all(Object.entries(motions).filter(([clip]) => !clip.startsWith('body-')).map(([, clipUrl]) => new GLTFLoader().loadAsync(clipUrl)));
+  const gltf = await gltfLoader().loadAsync(url);
+  const extra = await Promise.all(Object.entries(motions).filter(([clip]) => !clip.startsWith('body-')).map(([, clipUrl]) => gltfLoader().loadAsync(clipUrl)));
   return motionSource(gltf.scene, [...gltf.animations, ...extra.flatMap((each) => each.animations)]);
 }
 
@@ -37,7 +37,7 @@ export async function targetFor(entry) {
   }
   const url = rigged[stem(entry.rigged ?? '')];
   if (!url) throw new Error(`no rigged model "${entry.rigged}" in the bench folder's rigged/`);
-  const gltf = await new GLTFLoader().loadAsync(url);
+  const gltf = await gltfLoader().loadAsync(url);
   gltf.scene.traverse((node) => {
     if (!node.isMesh) return;
     node.castShadow = true;

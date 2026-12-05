@@ -17,6 +17,10 @@ const startPage = () => ({
   name: 'studio-start-page',
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
+      if (req.url === '/favicon.ico') {
+        res.statusCode = 204;
+        return res.end();
+      }
       if (req.url !== '/' || START === '/') return next();
       res.statusCode = 302;
       res.setHeader('Location', START);

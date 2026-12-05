@@ -1,5 +1,5 @@
 import { Box3, Matrix4, Vector3 } from 'three';
-import studioSettings from '../bake/lod.json';
+import studioSettings from '../bake/lod.json' with { type: 'json' };
 import PROJECT_LOD from 'virtual:studio-files/{content}/lod.json';
 import { plug } from '../render/frame.js';
 import { chosenLevel, rulesFor, withProjectRules } from '../bake/lodrules.js';

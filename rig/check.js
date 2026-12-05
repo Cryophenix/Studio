@@ -8,6 +8,8 @@ const BIND_TOLERANCE = 1e-3;
 const TIME_TOLERANCE = 1e-3;
 const FACING_DEG = 20;
 const HEIGHT_M = [0.3, 5];
+const PART_SHARE = 0.5;
+export const isPart = (meshHeight, skeletonHeight) => meshHeight < skeletonHeight * PART_SHARE;
 const extraName = new RegExp(skeleton.extras.name);
 const socketName = new RegExp(skeleton.sockets.name);
 const RIGID_KEY = skeleton.rigid_parts.extras_key;
@@ -175,10 +177,12 @@ export function checkRig(src) {
       }
     }
   }
-  if (facts.mesh) {
+  const skeletonHeight = +((at('HeadTop_End') ?? at('Head'))?.y ?? 0).toFixed(3);
+  facts.part = facts.mesh && isPart(high - low, skeletonHeight);
+  if (facts.mesh && !facts.part) {
     if (Math.abs(low) > tolerance) faults.push(`the lowest rest vertex is at y ${low.toFixed(3)}, not on the ground`);
     facts.height = +(high - low).toFixed(3);
-  } else facts.height = +((at('HeadTop_End') ?? at('Head')).y).toFixed(3);
+  } else facts.height = skeletonHeight;
   if (facts.height < HEIGHT_M[0] || facts.height > HEIGHT_M[1]) faults.push(`${facts.height} m tall: not in metres`);
 
   const keyed = skeletonNodes.filter((index) => kindOf.get(index) === 'body' || kindOf.get(index) === 'extra');

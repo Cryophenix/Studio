@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flag, readCommand } from './cli.mjs';
-import { EXPORT_MANIFEST as MANIFEST, exportHash as hashOf } from './exported.mjs';
+import { EXPORT_MANIFEST as MANIFEST, exportHash as hashOf, exportTextHash as hashText } from './exported.mjs';
 
 const STUDIO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT = process.env.STUDIO_PROJECT ?? process.cwd();
@@ -18,6 +18,8 @@ const IMPORTS = [
   /\bimport\(\s*(['"])(\.{1,2}\/[^'"]+)\1\s*\)/g,
 ];
 const PACKAGE = /^\s*(?:import|export)\b[^;'"]*?\bfrom\s*['"]([^./'"][^'"]*)['"]/gm;
+const VIRTUAL = /(['"])(virtual:studio-[^'"]+)\1/g;
+const VIRTUAL_FOLDER = 'studio-virtual';
 const GLOB = /\bimport\.meta\.glob\(\s*(?:(['"])([^'"]+)\1(?=\s*[,)])|\[((?:\s*(['"])[^'"]+\4\s*,?)+)\](?=\s*[,)]))?/g;
 const GLOB_PART = /\*\*\/|\*\*|\*|\?|\{([^}]*)\}|[.+^$()|[\]\\]/g;
 
@@ -114,7 +116,7 @@ function importedFrom(file) {
     if (!inside(STUDIO, found)) throw new Error(`${shown(relative(STUDIO, file))} imports ${spec}, outside the Studio`);
     return found;
   });
-  return { files: [...files, ...globsOf(file, text)], packages: [...text.matchAll(PACKAGE)].map((match) => match[1]) };
+  return { files: [...files, ...globsOf(file, text)], packages: [...text.matchAll(PACKAGE)].map((match) => match[1]).filter((name) => !name.startsWith('virtual:')) };
 }
 
 function gather(paths) {
@@ -138,17 +140,26 @@ function gather(paths) {
   return { files: [...found].sort(), packages: [...packages].sort() };
 }
 
-function exportCode() {
+const virtualFileOf = (spec) => `${VIRTUAL_FOLDER}/${spec.slice('virtual:studio-'.length).replace(/[^A-Za-z0-9.-]+/g, '_')}.js`;
+const virtualSpecs = (file) => (CODE.has(extname(file)) ? [...new Set([...readFileSync(file, 'utf8').matchAll(VIRTUAL)].map((match) => match[2]))] : []);
+const nearPath = (from, to) => {
+  const path = shown(relative(dirname(from), to));
+  return path.startsWith('.') ? path : `./${path}`;
+};
+const keptHash = (kept) => kept && (kept.copied ?? kept.hash);
+const standalone = async (spec, out) => (await import('../config.mjs')).standaloneModule(spec, out, PROJECT);
+
+async function exportCode() {
   if (inside(STUDIO, target)) throw new Error(`--to ${options.to} is inside the Studio: export into a project folder`);
   const manifest = readManifest() ?? { format: FORMAT, files: {} };
+  manifest.virtual ??= {};
   const commit = studioCommit();
   const { files, packages } = gather(options.args);
-  const refused = files.map((file) => shown(relative(STUDIO, file))).filter((path) => {
+  const modules = new Map(files.flatMap(virtualSpecs).map((spec) => [spec, virtualFileOf(spec)]));
+  const refused = [...files.map((file) => shown(relative(STUDIO, file))).filter((path) => {
     const copy = join(target, path);
-    if (!existsSync(copy)) return false;
-    const kept = manifest.files[path];
-    return !kept || kept.hash !== hashOf(copy);
-  });
+    return existsSync(copy) && keptHash(manifest.files[path]) !== hashOf(copy);
+  }), ...[...modules.values()].filter((path) => existsSync(join(target, path)) && manifest.virtual[path]?.hash !== hashOf(join(target, path)))];
   if (refused.length && !options.force) {
     for (const path of refused) console.log(`changed by the game: ${path}`);
     console.log('export code: nothing copied; --force overwrites these');
@@ -157,35 +168,53 @@ function exportCode() {
   for (const file of files) {
     const path = shown(relative(STUDIO, file));
     const copy = join(target, path);
+    const specs = virtualSpecs(file);
     mkdirSync(dirname(copy), { recursive: true });
-    writeFileSync(copy, readFileSync(file));
-    manifest.files[path] = { commit, hash: hashOf(file) };
+    writeFileSync(copy, specs.length ? readFileSync(file, 'utf8').replace(VIRTUAL, (_, quote, spec) => `${quote}${nearPath(copy, join(target, modules.get(spec)))}${quote}`) : readFileSync(file));
+    manifest.files[path] = { commit, hash: hashOf(file), ...(specs.length && { copied: hashOf(copy) }) };
     console.log(`copied ${path}`);
   }
+  for (const [spec, path] of modules) {
+    const out = join(target, path);
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, await standalone(spec, out));
+    manifest.virtual[path] = { spec, hash: hashOf(out) };
+    console.log(`wrote ${path}: ${spec} as a plain module`);
+  }
   manifest.files = Object.fromEntries(Object.entries(manifest.files).sort(([a], [b]) => a.localeCompare(b)));
+  manifest.virtual = Object.fromEntries(Object.entries(manifest.virtual).sort(([a], [b]) => a.localeCompare(b)));
   writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
   console.log(`export code: ${files.length} files into ${shown(relative(PROJECT, target)) || '.'} at Studio ${commit.slice(0, 7)}`);
   if (packages.length) console.log(`packages the game must have: ${packages.join(', ')}`);
   return 0;
 }
 
-function checkExport() {
+async function checkExport() {
   const manifest = readManifest();
   if (!manifest) throw new Error(`no ${MANIFEST} in ${options.to}`);
-  for (const [path, { commit, hash }] of Object.entries(manifest.files)) {
+  for (const [path, kept] of Object.entries(manifest.files)) {
+    const { commit, hash } = kept;
     const copy = join(target, path);
     const studioFile = join(STUDIO, path);
     const states = [
-      !existsSync(copy) ? 'gone from the game' : hashOf(copy) !== hash ? 'changed by the game' : null,
+      !existsSync(copy) ? 'gone from the game' : hashOf(copy) !== keptHash(kept) ? 'changed by the game' : null,
       !existsSync(studioFile) ? 'gone from the Studio' : hashOf(studioFile) !== hash ? 'newer in the Studio' : null,
     ].filter(Boolean);
     console.log(`${path}  ${states.length ? states.join(', ') : 'same as exported'} (Studio ${commit.slice(0, 7)})`);
+  }
+  for (const [path, { spec, hash }] of Object.entries(manifest.virtual ?? {})) {
+    const out = join(target, path);
+    const states = [
+      !existsSync(out) ? 'gone from the game' : hashOf(out) !== hash ? 'changed by the game' : null,
+      (await standalone(spec, out).then((text) => hashText(text), () => null)) !== hash ? 'the project files it holds changed: export again' : null,
+    ].filter(Boolean);
+    console.log(`${path}  ${states.length ? states.join(', ') : 'same as exported'} (${spec})`);
   }
   return 0;
 }
 
 try {
-  process.exitCode = options.check ? checkExport() : exportCode();
+  process.exitCode = options.check ? await checkExport() : await exportCode();
 } catch (error) {
   console.error(`export code: ${error.message}`);
   process.exitCode = 1;

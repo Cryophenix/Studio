@@ -1,7 +1,7 @@
 import '../../shared/bench.css';
 import { Box3, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from '../../shared/gltf.js';
 import GRAPHS from 'virtual:studio-urls/{content}/graphs/*.json';
 import MODELS from 'virtual:studio-urls/{content}/**/*.glb';
 import { PLACES } from '../../shared/project.js';
@@ -66,7 +66,8 @@ const lengthOf = (clip) => state.clips.get(clip)?.duration ?? 0;
 const totalLength = () => (state.steps.length ? state.steps.at(-1).start + state.steps.at(-1).seconds : 0);
 
 function keepAddress() {
-  const words = new URLSearchParams();
+  const words = new URLSearchParams(location.search);
+  words.delete('case');
   if (state.name) words.set('graph', state.name);
   if (state.caseName && state.graph?.cases?.[state.caseName]) words.set('case', state.caseName);
   history.replaceState(null, '', `${location.pathname}?${words}${state.playing ? '' : `#paused&at=${state.time.toFixed(3)}`}`);
@@ -343,7 +344,7 @@ async function loadCharacter() {
   const extra = (state.graph.clips ?? []).map((relative) => joined(key, relative));
   const missing = [state.characterPath, ...extra].filter((path) => !MODELS[path]);
   if (missing.length) return say($('said'), `no file ${missing.join(', ')} in the content folder`, true);
-  const loader = new GLTFLoader();
+  const loader = gltfLoader();
   const [body, ...more] = await Promise.all([state.characterPath, ...extra].map((path) => loader.loadAsync(MODELS[path])));
   state.root = body.scene;
   state.root.traverse((node) => {

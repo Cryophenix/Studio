@@ -17,23 +17,32 @@ const globbed = import.meta.env
     effects: studioFiles(import.meta.glob('../scene/fx/*.json', { eager: true, import: 'default' })),
     features: studioFiles(import.meta.glob('./features/*.json', { eager: true, import: 'default' })),
     profiles: studioFiles(import.meta.glob('./profiles/*.json', { eager: true, import: 'default' })),
-    project: {
-      effects: (await import('virtual:studio-files/{effects}/*.json')).default,
-      features: (await import('virtual:studio-files/{features}/*.json')).default,
-      profiles: (await import('virtual:studio-files/{profiles}/*.json')).default,
-      code: Object.keys((await import('virtual:studio-lazy/{effects}/*.js')).default),
-    },
-    unread: [],
   }
   : null;
 
+const projectModules = async () => ({
+  effects: (await import('virtual:studio-files/{effects}/*.json')).default,
+  features: (await import('virtual:studio-files/{features}/*.json')).default,
+  profiles: (await import('virtual:studio-files/{profiles}/*.json')).default,
+  code: Object.keys((await import('virtual:studio-lazy/{effects}/*.js')).default),
+});
+
 const nodeModule = (name) => import(/* @vite-ignore */ name);
 
-async function onDisk() {
+async function studioOnDisk() {
+  const { existsSync, readdirSync, readFileSync } = await nodeModule('node:fs');
+  const studio = (folder) => {
+    const at = new URL(folder, HERE);
+    if (!existsSync(at)) return {};
+    return Object.fromEntries(readdirSync(at).filter((name) => name.endsWith('.json')).map((name) => [studioPath(`${folder}${name}`), JSON.parse(readFileSync(new URL(name, at), 'utf8'))]));
+  };
+  return { effects: studio(FX), features: studio(OWN), profiles: studio(PROFILE_FOLDER) };
+}
+
+async function projectOnDisk(unread) {
   const { existsSync, readdirSync, readFileSync } = await nodeModule('node:fs');
   const { join, relative, sep } = await nodeModule('node:path');
   const { PROJECT } = await nodeModule(new URL('../config.mjs', HERE).href);
-  const unread = [];
   const parsed = (file, shown) => {
     try {
       return JSON.parse(readFileSync(file, 'utf8'));
@@ -42,27 +51,17 @@ async function onDisk() {
       return null;
     }
   };
-  const studio = (folder) => {
-    const at = new URL(folder, HERE);
-    if (!existsSync(at)) return {};
-    return Object.fromEntries(readdirSync(at).filter((name) => name.endsWith('.json')).map((name) => [studioPath(`${folder}${name}`), JSON.parse(readFileSync(new URL(name, at), 'utf8'))]));
-  };
   const project = (folder) => {
     if (!folder || !existsSync(folder)) return {};
     const shown = (name) => relative(PROJECT.root, join(folder, name)).split(sep).join('/');
     return Object.fromEntries(readdirSync(folder).filter((name) => name.endsWith('.json')).map((name) => [shown(name), parsed(join(folder, name), shown(name))]).filter(([, note]) => note));
   };
   const beside = (folder) => (folder && existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.js')).map((name) => relative(PROJECT.root, join(folder, name)).split(sep).join('/')) : []);
-  return {
-    effects: studio(FX),
-    features: studio(OWN),
-    profiles: studio(PROFILE_FOLDER),
-    project: { effects: project(PROJECT.effects), features: project(PROJECT.features), profiles: project(PROJECT.profiles), code: beside(PROJECT.effects) },
-    unread,
-  };
+  return { effects: project(PROJECT.effects), features: project(PROJECT.features), profiles: project(PROJECT.profiles), code: beside(PROJECT.effects) };
 }
 
-const files = globbed ?? (await onDisk());
+const unread = [];
+const files = { ...(globbed ?? (await studioOnDisk())), project: import.meta.env ? await projectModules() : await projectOnDisk(unread).catch(projectModules), unread };
 const stem = (file) => file.split('/').pop().replace(/\.json$/, '');
 const listed = (value) => [value ?? []].flat();
 const isColourParam = (spec) => spec?.type === 'colour' && /^#[0-9a-f]{6}$/i.test(spec.value);
@@ -84,7 +83,7 @@ function featureOf(file, note, { effect = false, source = STUDIO_SOURCE } = {}) 
   if (note?.override !== undefined && note.override !== true) problems.push(`${file}: override is true or absent`);
   if (note?.data !== undefined && !(Array.isArray(note.data) && note.data.every((name) => typeof name === 'string'))) problems.push(`${file}: data is a list of the names of the place data it reads`);
   if (note?.data !== undefined && !['surface', 'light', 'geometry'].includes(note?.family)) problems.push(`${file}: data is read by surface, light and geometry effects only`);
-  if (note?.props !== undefined && (note.props !== true || note.family !== 'geometry')) problems.push(`${file}: props is true or absent, on a geometry effect`);
+  if (note?.props !== undefined && (![true, 'coarsest', 'boxes'].includes(note.props) || note.family !== 'geometry')) problems.push(`${file}: props is true, "coarsest", "boxes" or absent, on a geometry effect`);
   if (!(note?.group in GROUPS)) problems.push(`${file}: group "${note?.group}" is not one of ${Object.keys(GROUPS).join(', ')}`);
   const plugs = note?.plugs ?? { [STEP_OF_FAMILY[note?.family]]: '' };
   if (typeof plugs !== 'object' || Array.isArray(plugs) || !plugs) problems.push(`${file}: plugs must name the steps of the frame it adds to, { "<step>": "<what>" }`);

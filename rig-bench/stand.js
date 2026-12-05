@@ -60,6 +60,7 @@ export function pose(bench, move, seconds) {
     return;
   }
   const clip = spec.own ? bench.own : bench.source.clips.find((each) => each.name === spec.clip);
+  if (!clip) throw new Error(`the kit motions have no clip ${spec.clip} for the move ${move} (${bench.source.clips.map((each) => each.name).join(', ')})`);
   const at = seconds ?? (spec.own ? bench.own.at : spec.at === 'end' ? clip.duration * 0.9 : spec.at);
   const poseAt = spec.own ? bench.own.pose : (t) => {
     bench.source.pose(spec.clip, t);

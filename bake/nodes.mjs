@@ -33,13 +33,32 @@ export function fittedModel(model, asset) {
   return { ...model, parts: model.parts.map((part) => placed(part, by)) };
 }
 
-export function modelReader(content) {
+const BOX_FACES = [[[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]]];
+
+function boxModel(id, [length, depth, height]) {
+  const positions = [], indices = [];
+  for (const corners of BOX_FACES) {
+    const base = positions.length / 3;
+    for (const [a, b, c] of corners) positions.push((a - 0.5) * length, b * height, (c - 0.5) * depth);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  return { name: id, materials: [{ name: 'stand-in' }], parts: [{ source: id, material: 0, attributes: { POSITION: { values: Float32Array.from(positions), width: 3 } }, indices: Uint32Array.from(indices) }], extras: {} };
+}
+
+export function modelReader(content, { level = 'finest' } = {}) {
   const read = new Map();
+  const coarsestOf = (id) => {
+    const baked = level === 'coarsest' ? bakedFile(id) : null;
+    return baked && existsSync(baked) ? baked : null;
+  };
   return (id) => {
     if (!read.has(id)) {
       const { file, pointer } = modelOf({ content, mainContent: PROJECT.mainContent }, assetIdOf(id)), made = file || pointer ? null : bakedFile(id);
+      const asset = assetAt(content, assetIdOf(id)), coarse = coarsestOf(id);
       try {
-        read.set(id, file ? { model: fittedModel(readModel(file), assetAt(content, assetIdOf(id))) } : made ? { model: readModel(made) } : { why: pointer ? 'its model is a Git LFS pointer, not fetched' : 'no model file, nor a made piece or composed prop in the bake' });
+        if (level === 'boxes') read.set(id, asset?.box ? { model: boxModel(id, asset.box) } : { why: 'its record gives no size' });
+        else if (coarse) read.set(id, { model: file ? fittedModel(readModel(coarse, { coarsest: true }), asset) : readModel(coarse, { coarsest: true }) });
+        else read.set(id, file ? { model: fittedModel(readModel(file), asset) } : made ? { model: readModel(made) } : { why: pointer ? 'its model is a Git LFS pointer, not fetched' : 'no model file, nor a made piece or composed prop in the bake' });
       } catch (error) {
         read.set(id, { why: error.message.replace(/^\S+ /, '') });
       }
@@ -121,11 +140,18 @@ export function propMeshes(props, modelOf) {
   return meshes;
 }
 
-export function placeEffectMeshes({ f }, own, props, { content = PROJECT.content, modelOf }) {
+export const PROP_LEVELS = { true: 'finest', coarsest: 'coarsest', boxes: 'boxes' };
+
+export function readersOf(content) {
+  const readers = new Map();
+  return (level) => readers.get(level) ?? readers.set(level, modelReader(content, { level })).get(level);
+}
+
+export function placeEffectMeshes({ f }, own, props, { content = PROJECT.content, readerOf }) {
   const meshes = placeMeshes(own);
-  if (f.props !== true) return meshes;
+  if (!f.props) return meshes;
   const handed = props.filter((prop) => !runsOnAsset(f, prop.asset, assetAt(content, assetIdOf(prop.asset))?.family));
-  return [...meshes, ...propMeshes(handed, modelOf)];
+  return [...meshes, ...propMeshes(handed, readerOf(PROP_LEVELS[f.props]))];
 }
 
 export async function placeGeometryUnder(entries) {
@@ -145,7 +171,7 @@ export async function nodeModel(path, content = PROJECT.content) {
 export async function bakeNodes(path, { content = PROJECT.content, out = NODES, log = console.log } = {}) {
   const { scene, top, entries } = openedNode(path), wanted = top.path;
   if (scene.problems.length) throw new Error(`the scene ${scene.id} has problems: ${scene.problems.join('; ')} (studio scene check)`);
-  const modelOf = modelReader(content);
+  const readerOf = readersOf(content), modelOf = readerOf('finest');
   const treeFile = join(out, `${wanted}.tree.json`);
   const written = new Map(), effectsOf = new Map(), lines = [], skipped = [], built = [];
   for (const place of placesOf(entries)) {
@@ -164,7 +190,7 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
     written.set(place.path, posix(relative(dirname(treeFile), file)));
     lines.push(`  ${place.path}: ${props.length - left.length} props, ${own.length ? `${own.length} meshes of its own (${layersOf(own).join(', ')}), ` : ''}${model.parts.length} draws (one per material), ${triangleCount(model)} triangles, ${Math.round(glb.length / 1024)} KB -> ${posix(relative(process.cwd(), file))}`);
     for (const effect of await effectsForPlace(place.path)) {
-      const meshes = placeEffectMeshes(effect, own, props, { content, modelOf });
+      const meshes = placeEffectMeshes(effect, own, props, { content, readerOf });
       if (!meshes.length) continue;
       const extra = await bakeGeometry(effect, meshes, place.path, seedOf(place.path), data, levelOf(place) ?? 0);
       if (!extra) continue;

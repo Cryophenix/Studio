@@ -257,7 +257,16 @@ export function placedNodes(json) {
   return out;
 }
 
-export function readModel(file) {
+function coarsestPrimitives(json) {
+  const coarsest = new Map();
+  for (const { mesh, primitive, levels = [] } of json.extras?.levels ?? []) {
+    const last = levels.filter((level) => level !== null).at(-1);
+    if (last !== undefined) coarsest.set(`${mesh}|${primitive}`, json.meshes[last].primitives[0]);
+  }
+  return (mesh, k, primitive) => coarsest.get(`${mesh}|${k}`) ?? primitive;
+}
+
+export function readModel(file, { coarsest = false } = {}) {
   let gltf;
   try {
     gltf = readable(readGlb(readFileSync(file)));
@@ -274,10 +283,11 @@ export function readModel(file) {
   const resolve = resolvedTextures(json, pictures);
   const materials = (json.materials ?? []).map((material, k) => ({ ...resolve(material), name: material.name || `material_${k}` }));
   const fallback = materials.length;
-  const parts = [];
+  const parts = [], levelOf = coarsest ? coarsestPrimitives(json) : (mesh, k, primitive) => primitive;
   for (const { index, node, world } of placedNodes(json)) {
     const mesh = json.meshes?.[node.mesh];
-    for (const primitive of mesh?.primitives ?? []) {
+    for (const [k, written] of (mesh?.primitives ?? []).entries()) {
+      const primitive = levelOf(node.mesh, k, written);
       const read = primitiveOf(gltf, primitive);
       if (!read.indices.length) continue;
       const attributes = Object.fromEntries(read.attributes.filter((a) => KEPT.test(a.name)).map(({ name, values, width }) => [name, { values, width }]));

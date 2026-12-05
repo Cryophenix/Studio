@@ -121,11 +121,11 @@ function* creased(geometry) {
   geometry.setIndex(new BufferAttribute(index, 1));
 }
 
-function withLook(material, look, geometry) {
+function withLook(material, look, geometry, whole = false) {
   if (look.rooms) roomsBehind(material);
   if (look.clear) Object.assign(material, { transparent: true, depthWrite: false, side: DoubleSide });
   if (look.bothSides) Object.assign(material, { side: DoubleSide, shadowSide: BackSide });
-  if (look.glass) glaze(material, look.clear, look.street, Boolean(geometry.attributes.roofed), Boolean(geometry.attributes.paneEdge));
+  if (look.glass) glaze(material, { clear: look.clear, street: look.street, roofed: Boolean(geometry.attributes.roofed), edged: Boolean(geometry.attributes.paneEdge), whole });
   if (look.offset) Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   return material;
 }
@@ -136,7 +136,7 @@ export function lookMaterial(kind, material, geometry) {
   const look = LOOKS[kind];
   const made = look.water ? describeSurface(waterMaterial({ foam: true, clear: true }), { layer: kind }) : material;
   if (look.roughness !== undefined && !look.water) made.roughness = look.roughness;
-  return { material: withLook(made, look, geometry), cast: Boolean(look.cast) };
+  return { material: withLook(made, look, geometry, true), cast: Boolean(look.cast) };
 }
 
 const effectLook =({ roughness, metalness, cast = true, offset = false }) => ({ roughness, metalness, cast, offset, rounded: true, shaped: true });

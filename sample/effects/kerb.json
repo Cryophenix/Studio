@@ -1,0 +1,13 @@
+{
+  "id": "kerb",
+  "family": "geometry",
+  "group": "stone",
+  "label": "A stone kerb round a place's floor",
+  "order": 21,
+  "params": {
+    "width": {"value": 0.12, "min": 0.04, "max": 0.4, "step": 0.01, "unit": "m", "label": "Width"},
+    "height": {"value": 0.08, "min": 0.02, "max": 0.3, "step": 0.01, "unit": "m", "label": "Height"}
+  },
+  "input": "the place's floor layer: a kerb on the edges of its plan box, its mesh named court-kerb so the walls' slot draws it",
+  "cost": "not measured yet"
+}

@@ -1,0 +1,7 @@
+{
+  "label": "Winter",
+  "note": "The sample's court under frost: snow on its gravel ground and floors, cleared on the walked lane, kept on the bed round the weather vane.",
+  "switches": {
+    "fx": "sun,frost-ground"
+  }
+}

@@ -10,6 +10,7 @@ const posix = (path) => path.split(sep).join('/');
 import { brokenImports } from './imports.mjs';
 import { checkScenes } from '../scene/disk.mjs';
 import { checkPlaceGeometry } from '../scene/places.mjs';
+import { loadEveryPlace } from '../scene/pageload.mjs';
 import { checkCharacters } from '../rig/characters.mjs';
 import { shaderPatchStep } from './shaderPatches.mjs';
 
@@ -48,6 +49,7 @@ const INPUTS = {
   claude: ['.claude/', studioPart('claude/')],
   imports: [/\.(m?js|html)$/],
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('scene/'), ...placesModule],
+  loader: [contentOf('scenes/'), contentOf('slots.json'), contentOf('materials/'), studioPart('scene/'), studioPart('models/'), studioPart('render/'), studioPart('catalogue/'), ...projectParts([PROJECT.effects]), ...placesModule, ...(PROJECT.props ? [posix(relative(PROJECT.root, PROJECT.props))] : [])],
   rig: [contentOf('assets/'), contentOf('kit/'), studioPart('rig/')],
   bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json'].map(contentOf), studioPart('bake/'), studioPart('export/'), studioPart('banners/'), studioPart('scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
 };
@@ -97,6 +99,12 @@ async function scenes() {
   return { ok: !problems.length, said: problems.length ? `${problems.length} problems (studio scene check)` : `${counts.length} scenes, ${nodes} nodes, ${cameras} cameras${warnings.length ? `, ${warnings.length} warnings (studio scene check)` : ''}`, detail: problems.map((line) => `    ${line}`).join('\n') };
 }
 
+async function loader() {
+  const { problems, places, importMs, loadMs } = await loadEveryPlace();
+  const cost = `code ${Math.round(importMs)} ms, places ${Math.round(loadMs)} ms`;
+  return { ok: !problems.length, said: problems.length ? `${problems.length} problems in the page's node loader` : `${places} places loaded through the page's node loader, ${cost}`, detail: problems.map((line) => `    ${line}`).join('\n') };
+}
+
 const FORBID_SHOWN = 20;
 
 function forbid() {
@@ -135,6 +143,7 @@ await step('forbid', forbid, [/./]);
 if (PROJECT.root !== STUDIO && existsSync(join(PROJECT.root, SYNCED))) await step('claude', claude);
 await step('imports', imports);
 await step('scenes', scenes);
+if (!failures.includes('scenes')) await step('loader', loader);
 await step('shaders', shaderPatchStep);
 await step('rig', rig);
 await step('bake', bake);

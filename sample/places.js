@@ -1,6 +1,7 @@
 const STONE = { colour: '#a39a8c', roughness: 0.85, metalness: 0 };
 const SLAB = { colour: '#8d8679', roughness: 0.7, metalness: 0 };
 const FIGURE = { colour: '#6d5a48', roughness: 0.8, metalness: 0 };
+const GRAVEL = { colour: '#6f6a62', roughness: 0.95, metalness: 0 };
 const POINTS_A_BOX = 24;
 const PAVILION = { x: [0.3, 3.6], y: [3.2, 5.2], slab: 0.25, wall: 0.25, height: 2.4, door: { width: 0.9, height: 2 } };
 
@@ -51,10 +52,12 @@ export function placeGeometry(node, { path, level }) {
   if (path !== 'yard/court') return null;
   const { floor, walls, glass, rail, figure } = pavilion(level);
   const slabSeed = { values: floor.flatMap((_, k) => Array(POINTS_A_BOX).fill(k + 1)), width: 1 };
+  const [x0, y0, x1, y1] = node.box;
   return [
+    { name: 'court-ground', layer: 'ground', look: 'ground', material: GRAVEL, positions: [x0, level, y0, x0, level, y1, x1, level, y1, x1, level, y0], normals: [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], indices: [0, 1, 2, 0, 2, 3] },
     { name: 'court-floor', layer: 'floor', look: 'floor', material: SLAB, attributes: { slabSeed }, ...boxes(floor) },
     { name: 'court-wall', layer: 'walls', material: STONE, ...boxes(walls) },
-    { name: 'court-glass', layer: 'glass', look: 'glass', ...boxes(glass) },
+    { name: 'court-glass', layer: 'glass', look: 'clear', ...boxes(glass) },
     { name: 'court-rail', layer: 'standIn', drawn: false, ...boxes(rail) },
     { name: 'court-figure', layer: 'crowd', look: 'crowd', solid: false, feature: 'people', material: FIGURE, ...boxes(figure) },
   ];

@@ -1,7 +1,7 @@
 import '../shared/bench.css';
 import { Box3, BufferAttribute, BufferGeometry, Color, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, OctahedronGeometry, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from '../shared/gltf.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 import MODELS from 'virtual:studio-urls/{content}/**/*.glb';
@@ -64,7 +64,10 @@ function keepAddress() {
   if (state.names) words.set('names', '');
   if (!state.mesh) words.set('mesh', 'off');
   if (!state.still) words.set('travel', 'on');
-  const search = state.file && !state.file.startsWith(DROPPED) ? `?file=${encodeURIComponent(state.file)}` : '';
+  const query = new URLSearchParams(location.search);
+  if (state.file && !state.file.startsWith(DROPPED)) query.set('file', state.file);
+  else query.delete('file');
+  const search = query.size ? `?${query}` : '';
   history.replaceState(null, '', `${location.pathname}${search}#${words.toString().replace(/=(&|$)/g, '$1')}`);
 }
 
@@ -303,7 +306,7 @@ async function hangPart() {
   if (!url) return say(box, `no file ${state.partFile} in the content folder`, true);
   const holder = state.root.getObjectByName(state.socket);
   if (!holder) return say(box, `the model has no node ${state.socket}`, true);
-  const gltf = await new GLTFLoader().loadAsync(url);
+  const gltf = await gltfLoader().loadAsync(url);
   holder.add(gltf.scene);
   const own = gltf.animations;
   state.part = { scene: gltf.scene, player: player(gltf.scene, own) };
@@ -330,7 +333,7 @@ async function open(path, dropped = null) {
   const url = dropped ? URL.createObjectURL(dropped) : MODELS[path];
   if (!url) return say($('check'), `no file ${path} in the content folder`, true);
   say($('check'), 'Checking...');
-  const [gltf, report] = await Promise.all([new GLTFLoader().loadAsync(url), reportFor(path, dropped).catch((error) => ({ error: error.message }))]);
+  const [gltf, report] = await Promise.all([gltfLoader().loadAsync(url), reportFor(path, dropped).catch((error) => ({ error: error.message }))]);
   state.gltf = gltf;
   state.root = gltf.scene;
   state.report = report.error ? null : report;

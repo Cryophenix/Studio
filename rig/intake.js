@@ -5,6 +5,7 @@ import { convertClips, legLength } from './clips.js';
 import { sourceRig, worldsOf, localOf, rigid } from './source.js';
 import { skeleton, studioName, uniqueNames } from './contract.js';
 import { askedOf, itemNamed, separateRigs } from './apart.js';
+import { isPart } from './check.js';
 
 const STRAY_WEIGHT = 0.1;
 const SKIN_ATTRIBUTES = /^(JOINTS|WEIGHTS)_\d+$/;
@@ -208,10 +209,13 @@ export async function intake(src, { family, height, keepClips, withParts = true 
   if (rig.map.traps.includes('height_normalised') && !height) faults.add(`the ${rig.family} family delivers no true height: give --height <metres>`);
   if (faults.size) return { faults: [...faults], report };
 
-  const measured = high - low;
+  const skeletonTop = (studio.items.get('HeadTop_End') ?? studio.items.get('Head')).p.y;
+  const part = isPart(high - low, skeletonTop);
+  if (part) report.part = 'the mesh is under half the skeleton\'s height: a part, placed and sized by its skeleton, not by its own mesh';
+  const measured = part ? skeletonTop : high - low;
   const scale = height ? height / measured : 1;
   const hipsAt = studio.items.get('Hips').p;
-  const offset = new Vector3(-hipsAt.x * scale, -low * scale, -hipsAt.z * scale);
+  const offset = new Vector3(-hipsAt.x * scale, part ? 0 : -low * scale, -hipsAt.z * scale);
   const place = (p) => p.clone().multiplyScalar(scale).add(offset);
   const finalWorld = (item) => ({ p: place(item.p), q: item.frame.clone() });
   const locals = localsOf(studio.ordered, finalWorld);

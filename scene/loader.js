@@ -115,8 +115,11 @@ function layerMesh(path, level, own, materials) {
 
 const shownOnPage = (own) => own.drawn && (!own.feature || drawn(own.feature));
 
-async function buildPlaceGeometry(place, group, materials) {
-  const own = (await placeGeometryOf(placeModule, place, readProjectFile)).filter(shownOnPage);
+const geometryFetched = (place) => placeGeometryOf(placeModule, place, readProjectFile);
+const dataFetched = (place) => placeDataOf(placeModule, place, readProjectFile);
+
+async function buildPlaceGeometry(place, group, materials, geometryOf) {
+  const own = (await geometryOf(place)).filter(shownOnPage);
   if (!own.length) {
     if (placeModule.placeGeometry) for (const holder of await placeGeometryGroups(place.path, [], levelOf(place) ?? 0)) group.add(holder);
     return [];
@@ -129,7 +132,7 @@ async function buildPlaceGeometry(place, group, materials) {
   return own;
 }
 
-export async function loadPlace(scene, path, { read = fetchSceneFile, batch = false, build = true, meshesOf = modelMeshes } = {}) {
+export async function loadPlace(scene, path, { read = fetchSceneFile, geometryOf = geometryFetched, dataOf = dataFetched, batch = false, build = true, meshesOf = modelMeshes } = {}) {
   const isolation = await readAsync(isolationOf(scene, path), read);
   const groups = new Map();
   const groupOf = (entry) => {
@@ -152,8 +155,8 @@ export async function loadPlace(scene, path, { read = fetchSceneFile, batch = fa
   const materials = new Map(), geometry = new Map(), data = new Map();
   await Promise.all(isolation.places.map(async (place) => {
     const group = groupOf(place), props = place.children.filter(isProp).map((entry) => ({ ...placedProp(entry), copy: copyOf.get(entry.path) }));
-    data.set(place.path, await placeDataOf(placeModule, place, readProjectFile));
-    if (build) geometry.set(place.path, await buildPlaceGeometry(place, group, materials));
+    data.set(place.path, await dataOf(place));
+    if (build) geometry.set(place.path, await buildPlaceGeometry(place, group, materials, geometryOf));
     if (!build || !props.length) return;
     const fromSource = props.filter((prop) => codeKindOf(prop.asset));
     const meshes = await meshesOf(placementsOf(props.filter((prop) => !codeKindOf(prop.asset))));

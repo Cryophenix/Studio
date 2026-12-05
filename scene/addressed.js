@@ -2,6 +2,8 @@ import SCENE_FILES from 'virtual:studio-lazy/{content}/scenes/*.json';
 import VIEW_FILES from 'virtual:studio-files/{content}/views/*.json';
 import { fetchSceneFile, loadPlace } from './loader.js';
 import { openAddressed, viewFrom } from './address.js';
+import { catalogue } from '../catalogue/listing.js';
+import { assetIdOf } from '../catalogue/piece.js';
 
 const nameOf = (file) => file.split('/').pop().slice(0, -'.json'.length);
 const byName = (files) => Object.fromEntries(Object.entries(files).map(([file, json]) => [nameOf(file), json]));
@@ -9,8 +11,9 @@ const byName = (files) => Object.fromEntries(Object.entries(files).map(([file, j
 export const SCENE_IDS = Object.keys(byName(SCENE_FILES));
 export const VIEWS = byName(VIEW_FILES);
 
-export function openAddressedPlace(query, { anyScene = false } = {}) {
-  return openAddressed(query, { sceneIds: anyScene ? SCENE_IDS : [], read: fetchSceneFile, views: VIEWS });
+export async function openAddressedPlace(query, { anyScene = false } = {}) {
+  const known = await catalogue();
+  return openAddressed(query, { sceneIds: anyScene ? SCENE_IDS : [], read: fetchSceneFile, views: VIEWS, sizeOf: (id) => known.get(assetIdOf(id))?.box ?? null });
 }
 
 export async function placeStage(query) {

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, openSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
-import { createConnection } from 'node:net';
+import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PROJECT, STUDIO } from '../config.mjs';
@@ -13,7 +13,16 @@ const WORKTREE = PROJECT.worktree;
 export const HOST = '127.0.0.1';
 const DEFAULT_PORT = 5190;
 export const SERVICE_PORT = Number(process.env.SHOT_SERVICE_PORT) || DEFAULT_PORT;
-export const SERVICE_VITE_PORT = Number(process.env.SHOT_SERVICE_VITE_PORT) || SERVICE_PORT + 1;
+export const SERVICE_VITE_PORT = Number(process.env.SHOT_SERVICE_VITE_PORT) || null;
+
+export const freePort = () => new Promise((done, fail) => {
+  const probe = createServer();
+  probe.once('error', fail);
+  probe.listen(0, HOST, () => {
+    const { port } = probe.address();
+    probe.close(() => done(port));
+  });
+});
 export const PRIVATE_SERVICE = SERVICE_PORT !== DEFAULT_PORT;
 export const SERVICE_DIR = join(tmpdir(), PRIVATE_SERVICE ? `studio-shot-service-${SERVICE_PORT}` : 'studio-shot-service');
 const SERVICE_LOG = join(SERVICE_DIR, 'service.log');

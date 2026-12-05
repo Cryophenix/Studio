@@ -2,7 +2,7 @@ import { PerspectiveCamera, WebGLRenderer } from 'three';
 import { countDrawnFrame, drawnAfter } from '../shared/shot.js';
 import { NO_BENCH, defaultEntry, entries, motionsFor, ownClip, stem, targetFor } from './load.js';
 import { measurePose } from './measure.js';
-import { FOV, MARGIN, SIDES, dress, frameOn, stage } from './stage.js';
+import { FOV, MARGIN, SIDES, dress, frameOn, placeReady, stage } from './stage.js';
 import { MOVES, pose, stand } from './stand.js';
 import VIDEOS from 'virtual:studio-urls/{bench}/video/*.mp4';
 
@@ -86,6 +86,7 @@ function play(bench) {
     }
     frame(bench.height, hashOf().get('side') ?? 'three');
     renderer.render(scene, camera);
+    countDrawnFrame();
     requestAnimationFrame(tick);
   };
   tick();
@@ -95,7 +96,17 @@ const opening = open();
 drawnAfter(opening);
 opening.then((bench) => {
   window.bench = bench;
-  const go = () => (hashOf().has('play') ? play(bench) : show(bench));
+  const go = () => {
+    try {
+      if (hashOf().has('play')) play(bench);
+      else show(bench);
+    } catch (error) {
+      say(String(error.message ?? error));
+      window.benchFacts = { error: String(error.message ?? error) };
+      renderer.render(scene, camera);
+      countDrawnFrame();
+    }
+  };
   addEventListener('hashchange', go);
   addEventListener('resize', () => {
     renderer.setSize(viewWidth(), innerHeight);
@@ -105,7 +116,7 @@ opening.then((bench) => {
   });
   camera.aspect = viewWidth() / innerHeight;
   camera.updateProjectionMatrix();
-  go();
+  placeReady().catch(() => null).then(go);
 }, (error) => {
   say(String(error.message ?? error));
   window.benchFacts = { error: String(error.message ?? error) };

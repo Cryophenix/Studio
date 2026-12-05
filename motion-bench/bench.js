@@ -1,5 +1,5 @@
 import { DirectionalLight, GridHelper, Group, Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Vector3, WebGLRenderer } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from '../shared/gltf.js';
 import { countDrawnFrame, drawnAfter } from '../shared/shot.js';
 import { defaultEntry, entries, targetFor } from '../rig-bench/load.js';
 import { motionSource } from '../rig-bench/follow.js';
@@ -30,7 +30,7 @@ const GROUND = 40;
 const INK = '#10141c';
 
 const asked = new URLSearchParams(location.search);
-const keySpec = asked.get('key') ?? `${STUDY}keys/target.glb`;
+const keySpec = asked.get('key') ?? BODY;
 const trySpecs = asked.getAll('try');
 const views = asked.get('views')?.split(',').filter((side) => side in SIDES || Number.isFinite(Number(side))) ?? [];
 const entryId = asked.get('entry') ?? defaultEntry('springed');
@@ -85,7 +85,7 @@ function urlOf(path) {
   return url;
 }
 
-const loader = new GLTFLoader();
+const loader = gltfLoader();
 const files = new Map();
 async function load(path) {
   const url = urlOf(path);
