@@ -9,7 +9,7 @@ One line per project: what to open or play before merging its `studio` branch. E
 - Claude-maps: merged into dev on 2026-12-05, after the user checked it.
 - Challenge: merged into main on 2026-12-05, after the user checked it.
 - Tree: merged into main on 2026-12-05, after the user checked it.
-- Unreal: not ready to replace its old page. Open the contact sheet first, then the hall and one outdoor place on the Studio's scene page in both profiles. The hall drawn alone still lacks its dome and its end wall; see the other card for the rest. Run its sky bake once after merging (6 minutes; its output is not in git).
+- Unreal: not merged. Its board holds four error cards: no sunlight in the hall, lost gold and patterns, frost and colours outdoors, the whole Hold not walkable on the branch. Look at the hall and the Scribes on the scene page, then tune the look together.
 
 ## Log
 - 2026-12-05: the five merged projects have newer commits on their studio branch (final Studio commit, short rules, dead pointers fixed): to merge at the user's word.

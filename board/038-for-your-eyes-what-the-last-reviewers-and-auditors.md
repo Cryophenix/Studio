@@ -18,3 +18,4 @@ The plan's lists on the sample
 
 ## Log
 - 2026-12-05: fixed since (68c051b): the bench crash, the false texture problem, a node on a board card, --help on every verb, the 60 a second clip, the first picture time in perf, the two pages with ?node=, the refusal text on the rig bench. Proofs added on card 16: frost seen working, the crystal check named and shot. The node loader's limits are written in the scene README and left to the user. Still open from this list: no page plays a motion file's spans, holds and twos.
+- 2026-12-05: closed since: the faults fixed are on cards 13 to 16; the node loader's limits and the two tool gaps left are error cards (41, 42) and one error card on the largest project's board.
