@@ -239,6 +239,7 @@ async function startService() {
   setInterval(closeIdle, 60000).unref();
 
   async function pageAttempt(request, checkout, ticket) {
+    forgetEditedModules();
     const plan = planOf(request, checkout);
     const browser = await chrome(plan);
     const base = await baseOf(checkout, request.path);

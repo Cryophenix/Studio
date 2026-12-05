@@ -79,6 +79,7 @@ const FILLS_AT_LEAST = 0.7;
 function fillLine(id, { asset, code, modelSize: model }) {
   if (code) return `${id}  built in code by the prop source (kind ${code.kind}${code.seeded ? ', seeded' : ''})`;
   const box = asset.size;
+  if (asset.status === 'made') return `${id}  made by the maker ${asset.maker} at bake time, to the size of its record`;
   if (!model) return `${id}  no model size in its catalogue file: run the intake`;
   const shares = box.map((v, a) => model[a] / v);
   const largest = box.indexOf(Math.max(...box));
@@ -146,7 +147,7 @@ function assetLine(asset, facts) {
   if (!facts) return `${asset.id}  not shot`;
   if (facts.id !== asset.id) return `${asset.id}  NOT FOUND: the page showed ${facts.id} instead; this sheet is not ${asset.id}`;
   const parts = [`${facts.id}${facts.variant?.key ? ` [${facts.variant.key}]` : ''}`, `${facts.code ? 'built in code' : 'stand-in'} ${sizeText(facts.size)}, ${count(facts.triangles)} triangles, ${facts.drawCalls} draw calls`];
-  if (facts.model) parts.push(`model ${sizeText(facts.model.size)}, ${count(facts.model.triangles)} triangles, ${facts.model.drawCalls} draw calls (${(facts.model.bytes / 1048576).toFixed(1)} MB)`);
+  if (facts.model) parts.push(`model ${sizeText(facts.model.size)}, ${count(facts.model.triangles)} triangles, ${facts.model.drawCalls} draw calls${Number.isFinite(facts.model.bytes) ? ` (${(facts.model.bytes / 1048576).toFixed(1)} MB)` : ` (${facts.model.file})`}`);
   parts.push(facts.mode);
   if (facts.built) parts.push(Object.entries(facts.built).map(([term, value]) => `${term} ${typeof value === 'object' ? JSON.stringify(value) : value}`).join(', '));
   if (facts.proposal) parts.push(`proposal ${facts.proposal.file}${facts.proposal.error ? ` DOES NOT LOAD: ${facts.proposal.error}` : ''}`);

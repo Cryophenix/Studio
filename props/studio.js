@@ -13,7 +13,7 @@ const FOV = 32;
 const SUN_DIRECTION = new THREE.Vector3(0.55, 0.85, 0.35).normalize();
 const FIT_MARGIN = 1.15;
 const SMALLEST_RADIUS = 0.6;
-const GROUND = { least: 16, most: 240, share: 3 };
+const GROUND = { least: 16, most: 240, share: 3, reach: 40 };
 const MAJOR_EVERY = 10;
 const TURN_SPEED = 1.6;
 const RAD = Math.PI / 180;
@@ -249,8 +249,8 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     const span = Math.max(size.x, size.z, size.y);
     const side = Math.min(GROUND.most, Math.max(GROUND.least, Math.ceil((span * GROUND.share) / MAJOR_EVERY) * MAJOR_EVERY));
     const onWater = underfoot === 'water';
-    ground.scale.set(side * 4, side * 4, 1);
-    ground.position.y = floor;
+    ground.scale.set(side * GROUND.reach, side * GROUND.reach, 1);
+    ground.position.set(Math.round(centre.x), floor, Math.round(centre.z));
     ground.visible = gridShown && !onWater;
     if (onWater) water ??= waterSheet(scene);
     if (water) {

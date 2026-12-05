@@ -1,0 +1,21 @@
+{
+  "front": "+Z",
+  "materials": {
+    "legs": "wood",
+    "sides": { "region": "silk", "colour": "#7a1f2b", "finish": "crushed" },
+    "lid": { "region": "silk", "colour": "#2f4f8a", "finish": "watered" },
+    "trim": "gilt",
+    "candle": "wax",
+    "flame": "flame"
+  },
+  "parts": [
+    { "kind": "block", "from": [-0.22, 0, -0.14], "to": [-0.18, 0.06, -0.1], "bevel": 0.004, "grain": "y", "material": "legs", "mirror": "xz" },
+    { "kind": "block", "from": [-0.24, 0.06, -0.16], "to": [0.24, 0.26, 0.16], "bevel": 0.006, "material": "sides" },
+    { "kind": "block", "from": [-0.245, 0.06, -0.165], "to": [0.245, 0.085, 0.165], "bevel": 0.003, "material": "trim" },
+    { "kind": "block", "from": [-0.245, 0.235, -0.165], "to": [0.245, 0.26, 0.165], "bevel": 0.003, "material": "trim" },
+    { "kind": "cushion", "size": [0.46, 0.3], "corner": 0.03, "height": 0.06, "at": [0, 0.26, 0], "material": "lid" },
+    { "kind": "lathe", "profile": [[0, 0], [0.04, 0], [0.04, 0.012], [0, 0.012]], "at": [0.15, 0.32, 0], "material": "trim" },
+    { "kind": "lathe", "profile": [[0, 0], [0.022, 0], [0.022, 0.13], [0, 0.13]], "at": [0.15, 0.332, 0], "material": "candle" },
+    { "kind": "lathe", "profile": [[0, 0], [0.012, 0.012], [0.008, 0.035], [0, 0.05]], "at": [0.15, 0.462, 0], "material": "flame" }
+  ]
+}

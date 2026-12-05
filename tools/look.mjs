@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, unlinkSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readPicture } from './lighten.mjs';
-import { GAP, SHEET_BACKGROUND, blank, crop, fit, label, paste, picturesSheet, readPng, writePng } from './png.mjs';
+import { GAP, SHEET_BACKGROUND, blank, captioned, crop, fit, paste, picturesSheet, readPng, writePng } from './png.mjs';
 import { compare } from './same.mjs';
 import { WORKTREE_VIEWS } from './service.mjs';
 import { PROJECT, isNever } from '../config.mjs';
@@ -154,11 +154,12 @@ function besideFile(other) {
   return { path: resolve(path), box };
 }
 
-function byHeight(sheet, picture, name) {
+function byHeight(sheet, picture, names) {
   const fitted = fit(picture, Math.max(1, Math.round((picture.width * sheet.height) / picture.height)), sheet.height);
-  const out = blank(sheet.width + GAP + fitted.width, sheet.height, SHEET_BACKGROUND);
-  paste(out, sheet, 0, 0);
-  paste(out, label(fitted, name), sheet.width + GAP, 0);
+  const left = captioned(sheet, names[0]), right = captioned(fitted, names[1]);
+  const out = blank(left.width + GAP + right.width, left.height, SHEET_BACKGROUND);
+  paste(out, left, 0, 0);
+  paste(out, right, left.width + GAP, 0);
   return out;
 }
 
@@ -169,7 +170,7 @@ async function lookBesideFile(options, log) {
   const sheets = wantsPageJob(options) ? (await lookPages({ ...options, beside: undefined }, log)).map((done) => done.sheet) : await lookHere(options, log);
   return sheets.map((sheet) => {
     const file = sheet.replace(/\.png$/, '-beside.png');
-    writePng(file, byHeight(readPng(sheet), picture, basename(path)));
+    writePng(file, byHeight(readPng(sheet), picture, [options.views.join(' '), basename(path)]));
     unlinkSync(sheet);
     log(`beside: ${file}`);
     return file;

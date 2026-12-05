@@ -364,7 +364,7 @@ function renderFacts(f, stand) {
   const notes = [...new Set([f.notes, state.asset.notes].filter(Boolean))];
   if (notes.length) html += `<p class="ok">${notes.map(esc).join(' ')}</p>`;
   if (f.model) {
-    html += `<h3>Model</h3><dl>${[row('Size', `${sizeText(f.model.size)}`), row('Triangles', count(f.model.triangles)), row('Draw calls', f.model.drawCalls), row('File', `${esc(f.model.file)} <small>${(f.model.bytes / 1024).toFixed(0)} KB</small>`)].join('')}</dl>`;
+    html += `<h3>Model</h3><dl>${[row('Size', `${sizeText(f.model.size)}`), row('Triangles', count(f.model.triangles)), row('Draw calls', f.model.drawCalls), row('File', `${esc(f.model.file)}${Number.isFinite(f.model.bytes) ? ` <small>${(f.model.bytes / 1024).toFixed(0)} KB</small>` : ''}`)].join('')}</dl>`;
     html += f.model.warnings.map((w) => `<p class="warn">${esc(w)}</p>`).join('') + f.model.facts.map((fact) => `<p class="ok">${esc(fact)}</p>`).join('');
     if (!f.model.warnings.length && !f.model.facts.length) html += '<p class="ok">Size and origin match the stand-in.</p>';
   } else if (f.hasModel && f.mode !== 'grid') html += '<p class="ok">A model exists: turn on Compare or Model.</p>';
@@ -546,7 +546,7 @@ function seedTo(seed) {
 
 async function refreshDesk() {
   const listing = await readListing({ cuts: 'written' });
-  const madeInCode = [...listing.catalogue].filter((asset) => asset.status === 'made').map((asset) => [asset.id, { file: 'studio/bake/made', baked: true, made: true }]);
+  const madeInCode = [...listing.catalogue].filter((asset) => asset.status === 'made').map((asset) => [asset.id, { file: `the maker ${asset.note.maker}`, baked: true, made: true }]);
   const composed = [...listing.catalogue].filter((asset) => asset.note.model?.parts).map((asset) => [asset.id, { file: asset.note.model.parts, baked: true }]);
   const variants = [...listing.catalogue].filter((asset) => asset.variant).map((asset) => [asset.id, { file: `variant of ${asset.variant.of}`, bytes: 0, baked: false, modified: JSON.stringify(asset.variant) }]);
   state.models = { ...listing.models, ...Object.fromEntries([...madeInCode, ...composed, ...variants]) };

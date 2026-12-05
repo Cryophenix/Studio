@@ -202,11 +202,15 @@ export function letterbox(image, cell) {
 export function picturesSheet(images, { columns = images.length, labels = null, width = null } = {}) {
   const cellWidth = width ?? Math.max(...images.map((image) => image.width));
   const cell = { width: cellWidth, height: Math.max(...images.map((image) => Math.round((image.height * cellWidth) / image.width))) };
-  const cells = images.map((image, k) => {
-    const boxed = letterbox(image, cell);
-    return labels?.[k] ? label(boxed, labels[k]) : boxed;
-  });
-  return contactSheet(cells, Math.max(1, Math.min(columns, images.length)), cell);
+  const cells = images.map((image, k) => (labels ? captioned(letterbox(image, cell), labels[k] ?? '') : letterbox(image, cell)));
+  return contactSheet(cells, Math.max(1, Math.min(columns, images.length)), { width: cell.width, height: cells[0].height });
+}
+
+export function captioned(image, words, scale = 2) {
+  const band = labelBox(image.width, words, scale).height;
+  const out = blank(image.width, band + image.height, SHEET_BACKGROUND);
+  paste(out, image, 0, band);
+  return words ? label(out, words, scale) : out;
 }
 
 export function shade(image, x0, y0, w, h, [r, g, b], alpha) {

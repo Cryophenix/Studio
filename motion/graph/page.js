@@ -6,6 +6,7 @@ import GRAPHS from 'virtual:studio-urls/{content}/graphs/*.json';
 import MODELS from 'virtual:studio-urls/{content}/**/*.glb';
 import { PLACES } from '../../shared/project.js';
 import { retractablePanel } from '../../shared/panel.js';
+import { countDrawnFrame } from '../../shared/shot.js';
 import { inPlace, player } from '../../shared/player.js';
 import { drawTimeline, marksOnTimeline, timeAt } from '../../shared/timeline.js';
 import { dress, placeView, stage } from '../../rig-bench/stage.js';
@@ -549,7 +550,7 @@ renderer.setAnimationLoop((now) => {
   }
   strip();
   renderer.render(scene, camera);
-  if (state.ready) window.drawnFrames = (window.drawnFrames ?? 0) + 1;
+  if (state.ready) countDrawnFrame();
 });
 
 addEventListener('hashchange', () => {
