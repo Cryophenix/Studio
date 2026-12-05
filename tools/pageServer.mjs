@@ -1,4 +1,4 @@
-import { createServer as createNetServer } from 'node:net';
+import { freePort } from './browser.mjs';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { propsDesk } from '../props/server.js';
@@ -10,15 +10,6 @@ import { EDITS_ROUTE, EVERY_OWNER, moduleEdits } from './edits.mjs';
 import { staticFolders } from './staticFiles.mjs';
 
 const HOST = '127.0.0.1';
-
-const freePort = () => new Promise((done, fail) => {
-  const probe = createNetServer();
-  probe.once('error', fail);
-  probe.listen(0, HOST, () => {
-    const { port } = probe.address();
-    probe.close(() => done(port));
-  });
-});
 
 const folderPages = () => ({
   name: 'studio-folder-pages',
