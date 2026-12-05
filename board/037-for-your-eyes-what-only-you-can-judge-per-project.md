@@ -42,3 +42,5 @@ Unreal
 - A cold verify takes about 21 minutes (it bakes 470 models); a warm one about 18 s. The scene check gives 1,494 warnings, nearly all prop footprints.
 
 ## Log
+- 2026-12-05: water: the Studio kept lab A (pool floor seen under the surface, light patterns, shore, ripple rings, cheaper). Lab B, not ported, had sharper waves, a computed sky reflection and a sun sparkle, at about twice the cost. Say if B's look should be brought over.
+- 2026-12-05: Chrome on Windows: the code and config are there, but it never ran from the tools on this machine (Windows Chrome started from WSL fails here); the Windows projects were shot with the Linux Chrome on their mounted files.
