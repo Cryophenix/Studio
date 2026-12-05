@@ -1,4 +1,5 @@
 import { FEATURES, NOTE_PROBLEMS, PROFILES, PROFILE_FILES, PROJECT_SOURCE } from '../render/features.js';
+import { profileProblems } from '../render/switches.js';
 import { flag, readCommand } from './cli.mjs';
 
 const FX = {
@@ -19,13 +20,13 @@ const listed = {
   features: rows(FEATURES.filter((f) => !f.effect)),
   effects: rows(FEATURES.filter((f) => f.effect)),
   profiles: Object.entries(PROFILES).map(([name, profile]) => ({ name, whose: PROFILE_FILES[name].startsWith('render/profiles/') ? 'studio' : 'project', file: PROFILE_FILES[name], label: profile.label ?? name, ...(profile.override && { override: true }) })),
-  problems: NOTE_PROBLEMS,
+  problems: [...NOTE_PROBLEMS, ...profileProblems()],
 };
 
 if (options.json) console.log(JSON.stringify(listed, null, 1));
 else {
   const line = (row) => `  ${(row.id ?? row.name).padEnd(22)} ${row.whose.padEnd(8)}${row.family ? ` ${row.family.padEnd(9)}` : ''} ${row.file}${row.override ? ' (overrides the Studio\'s)' : ''}${row.swaps ? ` (swaps ${row.swaps.join(', ')})` : ''}${row.slots ? ` (on slots ${row.slots.join(', ')})` : ''}`;
   for (const [title, list] of [['features', listed.features], ['effects', listed.effects], ['profiles', listed.profiles]]) console.log(`${title} (${list.length}):\n${list.map(line).join('\n')}`);
-  if (NOTE_PROBLEMS.length) console.log(`problems (${NOTE_PROBLEMS.length}):\n${NOTE_PROBLEMS.map((problem) => `  ${problem}`).join('\n')}`);
+  if (listed.problems.length) console.log(`problems (${listed.problems.length}):\n${listed.problems.map((problem) => `  ${problem}`).join('\n')}`);
 }
-process.exitCode = NOTE_PROBLEMS.length ? 1 : 0;
+process.exitCode = listed.problems.length ? 1 : 0;

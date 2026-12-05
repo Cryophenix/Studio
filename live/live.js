@@ -1,13 +1,15 @@
 import { Box3, Vector3 } from 'three';
 import { createStudio } from '../props/studio.js';
-import { EYE, cameraTree, camerasOf, firstScene, nodeAt, ringOf } from '../shared/cameras.js';
-import { NODE, loadPlace, openSceneFrom } from '../scene/loader.js';
-import { cleanPath, nameOf as placeName, placeAt, sceneIdOf } from '../scene/nodes.js';
+import { EYE, cameraTree, camerasOf, nodeAt, ringOf } from '../shared/cameras.js';
+import { loadPlace } from '../scene/loader.js';
+import { CAMERA, NODE } from '../scene/address.js';
+import { VIEWS, openAddressedPlace } from '../scene/addressed.js';
+import { nameOf as placeName, placeAt } from '../scene/nodes.js';
 import { countDrawnFrame, drawnWaitsSettled, jumpedForShot, startDrawing } from '../shared/shot.js';
 import { addressPart, featuresReady, fromAddress as featuresFrom, onFeaturesChange, reloadWanted } from '../render/registry.js';
 import { profileInHash, reloadNeeded } from '../render/switches.js';
 import { jumped } from '../render/frame.js';
-import { CAMERA, createCameraMode } from './cameramode.js';
+import { createCameraMode } from './cameramode.js';
 import { createEffectsPanel } from './fxpanel.js';
 import { guardFrames } from './guard.js';
 import { offerNotes } from './notes.js';
@@ -15,26 +17,16 @@ import { createMeters } from './meters.js';
 import { createInspector } from './inspector.js';
 import PLACES from 'virtual:studio-places';
 import { loadDiorama, showMapLayers } from 'virtual:studio-terrain';
-import SCENE_FILES from 'virtual:studio-lazy/{content}/scenes/*.json';
-import VIEW_FILES from 'virtual:studio-files/{content}/views/*.json';
 import { standingFrom } from './onfoot.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = 180 / Math.PI;
 const ADDRESS_SETTLES_MS = 400;
 const BATCH = 'batch';
-const nameOf = (file) => file.split('/').pop().slice(0, -'.json'.length);
-const byName = (files) => Object.fromEntries(Object.entries(files).map(([file, json]) => [nameOf(file), json]));
-
-const SCENE_IDS = Object.keys(byName(SCENE_FILES));
-const VIEWS = byName(VIEW_FILES);
 
 const asked = new URLSearchParams(location.search);
-const nodePath = cleanPath(asked.get(NODE) ?? (asked.get(CAMERA) ? sceneIdOf(asked.get(CAMERA)) : firstScene(SCENE_IDS)));
-const sceneId = sceneIdOf(nodePath);
-if (!SCENE_IDS.includes(sceneId)) throw new Error(`no scene "${sceneId}" in the content's scenes: ${SCENE_IDS.join(', ')}`);
-const scene = await openSceneFrom(sceneId);
-if (!scene.root) throw new Error(`the scene ${sceneId} does not read: ${scene.problems.join('; ')}`);
+const { scene, path: nodePath } = await openAddressedPlace(asked, { anyScene: true });
+const sceneId = scene.id;
 const shot = asked.has('shot');
 if (shot) document.body.classList.add('shot');
 const perf = asked.has('perf') ? await import('./perf.js') : null;

@@ -46,6 +46,16 @@ export async function placeGeometryOf(module, entry, read) {
   return given.map((mesh, k) => meshOf(entry.path, mesh, k));
 }
 
+const isPlanBox = (box) => Array.isArray(box) && box.length === 4 && box.every(Number.isFinite) && box[0] <= box[2] && box[1] <= box[3];
+
+export async function placeBoxOf(module, entry, read) {
+  if (isProp(entry) || !module.placeBox) return null;
+  const given = await module.placeBox(...askedWith(entry, read));
+  if (given === null || given === undefined) return null;
+  if (!isPlanBox(given)) throw new Error(`the places module: ${entry.path}: placeBox returns [x0, y0, x1, y1], the plan box of its geometry, or null`);
+  return given;
+}
+
 export async function placeDataOf(module, entry, read) {
   if (isProp(entry) || !module.placeData) return {};
   const given = await module.placeData(...askedWith(entry, read));

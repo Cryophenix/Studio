@@ -2,7 +2,7 @@ import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PROJECT, inProject } from '../config.mjs';
-import { boundsOf, placeDataOf, placeGeometryOf, trianglesOf } from './places.js';
+import { boundsOf, placeBoxOf, placeDataOf, placeGeometryOf, trianglesOf } from './places.js';
 import { scenesOnDisk } from './disk.mjs';
 import { holds, padded, placesOf } from './nodes.js';
 import { FEATURES } from '../render/features.js';
@@ -32,8 +32,14 @@ export function readProjectFile(file, range) {
   }
 }
 
-export const geometryOnDisk = (entry) => placeGeometryOf(PLACES, entry, readProjectFile);
-export const dataOnDisk = (entry) => placeDataOf(PLACES, entry, readProjectFile);
+const kept = { geometry: new Map(), data: new Map() };
+const keptOnce = (store, entry, read) => {
+  if (!store.has(entry.path)) store.set(entry.path, read());
+  return store.get(entry.path);
+};
+
+export const geometryOnDisk = (entry) => keptOnce(kept.geometry, entry, () => placeGeometryOf(PLACES, entry, readProjectFile));
+export const dataOnDisk = (entry) => keptOnce(kept.data, entry, () => placeDataOf(PLACES, entry, readProjectFile));
 
 export async function checkPlaceGeometry() {
   const problems = [], warnings = [], counts = { places: 0, meshes: 0, triangles: 0 };
@@ -41,6 +47,12 @@ export async function checkPlaceGeometry() {
   for (const { entries } of scenesOnDisk().values()) {
     for (const place of placesOf(entries)) {
       try {
+        if (PLACES.placeBox) {
+          const box = await placeBoxOf(PLACES, place, readProjectFile);
+          if (box && place.written.box && !holds(padded(place.written.box, place.written.open ?? 0), box)) warnings.push(`${place.path}: its own geometry runs outside its box`);
+          await dataOnDisk(place);
+          continue;
+        }
         const meshes = await geometryOnDisk(place);
         await dataOnDisk(place);
         if (!meshes.length) continue;

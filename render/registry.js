@@ -9,7 +9,7 @@ import { plug, plugsFor, usePictures } from './frame.js';
 
 const STUDIO_CODE = import.meta.glob('../scene/fx/*.js', { import: 'default' });
 const valuesOf = (params = {}) => Object.fromEntries(Object.entries(params).map(([name, spec]) => [name, spec.value]));
-const codeOf = (f) => (f.source === PROJECT_SOURCE ? PROJECT_CODE[f.file.replace(/\.json$/, '.js')] : STUDIO_CODE[`../${f.file.replace(/\.json$/, '.js')}`]);
+const codeOf = (f) => (f.codeSource === PROJECT_SOURCE ? PROJECT_CODE[f.codeFile] : STUDIO_CODE[`../${f.codeFile}`]);
 
 const importerOf = new Map();
 for (const each of FEATURES.filter((f) => f.effect)) {

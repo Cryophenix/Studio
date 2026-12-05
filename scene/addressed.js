@@ -1,0 +1,24 @@
+import SCENE_FILES from 'virtual:studio-lazy/{content}/scenes/*.json';
+import VIEW_FILES from 'virtual:studio-files/{content}/views/*.json';
+import { fetchSceneFile, loadPlace } from './loader.js';
+import { openAddressed, viewFrom } from './address.js';
+
+const nameOf = (file) => file.split('/').pop().slice(0, -'.json'.length);
+const byName = (files) => Object.fromEntries(Object.entries(files).map(([file, json]) => [nameOf(file), json]));
+
+export const SCENE_IDS = Object.keys(byName(SCENE_FILES));
+export const VIEWS = byName(VIEW_FILES);
+
+export function openAddressedPlace(query, { anyScene = false } = {}) {
+  return openAddressed(query, { sceneIds: anyScene ? SCENE_IDS : [], read: fetchSceneFile, views: VIEWS });
+}
+
+export async function placeStage(query) {
+  const found = await openAddressedPlace(query);
+  if (!found) return null;
+  const loaded = await loadPlace(found.scene, found.path);
+  const { at: [x, y], level } = found.stand;
+  loaded.root.position.set(-x, -level, -y);
+  loaded.root.updateMatrixWorld(true);
+  return { ...found, loaded, group: loaded.root, firstView: found.first && viewFrom(found.first, found.stand) };
+}

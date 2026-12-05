@@ -20,10 +20,10 @@ const UP = new Vector3(0, 1, 0);
 const DEG = Math.PI / 180;
 const posix = (path) => path.split(sep).join('/');
 
-function madeFile(id) {
+function bakedFile(id) {
   const listing = join(PROJECT.baked, 'models.json');
   const entry = existsSync(listing) ? JSON.parse(readFileSync(listing, 'utf8')).models?.[id] : null;
-  return entry?.piece ? join(PROJECT.baked, entry.file) : null;
+  return entry?.file ? join(PROJECT.baked, entry.file) : null;
 }
 
 export function fittedModel(model, asset) {
@@ -37,9 +37,9 @@ export function modelReader(content) {
   const read = new Map();
   return (id) => {
     if (!read.has(id)) {
-      const { file, pointer } = modelOf({ content, mainContent: PROJECT.mainContent }, assetIdOf(id)), made = file ? null : madeFile(id);
+      const { file, pointer } = modelOf({ content, mainContent: PROJECT.mainContent }, assetIdOf(id)), made = file || pointer ? null : bakedFile(id);
       try {
-        read.set(id, file ? { model: fittedModel(readModel(file), assetAt(content, assetIdOf(id))) } : made ? { model: readModel(made) } : { why: pointer ? 'its model is a Git LFS pointer, not fetched' : 'no model file, nor a made piece in the bake' });
+        read.set(id, file ? { model: fittedModel(readModel(file), assetAt(content, assetIdOf(id))) } : made ? { model: readModel(made) } : { why: pointer ? 'its model is a Git LFS pointer, not fetched' : 'no model file, nor a made piece or composed prop in the bake' });
       } catch (error) {
         read.set(id, { why: error.message.replace(/^\S+ /, '') });
       }
@@ -50,7 +50,7 @@ export function modelReader(content) {
 
 const hashed = (value) => JSON.stringify(value, (key, inner) => (inner instanceof Uint8Array ? createHash('sha1').update(inner).digest('hex') : inner));
 
-function placedMatrix({ at: [x, y], level, turn, scale: [length, depth, height] }) {
+export function placedMatrix({ at: [x, y], level, turn, scale: [length, depth, height] }) {
   return new Matrix4().compose(new Vector3(x, level ?? 0, y), new Quaternion().setFromAxisAngle(UP, -turn * DEG), new Vector3(length, height, depth));
 }
 

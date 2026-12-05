@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { Matrix4, Quaternion, Vector3 } from 'three';
@@ -13,7 +13,8 @@ const TYPED = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint1
 const TRIANGLES = 4;
 const COMPONENTS = { 5120: [1, 'getInt8', 127], 5121: [1, 'getUint8', 255], 5122: [2, 'getInt16', 32767], 5123: [2, 'getUint16', 65535], 5125: [4, 'getUint32', 0], 5126: [4, 'getFloat32', 0] };
 const ARRAY_BUFFER = 34962, ELEMENT_ARRAY_BUFFER = 34963;
-const FLOAT = 5126, UINT = 5125, USHORT = 5123, BYTE = 5120;
+const FLOAT = 5126, UINT = 5125, USHORT = 5123, SHORT = 5122, UBYTE = 5121, BYTE = 5120;
+const bounds1 = (list) => ({ min: [Math.min(...list)], max: [Math.max(...list)] });
 const TYPE = { 1: 'SCALAR', 2: 'VEC2', 3: 'VEC3', 4: 'VEC4' };
 const KEPT = /^(POSITION|NORMAL|TANGENT|TEXCOORD_\d+|COLOR_\d+)$/;
 const MESHOPT = 'EXT_meshopt_compression';
@@ -37,6 +38,21 @@ export function readGlb(bytes) {
   if (!json) throw new Error('no JSON chunk');
   if ((json.buffers ?? []).some((buffer) => buffer.uri)) throw new Error('buffers outside the GLB are not read');
   return { json, bin: bin ?? Buffer.alloc(0) };
+}
+
+const GLB_HEAD = 20;
+
+export function glbJsonOf(file) {
+  const handle = openSync(file, 'r');
+  try {
+    const head = Buffer.alloc(GLB_HEAD);
+    if (readSync(handle, head, 0, GLB_HEAD, 0) < GLB_HEAD || head.readUInt32LE(0) !== GLB.magic || head.readUInt32LE(16) !== GLB.json) return null;
+    const body = Buffer.alloc(head.readUInt32LE(12));
+    readSync(handle, body, 0, body.length, GLB_HEAD);
+    return JSON.parse(body.toString('utf8'));
+  } finally {
+    closeSync(handle);
+  }
 }
 
 export function openGlb(file) {
@@ -374,6 +390,11 @@ export function meshoptPacker(bits = BITS) {
     return bufferViews.length - 1;
   };
   const attribute = ({ name, values, width }, count) => {
+    if (name.startsWith('JOINTS_')) {
+      const small = values.every((value) => value < 256), list = small ? Uint8Array.from(values) : Uint16Array.from(values), stride = width * list.BYTES_PER_ELEMENT;
+      const bufferView = encoded(MeshoptEncoder.encodeGltfBuffer(new Uint8Array(list.buffer), count, stride, 'ATTRIBUTES'), count, stride, 'ATTRIBUTES', null, ARRAY_BUFFER);
+      return accessors.push({ bufferView, componentType: small ? UBYTE : USHORT, count, type: TYPE[width] }) - 1;
+    }
     if (name === 'NORMAL') {
       const four = new Float32Array(count * 4);
       for (let i = 0; i < count; i++) four.set([values[3 * i], values[3 * i + 1], values[3 * i + 2], 1], 4 * i);
@@ -405,7 +426,22 @@ export function meshoptPacker(bits = BITS) {
     });
     return geometry({ attributes, indices: order, count });
   };
-  return { view, geometry, primitive, accessors, bufferViews, chunks, buffers: () => [{ byteLength: length() }, { byteLength: fallback, extensions: { [MESHOPT]: { fallback: true } } }], extensions: [MESHOPT, QUANTIZED] };
+  const keyTimes = (times) => {
+    const list = Float32Array.from(times);
+    const bufferView = encoded(MeshoptEncoder.encodeGltfBuffer(new Uint8Array(list.buffer), list.length, 4, 'ATTRIBUTES'), list.length, 4, 'ATTRIBUTES', null);
+    return accessors.push({ bufferView, componentType: FLOAT, count: list.length, type: 'SCALAR', ...bounds1(list) }) - 1;
+  };
+  const keyValues = (values, path, keyBits) => {
+    if (path === 'rotation') {
+      const count = values.length / 4, packed = MeshoptEncoder.encodeFilterQuat(Float32Array.from(values), count, 8, keyBits.rotation);
+      const bufferView = encoded(MeshoptEncoder.encodeGltfBuffer(packed, count, 8, 'ATTRIBUTES'), count, 8, 'ATTRIBUTES', 'QUATERNION');
+      return accessors.push({ bufferView, componentType: SHORT, normalized: true, count, type: 'VEC4' }) - 1;
+    }
+    const count = values.length / 3, list = Float32Array.from(values);
+    const bufferView = encoded(MeshoptEncoder.encodeGltfBuffer(MeshoptEncoder.encodeFilterExp(list, count, 12, keyBits.translation, 'Separate'), count, 12, 'ATTRIBUTES'), count, 12, 'ATTRIBUTES', 'EXPONENTIAL');
+    return accessors.push({ bufferView, componentType: FLOAT, count, type: 'VEC3' }) - 1;
+  };
+  return { view, geometry, primitive, keyTimes, keyValues, accessors, bufferViews, chunks, buffers:() => [{ byteLength: length() }, { byteLength: fallback, extensions: { [MESHOPT]: { fallback: true } } }], extensions: [MESHOPT, QUANTIZED] };
 }
 
 export async function glbOf(model, { packed = false, generator = 'studio' } = {}) {

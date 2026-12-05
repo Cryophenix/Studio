@@ -1,11 +1,11 @@
 import { join } from 'node:path';
 import { INBOX, waitingNotes } from './entries.mjs';
 import { studioCommand } from '../config.mjs';
+import { NODE } from '../scene/address.js';
 
 const HEADED = ['id', 'at', 'text', 'page', 'where', 'picture', 'crop', 'marks', 'eye', 'size', 'url'];
 const WIDTH = 9;
 const AGAIN_LONGEST_SIDE = 1600;
-const NODE = 'node';
 
 const row = (name, value) => `  ${name.padEnd(WIDTH)}${value}`;
 

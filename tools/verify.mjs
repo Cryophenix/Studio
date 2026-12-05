@@ -10,11 +10,12 @@ const posix = (path) => path.split(sep).join('/');
 import { brokenImports } from './imports.mjs';
 import { checkScenes } from '../scene/disk.mjs';
 import { checkPlaceGeometry } from '../scene/places.mjs';
+import { checkCharacters } from '../rig/characters.mjs';
 import { shaderPatchStep } from './shaderPatches.mjs';
 
 const VERIFY = {
   name: 'verify',
-  usage: 'usage: studio verify [flags]\n  checks the project config, the Claude copies, the imports of the Studio and of the project\'s pages, the scenes and their cameras, bakes, then runs the project\'s own checks (verify in studio.config.mjs); last line verify: ok or what failed',
+  usage: 'usage: studio verify [flags]\n  checks the project config, the Claude copies, the imports of the Studio and of the project\'s pages, the scenes and their cameras, the shader patches, every character against the Studio skeleton, bakes, then runs the project\'s own checks (verify in studio.config.mjs); last line verify: ok or what failed',
   flags: [
     flag('--force', 'bakes every model, changed or not'),
     flag('--changed <git ref>', 'runs only the checks whose inputs changed since that commit (committed, staged, unstaged and new files); a project check written as a plain command runs on any change, one written { run, inputs } only when its inputs changed'),
@@ -47,6 +48,7 @@ const INPUTS = {
   claude: ['.claude/', studioPart('claude/')],
   imports: [/\.(m?js|html)$/],
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('scene/'), ...placesModule],
+  rig: [contentOf('assets/'), contentOf('kit/'), studioPart('rig/')],
   bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json'].map(contentOf), studioPart('bake/'), studioPart('export/'), studioPart('banners/'), studioPart('scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
@@ -95,6 +97,30 @@ async function scenes() {
   return { ok: !problems.length, said: problems.length ? `${problems.length} problems (studio scene check)` : `${counts.length} scenes, ${nodes} nodes, ${cameras} cameras${warnings.length ? `, ${warnings.length} warnings (studio scene check)` : ''}`, detail: problems.map((line) => `    ${line}`).join('\n') };
 }
 
+const FORBID_SHOWN = 20;
+
+function forbid() {
+  const patterns = PROJECT.config.forbid;
+  if (!patterns.length) return { ok: true, said: 'no forbidden text named (forbid in studio.config.mjs)' };
+  const run = spawnSync('git', ['grep', '-n', '-I', '--untracked', '-E', ...patterns.flatMap((pattern) => ['-e', pattern])], { cwd: PROJECT.root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (run.status === 1) return { ok: true, said: `none of ${patterns.length} forbidden patterns in the files git tracks or would add` };
+  if (run.status !== 0) return { ok: false, said: 'git grep failed', detail: tail(plain(run.stderr)) };
+  const found = plain(run.stdout).split('\n').filter(Boolean);
+  return { ok: false, said: `${found.length} lines hold forbidden text (forbid in studio.config.mjs)`, detail: found.slice(0, FORBID_SHOWN).map((line) => `    ${line}`).join('\n') };
+}
+
+function rig() {
+  const { results, unfetched } = checkCharacters(PROJECT);
+  const failed = results.filter((result) => result.faults.length);
+  const ms = results.reduce((sum, result) => sum + result.ms, 0);
+  const fetched = unfetched.length ? `, ${unfetched.length} not fetched here` : '';
+  return {
+    ok: !failed.length,
+    said: failed.length ? `${failed.length} of ${results.length} characters off the Studio skeleton (studio rig check)` : `${results.length} characters on the Studio skeleton, ${Math.round(ms / Math.max(1, results.length))} ms each${fetched}`,
+    detail: failed.flatMap(({ file, faults }) => faults.map((fault) => `    ${file}: ${fault}`)).join('\n'),
+  };
+}
+
 async function bake() {
   const { failures: failed, remade, said } = await bakeAll(() => {}, { force });
   return { ok: !failed.length, said: [remade?.length ? `remade ${remade.length} models` : 'no model changed', said, failed.length && `${failed.length} failed`].filter(Boolean).join('; '), detail: failed.map((failure) => `    ${failure}`).join('\n') };
@@ -105,10 +131,12 @@ const projectCheck = (command) => () => finished(spawnSync(command, { cwd: PROJE
 const began = Date.now();
 if (changes) console.log(`changed since ${since}: ${changes.length ? `${changes.length} files` : 'nothing'}`);
 await step('config', config);
+await step('forbid', forbid, [/./]);
 if (PROJECT.root !== STUDIO && existsSync(join(PROJECT.root, SYNCED))) await step('claude', claude);
 await step('imports', imports);
 await step('scenes', scenes);
 await step('shaders', shaderPatchStep);
+await step('rig', rig);
 await step('bake', bake);
 for (const check of PROJECT.config.verify) {
   const command = typeof check === 'string' ? check : check.run;

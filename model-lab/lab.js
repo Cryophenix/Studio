@@ -12,7 +12,7 @@ import { reportFor } from './ask.js';
 import { retractablePanel } from '../shared/panel.js';
 import { fadeWeight, inPlace, player } from '../shared/player.js';
 import { drawTimeline, marksOnTimeline, scrubbing } from '../shared/timeline.js';
-import { dress, stage } from '../rig-bench/stage.js';
+import { dress, placeView, stage } from '../rig-bench/stage.js';
 
 const KIND_COLOURS = { body: '#5b8fe0', extra: '#e0802c', socket: '#3fbf73', helper: '#a46ee0' };
 const FOV = 30;
@@ -185,6 +185,7 @@ function drawStrip() {
 }
 
 function frame(root, height) {
+  if (placeView(camera, controls)) return;
   const box = new Box3().setFromObject(root, true);
   const centre = box.getCenter(new Vector3());
   const width = Math.max(box.max.x - box.min.x, height);

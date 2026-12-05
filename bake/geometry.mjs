@@ -17,7 +17,7 @@ const isPlain = (value) => value && typeof value === 'object' && !Array.isArray(
 export const geometryFile = (effect, name) => `fx.${effect}.${name.replaceAll('/', '_')}.glb`;
 export const isGeometryFile = (name) => /^fx\.[^/]+\.glb$/.test(name);
 
-const effectFile = (f) => (f.source === PROJECT_SOURCE ? resolve(PROJECT.root, f.file) : join(STUDIO, f.file)).replace(/\.json$/, '.js');
+const effectFile = (f) => (f.codeSource === PROJECT_SOURCE ? resolve(PROJECT.root, f.codeFile) : join(STUDIO, f.codeFile));
 const valuesOf = (f) => Object.fromEntries(Object.entries(f.params).map(([name, spec]) => [name, spec.value]));
 
 export function geometryTable() {

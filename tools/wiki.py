@@ -294,14 +294,14 @@ def configure():
     args = parser.parse_args()
     ROOT = args.root.resolve()
     WIKI = (ROOT / args.wiki).resolve()
-    WIKI_NAME = args.wiki.as_posix().rstrip('/')
+    WIKI_NAME = WIKI.relative_to(ROOT).as_posix() if WIKI.is_relative_to(ROOT) else WIKI.name
     settings_path = WIKI / SETTINGS_FILE
     settings = json.loads(settings_path.read_text(encoding='utf-8')) if settings_path.exists() else {}
     CATALOGUE = Path(settings['catalogue']) if settings.get('catalogue') else None
     ICONS = Path(settings['icons']) if settings.get('icons') else None
     PEOPLE = settings.get('people')
     TIERS = settings.get('tiers', {})
-    COMMAND = settings.get('command', f'python3 studio/tools/wiki.py --wiki {WIKI_NAME}')
+    COMMAND = settings.get('command', 'node studio/bin/studio.mjs wiki')
 
 
 def main():

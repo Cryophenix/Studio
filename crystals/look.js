@@ -94,12 +94,10 @@ float cNoise( vec3 x ) {
 	return mix( mix( mix( cHash( i ), cHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( cHash( i + vec3( 0, 1, 0 ) ), cHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
 		mix( mix( cHash( i + vec3( 0, 0, 1 ) ), cHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( cHash( i + vec3( 0, 1, 1 ) ), cHash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
 }
-// thin wandering lines: where a smooth noise crosses its middle value
 float cCrackLines( vec3 p ) {
 	float a = 1.0 - abs( 2.0 * cNoise( p ) - 1.0 ), b = 1.0 - abs( 2.0 * cNoise( p * 2.3 + 5.0 ) - 1.0 );
 	return max( pow( a, 14.0 ), 0.6 * pow( b, 18.0 ) );
 }
-// glitter: one tiny mirror in some cells of a grid, lit when it happens to throw the sun at the eye
 float cGlitter( vec3 p, vec3 h, float density ) {
 	vec3 i = floor( p ), f = fract( p ) - 0.5;
 	float pick = step( 1.0 - density, cHash( i + 3.7 ) );
@@ -113,18 +111,15 @@ const FRAG_SURFACE = `
 vec3 cTint = vCTint;
 float cBevel = vCEdge.x, cCrease = vCEdge.y, cFaceR = vCEdge.z;
 vec3 cVw = normalize( cameraPosition - vCWorld );
-vec3 cFp = vCObj * uFrostNoise * vec3( 1.0, 0.4, 1.0 );                                           // frost lies in streaks along the points
+vec3 cFp = vCObj * uFrostNoise * vec3( 1.0, 0.4, 1.0 );
 float cN = cNoise( cFp ) * 0.45 + cNoise( cFp * 2.7 + 1.7 ) * 0.33 + cNoise( cFp * 7.3 + 4.1 ) * 0.22;
-// frost: climbing from the root, gathering in the creases between points, lying in patches on some faces, rime on the chamfers
 float cDrive = vCData.z * 1.15 + uFrostCrease * cCrease + uFrostFace * ( 0.25 + 0.75 * cFaceR ) + vCCrystal.y;
 float cFrost = smoothstep( 0.4, 0.66, cDrive * ( 0.3 + 1.4 * cN ) );
 cFrost = max( cFrost, cBevel * uFrostEdge * smoothstep( 0.3, 0.62, cN + 0.5 * cCrease + vCData.z + 0.15 * cFaceR ) );
 float cVeil = smoothstep( 0.62, 0.9, cNoise( vCObj * uVeilScale * vec3( 1.0, 0.3, 1.0 ) + 7.0 ) ) * uVeils * ( 0.35 + 0.65 * vCData.y );
 cFrost = clamp( uFrostOn * cFrost + cVeil, 0.0, 1.0 );
-// cracks and crazing inside: two layers of fine lines, the deeper one sliding behind the nearer as the eye moves
 vec3 cCp = vCObj * uCrackScale * vec3( 1.0, 0.45, 1.0 );
 float cCrack = ( cCrackLines( cCp - cVw * uCrackDepth ) * 0.6 + cCrackLines( cCp * 0.7 - cVw * uCrackDepth * 2.6 + 3.3 ) * 0.4 ) * uCracks * ( 0.4 + 0.6 * cFaceR ) * ( 0.35 + 0.65 * vCMilk );
-// milk: clouds inside the ice, thicker toward the heart
 float cMilk = uMilk * vCMilk * smoothstep( 0.25, 0.8, cNoise( vCObj * uMilkScale * vec3( 1.7, 0.35, 1.7 ) - cVw * 0.3 ) * 0.6 + cNoise( vCObj * uMilkScale * vec3( 4.9, 1.0, 4.9 ) + 2.0 ) * 0.4 + 0.25 * vCData.y - 0.15 );
 diffuseColor.rgb = mix( mix( vec3( 1.0 ), cTint, 0.6 * uAbsorb ), uFrostColor * mix( vec3( 1.0 ), cTint, 0.45 * uAbsorb ), cFrost );
 if ( uClay > 0.5 ) { cFrost = 1.0; cCrack = 0.0; cMilk = 0.0; diffuseColor.rgb = vec3( 0.62 ); }
@@ -135,11 +130,11 @@ roughnessFactor = mix( roughnessFactor, uFrostRough, cFrost );
 const FRAG_NORMAL = `
 float cWrap = 0.5; vec3 cLw = vec3( 0.0, 1.0, 0.0 );
 #if NUM_DIR_LIGHTS > 0
-	cWrap = dot( normal, directionalLights[ 0 ].direction ) * 0.5 + 0.5;                          // how much this facet faces the sun
+	cWrap = dot( normal, directionalLights[ 0 ].direction ) * 0.5 + 0.5;
 	cLw = transformDirectionByInverseViewMatrix( directionalLights[ 0 ].direction, viewMatrix );
 #endif
 vec3 cFlatW = transformNormalByInverseViewMatrix( normal, viewMatrix );
-{	// crazed faces: each face is broken into small irregular plates that tilt a little, so light comes off in pieces, not sheets
+{
 	vec3 cq = vCObj * uCrazeScale + cFaceR * 17.0; cq += ( cNoise( cq * 0.6 ) - 0.5 ) * 1.6;
 	vec3 ci = floor( cq );
 	vec3 cr = vec3( cHash( ci ), cHash( ci + 7.3 ), cHash( ci + 13.1 ) ) - 0.5;
@@ -149,15 +144,15 @@ normal = normalize( mix( normal, normalize( vCSmooth ) * faceDirection, cBevel *
 `;
 const FRAG_GLOW = `
 {
-	float cFacing = saturate( dot( normalize( vCSmooth ) * faceDirection, normalize( vViewPosition ) ) );          // brightest through the middle of a point
+	float cFacing = saturate( dot( normalize( vCSmooth ) * faceDirection, normalize( vViewPosition ) ) );
 	vec3 cG = uGlowColor * mix( vec3( 1.0 ), cTint, uGlowTint ) * pow( max( vCData.y, 0.0 ), uGlowPower ) * pow( cFacing, 2.0 ) * ( 1.0 - 0.6 * cFrost );
 	totalEmissiveRadiance += cG * uGlow * vCCrystal.z * ( 1.0 - uClay );
 }
 `;
 const refr = (sample) => `
 	vec3 cV = cVw;
-	totalDiffuse = min( totalDiffuse, vec3( uSpecMax ) );                                          // a light placed inside the crystal must not blow its own frost out
-	totalSpecular = min( totalSpecular, vec3( uSpecMax ) );                                        // a glint, not a searchlight: the host's bloom stays in charge
+	totalDiffuse = min( totalDiffuse, vec3( uSpecMax ) );
+	totalSpecular = min( totalSpecular, vec3( uSpecMax ) );
 	vec3 cNw = transformNormalByInverseViewMatrix( normal, viewMatrix );
 	float cThick = vCData.x;
 	vec3 cT = vec3( 0.0 );
@@ -166,13 +161,12 @@ const refr = (sample) => `
 		vec3 cDir = normalize( mix( - cV, refract( - cV, cNw, 1.0 / cIor ), uBend ) );
 		${sample}
 	}
-	// growth streaks run the length of each point: bands of clearer and deeper ice
 	float cStreak = cNoise( vec3( vCUv.x * uStreakScale, vCUv.y * 1.3, vCUv.z ) ) * 0.6 + cNoise( vec3( vCUv.x * uStreakScale * 2.7, vCUv.y * 2.1, vCUv.z + 3.0 ) ) * 0.4;
 	float cDeep = ( 1.0 + uStreaks * ( cStreak - 0.5 ) * 2.0 ) * cThick * vCCrystal.w * uAbsorb * mix( uFacet.x, uFacet.y, cWrap ) * ( 1.0 + uRootDeep * max( pow( max( 1.0 - vCData.w, 0.0 ), 3.0 ), cCrease * 0.8 ) );
 	cDeep *= mix( uEdgeThin, 1.0, saturate( dot( normalize( vCSmooth ) * faceDirection, normalize( vViewPosition ) ) ) );
-	vec3 cAbs = pow( max( cTint, vec3( 0.002 ) ), vec3( cDeep + uBaseTint * uAbsorb ) );            // colour deepens with thickness
+	vec3 cAbs = pow( max( cTint, vec3( 0.002 ) ), vec3( cDeep + uBaseTint * uAbsorb ) );
 	#ifdef ENVMAP_TYPE_PMREM
-	{	// light held inside: the far walls of the crystal throwing the sky back, coloured by the way through
+	{
 		vec3 cSm = transformNormalByInverseViewMatrix( normalize( vCSmooth ), viewMatrix );
 		vec3 cBack = normalize( cFlatW * 0.35 - cSm * 1.0 + vec3( 0.0, 0.25, 0.0 ) );
 		vec3 cIn = reflect( normalize( refract( - cV, cFlatW, 1.0 / 1.3 ) ), cBack );
@@ -181,7 +175,6 @@ const refr = (sample) => `
 	#endif
 	vec3 cF = EnvironmentBRDF( cNw, cV, material.specularColorBlended, material.specularF90, material.roughness );
 	vec3 cTrans = ( 1.0 - cF ) * cT * cAbs * mix( vec3( 1.0 ), diffuseColor.rgb, cFrost );
-	// body: thick ice is not perfectly clear, it scatters daylight in its own colour; milk clouds add to it
 	float cScat = clamp( ( 1.0 - exp( - cDeep * uScatter ) ) * uAbsorb * 0.6 + cMilk, 0.0, 0.92 );
 	vec3 cBody = pow( max( cTint, vec3( 0.002 ) ), vec3( 0.45 + 0.7 * ( 1.0 - cWrap ) + 0.5 * cCrease ) ) * ( 0.55 + 0.7 * cWrap );
 	cTrans = mix( cTrans, ( 1.0 - cF ) * cBody, cScat );
@@ -195,9 +188,9 @@ const AFTER = `
 		float cSpark = cGlitter( cSp, cH, uSparkleDensity ) * ( 1.0 - smoothstep( 0.5, 1.4, cFw ) )
 			+ cGlitter( cSp * 0.31 + 11.0, cH, uSparkleDensity ) * ( 1.0 - smoothstep( 0.5, 1.4, cFw * 0.31 ) ) * 0.8
 			+ cGlitter( cSp * 0.09 + 23.0, cH, uSparkleDensity ) * ( 1.0 - smoothstep( 0.5, 1.4, cFw * 0.09 ) ) * 0.5;
-		totalDiffuse += ( mix( vec3( 1.0 ), cTint, 0.35 ) * uFacet.z * cWrap * cWrap * cWrap * ( 1.0 - cFrost )      // sun-side facets catch a pale sheen
-			+ diffuseColor.rgb * mix( vec3( 1.0 ), cTint, 0.5 ) * cFrost * 0.42 * ( 1.0 - cWrap )                                                       // frost is snow: its shadow side still glows a little
-			+ mix( vec3( 1.0 ), cTint, 0.25 ) * cCrack * cLit * ( 1.0 - cFrost )                                       // cracks catch the light as pale threads
+		totalDiffuse += ( mix( vec3( 1.0 ), cTint, 0.35 ) * uFacet.z * cWrap * cWrap * cWrap * ( 1.0 - cFrost )
+			+ diffuseColor.rgb * mix( vec3( 1.0 ), cTint, 0.5 ) * cFrost * 0.42 * ( 1.0 - cWrap )
+			+ mix( vec3( 1.0 ), cTint, 0.25 ) * cCrack * cLit * ( 1.0 - cFrost )
 			+ vec3( 1.0, 0.98, 0.95 ) * cSpark * uSparkle * ( 0.35 + 0.65 * max( cFrost, cBevel ) ) * ( 0.4 + cWrap ) ) * ( 1.0 - uClay );
 	}
 `;

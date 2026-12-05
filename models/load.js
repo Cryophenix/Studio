@@ -58,7 +58,7 @@ const modelUrl = (id, version = '') => `${designFile(`assets/${encodeURIComponen
 const lighterVersions = !drawn('levels') ? Promise.resolve({}) : fetch(bakedUrl('models.json')).then((r) => (r.ok ? r.json() : {})).then((listing) => listing.models ?? {}).catch(() => ({}));
 
 const assetOf = async (id, given) => given ?? (await catalogue()).get(id);
-const modelFacts = (asset) => ({ model: true, ...(asset?.gilt === false && { gilt: false }), ...(asset?.painted && { painted: true }) });
+const modelFacts = (asset) => ({ model: true, ...(asset?.gilt === false && { gilt: false }), ...(asset?.painted && { painted: true }), ...(asset?.living && { living: true }) });
 
 async function grownParts(asset) {
   if (!asset?.model.crystals?.length || !drawn('crystals')) return [];

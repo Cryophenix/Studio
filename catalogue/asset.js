@@ -9,6 +9,7 @@ export const FAMILY = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
 const isBox = (value) => Array.isArray(value) && value.length === 3 && value.every((v) => Number.isFinite(v) && v > 0);
 const isTop = (value) => Array.isArray(value) && value.length === 5 && value.every(Number.isFinite) && value[0] <= value[2] && value[1] <= value[3];
 const PAINTED_FAMILIES = /^(people|nature\/animal)(\/|$)/;
+const LIVING_FAMILIES = /^(people|nature\/animal|nature\/vegetation)(\/|$)/;
 export const PAINTED = 'painted';
 const wordsOf = (look) => (typeof look === 'string' ? [look] : look ? Object.values(look) : []);
 
@@ -45,6 +46,7 @@ export class Asset {
     this.look = written.look ?? null;
     this.looks = wordsOf(this.look);
     this.painted = this.look === PAINTED || PAINTED_FAMILIES.test(this.family ?? '');
+    this.living = LIVING_FAMILIES.test(this.family ?? '');
     this.gilt = written.gilt !== false;
     if (written.gilt !== undefined && typeof written.gilt !== 'boolean') this.problems.push(`gilt is ${JSON.stringify(written.gilt)}, not false (no gold leaf: its warm colours are wood, fur or cloth) or true`);
     this.lookByPart = this.look && typeof this.look === 'object' ? Object.fromEntries(Object.entries(this.look).map(([part, word]) => [part.toLowerCase(), word])) : null;

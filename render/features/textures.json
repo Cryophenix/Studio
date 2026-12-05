@@ -6,6 +6,6 @@
   "default": true,
   "live": false,
   "order": 1,
-  "plugs": { "scene": "scene/materials.js: the material images of the bake's surfaces, fetched once into one texture array; off, every surface shows its flat colour" },
+  "plugs": { "scene": "models/regionLook.js and models/slots.js: the images of the material sets on region and slot materials; off, every surface shows its flat colour" },
   "cost": ""
 }

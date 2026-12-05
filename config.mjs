@@ -6,7 +6,7 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
-const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], tripo: {}, bench: {}, posing: {}, shots: {} };
+const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, posing: {}, shots: {} };
 const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'props', 'places', 'effects', 'features', 'profiles', 'makers'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
@@ -35,9 +35,12 @@ export function projectRoot(from = process.cwd()) {
   }
 }
 
+const pagesOf = (pages) => pages && Object.fromEntries(Object.entries(pages).map(([name, page]) => [name, typeof page === 'string' ? { folder: page } : page]));
+
 async function writtenConfig(root) {
   const file = join(root, FILE);
-  return existsSync(file) ? (await import(`${pathToFileURL(file).href}?${statSync(file).mtimeMs}`)).default : {};
+  const written = existsSync(file) ? (await import(`${pathToFileURL(file).href}?${statSync(file).mtimeMs}`)).default : {};
+  return written.pages ? { ...written, pages: pagesOf(written.pages) } : written;
 }
 
 export async function projectConfig(root = projectRoot()) {
@@ -114,6 +117,7 @@ export async function configProblems(root = projectRoot()) {
   const problems = Object.keys(written).filter((key) => !KEYS.includes(key)).map((key) => `${FILE}: unknown key ${key} (known: ${KEYS.join(', ')})`);
   const unknownIn = (name, value, known) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).filter((key) => !known.includes(key)).map((key) => `${FILE}: ${name} has an unknown key ${key} (known: ${known.join(', ')})`) : []);
   problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('posing', written.posing, POSING_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS), ...unknownIn('shots', written.shots, SHOTS_KEYS));
+  if (written.forbid !== undefined && !(Array.isArray(written.forbid) && written.forbid.every((pattern) => typeof pattern === 'string' && pattern))) problems.push(`${FILE}: forbid is a list of patterns (extended regular expressions, as git grep -E reads them)`);
   for (const [n, check] of (written.verify ?? []).entries()) {
     if (typeof check === 'string') continue;
     problems.push(...unknownIn(`verify[${n}]`, check, VERIFY_KEYS));
@@ -144,7 +148,7 @@ export async function configProblems(root = projectRoot()) {
     ...(written.desks ?? []).map((desk, n) => [`desks[${n}]`, desk]),
   ];
   for (const [name, path] of named) if (path !== undefined && !existsSync(resolve(root, path))) problems.push(`${FILE}: ${name} names ${path}, which does not exist`);
-  if (root === PROJECT.root) problems.push(...(await import('./render/features.js')).NOTE_PROBLEMS, ...(await import('./bake/geometry.mjs')).geometryTable().problems, ...(await import('./render/slots.js')).slotProblems());
+  if (root === PROJECT.root) problems.push(...(await import('./render/features.js')).NOTE_PROBLEMS, ...(await import('./render/switches.js')).profileProblems(), ...(await import('./bake/geometry.mjs')).geometryTable().problems, ...(await import('./render/slots.js')).slotProblems());
   return problems;
 }
 

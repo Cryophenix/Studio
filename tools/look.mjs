@@ -228,16 +228,13 @@ export function lightestOf(words) {
   return profile === PLAIN ? {} : { profile, fx, chosen: `profile ${profile}: the lightest that shows --fx ${words}; --profile plain keeps everything drawn by default` };
 }
 
-function profilesOnDisk() {
-  const problems = Object.entries(PROFILES).flatMap(([name, profile]) => checkProfile(name, profile));
-  if (problems.length) throw new Error(`studio/render/profiles: ${problems.join('; ')}`);
-  return PROFILES;
-}
+const profilesOnDisk = () => Object.fromEntries(Object.entries(PROFILES).filter(([name, profile]) => !checkProfile(name, profile).length));
 
 export function profileOf(name) {
-  const found = profilesOnDisk();
-  if (!found[name]) throw new Error(`no profile "${name}" in studio/render/profiles: ${Object.keys(found).sort().join(', ') || 'none'}`);
-  return found[name];
+  if (!PROFILES[name]) throw new Error(`no profile "${name}" in studio/render/profiles nor the project's: ${Object.keys(PROFILES).sort().join(', ') || 'none'}`);
+  const problems = checkProfile(name, PROFILES[name]);
+  if (problems.length) throw new Error(`profile ${problems.join('; ')} (studio fx list)`);
+  return PROFILES[name];
 }
 
 const settingsOf = (options) => [...(options.set ?? []), ...(options.shadow ? [`sun.shadowMap=${options.shadow}`] : [])];

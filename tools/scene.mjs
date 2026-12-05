@@ -12,6 +12,24 @@ import { assetIdOf } from '../catalogue/piece.js';
 import { codeKindOf } from '../catalogue/source.mjs';
 import { checkPlaceGeometry, dataOnDisk, geometryOnDisk } from '../scene/places.mjs';
 import { layersOf, trianglesOf } from '../scene/places.js';
+import { hitsAlong, hitsNear, setOfSlot, surfacesOf } from '../probe/hit.mjs';
+import { cameraTree, camerasFor } from '../shared/cameras.js';
+import { viewsOnDisk } from '../scene/disk.mjs';
+import { EYE_LENS } from '../live/onfoot.js';
+import { PROFILES, pickFeatures } from '../render/features.js';
+import { checkProfile } from '../render/switches.js';
+
+const PICTURE = [1600, 1000];
+const REACH = 0.05;
+const RAD = Math.PI / 180;
+
+function profileOn(name) {
+  if (!PROFILES[name]) throw new Error(`no profile ${name}: ${Object.keys(PROFILES).sort().join(', ')}`);
+  const problems = checkProfile(name, PROFILES[name]);
+  if (problems.length) throw new Error(`profile ${problems.join('; ')}`);
+  const { on } = pickFeatures(PROFILES[name].switches.fx);
+  return (id) => on.has(id);
+}
 
 const said = (file) => (relative(process.cwd(), file).startsWith('..') ? file : relative(process.cwd(), file));
 const kb = (bytes) => `${Math.round(bytes / 1024)} KB`;
@@ -60,7 +78,80 @@ const SUBS = {
     },
     job: load,
   },
+  at: {
+    help: 'what stands at a point or under a pixel of a camera, as the inspector (key I) says on a page',
+    command: {
+      name: 'scene at',
+      usage: `usage: studio scene at <node path> (--point x,y,h | --camera <camera> --pixel x,y [--size WxH] [--lens <degrees>]) [--reach <m>] [--through] [--profile <name>] [--json]
+  loads the node as a page isolates it (the node, what it sees, the places under them) and reads its props' models and its places' own
+  geometry; --point: every prop or place mesh whose surface comes within --reach of that plan point at that height; --pixel: the first
+  surface the camera's ray through that pixel of a picture of --size meets (every one with --through); prints its node path, asset,
+  family, part, material, slot and the slot's material set (the one --profile swaps to, else the slot's own)`,
+      flags: [
+        flag('--point <x,y,h>', 'a plan point and its height in metres', { as: (text) => text.split(',').map(Number) }),
+        flag('--camera <camera>', 'a camera path or name, as look takes it'),
+        flag('--pixel <x,y>', 'a pixel of the picture, from its top left corner', { as: (text) => text.split(',').map(Number) }),
+        flag('--size <WxH>', `the picture's size (default ${PICTURE.join('x')})`, { as: (text) => text.split('x').map(Number) }),
+        flag('--lens <degrees>', `the camera's vertical field of view (default ${EYE_LENS}, the scene page's walking lens)`, { as: Number }),
+        flag('--reach <m>', `how far from the point a surface may be (default ${REACH})`, { as: Number }),
+        flag('--through', 'every surface along the ray, not only the first'),
+        flag('--profile <name>', 'reads the material set of a slot as that profile draws it'),
+        flag('--json', 'as JSON'),
+      ],
+      check: (options) => {
+        if (options.args.length !== 1) throw new Error('give one node path, such as yard/court');
+        if (Boolean(options.point) === Boolean(options.camera)) throw new Error('give --point x,y,h or --camera <camera> --pixel x,y');
+        if (options.point && (options.point.length !== 3 || options.point.some((v) => !Number.isFinite(v)))) throw new Error('--point is x,y,h');
+        if (options.camera && !(options.pixel?.length === 2 && options.pixel.every(Number.isFinite))) throw new Error('--camera needs --pixel x,y');
+        return options;
+      },
+    },
+    job: at,
+  },
 };
+
+function rayOf(camera, [px, py], [width, height], lens) {
+  const tall = Math.tan((lens * RAD) / 2), x = (2 * px) / width - 1, y = 1 - (2 * py) / height;
+  const local = [x * tall * (width / height), y * tall, -1];
+  const pitch = camera.pitch * RAD, heading = -camera.yaw * RAD;
+  const tilted = [local[0], local[1] * Math.cos(pitch) - local[2] * Math.sin(pitch), local[1] * Math.sin(pitch) + local[2] * Math.cos(pitch)];
+  const turned = [tilted[0] * Math.cos(heading) + tilted[2] * Math.sin(heading), tilted[1], -tilted[0] * Math.sin(heading) + tilted[2] * Math.cos(heading)];
+  const length = Math.hypot(...turned);
+  return { origin: [camera.at[0], camera.z, camera.at[1]], direction: turned.map((v) => v / length) };
+}
+
+function cameraNamed(path, spec) {
+  const id = path.split('/')[0];
+  const tree = cameraTree({ scenes: { [id]: sceneOnDisk(id).scene }, files: { [id]: viewsOnDisk()[id] ?? [] } });
+  const [found] = camerasFor(tree, spec);
+  if (!found) throw new Error(`no camera ${spec} in the scene ${id}`);
+  return found;
+}
+
+const metres = (values) => values.map((v) => v.toFixed(2)).join(', ');
+
+async function at({ args: [path], point, camera: spec, pixel, size = PICTURE, lens = EYE_LENS, reach = REACH, through, profile, json }) {
+  const isOn = profile ? profileOn(profile) : () => false;
+  const { isolation, surfaces } = await surfacesOf(path);
+  const camera = spec ? cameraNamed(isolation.path, spec) : null;
+  const ray = camera && rayOf(camera, pixel, size, lens);
+  const found = ray ? hitsAlong(surfaces, ray.origin, ray.direction) : hitsNear(surfaces, [point[0], point[2], point[1]], reach);
+  const hits = (ray && !through ? found.slice(0, 1) : found).map(({ surface, distance, point: where }) => {
+    const set = setOfSlot(surface.slot, isOn);
+    return { kind: surface.kind, node: surface.node, asset: surface.asset, family: surface.family, part: surface.part, material: surface.material, slot: surface.slot, set: set?.set ?? null, swappedBy: set?.by ?? null, at: [where[0], where[2], where[1]], distance, ...(surface.boxOnly && { box: surface.boxOnly }) };
+  });
+  const asked = ray ? `camera ${camera.path} pixel ${pixel.join(',')} of ${size.join('x')}` : `point ${point.join(',')}`;
+  if (json) console.log(JSON.stringify({ node: isolation.path, asked, hits }, null, 1));
+  else {
+    console.log(`${isolation.path}  ${asked}: ${hits.length ? `${hits.length} hit${hits.length === 1 ? '' : 's'}` : 'nothing there'}  (${surfaces.length} surfaces read)`);
+    for (const hit of hits) {
+      const what = hit.kind === 'prop' ? `prop ${hit.node}  asset ${hit.asset}${hit.family ? ` (${hit.family})` : ''}` : `place mesh ${hit.node}`;
+      const part = hit.box ? `its box (${hit.box})` : `part ${hit.part}  material ${hit.material}`;
+      console.log(`  ${what}  ${part}  slot ${hit.slot ?? 'none'}  set ${hit.set ?? 'none'}${hit.swappedBy ? ` (swapped by ${hit.swappedBy})` : ''}  at ${metres(hit.at)}  ${ray ? `${hit.distance.toFixed(2)} m from the eye` : `${hit.distance.toFixed(3)} m away`}`);
+    }
+  }
+  return 0;
+}
 
 function convert({ args, views, dryRun }) {
   let failed = 0;

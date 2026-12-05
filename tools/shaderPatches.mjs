@@ -35,7 +35,7 @@ async function regionCases() {
   }));
 }
 
-const codeOf = (note) => (note.source === PROJECT_SOURCE ? resolve(PROJECT.root, note.file) : join(STUDIO, note.file)).replace(/\.json$/, '.js');
+const codeOf = (note) => (note.codeSource === PROJECT_SOURCE ? resolve(PROJECT.root, note.codeFile) : join(STUDIO, note.codeFile));
 
 async function effectCases() {
   importAsVite();

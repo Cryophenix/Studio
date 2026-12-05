@@ -1,10 +1,11 @@
 import { CanvasTexture, Color, DataTexture, LinearFilter, Vector4 } from 'three';
 import note from './frost-ground.json';
 import { insertAfter } from '../../render/kit.js';
-import SCENE_FILES from 'virtual:studio-lazy/{content}/scenes/*.json';
+import SCENE_FILES from 'virtual:studio-lazy/{content}/scenes/**/*.json';
+import { BED, isOutline } from '../nodes.js';
 
 const ID = 'fx_frost_ground_';
-const NUMS = ['amount', 'veil', 'macroScale', 'macroVar', 'grain', 'cavity', 'cavityLow', 'joints', 'jointFrom', 'jointTo', 'pathClear', 'pathSoft', 'glaze', 'pathGlaze', 'glazeDarken', 'snowRoughness', 'farLift', 'farStart', 'farEnd'];
+const NUMS = ['amount', 'veil', 'macroScale', 'macroVar', 'grain', 'cavity', 'cavityLow', 'joints', 'jointFrom', 'jointTo', 'pathClear', 'pathSoft', 'bedCover', 'glaze', 'pathGlaze', 'glazeDarken', 'snowRoughness', 'farLift', 'farStart', 'farEnd'];
 const SKIPPED_ROLES = ['look', 'glass', 'panes', 'water'];
 const BARE_LAYERS = ['glass', 'panes', 'clear', 'windows', 'water', 'crowd'];
 const DIM = 'gl_FragColor = vec4(0.06, 0.06, 0.06, 1.0);';
@@ -18,9 +19,16 @@ const HEIGHTS = 64;
 const FLOOR = 0.06;
 
 function walkedLines(params) {
-  return Object.values(SCENES).flatMap((scene) => (scene.nodes?.find((node) => node.parent === undefined)?.paths ?? []).map((path) => ({ points: path.line.map(([x, y, h]) => [x, y, FLOOR + (path.level ?? 0) + (h || 0)]), width: path.width ?? params.laneWidth })))
-    .filter(({ points }) => points.length > 1);
+  return Object.values(SCENES).flatMap((scene) => (scene.nodes ?? []).flatMap((node) => (Array.isArray(node.paths) ? node.paths : []).filter((path) => Array.isArray(path?.line)).map((path) => ({
+    points: path.line.map(([x, y, h]) => [x, y, FLOOR + (path.level ?? node.level ?? 0) + (h || 0)]),
+    width: path.width ?? params.laneWidth,
+    bed: path.area === BED,
+    outline: isOutline(path.line),
+  })))).filter(({ points }) => points.length > 1);
 }
+
+const heightShade = (h) => Math.round(Math.max(0, Math.min(1, h / HEIGHTS)) * 255);
+const ink = (bed, h) => (bed ? `rgb(0, ${heightShade(h)}, 255)` : `rgb(255, ${heightShade(h)}, 0)`);
 
 const masks = new Map();
 function pathMask(params) {
@@ -42,11 +50,21 @@ function pathMask(params) {
   g.fillStyle = '#000';
   g.fillRect(0, 0, width, height);
   g.lineCap = 'round';
-  for (const { points, width: metres } of lines) {
+  g.lineJoin = 'round';
+  const toCanvas = ([x, y]) => [(x - x0) / METRES_PER_PIXEL, (y - y0) / METRES_PER_PIXEL];
+  for (const { points, width: metres, bed, outline } of lines) {
     g.lineWidth = metres / METRES_PER_PIXEL;
+    if (outline) {
+      g.fillStyle = ink(bed, points.reduce((sum, p) => sum + p[2], 0) / points.length);
+      g.beginPath();
+      points.forEach((point, k) => (k ? g.lineTo(...toCanvas(point)) : g.moveTo(...toCanvas(point))));
+      g.closePath();
+      g.fill();
+      continue;
+    }
     for (let k = 0; k + 1 < points.length; k++) {
       const [ax, ay, ah] = points[k], [bx, by, bh] = points[k + 1];
-      g.strokeStyle = `rgb(255, ${Math.round(Math.max(0, Math.min(1, (ah + bh) / 2 / HEIGHTS)) * 255)}, 0)`;
+      g.strokeStyle = ink(bed, (ah + bh) / 2);
       g.beginPath();
       g.moveTo((ax - x0) / METRES_PER_PIXEL, (ay - y0) / METRES_PER_PIXEL);
       g.lineTo((bx - x0) / METRES_PER_PIXEL, (by - y0) / METRES_PER_PIXEL);
@@ -110,8 +128,10 @@ float P_upV = 0.0;
     float field = clamp(1.0 + P_macroVar * (macro * 2.0 - 1.0), 0.0, 2.0);
     float rag = fxGradientNoise(xz / 0.8) * 2.0 - 1.0;
     vec2 at = (P_vPlan - P_pathBox.xy) * P_pathBox.zw;
-    vec2 walked = all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0))) ? textureLod(P_paths, at, 0.0).rg : vec2(0.0);
-    float lane = walked.x * (1.0 - smoothstep(0.6, 1.5, abs(fxWorld.y - walked.y / max(walked.x, 1e-3) * P_HEIGHTS)));
+    vec3 walked = all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0))) ? textureLod(P_paths, at, 0.0).rgb : vec3(0.0);
+    float onLevel = 1.0 - smoothstep(0.6, 1.5, abs(fxWorld.y - walked.y / max(max(walked.x, walked.z), 1e-3) * P_HEIGHTS));
+    float lane = walked.x * onLevel;
+    float bed = smoothstep(0.5 - 0.5 * P_pathSoft, 0.5 + 0.5 * P_pathSoft, walked.z * onLevel * (1.0 + 0.4 * rag));
     float path = smoothstep(0.5 - 0.5 * P_pathSoft, 0.5 + 0.5 * P_pathSoft, lane * (1.0 + 0.4 * rag));
     P_pathV = path;
     float clear = 1.0 - P_pathClear * path;
@@ -126,13 +146,12 @@ float P_upV = 0.0;
     float cav = P_cavity * smoothstep(P_cavityLow, P_cavityLow * 3.0, 1.0 - dot(pN, gN));
     float cavClear = mix(1.0, clear, 0.75);
     #ifdef P_SURFACES
-      // a surface with an occlusion map knows its joints: snow lies in them, not on the rounded edges the normal map tilts
       if (surfaceReliefOf.z > 0.0) {
         cav = P_joints * (1.0 - smoothstep(P_jointTo, P_jointFrom, surfaceBump.a));
         cavClear = mix(1.0, clear, 0.4);
       }
     #endif
-    float cover = clamp((veil + grains + cav * cavClear) * far, 0.0, 1.0) * up;
+    float cover = max(clamp((veil + grains + cav * cavClear) * far, 0.0, 1.0), P_bedCover * bed) * up;
     P_mask = cover;
     float film = P_glazeDarken * up * (0.6 + 0.4 * path) * (0.7 + 0.6 * fxGradientNoise(xz / 1.3 + 2.2));
     diffuseColor.rgb *= 1.0 - film * vec3(1.0, 0.75, 0.35);

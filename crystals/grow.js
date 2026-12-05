@@ -92,7 +92,7 @@ function growPoint(b, ctx, o) {
   const n = poly.length;
   const faceRand = raw.map(() => rnd());
   const baseScale = rnd.pick(P.baseScale ?? 0.7);
-  const scaleAt = (t) => baseScale + (1 - baseScale) * (t / sh);       // linear in t => side faces stay planar
+  const scaleAt = (t) => baseScale + (1 - baseScale) * (t / sh);
   const offA = rnd() * Math.PI * 2, offR = rnd() * (P.tipOffset ?? 0.25);
   const apex = o.base.clone().addScaledVector(a, L).addScaledVector(u, Math.cos(offA) * offR * R).addScaledVector(w, Math.sin(offA) * offR * R);
   const axisAt = (t) => o.base.clone().addScaledVector(a, t * L);
@@ -299,10 +299,10 @@ export function grow(recipe, seed = 0) {
         items.push({ az, h: lerp(Cl.height[1], Cl.height[0], Math.pow((i + rnd()) / n, Cl.heightPower ?? 1)) });
       }
       items.forEach((it, i) => {
-        const f = n > 1 ? i / (n - 1) : 0.5;                       // 0 = tallest neighbour, 1 = smallest
+        const towardSmallest = n > 1 ? i / (n - 1) : 0.5;
         const length = H * it.h;
-        const ring = R * (lerp(Cl.ring[0], Cl.ring[1], f) + rnd.sym(0.15));
-        const lean2 = (lerp(Cl.lean[0], Cl.lean[1], f) + rnd.sym(Cl.leanJitter ?? 5)) * DEG, la2 = it.az + rnd.sym(Cl.twist ?? 0.35);
+        const ring = R * (lerp(Cl.ring[0], Cl.ring[1], towardSmallest) + rnd.sym(0.15));
+        const lean2 = (lerp(Cl.lean[0], Cl.lean[1], towardSmallest) + rnd.sym(Cl.leanJitter ?? 5)) * DEG, la2 = it.az + rnd.sym(Cl.twist ?? 0.35);
         const ax = new Vector3(Math.sin(lean2) * Math.cos(la2), Math.cos(lean2), Math.sin(lean2) * Math.sin(la2));
         const base = new Vector3(Math.cos(it.az) * ring, -sink, Math.sin(it.az) * ring);
         const p = growPoint(b, ctx, { base, axis: ax, length, radius: length * rnd.pick(Cl.slender), sides: Cl.sides, params: Cl.params, bevel: Cl.bevel });

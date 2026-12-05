@@ -21,6 +21,7 @@ const globbed = import.meta.env
       effects: (await import('virtual:studio-files/{effects}/*.json')).default,
       features: (await import('virtual:studio-files/{features}/*.json')).default,
       profiles: (await import('virtual:studio-files/{profiles}/*.json')).default,
+      code: Object.keys((await import('virtual:studio-lazy/{effects}/*.js')).default),
     },
     unread: [],
   }
@@ -113,7 +114,7 @@ function withProject(studio, project, nameOf, fileOf, kind) {
   const kept = new Map(studio.map((entry) => [nameOf(entry), entry])), problems = [];
   const ownNames = new Set();
   for (const entry of project) {
-    const name = nameOf(entry), file = fileOf(entry), override = entry.note?.override === true;
+    const name = nameOf(entry), file = fileOf(entry), override = (entry.note ?? entry.feature)?.override === true;
     if (ownNames.has(name)) {
       problems.push(`${file}: the project has two ${kind}s ${name}`);
       continue;
@@ -130,7 +131,13 @@ function withProject(studio, project, nameOf, fileOf, kind) {
 const studioRead = [...readAll(files.effects, { effect: true }), ...readAll(files.features)];
 const projectRead = [...readAll(files.project.effects, { effect: true, source: PROJECT_SOURCE }), ...readAll(files.project.features, { source: PROJECT_SOURCE })];
 const notesMerged = withProject(studioRead, projectRead, ({ feature: f }) => f.id, ({ feature: f }) => f.file, 'feature');
-const codeMissing = files.project.code ? projectRead.filter(({ feature: f }) => f.effect && !files.project.code.includes(f.file.replace(/\.json$/, '.js'))).map(({ feature: f }) => `${f.file}: no ${f.id}.js beside it`) : [];
+const codeFileOf = (f) => f.file.replace(/\.json$/, '.js');
+const studioEffect = (id) => studioRead.find(({ feature: f }) => f.effect && f.id === id)?.feature ?? null;
+for (const { feature: f } of [...studioRead, ...projectRead].filter(({ feature: each }) => each.effect)) {
+  const borrowed = f.source === PROJECT_SOURCE && f.override && !files.project.code.includes(codeFileOf(f)) && studioEffect(f.id);
+  Object.assign(f, borrowed ? { codeSource: STUDIO_SOURCE, codeFile: codeFileOf(borrowed) } : { codeSource: f.source, codeFile: codeFileOf(f) });
+}
+const codeMissing = projectRead.filter(({ feature: f }) => f.effect && f.codeSource === PROJECT_SOURCE && !files.project.code.includes(f.codeFile)).map(({ feature: f }) => `${f.file}: no ${f.id}.js beside it (an override of a Studio effect may leave it out and run the Studio's)`);
 export const FEATURES = notesMerged.kept.map(({ feature }) => feature).sort((a, b) => Number(b.default) - Number(a.default) || a.order - b.order || a.id.localeCompare(b.id));
 const byId = new Map(FEATURES.map((feature) => [feature.id, feature]));
 export const feature = (id) => byId.get(id);

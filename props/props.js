@@ -4,7 +4,8 @@ import { buildCatalogue, scaleFigures, seedVariants } from '../catalogue/index.j
 import { projectBanners } from '../catalogue/banners.js';
 import { buildCode, codeKindOf, codeKinds, codeProposals, rolledSeed, sourceFileOf } from '../catalogue/source.js';
 import { stagedAddress } from '../catalogue/stage.js';
-import { PROP, cleanPath, everything, openScene, readAsync } from '../scene/nodes.js';
+import { PROP, everything, openScene, readAsync } from '../scene/nodes.js';
+import { askedNode } from '../scene/address.js';
 import { familyTree, ancestorsOf, assetTags } from './tree.js';
 import { deskUrl, readListing } from '../catalogue/listing.js';
 import { Catalogue } from '../catalogue/asset.js';
@@ -20,7 +21,6 @@ import { standingFrom } from '../live/onfoot.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const query = new URLSearchParams(location.search);
-const NODE = 'node';
 const SHOT = query.get('shot') === '1';
 const PICTURE = SHOT && query.get('picture') === '1';
 const FULL_PROFILE = 'full';
@@ -569,7 +569,7 @@ async function refreshDesk() {
 async function readData(listing) {
   const files = {};
   const read = (file) => getJson(`file/scenes/${file}`).catch(() => null);
-  const node = query.get(NODE) && cleanPath(query.get(NODE));
+  const node = askedNode(query);
   const under = new Set();
   await Promise.all(listing.scenes.map(async (name) => {
     const scene = await readAsync(openScene(name.replace(/\.json$/, '')), read);
