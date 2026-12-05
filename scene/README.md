@@ -72,6 +72,16 @@ A place may have meshes of its own beside its props: its building (floor, walls,
 - On a page each mesh is one three.js mesh named `<path>:<layer>`, with `userData` `{ node, layer, solid, look?, feature? }`, in a group `<path>:layers` of the place's group; meshes of one place, layer, name and material share their material.
 - `bake` runs each geometry effect whose `places` globs of `geometry.json` take a place on that place's own geometry and data (and its props, for an effect whose json names `props`), into `<out>/baked/place.<id>.<path with _>.glb`, listed in `<out>/baked/places.json` (`{ places: { <path>: { effects: { <id>: { file, key, inputs } } } } }`); `key` is made only of what is cheap to read: the effect's code and parameters, the places module's code, the place's node, its props and their model and record files' size and time, and the size and time of every file the places module read for the place (`inputs`), so a warm bake with nothing changed reads no place geometry (on a 2-million-triangle place with 3,000 props the warm bake step went from 0.8 s to 0.0 s); the page draws it with the place when the effect is on, and hides the place's layers the effect's json names in `hides` while it is drawn. `bake <path>` keeps every layer in the node GLB: `hides` is the page's.
 
+## Streaming: what the node loader does, and what it does not
+
+- Done, loading by node: `loadPlace` (`loader.js`) builds one isolation (`isolationOf` in `nodes.js`: the node, its subtree, the places it `sees` and theirs), reading only the sub-files on that way; a page keeps that isolation for its life, and `live/` reopens itself with another `?node=` for a camera of a place it did not load.
+- Done, batching: `?batch` merges an asset placed more than once in a place into one mesh per material, without levels of detail.
+- Done, culling by cell: the copies of a model in a place are one instanced mesh per 40 m plan cell (`CULLING_CELL`, `models/placing.js`), so three.js's view culling skips whole cells out of view; nothing else is culled.
+- Done, detail by distance: `bake` makes each model's levels (`bake/lod.json`, the content's `lod.json`); `models/levels.js` picks, whenever the camera moves, the level of each model's cell from its size on screen at the distance to the cell's box (`errorPixels`, `cardPixels` for cards, with hysteresis) and hides it below `hiddenBelow` unless it is taller than `keptTallerThan`. Place geometry from the places module and batched meshes have one level only.
+- Not done, hiding rooms: `sees` decides only which places load; once loaded, every place is drawn whatever room the camera stands in (no room-to-room visibility).
+- Not done, unloading: nothing loaded is freed while the page lives, and there is no budget of memory or of bytes in flight.
+- Not done, loading as the camera moves: a place outside the isolation is never fetched by the page, and a place's own geometry is asked for whole (Place geometry, above).
+
 ## What a game reads (it imports no Studio code)
 
 - `<out>/nodes/<scene>.tree.json`: `{ format: "scene/2", nodes }`, every node of the scene with sub-files read in; a node's path is `parent` + `/` + `id` (the top node has no `parent`, its path is its id); places carry `kind`, `box`, `level`, `sees`, `glb`; props keep `asset`, `at`, `level`, `turn`, `scale`.
