@@ -36,6 +36,12 @@
       if (animation.playState !== 'paused') animation.pause();
       animation.currentTime = now - from;
     }
+    for (const svg of document.querySelectorAll('svg')) {
+      if (typeof svg.pauseAnimations !== 'function') continue;
+      const at = (now - startOf(svg)) / 1000;
+      if (!svg.animationsPaused()) svg.pauseAnimations();
+      svg.setCurrentTime(at);
+    }
     for (const video of document.querySelectorAll('video')) {
       const at = (now - startOf(video)) / 1000;
       if (!video.paused) video.pause();

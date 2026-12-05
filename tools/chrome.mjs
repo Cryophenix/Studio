@@ -121,7 +121,7 @@ export async function stopChrome(browser) {
 }
 
 export const GPU_PROBE = () => {
-  const canvas = document.createElement('canvas');
+  const canvas = document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas');
   const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
   if (!gl) return { renderer: 'no WebGL', vendor: '', timer: false };
   const info = gl.getExtension('WEBGL_debug_renderer_info');

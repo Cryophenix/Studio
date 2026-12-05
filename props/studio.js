@@ -254,7 +254,7 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     ground.visible = gridShown && !onWater;
     if (onWater) water ??= waterSheet(scene);
     if (water) {
-      water.scale.copy(ground.scale);
+      water.scale.set(ground.scale.x, 1, ground.scale.y);
       water.position.set(Math.round(centre.x), floor, Math.round(centre.z));
       water.visible = onWater;
     }
