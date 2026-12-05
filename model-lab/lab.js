@@ -5,13 +5,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 import MODELS from 'virtual:studio-urls/{content}/**/*.glb';
-import { outUrl } from '../shared/project.js';
+import { reportFor } from './ask.js';
 import { retractablePanel } from '../shared/panel.js';
 import { fadeWeight, inPlace, player } from '../shared/player.js';
 import { drawTimeline, marksOnTimeline, scrubbing } from '../shared/timeline.js';
 import { dress, stage } from '../rig-bench/stage.js';
 
-const API = '/api/model-lab';
 const KIND_COLOURS = { body: '#5b8fe0', extra: '#e0802c', socket: '#3fbf73', helper: '#a46ee0' };
 const FOV = 30;
 const SIDE_GAP = 1.15;
@@ -222,19 +221,6 @@ function placeTwin() {
   state.overlays[1] = overlayOf(state.twin, kindsOf(state.twin, state.report), box.max.y - box.min.y);
 }
 
-async function reportOf(path, dropped) {
-  if (dropped) {
-    const response = await fetch(`${API}/drop?name=${encodeURIComponent(dropped.name)}`, { method: 'POST', body: dropped });
-    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? 'the rig check of a dropped file needs studio dev');
-    return response.json();
-  }
-  const asked = await fetch(`${API}/report?path=${encodeURIComponent(path)}`).catch(() => null);
-  if (asked?.ok) return asked.json();
-  const saved = await fetch(outUrl(`model-lab/${path}.json`)).catch(() => null);
-  if (saved?.ok && saved.headers.get('content-type')?.includes('json')) return saved.json();
-  throw new Error(`no rig check here: open the page through studio dev, or run studio rig report ${path} --save`);
-}
-
 function showCheck(report) {
   const box = $('check');
   box.replaceChildren();
@@ -340,7 +326,7 @@ async function open(path, dropped = null) {
   const url = dropped ? URL.createObjectURL(dropped) : MODELS[path];
   if (!url) return say($('check'), `no file ${path} in the content folder`, true);
   say($('check'), 'Checking...');
-  const [gltf, report] = await Promise.all([new GLTFLoader().loadAsync(url), reportOf(path, dropped).catch((error) => ({ error: error.message }))]);
+  const [gltf, report] = await Promise.all([new GLTFLoader().loadAsync(url), reportFor(path, dropped).catch((error) => ({ error: error.message }))]);
   state.gltf = gltf;
   state.root = gltf.scene;
   state.report = report.error ? null : report;

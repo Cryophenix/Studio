@@ -75,6 +75,7 @@ const VERBS = [
   { verb: 'rig chains', tool: node('tools/rigChains.mjs'), help: 'tail, hair, coat and sleeve chains added to a character from a short JSON' },
   { verb: 'marks', tool: node('tools/marks.mjs'), help: "each clip's blows, plants, travel, loop, holds and twos into <clip>.marks.json" },
   { verb: 'clips', tool: node('tools/clips.mjs'), help: 'list | merge | distance | teardown: an index of clips, clips into one file, which clip can follow which, the timing figures of one clip' },
+  { verb: 'motion graph', tool: node('tools/motionGraph.mjs'), help: 'check | case: a graph of states checked (clips, reach, every blend through the pop test), one of its cases printed as a sequence' },
   { verb: 'motion audit', tool: node('tools/motionAudit.mjs'), help: 'plays a sequence of clips through its blends; exit 1 when a change pops' },
 ];
 

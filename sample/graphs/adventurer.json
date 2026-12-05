@@ -1,0 +1,37 @@
+{
+ "format": "studio-graph/1",
+ "character": "../assets/CHARACTER_ADVENTURER.glb",
+ "blend": "fade",
+ "start": "idle",
+ "signals": ["move", "stop", "attack", "hit", "die"],
+ "states": {
+  "idle": { "clip": "Idle", "loop": true, "at": [0.5, 0.5] },
+  "walk": { "clip": "Walk", "loop": true, "at": [0.2, 0.2] },
+  "run": { "clip": "Run", "loop": true, "speed": 1.1, "at": [0.2, 0.8] },
+  "punch": { "clip": "Punch_Right", "at": [0.8, 0.2] },
+  "kick": { "clip": "Kick_Right", "at": [0.85, 0.5] },
+  "slash": { "clip": "Sword_Slash", "at": [0.8, 0.8] },
+  "hit": { "clip": "HitRecieve", "at": [0.5, 0.15] },
+  "death": { "clip": "Death", "at": [0.5, 0.9] }
+ },
+ "transitions": [
+  { "from": "idle", "to": "walk", "blend": 0.25, "when": "move" },
+  { "from": "walk", "to": "idle", "blend": 0.3, "when": "stop" },
+  { "from": "walk", "to": "run", "blend": 0.2, "when": "speed above 2 m/s" },
+  { "from": "run", "to": "walk", "blend": 0.25, "when": "speed below 2 m/s" },
+  { "from": "idle", "to": "punch", "blend": 0.15, "when": "attack" },
+  { "from": "punch", "to": "idle", "blend": 0.25 },
+  { "from": "punch", "to": "kick", "blend": 0.1, "when": "attack within the chain mark" },
+  { "from": "kick", "to": "idle", "blend": 0.3 },
+  { "from": "idle", "to": "slash", "blend": 0.15, "when": "attack with a sword" },
+  { "from": "slash", "to": "idle", "blend": 0.3 },
+  { "from": "idle", "to": "hit", "blend": 0.05, "when": "hit" },
+  { "from": "hit", "to": "idle", "blend": 0.2 },
+  { "from": "hit", "to": "death", "blend": 0.1, "when": "die" }
+ ],
+ "cases": {
+  "jab-then-kick": { "path": [{ "state": "idle", "seconds": 1 }, "punch", "kick", { "state": "idle", "seconds": 1 }] },
+  "walk-run-walk": { "path": [{ "state": "idle", "seconds": 0.8 }, { "state": "walk", "seconds": 1.67 }, { "state": "run", "seconds": 2 }, { "state": "walk", "seconds": 1.67 }, "idle"] },
+  "hit-and-fall": { "path": [{ "state": "idle", "seconds": 0.6 }, "hit", "death"] }
+ }
+}

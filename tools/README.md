@@ -34,8 +34,9 @@ Node only, no browser, except `bake prop` decoding a WebP texture (below); code 
 - `studio clips list <clips.glb>...` (`clips.mjs`): every clip of the files, one line each from its marks.
 - `studio clips distance <clips.glb>... [--from a,b] [--to c,d]`: the gap from the last pose of each clip to the first pose of each other, as a table: which clip can follow which without a pop.
 - `studio clips merge <clips.glb>... --on <character.glb> --out <file.glb> [--clip <name>]...`: the character with its own clips and the files' clips, then `rig check`.
-- `studio clips teardown <clips.glb> --clip <name> [--ready <clip>] [--ready-in <clips.glb>]`: the timing figures of one clip, blow by blow (figures in `motion/README.md`).
-- `studio motion audit <sequence.json>` (`motionAudit.mjs`): plays a sequence of clips through its blends and prints, at each change, the speed and push of the hands, feet, hips and sockets; exit 1 on a snap or past the sequence's limits (format in `motion/README.md`).
+- `studio clips teardown <clips.glb> --clip <name> [--ready <clip>] [--ready-in <clips.glb>]`: the timing figures of one clip, blow by blow, and each socket's speed and peaks (figures in `motion/README.md`).
+- `studio motion audit <sequence.json | graph.json --case <name>>` (`motionAudit.mjs`): plays a sequence of clips, or a case of a graph, through its blends and prints, at each change, the speed and push of the hands, feet, hips and sockets; exit 1 on a snap or past the sequence's limits (format in `motion/README.md`).
+- `studio motion graph check <graph.json>` and `studio motion graph case <graph.json> <case> [--steps]` (`motionGraph.mjs`): a `studio-graph/1` file checked (clips, reach, every transition's blend through the pop test), and one of its cases printed as a sequence (format in `motion/README.md`).
 
 ## Materials
 
