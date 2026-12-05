@@ -12,7 +12,7 @@ import { bakeGeometry, effectsForAsset, geometryFile, isGeometryFile, modelMeshe
 import { assetIdOf, isPiece } from '../catalogue/piece.js';
 import { propsOnDisk } from '../scene/disk.mjs';
 import { catalogueAt, modelOf, regionsListing } from '../catalogue/files.mjs';
-import { codeFiles, contentPrint, filesPrint, packageFile } from './inputs.mjs';
+import { codePrint, contentPrint, filesPrint, packageFile, statPrint } from './inputs.mjs';
 import { geometryPrint, glbParts } from '../tools/regions/mesh.mjs';
 import { meshoptPacker, readable, readGlb, readModel, viewBytes, writeGlb } from '../export/glb.mjs';
 import { drawnColour, drawnGroups, FINISHES, regionLabels, REGION_WORDS } from '../models/regionWords.js';
@@ -388,17 +388,21 @@ export function partTriangles(asset, level = 0) {
 }
 
 const modelParts = (parts = []) => parts.flatMap((part) => (part.kind === 'model' ? [part.asset] : modelParts(part.parts)));
-const partsPrint = (description) => [...new Set(modelParts(description.parts))].sort()
-  .map((asset) => { const source = sourceOf(asset); return `${asset}:${source ? createHash('sha1').update(readFileSync(source)).digest('hex').slice(0, 12) : 'none'}`; }).join(',');
+const partReads = (description, kept = {}) => Object.fromEntries([...new Set(modelParts(description.parts))].sort().map((asset) => {
+  const source = sourceOf(asset);
+  return [asset, source ? statPrint(source, kept[asset]) : null];
+}));
+const partsPrint = (reads) => Object.entries(reads).map(([asset, read]) => `${asset}:${read ? read.print.slice(0, 12) : 'none'}`).join(',');
 
 export const compositionFile = (id) => join(COMPOSED, `${id}.json`);
 
 function composedProp(plan, { id, model: { size: listed } }, settings, before, force) {
   const file = compositionFile(id);
   if (!existsSync(file)) return false;
-  const text = readFileSync(file, 'utf8'), stamp = `composed/${createHash('sha1').update(text).digest('hex').slice(0, 16)}/${partsPrint(JSON.parse(text))}/${filesPrint(codeFiles(COMPOSE_CODE))}/${bakingPrint()}/${JSON.stringify(settings.make.bits)}/${listed}`, kept = before.models?.[id];
-  if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file))) plan.keep(id, kept);
-  else plan.make(id, { kind: 'composed', id, text, listed, make: settings.make }, ({ glb, triangles, errors }) => ({ file: levelFile(id), stamp, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards: false, bytes: glb.length, images: [] }));
+  const kept = before.models?.[id], text = readFileSync(file, 'utf8'), parts = partReads(JSON.parse(text), kept?.parts);
+  const stamp = `composed/${createHash('sha1').update(text).digest('hex').slice(0, 16)}/${partsPrint(parts)}/${codePrint(COMPOSE_CODE)}/${bakingPrint()}/${JSON.stringify(settings.make.bits)}/${listed}`;
+  if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file))) plan.keep(id, { ...kept, parts });
+  else plan.make(id, { kind: 'composed', id, text, listed, make: settings.make }, ({ glb, triangles, errors }) => ({ file: levelFile(id), stamp, parts, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards: false, bytes: glb.length, images: [] }));
   return true;
 }
 
@@ -422,7 +426,7 @@ async function madeModels(plan, made, settings, before, force, failures, wanted)
       failures.push(`levels of ${asset.id}: ${error.message}`);
       continue;
     }
-    const { file, maker } = found, { make } = rulesFor(settings, asset.id, asset.family), stamp = `made/${filesPrint(codeFiles(file))}/${bakingPrint()}/${JSON.stringify(make.bits)}`;
+    const { file, maker } = found, { make } = rulesFor(settings, asset.id, asset.family), stamp = `made/${codePrint(file)}/${bakingPrint()}/${JSON.stringify(make.bits)}`;
     const own = maker.defaultPiece(asset.id, asset.size);
     for (const id of [...new Set([own, ...(placed.get(asset.id) ?? [])])].filter((one) => wanted(one) || (one === own && wanted(asset.id)))) {
       const kept = before.models?.[id];
@@ -499,11 +503,6 @@ async function modelGeometry(models, before, force, failures, remade) {
   }
 }
 
-function sourcePrint(source, kept) {
-  const { size, mtimeMs } = statSync(source), time = Math.round(mtimeMs);
-  return kept?.size === size && kept.time === time ? kept : { size, time, print: contentPrint(source) };
-}
-
 function readSettings() {
   const studio = JSON.parse(readFileSync(SETTINGS, 'utf8'));
   if (!existsSync(PROJECT_SETTINGS)) return studio;
@@ -528,7 +527,7 @@ export async function bakeLevels(log = console.log, { force = false, jobs = defa
       rigged.push(id);
       continue;
     }
-    const kept = before.models?.[id], rules = rulesFor(settings, id, asset.family), read = sourcePrint(source, kept?.source);
+    const kept = before.models?.[id], rules = rulesFor(settings, id, asset.family), read = statPrint(source, kept?.source);
     const stamp = `${read.print}/${bakingPrint()}/${JSON.stringify(rules.make)}/${JSON.stringify(asset.looks)}/${asset.regions ? contentPrint(join(REGIONS, `${id}.json`)) : ''}`;
     if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file)) && kept.images.every((file) => existsSync(join(OUT, file)))) plan.keep(id, { ...kept, source: read });
     else plan.make(id, { kind: 'plain', id, source, rules, listed: { regions: asset.regions, looks: asset.looks } }, ({ glb, images, triangles, errors, cards }) => ({ file: levelFile(id), stamp, source: read, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards, bytes: glb.length, images: [...new Set(images.map((i) => i.file))] }));

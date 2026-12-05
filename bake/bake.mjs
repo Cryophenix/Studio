@@ -13,7 +13,7 @@ export async function bakeAll(log = console.log, { force = false, jobs = default
   if (existsSync(PROJECT.baked)) sweepAside(PROJECT.baked);
   const levels = await bakeLevels(log, { force, jobs });
   const places = await bakePlaceEffects(log, { force, jobs });
-  const textures = await compressTextures(log);
+  const textures = await compressTextures(log, { threads: jobs });
   return { failures: [...levels.failures, ...places.failures, ...(textures.failures ?? [])], remade: [...levels.remade, ...places.grown], said: [levels.said, places.said, textures.said].filter(Boolean).join('; ') };
 }
 

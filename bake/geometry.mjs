@@ -6,7 +6,7 @@ import { PROJECT, STUDIO } from '../config.mjs';
 import { FEATURES, PROJECT_SOURCE } from '../render/features.js';
 import { glbOf } from '../export/glb.mjs';
 import { matches } from './lodrules.js';
-import { codeFiles, filesPrint } from './inputs.mjs';
+import { codePrint, filesPrint } from './inputs.mjs';
 import { assetIdOf } from '../catalogue/piece.js';
 
 const UP = [0, 1, 0];
@@ -48,7 +48,7 @@ async function effectsFor(match) {
   return Promise.all(wanted.map(async ({ f, props }) => {
     const file = effectFile(f);
     if (!loaded.has(file)) loaded.set(file, import(pathToFileURL(file).href).then((module) => module.default));
-    return { f, props, file, code: await loaded.get(file), print: filesPrint(codeFiles(file)) };
+    return { f, props, file, code: await loaded.get(file), print: codePrint(file) };
   }));
 }
 

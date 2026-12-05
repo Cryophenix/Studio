@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { writeAtomic } from '../tools/atomic.mjs';
 import { PROJECT } from '../config.mjs';
+import { defaultJobs } from './pool.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const OUT = PROJECT.baked;
@@ -84,7 +84,7 @@ function pool(jobs, size) {
   return Promise.all(Array.from({ length: Math.min(size, jobs.length) }, run)).then(() => results);
 }
 
-export async function compressTextures(log = console.log) {
+export async function compressTextures(log = console.log, { threads = defaultJobs() } = {}) {
   const began = performance.now();
   try {
     await import('ktx2-encoder');
@@ -105,7 +105,7 @@ export async function compressTextures(log = console.log) {
     if (!existsSync(join(OUT, file))) jobs.push({ image, role, file });
   }
   const failures = [];
-  const results = await pool(jobs, Math.max(1, availableParallelism() - 1));
+  const results = await pool(jobs, threads);
   for (const { file, error } of results) if (error) failures.push(`texture ${file ?? ''}: ${error}`);
   for (const [image, entry] of Object.entries(listing)) {
     if (!existsSync(join(OUT, entry.file))) { delete listing[image]; continue; }

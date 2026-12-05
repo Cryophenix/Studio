@@ -254,7 +254,10 @@ A game imports no Studio code; it reads files, or owns copies.
 ### Bake and models
 
 - A baked model is remade only when what shapes it changes: its source, its rules, looks, regions and composition, its maker and what it imports, and the bake's own code listed in `BAKING_CODE` of `bake/levels.mjs`. A new file the bake's output depends on goes in that list.
+- The bake hashes a model source, a composed prop's part model or a place input again only when its size or modified time moved.
 - `bake --jobs <n>` gives byte for byte the results of `--jobs 1`.
+- `--jobs` defaults to the cores less one, at most 8; a worker thread starts only for each 8 models or 2 places to remake, so a warm bake starts none.
+- A place geometry effect that makes nothing is kept in `places.json` as an entry with no `file`: it is not run again until its key moves, and nothing is fetched or drawn for it.
 - Textures are compressed to KTX2 the first time (minutes), then kept. A WebP texture stays WebP, since Node has no WebP decoder. `bake prop` on a model with WebP textures needs Chrome unless `--maps none`.
 - GLB extensions read: `EXT_meshopt_compression`, `KHR_mesh_quantization`, `EXT_texture_webp`, `KHR_texture_transform`, `KHR_materials_*`. Any other is refused by name (Draco, KTX2 textures, GPU instancing, material variants).
 - `bake prop` writes opaque textures as JPEG (quality 75) and the rest as PNG.

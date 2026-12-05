@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +12,18 @@ export const contentPrint = (file) => (existsSync(file) ? createHash('sha1').upd
 const printOf = (parts) => parts.reduce((hash, part) => hash.update(part).update('\0'), createHash('sha1')).digest('hex');
 
 export const filesPrint = (files) => printOf(files.map((file) => `${relative(ROOT, file).replaceAll('\\', '/')} ${contentPrint(file)}`));
+
+export function statPrint(file, kept) {
+  if (!existsSync(file)) return { print: ABSENT };
+  const { size, mtimeMs } = statSync(file), time = Math.round(mtimeMs);
+  return kept?.size === size && kept.time === time ? kept : { size, time, print: contentPrint(file) };
+}
+
+const codePrints = new Map();
+export const codePrint = (file) => {
+  if (!codePrints.has(file)) codePrints.set(file, filesPrint(codeFiles(file)));
+  return codePrints.get(file);
+};
 
 export function packageFile(specifier) {
   const name = specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');

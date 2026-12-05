@@ -11,7 +11,7 @@ import { codeKindOf } from '../catalogue/source.mjs';
 import { modelOf } from '../catalogue/files.mjs';
 import { assetIdOf } from '../catalogue/piece.js';
 import { builtGeometry, effectsForPlace, seedOf, stampOf } from './geometry.mjs';
-import { codeFiles, contentPrint, filesPrint } from './inputs.mjs';
+import { codeFiles, contentPrint, filesPrint, statPrint } from './inputs.mjs';
 import { placeEffectMeshes, readersOf } from './nodes.mjs';
 import { defaultJobs, runPool, serveJobs, threadsFor } from './pool.mjs';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,7 @@ const isPlaceEffectFile = (name) => /^place\.[^/]+\.glb$/.test(name);
 const sha1 = (value) => createHash('sha1').update(JSON.stringify(value)).digest('hex');
 
 const PLACE_CODE = [SELF, ...['bake/nodes.mjs', 'scene/places.js', 'scene/nodes.js'].map((file) => join(STUDIO, file))];
-const stampsOf = (files) => Object.fromEntries(files.map((file) => [file, contentPrint(resolve(PROJECT.root, file))]));
+const readsOf = (files) => Object.fromEntries(files.map((file) => [file, statPrint(resolve(PROJECT.root, file))]));
 
 function propFiles(props, bakedModels) {
   return [...new Set(props.map((prop) => prop.asset))].sort().map((id) => {
@@ -54,14 +54,19 @@ async function placeJob({ path, ids, props }) {
     const built = meshes.length ? await builtGeometry(effect, meshes, path, seedOf(path), data, levelOf(place) ?? 0) : null;
     if (built) made[effect.f.id] = built;
   }
-  return { made, inputs: stampsOf(filesReadFor(place)) };
+  return { made, inputs: readsOf(filesReadFor(place)) };
 }
 
 export async function bakePlaceEffects(log = console.log, { force = false, jobs = defaultJobs() } = {}) {
-  const listing = join(PROJECT.baked, PLACES_LISTING), failures = [], grown = [];
+  const began = performance.now(), listing = join(PROJECT.baked, PLACES_LISTING), failures = [], grown = [];
+  let computed = 0, keptCount = 0;
   const before = existsSync(listing) ? JSON.parse(readFileSync(listing, 'utf8')).places ?? {} : {};
   const modelsFile = join(PROJECT.baked, 'models.json'), bakedModels = existsSync(modelsFile) ? JSON.parse(readFileSync(modelsFile, 'utf8')).models ?? {} : {};
-  const places = {}, planned = [], work = [];
+  const places = {}, planned = [], work = [], readNow = new Map();
+  const reread = (inputs = {}) => Object.fromEntries(Object.entries(inputs).map(([file, read]) => {
+    if (!readNow.has(file)) readNow.set(file, statPrint(resolve(PROJECT.root, file), read));
+    return [file, readNow.get(file)];
+  }));
   if (PROJECT.places) {
     const placesPrint = filesPrint([...codeFiles(PROJECT.places), ...PLACE_CODE]);
     for (const { entries } of scenesOnDisk().values()) {
@@ -69,11 +74,11 @@ export async function bakePlaceEffects(log = console.log, { force = false, jobs 
         const effects = await effectsForPlace(place.path);
         if (!effects.length) continue;
         const props = place.children.filter(isProp).map(placedProp).filter((prop) => !codeKindOf(prop.asset));
-        const keyOf = (effect, inputs) => sha1([stampOf(effect, ''), placesPrint, place.written, levelOf(place), effect.props ? [effect.props, props, propFiles(props, bakedModels)] : null, Object.entries(stampsOf(Object.keys(inputs)))]);
+        const keyOf = (effect, inputs) => sha1([stampOf(effect, ''), placesPrint, place.written, levelOf(place), effect.props ? [effect.props, props, propFiles(props, bakedModels)] : null, Object.entries(inputs).map(([file, read]) => [file, read.print])]);
         const kept = {}, ids = [];
         for (const effect of effects) {
-          const one = before[place.path]?.effects?.[effect.f.id];
-          if (!force && one?.key && one.key === keyOf(effect, one.inputs ?? {}) && existsSync(join(PROJECT.baked, one.file))) kept[effect.f.id] = one;
+          const one = before[place.path]?.effects?.[effect.f.id], inputs = reread(one?.inputs);
+          if (!force && one?.key && one.key === keyOf(effect, inputs) && (!one.file || existsSync(join(PROJECT.baked, one.file)))) kept[effect.f.id] = { ...one, inputs };
           else ids.push(effect.f.id);
         }
         planned.push({ place, effects, kept, keyOf, at: ids.length ? work.push({ path: place.path, ids, props }) - 1 : -1 });
@@ -90,8 +95,9 @@ export async function bakePlaceEffects(log = console.log, { force = false, jobs 
     const entry = { effects: {} };
     for (const effect of effects) {
       const id = effect.f.id, built = result.made[id];
-      if (kept[id]) { entry.effects[id] = kept[id]; continue; }
-      if (!built) continue;
+      if (kept[id]) { entry.effects[id] = kept[id]; keptCount++; continue; }
+      computed++;
+      if (!built) { entry.effects[id] = { key: keyOf(effect, result.inputs), inputs: result.inputs }; continue; }
       const file = placeEffectFile(id, place.path);
       writeAtomic(join(PROJECT.baked, file), built.glb);
       entry.effects[id] = { file, key: keyOf(effect, result.inputs), inputs: result.inputs, ...(built.attributes.length && { attributes: built.attributes }) };
@@ -99,10 +105,10 @@ export async function bakePlaceEffects(log = console.log, { force = false, jobs 
     }
     if (Object.keys(entry.effects).length) places[place.path] = entry;
   }
-  const files = new Set(Object.values(places).flatMap((entry) => Object.values(entry.effects).map((one) => one.file)));
+  const files = new Set(Object.values(places).flatMap((entry) => Object.values(entry.effects).flatMap((one) => one.file ?? [])));
   if (existsSync(PROJECT.baked)) for (const name of readdirSync(PROJECT.baked)) if (isPlaceEffectFile(name) && !files.has(name)) rmSync(join(PROJECT.baked, name), { force: true });
   if (Object.keys(places).length || existsSync(listing)) writeAtomic(listing, JSON.stringify({ places }));
-  if (grown.length) log(`place geometry effects: ${grown.join(', ')}`);
+  if (computed || keptCount) log(`place geometry effects: ${computed} computed, ${grown.length} of them made geometry, ${keptCount} kept (${((performance.now() - began) / 1000).toFixed(1)} s)${grown.length ? `\n  ${grown.join(', ')}` : ''}`);
   return { failures, grown, said: grown.length ? `${grown.length} place geometry effects made` : '' };
 }
 

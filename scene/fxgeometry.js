@@ -19,7 +19,7 @@ const listed = () => {
   return listing;
 };
 
-export const wantedGeometry = (entry, isOn) => Object.entries(entry?.effects ?? {}).filter(([id]) => isOn(id)).map(([id, { file, attributes = [] }]) => ({ id, file, attributes }));
+export const wantedGeometry = (entry, isOn) => Object.entries(entry?.effects ?? {}).filter(([id, { file }]) => file && isOn(id)).map(([id, { file, attributes = [] }]) => ({ id, file, attributes }));
 
 function ownNames(part, attributes) {
   for (const name of attributes) {

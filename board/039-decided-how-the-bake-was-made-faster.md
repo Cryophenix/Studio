@@ -10,3 +10,4 @@ track: studio
 - Not decided here: the projects move to this commit in one last pointer move, on their 'studio' branch.
 
 ## Log
+- 2026-12-05: after a run used over 10 GB: at most 8 bake threads by default and none when nothing is cold; an effect that makes nothing is kept, not remade each run.
