@@ -83,6 +83,8 @@ function featureOf(file, note, { effect = false, source = STUDIO_SOURCE } = {}) 
   problems.push(...paramProblems(file, note?.params));
   if (note?.override !== undefined && note.override !== true) problems.push(`${file}: override is true or absent`);
   if (note?.data !== undefined && !(Array.isArray(note.data) && note.data.every((name) => typeof name === 'string'))) problems.push(`${file}: data is a list of the names of the place data it reads`);
+  if (note?.data !== undefined && !['surface', 'light', 'geometry'].includes(note?.family)) problems.push(`${file}: data is read by surface, light and geometry effects only`);
+  if (note?.props !== undefined && (note.props !== true || note.family !== 'geometry')) problems.push(`${file}: props is true or absent, on a geometry effect`);
   if (!(note?.group in GROUPS)) problems.push(`${file}: group "${note?.group}" is not one of ${Object.keys(GROUPS).join(', ')}`);
   const plugs = note?.plugs ?? { [STEP_OF_FAMILY[note?.family]]: '' };
   if (typeof plugs !== 'object' || Array.isArray(plugs) || !plugs) problems.push(`${file}: plugs must name the steps of the frame it adds to, { "<step>": "<what>" }`);

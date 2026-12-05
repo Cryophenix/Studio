@@ -43,11 +43,23 @@ async function effectsFor(match) {
   }));
 }
 
-export const effectsForAsset = (id, family) => effectsFor((target) => matches(assetIdOf(id), target.assets) || (family && matches(family, target.families)));
+const takesAsset = (target, id, family) => matches(assetIdOf(id), target.assets) || Boolean(family && matches(family, target.families));
+export const effectsForAsset = (id, family) => effectsFor((target) => takesAsset(target, id, family));
 export const effectsForPlace = (path) => effectsFor((target) => matches(path, target.places));
+export const runsOnAsset = (f, id, family) => Boolean(geometryTable().table[f.id] && takesAsset(geometryTable().table[f.id], id, family));
 
 const ownAttributes = (part) => Object.fromEntries(Object.entries(part.attributes).filter(([name]) => name.startsWith('_')).map(([name, { values, width }]) => [name.slice(1), { values, width }]));
-const meshesOf = (model) => model.parts.map((part) => ({ positions: part.attributes.POSITION.values, normals: part.attributes.NORMAL?.values ?? null, indices: part.indices, material: model.materials[part.material]?.name ?? '', attributes: ownAttributes(part) }));
+
+function coloursOf(colour) {
+  if (!colour) return null;
+  if (colour.width === 3) return colour.values;
+  const points = colour.values.length / colour.width, out = new Float32Array(points * 3);
+  for (let i = 0; i < points; i++) out.set(colour.values.subarray(i * colour.width, i * colour.width + 3), i * 3);
+  return out;
+}
+
+export const modelMeshes = (model, more = {}) => model.parts.map((part) => ({ positions: part.attributes.POSITION.values, normals: part.attributes.NORMAL?.values ?? null, indices: part.indices, material: model.materials[part.material]?.name ?? '', colours: coloursOf(part.attributes.COLOR_0), attributes: ownAttributes(part), ...more }));
+export const placeMeshes = (meshes) => meshes.map(({ positions, normals, indices, name, layer, colours, attributes }) => ({ positions, normals, indices, material: name, layer, colours, attributes }));
 const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const factorOf = (hex) => [1, 3, 5].map((at) => linear(parseInt(hex.slice(at, at + 2), 16) / 255));
 
@@ -71,8 +83,8 @@ export function modelOfMeshes(name, meshes) {
 export const seedOf = (name) => parseInt(createHash('sha1').update(name).digest('hex').slice(0, 8), 16);
 export const stampOf =({ f, print }, version) => createHash('sha1').update(JSON.stringify([print, f.params, version])).digest('hex').slice(0, 16);
 
-export async function bakeGeometry({ f, code }, model, name, seed = 1, data = {}) {
-  const meshes = code.build({ meshes: meshesOf(model), up: UP, seed, name, data }, valuesOf(f));
+export async function bakeGeometry({ f, code }, given, name, seed = 1, data = {}) {
+  const meshes = code.build({ meshes: given, up: UP, seed, name, data }, valuesOf(f));
   if (!Array.isArray(meshes)) throw new Error(`${f.id}: build must return a list of meshes`);
   if (!meshes.length) return null;
   return glbOf(modelOfMeshes(`${name} ${f.id}`, meshes), { generator: `studio geometry effect ${f.id}` });

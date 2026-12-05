@@ -10,7 +10,7 @@ import { onDisk, sceneIds, sceneText } from '../scene/disk.mjs';
 import { codeKindOf } from '../catalogue/source.mjs';
 import { modelOf } from '../catalogue/files.mjs';
 import { assetIdOf } from '../catalogue/piece.js';
-import { bakeGeometry, effectsForPlace, modelOfMeshes, seedOf } from './geometry.mjs';
+import { bakeGeometry, effectsForPlace, modelMeshes, modelOfMeshes, placeMeshes, runsOnAsset, seedOf } from './geometry.mjs';
 import { dataOnDisk, geometryOnDisk } from '../scene/places.mjs';
 import { drawnMeshes, layersOf } from '../scene/places.js';
 import { SCENE_FORMAT, cleanPath, isProp, levelOf, nodeAt, openScene, placedProp, placesOf, sceneIdOf, subtree } from '../scene/nodes.js';
@@ -110,6 +110,24 @@ export function withPlaceGeometry(model, meshes) {
   return { ...model, materials: [...model.materials, ...own.materials], parts: [...model.parts, ...own.parts.map((part) => ({ ...part, material: part.material + base }))] };
 }
 
+export function propMeshes(props, modelOf) {
+  const meshes = [];
+  for (const prop of props) {
+    const { model } = modelOf(prop.asset);
+    if (!model) continue;
+    const matrix = placedMatrix(prop);
+    meshes.push(...modelMeshes({ ...model, parts: model.parts.map((part) => placed(part, matrix)) }, { prop: { asset: prop.asset, path: prop.path } }));
+  }
+  return meshes;
+}
+
+export function placeEffectMeshes({ f }, own, props, { content = PROJECT.content, modelOf }) {
+  const meshes = placeMeshes(own);
+  if (f.props !== true) return meshes;
+  const handed = props.filter((prop) => !runsOnAsset(f, prop.asset, assetAt(content, assetIdOf(prop.asset))?.family));
+  return [...meshes, ...propMeshes(handed, modelOf)];
+}
+
 export async function placeGeometryUnder(entries) {
   const found = [];
   for (const place of placesOf(entries)) for (const mesh of await geometryOnDisk(place)) found.push({ ...mesh, path: place.path });
@@ -146,7 +164,9 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
     written.set(place.path, posix(relative(dirname(treeFile), file)));
     lines.push(`  ${place.path}: ${props.length - left.length} props, ${own.length ? `${own.length} meshes of its own (${layersOf(own).join(', ')}), ` : ''}${model.parts.length} draws (one per material), ${triangleCount(model)} triangles, ${Math.round(glb.length / 1024)} KB -> ${posix(relative(process.cwd(), file))}`);
     for (const effect of await effectsForPlace(place.path)) {
-      const extra = await bakeGeometry(effect, model, place.path, seedOf(place.path), data);
+      const meshes = placeEffectMeshes(effect, own, props, { content, modelOf });
+      if (!meshes.length) continue;
+      const extra = await bakeGeometry(effect, meshes, place.path, seedOf(place.path), data);
       if (!extra) continue;
       const effectFile = join(out, `${place.path}.${effect.f.id}.glb`);
       writeAtomic(effectFile, extra);

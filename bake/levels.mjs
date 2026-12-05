@@ -8,7 +8,7 @@ import { writeAtomic } from '../tools/atomic.mjs';
 import { makeRng } from '../shared/grid.js';
 import { lodProblems, matches, rulesFor, withProjectRules } from './lodrules.js';
 import { makerOf } from './makers.mjs';
-import { bakeGeometry, effectsForAsset, geometryFile, isGeometryFile, seedOf, stampOf } from './geometry.mjs';
+import { bakeGeometry, effectsForAsset, geometryFile, isGeometryFile, modelMeshes, seedOf, stampOf } from './geometry.mjs';
 import { assetIdOf, isPiece } from '../catalogue/piece.js';
 import { propsOnDisk } from '../scene/disk.mjs';
 import { catalogueAt, modelOf, regionsListing } from '../catalogue/files.mjs';
@@ -464,7 +464,7 @@ async function modelGeometry(models, before, force, failures, remade) {
       }
       try {
         model ??= readModel(join(OUT, entry.file));
-        const glb = await bakeGeometry(effect, model, id, seedOf(id));
+        const glb = await bakeGeometry(effect, modelMeshes(model), id, seedOf(id));
         if (!glb) continue;
         const file = geometryFile(effect.f.id, id);
         writeAtomic(join(OUT, file), glb);
