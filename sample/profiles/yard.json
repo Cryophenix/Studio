@@ -1,7 +1,7 @@
 {
   "label": "Yard",
-  "note": "The sample's own look: what is drawn by default, the sun, and the sample's darker corners.",
+  "note": "The sample's own look: what is drawn by default, the sun, the sample's darker corners and its walls in warm sandstone.",
   "switches": {
-    "fx": "sun,vignette"
+    "fx": "sun,vignette,swap-warm-walls"
   }
 }

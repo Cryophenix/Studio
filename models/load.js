@@ -5,6 +5,7 @@ import { bakedUrl, catalogue, designFile } from '../catalogue/listing.js';
 import { Model } from './model.js';
 import { drawn } from '../render/switches.js';
 import { dress } from './looks.js';
+import { dressSlots } from './slots.js';
 import { TEXTURE_SLOTS, sharingImages, shrink } from './textures.js';
 import { regionMaterial, veinedPiece } from './regionLook.js';
 import { regionLabels } from './regionWords.js';
@@ -110,7 +111,10 @@ async function delivered(id, given, version) {
   const [{ scene, parser }, regions] = await Promise.all([deliveredLoader.loadAsync(modelUrl(id, version)), regionsOf(asset)]);
   scene.updateMatrixWorld(true);
   if (regions) await drawByRegions(scene, parser, regions);
-  else dress(scene, asset);
+  else {
+    dress(scene, asset);
+    await dressSlots(scene, id);
+  }
   const parts = [], textures = new Set(), pieces = [];
   scene.traverse((object) => {
     if (!object.isMesh) return;
@@ -133,6 +137,7 @@ async function lighter(id, given, entry) {
   const { scene, parser } = gltf;
   scene.updateMatrixWorld(true);
   dress(scene, asset);
+  await dressSlots(scene, id);
   const coarser = new Map(gltf.userData.levels.map((part) => [`${part.mesh}/${part.primitive}`, part.levels]));
   const objects = [];
   scene.traverse((object) => { if (object.isMesh && object.geometry.index?.count) objects.push(object); });

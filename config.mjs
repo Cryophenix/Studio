@@ -141,7 +141,7 @@ export async function configProblems(root = projectRoot()) {
     ...(written.desks ?? []).map((desk, n) => [`desks[${n}]`, desk]),
   ];
   for (const [name, path] of named) if (path !== undefined && !existsSync(resolve(root, path))) problems.push(`${FILE}: ${name} names ${path}, which does not exist`);
-  if (root === PROJECT.root) problems.push(...(await import('./render/features.js')).NOTE_PROBLEMS, ...(await import('./bake/geometry.mjs')).geometryTable().problems);
+  if (root === PROJECT.root) problems.push(...(await import('./render/features.js')).NOTE_PROBLEMS, ...(await import('./bake/geometry.mjs')).geometryTable().problems, ...(await import('./render/slots.js')).slotProblems());
   return problems;
 }
 

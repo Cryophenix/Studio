@@ -14,7 +14,7 @@ const FX = {
 
 const options = readCommand(FX);
 const whose = (source) => (source === PROJECT_SOURCE ? 'project' : 'studio');
-const rows = (list) => list.map((f) => ({ id: f.id, family: f.family, group: f.group, whose: whose(f.source), file: f.file, label: f.label, ...(f.override && { override: true }) }));
+const rows = (list) => list.map((f) => ({ id: f.id, family: f.family, group: f.group, whose: whose(f.source), file: f.file, label: f.label, ...(f.override && { override: true }), ...(f.swap && { swaps: Object.keys(f.swap) }), ...(f.slots.length && { slots: f.slots }) }));
 const listed = {
   features: rows(FEATURES.filter((f) => !f.effect)),
   effects: rows(FEATURES.filter((f) => f.effect)),
@@ -24,7 +24,7 @@ const listed = {
 
 if (options.json) console.log(JSON.stringify(listed, null, 1));
 else {
-  const line = (row) => `  ${(row.id ?? row.name).padEnd(22)} ${row.whose.padEnd(8)}${row.family ? ` ${row.family.padEnd(9)}` : ''} ${row.file}${row.override ? ' (overrides the Studio\'s)' : ''}`;
+  const line = (row) => `  ${(row.id ?? row.name).padEnd(22)} ${row.whose.padEnd(8)}${row.family ? ` ${row.family.padEnd(9)}` : ''} ${row.file}${row.override ? ' (overrides the Studio\'s)' : ''}${row.swaps ? ` (swaps ${row.swaps.join(', ')})` : ''}${row.slots ? ` (on slots ${row.slots.join(', ')})` : ''}`;
   for (const [title, list] of [['features', listed.features], ['effects', listed.effects], ['profiles', listed.profiles]]) console.log(`${title} (${list.length}):\n${list.map(line).join('\n')}`);
   if (NOTE_PROBLEMS.length) console.log(`problems (${NOTE_PROBLEMS.length}):\n${NOTE_PROBLEMS.map((problem) => `  ${problem}`).join('\n')}`);
 }

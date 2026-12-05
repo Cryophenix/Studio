@@ -119,6 +119,7 @@ function applySurfaces() {
       params: valuesFor(f),
       show: state.show.has(f.id),
       applies: f.applies ? new RegExp(f.applies) : null,
+      slots: f.slots.length ? f.slots : null,
       uses: own.uses ?? [],
       key: (facts) => own.key(valuesFor(f), facts),
       patch: (shader, facts) => own.patch(shader, valuesFor(f), facts),

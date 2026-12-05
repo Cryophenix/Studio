@@ -101,6 +101,7 @@ function featureOf(file, note, { effect = false, source = STUDIO_SOURCE } = {}) 
     needs: listed(note?.needs),
     replaces: listed(note?.replaces),
     hides: listed(note?.hides),
+    slots: listed(note?.slots),
   };
   return { feature, problems };
 }
