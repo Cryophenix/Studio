@@ -1,6 +1,6 @@
 import { Geo } from '../bake/made/lantern.js';
-import { border, clothSheet, emblem, fringe, surface, tassels } from './cloth.js';
-import { ball, lathe, rod, tube } from './solids.js';
+import { border, clothSheet, emblem, fringe, pictureFace, surface, tassels } from './cloth.js';
+import { ball, lathe, rod, slab, tube } from './solids.js';
 import { DESIGNS } from './designs/index.js';
 
 const METALS = ['gilt', 'silver', 'bronze', 'iron', 'marble'];
@@ -11,6 +11,7 @@ const QUALITY = [
 ];
 const THICK = 0.012;
 const FINIAL = 0.055;
+const FACE_LIFT = 0.0045;
 
 export const bannerDesign = (name) => {
   const design = DESIGNS[name];
@@ -45,12 +46,22 @@ function crossbar(g, design, W, y, z, r, q) {
   return half;
 }
 
+const columnsOf = (design, q) => Math.max(q.least, Math.round((design.cloth.folds ?? 4) * q.perFold));
+const twoSided = (design) => design.sides === 2 || design.kind === 'flag';
+
+function faces(design) {
+  const front = { border: design.border, emblem: design.emblem };
+  if (design.back) return [{ ...front, sides: [1] }, { ...design.back, sides: [-1] }];
+  return [{ ...front, sides: twoSided(design) ? [1, -1] : [1] }];
+}
+
 function dressed(g, design, S, q) {
-  const cell = S.across / q.cells, colour = keyOf(design.cloth.colour), sides = [1];
-  const columns = Math.max(q.least, Math.round((design.cloth.folds ?? 4) * q.perFold));
-  clothSheet(g, colour, S, { columns, rows: q.rows, thick: THICK });
-  if (design.border) border(g, keyOf, S, design.border, { thick: THICK, cell, sides });
-  if (design.emblem) emblem(g, keyOf, S, design.emblem, { thick: THICK, cell, sides });
+  const cell = S.across / q.cells, colour = keyOf(design.cloth.colour);
+  clothSheet(g, colour, S, { columns: columnsOf(design, q), rows: q.rows, thick: THICK });
+  for (const face of faces(design)) {
+    if (face.border && !face.emblem?.image) border(g, keyOf, S, face.border, { thick: THICK, cell, sides: face.sides });
+    if (Array.isArray(face.emblem)) emblem(g, keyOf, S, face.emblem, { thick: THICK, cell, sides: face.sides });
+  }
   if (design.fringe) fringe(g, keyOf(design.fringe.colour ?? 'gold'), S, design.fringe, { teeth: Math.max(4, Math.round((q.teeth * S.across) / 1.5)), thick: THICK });
   if (design.tassels) tassels(g, keyOf(design.tassels.colour ?? 'gold'), S, design.tassels, { sides: q.small });
 }
@@ -76,11 +87,79 @@ function standard(design, [L, D, H], q) {
     const a = (k / 3) * Math.PI * 2 + Math.PI / 6;
     ball(g, metal, [Math.cos(a) * foot * 0.82, 0.04, Math.sin(a) * foot * 0.82], 0.04, q.small);
   }
-  return g;
+  return { geo: g, surface: S, origin: [0, top, z] };
 }
 
-export function makeBanner(name, box, q) {
-  return standard(bannerDesign(name), box, QUALITY[q]);
+function hanging(design, [L, D, H], q) {
+  const g = new Geo(), over = design.rod?.over ?? 0.05, W = L / (1 + 2 * (over + FINIAL)), r = Math.max(0.008, (design.rod?.radius ?? 0.012) * W);
+  const mount = design.mount ?? 'rod', rise = mount === 'cords' ? (design.cords?.rise ?? 0.16) * W : r * 1.6, rodY = H - rise - r, top = rodY - r * 0.7;
+  const reach = Math.max(W * 0.3, top - below(design) * W);
+  const S = surface(design.cloth, { across: W, reach });
+  const cloth = new Geo();
+  dressed(cloth, design, S, q);
+  g.add(cloth, shifted([0, top, 0]));
+  const half = crossbar(g, design, W, rodY, 0, r, q), metal = design.rod?.metal ?? 'gilt';
+  if (mount === 'cords') {
+    const hook = [0, H - r, 0], cord = keyOf(design.cords?.colour ?? 'gold');
+    for (const side of [-1, 1]) tube(g, cord, [[side * (half - r * 3), rodY, 0], [side * W * 0.2, rodY + rise * 0.7, 0], hook], r * 0.28, q.tube);
+    ball(g, metal, hook, r * 0.9, q.small);
+  }
+  if (mount === 'brackets') {
+    const wall = -D / 2, arm = Math.min(0.6, Math.max(0.12, -wall)), steps = 8;
+    for (const side of [-1, 1]) {
+      const x = side * (W / 2 + over * W * 0.45);
+      const path = Array.from({ length: steps + 1 }, (_, i) => {
+        const a = (Math.PI / 2) * (i / steps);
+        return [x, rodY - arm * 0.55 * (1 - Math.sin(a)), wall * Math.cos(a)];
+      });
+      tube(g, metal, path, r * 0.45, q.tube);
+      slab(g, metal, [x - r * 1.6, rodY - arm * 0.7, wall], [x + r * 1.6, rodY - arm * 0.4, wall + r * 0.5]);
+      ball(g, metal, [x, rodY, 0], r * 1.15, q.small);
+    }
+  }
+  return { geo: g, surface: S, origin: [0, top, 0] };
+}
+
+function flag(design, [L, , H], q) {
+  const g = new Geo(), metal = design.pole?.metal ?? 'gilt', pr = 0.006 * H + 0.012, knob = pr * 2.3, poleTop = H - knob * 2;
+  const block = Math.max(0.28, 0.07 * H), blockTop = block * 0.5;
+  const A = (design.cloth.hoist ?? 0.3) * H, B = Math.min(A * (design.cloth.ratio ?? 1.5), L - pr - 0.05), top = poleTop - 0.03 * H;
+  slab(g, design.pole?.base ?? 'marble', [-block / 2, 0, -block / 2], [block / 2, blockTop, block / 2]);
+  lathe(g, metal, [[pr * 2.6, blockTop], [pr * 2.6, blockTop + pr * 1.2], [pr * 1.6, blockTop + pr * 2.4], [pr * 1.2, blockTop + pr * 3]], q.sides, {});
+  rod(g, metal, [0, blockTop, 0], [0, poleTop, 0], pr, q.sides);
+  lathe(g, metal, [[pr * 1.5, poleTop - pr * 0.4], [pr * 1.5, poleTop + pr * 0.4]], q.sides, {});
+  ball(g, metal, [0, poleTop + knob, 0], knob, q.sides);
+  for (const y of [top, top - A]) lathe(g, metal, [[pr * 1.25, y - pr * 0.5], [pr * 1.25, y + pr * 0.5]], q.small, {});
+  const S = surface(design.cloth, { across: A, reach: B, hanging: false, offset: pr });
+  const cloth = new Geo();
+  dressed(cloth, design, S, q);
+  g.add(cloth, shifted([0, top, 0]));
+  return { geo: g, surface: S, origin: [0, top, 0] };
+}
+
+const KINDS = { standard, hanging, flag };
+export const BANNER_KINDS = Object.keys(KINDS);
+
+function built(name, box, q) {
+  const design = bannerDesign(name), kind = KINDS[design.kind];
+  if (!kind) throw new Error(`banner design ${name} has kind ${design.kind}: one of ${BANNER_KINDS.join(', ')}`);
+  return kind(design, box, QUALITY[q]);
+}
+
+export const makeBanner = (name, box, q) => built(name, box, q).geo;
+
+export function bannerFace(name, box, picture = null) {
+  const design = bannerDesign(name), all = faces(design);
+  const pictured = picture ? all.map((face) => ({ ...face, emblem: { image: picture } })) : all.filter((face) => face.emblem?.image);
+  if (!pictured.length) return null;
+  const { surface: S, origin } = built(name, box, 0), face = pictureFace(S, { columns: columnsOf(design, QUALITY[0]), rows: QUALITY[0].rows });
+  return {
+    points: face.points.map((row) => row.map((p) => p.map((v, i) => v + origin[i]))),
+    normals: face.normals,
+    uvs: face.uvs,
+    lift: THICK / 2 + FACE_LIFT,
+    faces: pictured.flatMap((each) => each.sides.map((side) => ({ side, picture: each.emblem.image }))),
+  };
 }
 
 export const LEVELS = QUALITY.length;

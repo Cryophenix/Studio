@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { card, lerp, randomUnit, smooth } from '../grow.js';
-import { UP, between, pick, sideOf, strip, tinted } from './cards.js';
+import { UP, between, cup, pick, sideOf, strip, tinted } from './cards.js';
 
 const TAU = Math.PI * 2;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
@@ -25,12 +25,21 @@ export function spire(plant, random) {
 }
 
 function dressSpire(leaves, { clusters }, plant, random, crystal) {
-  const { florets, globe, base, tiles } = plant;
+  const { florets, globe, bloom, base, tiles } = plant;
   if (base) leafBase(leaves, base, tiles, random);
   for (const { path, tall } of clusters) {
     if (globe) head(leaves, crystal, globe, path, tiles, random);
     if (florets) raceme(leaves, crystal, florets, path, tall, tiles, random);
+    if (bloom) open(bloom.crystal ? crystal : leaves, bloom, path, tiles, random);
   }
+}
+
+function open(petals, bloom, path, tiles, random) {
+  const { p, d } = along(path, 1), outward = new Vector3(p.x, 0, p.z), bud = random() < bloom.buds;
+  if (outward.lengthSq() < 1e-6) outward.copy(randomUnit(random)).setY(0);
+  const axis = d.clone().addScaledVector(outward.normalize(), bloom.nod).addScaledVector(randomUnit(random), 0.15).normalize();
+  const rings = bud ? bloom.bud : bloom.rings, scale = between(random, bloom.scale) * (bud ? 0.8 : 1);
+  cup(petals, p, axis, scale, rings, tiles[bloom.tile], pick(random, bloom.tints), random);
 }
 
 function leafBase(leaves, base, tiles, random) {

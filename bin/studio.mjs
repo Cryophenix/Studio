@@ -69,6 +69,7 @@ const VERBS = [
   { verb: 'export code', tool: node('tools/exportCode.mjs'), help: 'copies Studio code and what it imports into the game; --check reports drift' },
   { verb: 'export ue', tool: node('tools/exportUe.mjs'), help: 'GLBs, or a project builder, to GLBs Unreal imports cleanly (Nanite-ready), with a report line per mesh' },
   { verb: 'probe', tool: node('tools/probe.mjs'), help: 'geometric checks of a model before any picture: floating' },
+  { verb: 'shader-patches', tool: node('tools/shaderPatches.mjs'), help: "runs every material and effect shader patch Node can build against three.js's own chunks; exit 1 when a chunk is gone" },
   { verb: 'rig check', tool: node('tools/rigCheck.mjs'), help: 'passes only when each glb is on the Studio skeleton; one line per fault' },
   { verb: 'rig intake', tool: node('tools/rigIntake.mjs'), help: 'a rig of a known family into a character on the Studio skeleton' },
   { verb: 'rig clips', tool: node('tools/rigClips.mjs'), help: "a source rig's clips, once, into clips on the Studio skeleton for one character" },

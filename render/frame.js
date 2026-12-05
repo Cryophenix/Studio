@@ -238,7 +238,7 @@ function prepare(steps, context) {
   }
 }
 
-function drawCounted(scene, camera) {
+export function drawCounted(scene, camera) {
   meter.add(areaDrawn());
   bound.renderer.render(scene, camera);
 }

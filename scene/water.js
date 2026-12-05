@@ -8,10 +8,18 @@ import { drawnAfter } from '../shared/shot.js';
 
 const TEX_SIZE = 256;
 const FROZEN_SECONDS = 7.25;
-const shared = { time: { value: FROZEN_SECONDS }, texture: null, rim: null };
+const TIME_WRAP = 7200;
+const shared = { time: { value: FROZEN_SECONDS }, texture: null, rim: null, inView: false };
 let thawed = false;
 export const thawWater = () => { thawed = true; };
-export const flowWater = (seconds) => { shared.time.value = FROZEN_SECONDS + seconds; };
+
+export function flowWater(nowMs) {
+  const seen = shared.inView;
+  shared.inView = false;
+  if (!seen || (!thawed && globalThis.navigator?.webdriver)) return false;
+  shared.time.value = FROZEN_SECONDS + ((nowMs / 1000) % TIME_WRAP) * feature('water').params.speed.value;
+  return true;
+}
 
 function random(seed) {
   let s = seed >>> 0;
@@ -171,6 +179,10 @@ function* buildingTexture() {
 function waterTexture() {
   if (!shared.texture) shared.texture = drain(buildingTexture());
   return shared.texture;
+}
+
+export function* preparingWaterTexture() {
+  if (drawn('water') && !shared.texture) shared.texture = yield* buildingTexture();
 }
 
 const ATLAS = 1024;
@@ -433,6 +445,7 @@ vWaterRim = vec3(waterRim, (length(waterModel[0].xyz) + length(waterModel[1].xyz
 
 const fragmentHead = `
 uniform float uWaterTime;
+uniform vec2 uWaterFlow;
 uniform sampler2D uWaterTex;
 uniform sampler2D uWaterRimTex;
 varying vec3 vWaterPos;
@@ -482,7 +495,7 @@ float wRed = 0.0;
   float wDetail = 1.0 - smoothstep(0.03, 0.25, wFoot);
 
   #ifdef WATER_BED
-  vec2 flowing = xz * vec2(1.0, 0.42);
+  vec2 flowing = vec2(dot(xz, vec2(uWaterFlow.y, -uWaterFlow.x)), dot(xz, uWaterFlow)) * vec2(1.0, 0.42);
   vec2 uvA = flowing * 0.3 - vec2(0.0, 0.09) * wT;
   mat2 rotB = mat2(0.96, 0.28, -0.28, 0.96);
   vec2 uvB = rotB * flowing * 0.7 - vec2(0.0, 0.14) * wT;
@@ -677,9 +690,14 @@ export function waterMaterial({ foam = false, clear = false, bed = false } = {})
     depthWrite: !(clear || bed),
   });
   const texture = waterTexture();
-  material.onBeforeRender = (renderer, scene, camera, geometry, object) => prepareGeometry(geometry, object);
+  material.onBeforeRender = (renderer, scene, camera, geometry, object) => {
+    shared.inView = true;
+    prepareGeometry(geometry, object);
+  };
+  const downstream = (feature('water').params.flow.value * Math.PI) / 180;
   patchMaterial(material, 'water', (shader) => {
     shader.uniforms.uWaterTime = shared.time;
+    shader.uniforms.uWaterFlow = { value: new THREE.Vector2(Math.sin(downstream), Math.cos(downstream)) };
     shader.uniforms.uWaterTex = { value: texture };
     shader.uniforms.uWaterRimTex = { value: rimAtlas().texture };
     shader.defines = shader.defines || {};
@@ -695,7 +713,7 @@ export function waterMaterial({ foam = false, clear = false, bed = false } = {})
       after('normal_fragment_maps', '\n' + fragmentBody),
       after('lights_fragment_maps', '\n' + radianceBody),
       after('lights_fragment_end', '\n' + lightBody));
-  }, `water-${foam ? 1 : 0}${clear ? 1 : 0}${bed ? 1 : 0}`);
+  }, `water-${foam ? 1 : 0}${clear ? 1 : 0}${bed ? 1 : 0}-${downstream}`);
   return material;
 }
 

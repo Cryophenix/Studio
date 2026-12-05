@@ -13,6 +13,10 @@ export function wayClear(terrain, x0, y0, x1, y1, feet) {
   return HEIGHTS.every((h) => terrain.hit(x0, y0, x1, y1, feet + h) === 1);
 }
 
+export function roomAt(terrain, x, y, feet) {
+  return HEIGHTS.every((h) => FEELERS.every(([dx, dy]) => terrain.hit(x, y, x + dx * BODY.radius, y + dy * BODY.radius, feet + h) === 1));
+}
+
 export function pushedOut(terrain, x, y, feet) {
   for (let push = 0; push < PUSHES; push++) {
     let nearest = 1, alongX = 0, alongY = 0, feelX = 0, feelY = 0;
