@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJsonFiles } from '../tools/atomic.mjs';
 import { Asset, Catalogue } from './asset.js';
@@ -25,6 +25,23 @@ export function catalogueAt(design) {
 }
 
 export const assetFile = (design, id) => join(folderOf(design), `${id}.json`);
+
+const LFS_POINTER = 'version https://git-lfs';
+
+export function isLfsPointer(file) {
+  const head = Buffer.alloc(LFS_POINTER.length), handle = openSync(file, 'r');
+  try {
+    readSync(handle, head, 0, head.length, 0);
+  } finally {
+    closeSync(handle);
+  }
+  return head.toString('utf8') === LFS_POINTER;
+}
+
+export function modelOf(paths, id) {
+  const files = [...new Set([join(paths.content, 'assets', `${id}.glb`), join(paths.mainContent, 'assets', `${id}.glb`)])].filter(existsSync);
+  return { file: files.find((file) => !isLfsPointer(file)) ?? null, pointer: files.length > 0 && files.every(isLfsPointer) };
+}
 
 export function assetAt(design, id) {
   const file = assetFile(design, id);

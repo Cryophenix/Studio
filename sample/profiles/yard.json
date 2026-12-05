@@ -1,0 +1,7 @@
+{
+  "label": "Yard",
+  "note": "The sample's own look: what is drawn by default, the sun, and the sample's darker corners.",
+  "switches": {
+    "fx": "sun,vignette"
+  }
+}

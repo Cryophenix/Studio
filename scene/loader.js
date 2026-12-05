@@ -18,7 +18,7 @@ export function placementsOf(props) {
   const byAsset = new Map();
   for (const { asset, at: [x, y], level, turn, scale, path, copy } of props) {
     if (!byAsset.has(asset)) byAsset.set(asset, []);
-    byAsset.get(asset).push({ at: [x, y, level ?? 0], turn: turn * DEG, scale: [scale, scale, scale], path, copy: copy ?? byAsset.get(asset).length + 1 });
+    byAsset.get(asset).push({ at: [x, y, level ?? 0], turn: turn * DEG, scale, path, copy: copy ?? byAsset.get(asset).length + 1 });
   }
   return [...byAsset].map(([id, placements]) => ({ id, placements }));
 }

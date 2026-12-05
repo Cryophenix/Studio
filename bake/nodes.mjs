@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { PROJECT } from '../config.mjs';
@@ -7,6 +7,8 @@ import { writeAtomic } from '../tools/atomic.mjs';
 import { glbOf, placed, readModel, triangleCount } from '../export/glb.mjs';
 import { onDisk, sceneIds, sceneText } from '../scene/disk.mjs';
 import { codeKindOf } from '../catalogue/source.mjs';
+import { modelOf } from '../catalogue/files.mjs';
+import { assetIdOf } from '../catalogue/piece.js';
 import { SCENE_FORMAT, cleanPath, isProp, levelOf, nodeAt, openScene, placedProp, placesOf, sceneIdOf, subtree } from '../scene/nodes.js';
 
 export const NODES = join(PROJECT.out, 'nodes');
@@ -14,13 +16,19 @@ const UP = new Vector3(0, 1, 0);
 const DEG = Math.PI / 180;
 const posix = (path) => path.split(sep).join('/');
 
+function madeFile(id) {
+  const listing = join(PROJECT.baked, 'models.json');
+  const entry = existsSync(listing) ? JSON.parse(readFileSync(listing, 'utf8')).models?.[id] : null;
+  return entry?.piece ? join(PROJECT.baked, entry.file) : null;
+}
+
 function modelReader(content) {
   const read = new Map();
   return (id) => {
     if (!read.has(id)) {
-      const file = [join(content, 'assets', `${id}.glb`), join(PROJECT.mainContent, 'assets', `${id}.glb`)].find(existsSync);
+      const { file, pointer } = modelOf({ content, mainContent: PROJECT.mainContent }, assetIdOf(id)), made = file ? null : madeFile(id);
       try {
-        read.set(id, file ? { model: readModel(file) } : { why: 'no model file' });
+        read.set(id, file || made ? { model: readModel(file ?? made) } : { why: pointer ? 'its model is a Git LFS pointer, not fetched' : 'no model file, nor a made piece in the bake' });
       } catch (error) {
         read.set(id, { why: error.message.replace(/^\S+ /, '') });
       }
@@ -31,8 +39,8 @@ function modelReader(content) {
 
 const hashed = (value) => JSON.stringify(value, (key, inner) => (inner instanceof Uint8Array ? createHash('sha1').update(inner).digest('hex') : inner));
 
-function placedMatrix({ at: [x, y], level, turn, scale }) {
-  return new Matrix4().compose(new Vector3(x, level ?? 0, y), new Quaternion().setFromAxisAngle(UP, -turn * DEG), new Vector3(scale, scale, scale));
+function placedMatrix({ at: [x, y], level, turn, scale: [length, depth, height] }) {
+  return new Matrix4().compose(new Vector3(x, level ?? 0, y), new Quaternion().setFromAxisAngle(UP, -turn * DEG), new Vector3(length, height, depth));
 }
 
 function joined(parts) {

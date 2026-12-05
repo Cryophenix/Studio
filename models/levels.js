@@ -1,9 +1,11 @@
 import { Box3, Matrix4, Vector3 } from 'three';
-import settings from '../bake/lod.json';
+import studioSettings from '../bake/lod.json';
+import PROJECT_LOD from 'virtual:studio-files/{content}/lod.json';
 import { plug } from '../render/frame.js';
-import { chosenLevel, rulesFor } from '../bake/lodrules.js';
+import { chosenLevel, rulesFor, withProjectRules } from '../bake/lodrules.js';
 import { switches } from '../render/switches.js';
 
+const settings = withProjectRules(studioSettings, Object.values(PROJECT_LOD)[0]);
 const forcedLevel = switches.lod;
 
 const groups = [];
@@ -22,7 +24,7 @@ function show(group, level) {
 }
 
 export function watchLevels(model, meshes, placed) {
-  const { onScreen } = rulesFor(settings, model.id), whole = model.box(), copy = new Box3(), around = new Box3();
+  const { onScreen } = rulesFor(settings, model.id, model.asset?.family), whole = model.box(), copy = new Box3(), around = new Box3();
   let diameter = 0, height = 0;
   for (const matrix of placed) {
     copy.copy(whole).applyMatrix4(matrix);

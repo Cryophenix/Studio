@@ -7,6 +7,9 @@ import { readJson } from './files.mjs';
 import { convertScene } from '../scene/convert.mjs';
 import { assetSizeOf, checkScenes, isolationOnDisk, sceneOnDisk, sceneText } from '../scene/disk.mjs';
 import { checkScene, isProp, levelOf, nameOf } from '../scene/nodes.js';
+import { assetAt, modelOf } from '../catalogue/files.mjs';
+import { assetIdOf } from '../catalogue/piece.js';
+import { codeKindOf } from '../catalogue/source.mjs';
 
 const said = (file) => (relative(process.cwd(), file).startsWith('..') ? file : relative(process.cwd(), file));
 const kb = (bytes) => `${Math.round(bytes / 1024)} KB`;
@@ -97,17 +100,18 @@ function check({ quiet }) {
   return problems.length ? 1 : 0;
 }
 
-const assetBytes = (id) => {
-  const file = join(PROJECT.content, 'assets', `${id}.glb`);
-  return existsSync(file) ? statSync(file).size : 0;
+const modelFacts = (id) => {
+  const { file, pointer } = modelOf(PROJECT, assetIdOf(id));
+  const made = assetAt(PROJECT.content, assetIdOf(id))?.status === 'made';
+  return { bytes: file ? statSync(file).size : 0, said: file ? kb(statSync(file).size) : pointer ? 'not fetched (a Git LFS pointer)' : made ? 'made by the bake' : codeKindOf(id) ? 'built by the prop source' : 'no model file' };
 };
 
 function load({ args, props: listProps }) {
   for (const path of args) {
     const { scene, isolation } = isolationOnDisk(path);
     const { places, props, assets, files, tops, box } = isolation;
-    const bytes = assets.reduce((sum, id) => sum + assetBytes(id), 0);
-    console.log(`${isolation.path}: ${places.length} places, ${props.length} props, ${assets.length} assets (${kb(bytes)} of models), ${files.length} scene file${files.length === 1 ? '' : 's'} read`);
+    const bytes = assets.reduce((sum, id) => sum + modelFacts(id).bytes, 0), unfetched = assets.filter((id) => modelFacts(id).said.startsWith('not fetched')).length;
+    console.log(`${isolation.path}: ${places.length} places, ${props.length} props, ${assets.length} assets (${kb(bytes)} of models${unfetched ? `, ${unfetched} not fetched` : ''}), ${files.length} scene file${files.length === 1 ? '' : 's'} read`);
     console.log(`  from: ${tops.map((top) => top.path).join(', ')}${box ? `; ground box ${box.join(', ')}` : ''}`);
     console.log(`  files: ${files.join(', ')}`);
     for (const place of places) {
@@ -115,7 +119,7 @@ function load({ args, props: listProps }) {
       console.log(`  ${place.path}  (${place.kind}, ${nameOf(place)})  ${own.length} props`);
       if (listProps) for (const prop of own) console.log(`    ${prop.id}  ${prop.written.asset} at ${prop.written.at.join(', ')} level ${levelOf(prop) ?? 0}${prop.written.turn ? ` turn ${prop.written.turn}` : ''}`);
     }
-    console.log(`  assets: ${assets.map((id) => `${id} ${kb(assetBytes(id))}`).join(', ') || 'none'}`);
+    console.log(`  assets: ${assets.map((id) => `${id} ${modelFacts(id).said}`).join(', ') || 'none'}`);
     if (scene.problems.length) console.log(`  problems: ${scene.problems.join('; ')}`);
   }
   return 0;

@@ -1,46 +1,95 @@
 const HERE = import.meta.url;
 const FX = '../scene/fx/', OWN = './features/', PROFILE_FOLDER = './profiles/';
 const FAMILIES = ['geometry', 'surface', 'light', 'frame', 'scene'];
+const EFFECT_FAMILIES = ['geometry', 'surface', 'light', 'frame'];
+export const STUDIO_SOURCE = 'studio', PROJECT_SOURCE = 'project';
 export const STEPS = ['shadows', 'scene', 'sky', 'copy', 'see-through', 'picture', 'map'];
 const STEP_OF_FAMILY = { geometry: 'scene', surface: 'scene', light: 'scene', frame: 'picture', scene: 'scene' };
 export const WORDS = ['all', 'none', 'default'];
 export const GROUPS = { stone: 'Stone', frost: 'Frost and snow', light: 'Light and sky', glass: 'Glass, gilt and water', things: 'Props and people', picture: 'The whole picture' };
 export const ON_TRIAL = 'On trial';
 
+const studioPath = (file) => file.replace(/^\.\.\//, '').replace(/^\.\//, 'render/');
+const studioFiles = (found) => Object.fromEntries(Object.entries(found).map(([file, note]) => [studioPath(file), note]));
+
 const globbed = import.meta.env
   ? {
-    notes: { ...import.meta.glob('../scene/fx/*.json', { eager: true, import: 'default' }), ...import.meta.glob('./features/*.json', { eager: true, import: 'default' }) },
-    profiles: import.meta.glob('./profiles/*.json', { eager: true, import: 'default' }),
+    effects: studioFiles(import.meta.glob('../scene/fx/*.json', { eager: true, import: 'default' })),
+    features: studioFiles(import.meta.glob('./features/*.json', { eager: true, import: 'default' })),
+    profiles: studioFiles(import.meta.glob('./profiles/*.json', { eager: true, import: 'default' })),
+    project: {
+      effects: (await import('virtual:studio-files/{effects}/*.json')).default,
+      features: (await import('virtual:studio-files/{features}/*.json')).default,
+      profiles: (await import('virtual:studio-files/{profiles}/*.json')).default,
+    },
+    unread: [],
   }
   : null;
 
+const nodeModule = (name) => import(/* @vite-ignore */ name);
+
 async function onDisk() {
-  const fs = 'node:fs';
-  const { existsSync, readdirSync, readFileSync } = await import(/* @vite-ignore */ fs);
-  const read = (folder) => {
+  const { existsSync, readdirSync, readFileSync } = await nodeModule('node:fs');
+  const { join, relative, sep } = await nodeModule('node:path');
+  const { PROJECT } = await nodeModule(new URL('../config.mjs', HERE).href);
+  const unread = [];
+  const parsed = (file, shown) => {
+    try {
+      return JSON.parse(readFileSync(file, 'utf8'));
+    } catch (error) {
+      unread.push(`${shown}: does not read as JSON (${error.message})`);
+      return null;
+    }
+  };
+  const studio = (folder) => {
     const at = new URL(folder, HERE);
     if (!existsSync(at)) return {};
-    return Object.fromEntries(readdirSync(at).filter((name) => name.endsWith('.json')).map((name) => [`${folder}${name}`, JSON.parse(readFileSync(new URL(name, at), 'utf8'))]));
+    return Object.fromEntries(readdirSync(at).filter((name) => name.endsWith('.json')).map((name) => [studioPath(`${folder}${name}`), JSON.parse(readFileSync(new URL(name, at), 'utf8'))]));
   };
-  return { notes: { ...read(FX), ...read(OWN) }, profiles: read(PROFILE_FOLDER) };
+  const project = (folder) => {
+    if (!folder || !existsSync(folder)) return {};
+    const shown = (name) => relative(PROJECT.root, join(folder, name)).split(sep).join('/');
+    return Object.fromEntries(readdirSync(folder).filter((name) => name.endsWith('.json')).map((name) => [shown(name), parsed(join(folder, name), shown(name))]).filter(([, note]) => note));
+  };
+  const beside = (folder) => (folder && existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.js')).map((name) => relative(PROJECT.root, join(folder, name)).split(sep).join('/')) : []);
+  return {
+    effects: studio(FX),
+    features: studio(OWN),
+    profiles: studio(PROFILE_FOLDER),
+    project: { effects: project(PROJECT.effects), features: project(PROJECT.features), profiles: project(PROJECT.profiles), code: beside(PROJECT.effects) },
+    unread,
+  };
 }
 
 const files = globbed ?? (await onDisk());
 const stem = (file) => file.split('/').pop().replace(/\.json$/, '');
 const listed = (value) => [value ?? []].flat();
+const isColourParam = (spec) => spec?.type === 'colour' && /^#[0-9a-f]{6}$/i.test(spec.value);
+const isNumberParam = (spec) => [spec?.value, spec?.min, spec?.max].every(Number.isFinite) && spec.min <= spec.max;
 
-function featureOf(file, note) {
+function paramProblems(file, params) {
+  if (params === undefined) return [];
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return [`${file}: params must be { "<name>": { "value", "min", "max", "step"?, "unit"?, "label"? } }`];
+  return Object.entries(params).filter(([, spec]) => !isColourParam(spec) && !isNumberParam(spec)).map(([name]) => `${file}: param ${name} is neither { "value", "min", "max" } numbers nor { "type": "colour", "value": "#rrggbb" }`);
+}
+
+function featureOf(file, note, { effect = false, source = STUDIO_SOURCE } = {}) {
   const problems = [];
   if (note?.id !== stem(file)) problems.push(`${file}: id "${note?.id}" is not its file name`);
   if (!FAMILIES.includes(note?.family)) problems.push(`${file}: family "${note?.family}" is not one of ${FAMILIES.join(', ')}`);
+  else if (effect && !EFFECT_FAMILIES.includes(note.family)) problems.push(`${file}: an effect's family is one of ${EFFECT_FAMILIES.join(', ')}`);
+  if (typeof note?.label !== 'string' || !note.label) problems.push(`${file}: label must be plain words`);
+  problems.push(...paramProblems(file, note?.params));
+  if (note?.override !== undefined && note.override !== true) problems.push(`${file}: override is true or absent`);
   if (!(note?.group in GROUPS)) problems.push(`${file}: group "${note?.group}" is not one of ${Object.keys(GROUPS).join(', ')}`);
   const plugs = note?.plugs ?? { [STEP_OF_FAMILY[note?.family]]: '' };
   if (typeof plugs !== 'object' || Array.isArray(plugs) || !plugs) problems.push(`${file}: plugs must name the steps of the frame it adds to, { "<step>": "<what>" }`);
   else for (const step of Object.keys(plugs).filter((step) => !STEPS.includes(step))) problems.push(`${file}: plugs into "${step}", which is not a step of the frame (${STEPS.join(', ')})`);
   const feature = {
     ...note,
-    file: file.replace(/^\.\.\//, '').replace(/^\.\//, 'render/'),
-    effect: file.startsWith(FX),
+    file,
+    effect,
+    source,
     default: note?.default === true,
     always: note?.always === true,
     page: note?.page === true,
@@ -56,30 +105,63 @@ function featureOf(file, note) {
   return { feature, problems };
 }
 
-const read = Object.entries(files.notes).map(([file, note]) => featureOf(file, note));
-export const FEATURES = read.map(({ feature }) => feature).sort((a, b) => Number(b.default) - Number(a.default) || a.order - b.order || a.id.localeCompare(b.id));
+const readAll = (found, options) => Object.entries(found).map(([file, note]) => featureOf(file, note, options));
+
+function withProject(studio, project, nameOf, fileOf, kind) {
+  const kept = new Map(studio.map((entry) => [nameOf(entry), entry])), problems = [];
+  const ownNames = new Set();
+  for (const entry of project) {
+    const name = nameOf(entry), file = fileOf(entry), override = entry.note?.override === true;
+    if (ownNames.has(name)) {
+      problems.push(`${file}: the project has two ${kind}s ${name}`);
+      continue;
+    }
+    ownNames.add(name);
+    const studioOne = studio.find((one) => nameOf(one) === name);
+    if (studioOne && !override) problems.push(`${file}: the Studio has a ${kind} ${name} (${fileOf(studioOne)}); write "override": true to draw this one instead`);
+    else if (!studioOne && override) problems.push(`${file}: "override": true, but the Studio has no ${kind} ${name} to replace`);
+    else kept.set(name, entry);
+  }
+  return { kept: [...kept.values()], problems };
+}
+
+const studioRead = [...readAll(files.effects, { effect: true }), ...readAll(files.features)];
+const projectRead = [...readAll(files.project.effects, { effect: true, source: PROJECT_SOURCE }), ...readAll(files.project.features, { source: PROJECT_SOURCE })];
+const notesMerged = withProject(studioRead, projectRead, ({ feature: f }) => f.id, ({ feature: f }) => f.file, 'feature');
+const codeMissing = files.project.code ? projectRead.filter(({ feature: f }) => f.effect && !files.project.code.includes(f.file.replace(/\.json$/, '.js'))).map(({ feature: f }) => `${f.file}: no ${f.id}.js beside it`) : [];
+export const FEATURES = notesMerged.kept.map(({ feature }) => feature).sort((a, b) => Number(b.default) - Number(a.default) || a.order - b.order || a.id.localeCompare(b.id));
 const byId = new Map(FEATURES.map((feature) => [feature.id, feature]));
 export const feature = (id) => byId.get(id);
 
 export function adoptFeature(file, note) {
-  if (byId.has(note?.id)) return { feature: null, problems: [`${file}: an effect ${note.id} is already in the Studio (${byId.get(note.id).file})`] };
-  const { feature: made, problems } = featureOf(file, note);
+  if (byId.has(note?.id)) return { feature: null, problems: [`${file}: an effect ${note.id} is already drawn (${byId.get(note.id).file})`] };
+  const { feature: made, problems } = featureOf(file, note, { effect: true, source: PROJECT_SOURCE });
   if (problems.length) return { feature: null, problems };
-  Object.assign(made, { effect: true, trial: true, default: false, always: false });
+  Object.assign(made, { trial: true, default: false, always: false });
   FEATURES.push(made);
   byId.set(made.id, made);
   return { feature: made, problems };
 }
-const noteProblems = [
-  ...read.flatMap(({ problems }) => problems),
+
+const studioProfiles = Object.entries(files.profiles).map(([file, profile]) => ({ file, name: stem(file), note: profile }));
+const projectProfiles = Object.entries(files.project.profiles).map(([file, profile]) => ({ file, name: stem(file), note: profile }));
+const profilesMerged = withProject(studioProfiles, projectProfiles, ({ name }) => name, ({ file }) => file, 'profile');
+export const PROFILE_FILES = Object.fromEntries(profilesMerged.kept.map(({ name, file }) => [name, file]));
+
+export const NOTE_PROBLEMS = [
+  ...files.unread,
+  ...codeMissing,
+  ...notesMerged.problems,
+  ...profilesMerged.problems,
+  ...[...studioRead, ...projectRead].flatMap(({ problems }) => problems),
   ...FEATURES.flatMap((f) => [...f.needs, ...f.replaces].filter((id) => !byId.has(id)).map((id) => `${f.file}: no feature "${id}" to need or replace`)),
   ...FEATURES.filter((f) => f.always && !f.default).map((f) => `${f.file}: always on, so it must be drawn by default`),
   ...FEATURES.filter((f) => f.page && f.default).map((f) => `${f.file}: a page's own light is drawn only where a profile asks for it, never by default`),
   ...FEATURES.filter((f) => f.trial && f.default).map((f) => `${f.file}: a feature on trial is drawn only where it is named, never by default`),
 ];
-for (const problem of noteProblems) console.warn(problem);
+for (const problem of NOTE_PROBLEMS) console.warn(problem);
 
-export const PROFILES = Object.fromEntries(Object.entries(files.profiles).map(([file, profile]) => [stem(file), profile]));
+export const PROFILES = Object.fromEntries(profilesMerged.kept.map(({ name, note }) => [name, note]));
 export const DEFAULT_ON = FEATURES.filter((f) => f.default).map((f) => f.id);
 export const everyday = (f) => !f.debug && !f.page && !f.trial;
 const EVERYDAY = FEATURES.filter(everyday).map((f) => f.id);

@@ -1,16 +1,18 @@
 import { chainScene, useSurfaceEffects } from '../scene/surfacechain.js';
 import { showGeometry } from '../scene/fxgeometry.js';
 import { drawnAfter } from '../shared/shot.js';
-import { DEFAULT_ON, FEATURES, adoptFeature, drawnOf, everyday, feature, pickFeatures, shortestWords, wordsOf } from './features.js';
+import PROJECT_CODE from 'virtual:studio-lazy/{effects}/*.js';
+import { DEFAULT_ON, FEATURES, PROJECT_SOURCE, adoptFeature, drawnOf, everyday, feature, pickFeatures, shortestWords, wordsOf } from './features.js';
 import { baselineSwitches, drawn, liveSwitches } from './switches.js';
 import { plug, plugsFor, usePictures } from './frame.js';
 
-const importers = import.meta.glob('../scene/fx/*.js', { import: 'default' });
+const STUDIO_CODE = import.meta.glob('../scene/fx/*.js', { import: 'default' });
 const valuesOf = (params = {}) => Object.fromEntries(Object.entries(params).map(([name, spec]) => [name, spec.value]));
+const codeOf = (f) => (f.source === PROJECT_SOURCE ? PROJECT_CODE[f.file.replace(/\.json$/, '.js')] : STUDIO_CODE[`../${f.file.replace(/\.json$/, '.js')}`]);
 
 const importerOf = new Map();
 for (const each of FEATURES.filter((f) => f.effect)) {
-  const found = importers[`../${each.file.replace(/\.json$/, '.js')}`];
+  const found = codeOf(each);
   if (found) importerOf.set(each.id, found);
   else console.warn(`${each.file}: no ${each.id}.js beside it; left out`);
 }
@@ -161,7 +163,7 @@ export function bindView(bound) {
 }
 
 export function provide(id, attach) {
-  if (!feature(id)) throw new Error(`no feature "${id}" in studio/render/features`);
+  if (!feature(id)) throw new Error(`no feature "${id}" in studio/render/features nor the project's features`);
   code.set(id, { attach });
   provided.push(id);
   if (view) apply();

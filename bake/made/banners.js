@@ -6,7 +6,6 @@ const ASSETS = {
 const STEP = 0.05;
 const ERRORS = [0.004, 0.015];
 export const isBanner = (asset) => asset in ASSETS;
-export const makes = isBanner;
 export const bannerBox = (asset) => ASSETS[asset]?.box ?? null;
 const partsOf = (id) => id.split('~');
 const stepped = (v) => (Math.max(STEP, Math.round(v / STEP) * STEP)).toFixed(2);
