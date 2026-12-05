@@ -50,7 +50,7 @@ const INPUTS = {
   imports: [/\.(m?js|html)$/],
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('scene/'), ...placesModule],
   loader: [contentOf('scenes/'), contentOf('slots.json'), contentOf('materials/'), studioPart('scene/'), studioPart('models/'), studioPart('render/'), studioPart('catalogue/'), ...projectParts([PROJECT.effects]), ...placesModule, ...(PROJECT.props ? [posix(relative(PROJECT.root, PROJECT.props))] : [])],
-  rig: [contentOf('assets/'), contentOf('kit/'), studioPart('rig/'), studioPart('export/'), 'studio.config.mjs', ...projectParts([PROJECT.benchFolder])],
+  rig: [/\.glb$/i, contentOf('assets/'), contentOf('kit/'), studioPart('rig/'), studioPart('export/'), 'studio.config.mjs', ...projectParts([PROJECT.benchFolder])],
   bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json'].map(contentOf), studioPart('bake/'), studioPart('export/'), studioPart('banners/'), studioPart('scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
@@ -119,14 +119,16 @@ function forbid() {
 }
 
 function rig() {
-  const { results, unfetched, broken } = checkCharacters(PROJECT);
+  const { results, unfetched, broken, guarded } = checkCharacters(PROJECT);
   const failed = results.filter((result) => result.faults.length);
   const ms = results.reduce((sum, result) => sum + result.ms, 0);
   const fetched = unfetched.length ? `, ${unfetched.length} not fetched here` : '';
-  const said = failed.length ? `${failed.length} of ${results.length} characters off the Studio skeleton (studio rig check)` : `${results.length} characters on the Studio skeleton, ${Math.round(ms / Math.max(1, results.length))} ms each${fetched}`;
+  const characters = failed.length ? `${failed.length} of ${results.length} characters off the Studio skeleton (studio rig check)` : `${results.length} characters on the Studio skeleton, ${Math.round(ms / Math.max(1, results.length))} ms each${fetched}`;
+  const pointers = guarded.pointers ? `, ${guarded.pointers} LFS pointers skipped (not GLBs until fetched)` : '';
+  const others = `indices of ${guarded.glbs} other tracked GLBs${pointers}`;
   return {
     ok: !failed.length && !broken.length,
-    said: broken.length ? `${said}; ${broken.length} indices in other models name nothing` : said,
+    said: broken.length ? `${characters}; ${others}: ${broken.length} faults` : `${characters}; ${others} sound`,
     detail: [...failed.flatMap(({ file, faults }) => faults.map((fault) => `    ${file}: ${fault}`)), ...broken.map((fault) => `    ${fault}`)].join('\n'),
   };
 }

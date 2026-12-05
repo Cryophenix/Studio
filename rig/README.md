@@ -19,6 +19,7 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - Metres, Y up, the character faces +Z, its left hand is on +X.
 - The Hips joint sits at x = 0, z = 0; the lowest point of the skinned mesh at rest is at y = 0 (`placement`, 1 cm tolerance).
 - A part of a kit (a head piece, a boot, a tail: a mesh skinned to the whole skeleton) is told from a character by its mesh being under half the skeleton's height (the head top's rest height, `isPart` in `check.js`): `rig check` then judges its height by the skeleton and does not ask its lowest point to be on the ground, and `rig intake` sizes it by the skeleton and keeps it where its skeleton puts it (no lift to the floor).
+- A part file without a `Hips` of its own (one skin whose joints name Studio body bones, `partShaped` in `check.js`) is judged as a part by `rig check`: indices, every joint a body or extra bone by name (a source name gets its intake name), no name twice, every weight on a joint the skin has and each vertex's weights adding up to 1, no full skeleton asked; a file whose skin holds every required bone but `Hips` is a character that lost its Hips, and fails as one.
 - A face bone a family carries (eyes, eyebrows, eyelids, jaw, tongue, teeth, lips, cheeks, nose, ears) is an extra bone kept as it is (`mixamorig:LeftEye` reads `mixamorigLeftEye`).
 - Every node above Hips has an identity transform, and no node of the skeleton carries a scale.
 - Hips is the top bone: there is no root bone; root motion is the Hips translation.

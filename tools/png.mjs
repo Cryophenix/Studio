@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { inflateSync, deflateSync } from 'node:zlib';
 
 const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -113,7 +114,10 @@ export function encodePng({ width, height, pixels }) {
   return Buffer.concat([SIGNATURE, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-export const writePng = (path, image) => writeFileSync(path, encodePng(image));
+export function writePng(path, image) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, encodePng(image));
+}
 
 export function blank(width, height, [r, g, b, a = 255] = [0, 0, 0]) {
   const pixels = Buffer.alloc(width * height * 4);

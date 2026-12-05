@@ -102,14 +102,21 @@ async function open(id, cell) {
   return bench;
 }
 
+function fail(member, error) {
+  member.bench = null;
+  member.failed = String(error?.message ?? error);
+  member.cell.classList.remove('waiting');
+  member.cell.classList.add('failed');
+  member.cell.querySelector('i').textContent = member.failed;
+  dirty = true;
+}
+
 function castOf(model) {
   if (casts.has(model)) return casts.get(model);
   const cast = idsOf(model).map((id) => {
     const cell = cellOf(id);
     const member = { id, cell, bench: null };
-    member.opening = open(id, cell).then((bench) => { member.bench = bench; }, (error) => {
-      cell.querySelector('i').textContent = String(error.message ?? error);
-    });
+    member.opening = open(id, cell).then((bench) => { member.bench = bench; }, (error) => fail(member, error));
     return member;
   });
   casts.set(model, cast);
@@ -201,33 +208,41 @@ function loops(clip) {
 
 function poseAll(elapsed) {
   const spec = MOVES[state.move];
-  for (const { bench } of shown().filter((member) => member.bench)) {
-    const clip = spec?.own ? bench.own : spec && bench.source.clips.find((each) => each.name === spec.clip);
-    if (!spec?.own) bench.own?.stop();
-    if (!clip) {
-      if (bench.settled !== 'rest') {
-        bench.sway?.rest();
-        bench.rig.asDelivered();
-        bench.settled = 'rest';
-      }
-      continue;
+  for (const member of shown().filter((each) => each.bench)) {
+    try {
+      poseOne(member.bench, spec, elapsed);
+    } catch (error) {
+      fail(member, error);
     }
-    const round = !spec.own && loops(clip);
-    const period = clip.duration + (round ? 0 : HELD_AT_THE_END);
-    const turn = Math.floor(state.clock / period);
-    const poseAt = spec.own ? bench.own.pose : (seconds) => {
-      bench.source.pose(clip.name, seconds);
-      bench.rig.follow();
-    };
-    const seconds = Math.min(state.clock - turn * period, clip.duration);
-    const key = `${state.move} ${round ? 0 : turn}`;
-    const settling = bench.sway && bench.settled !== key;
-    bench.settled = key;
-    if (settling) bench.sway.through(poseAt, seconds);
-    else {
-      poseAt(seconds);
-      if (elapsed > 0) bench.sway?.step(elapsed);
+  }
+}
+
+function poseOne(bench, spec, elapsed) {
+  const clip = spec?.own ? bench.own : spec && bench.source.clips.find((each) => each.name === spec.clip);
+  if (!spec?.own) bench.own?.stop();
+  if (!clip) {
+    if (bench.settled !== 'rest') {
+      bench.sway?.rest();
+      bench.rig.asDelivered();
+      bench.settled = 'rest';
     }
+    return;
+  }
+  const round = !spec.own && loops(clip);
+  const period = clip.duration + (round ? 0 : HELD_AT_THE_END);
+  const turn = Math.floor(state.clock / period);
+  const poseAt = spec.own ? bench.own.pose : (seconds) => {
+    bench.source.pose(clip.name, seconds);
+    bench.rig.follow();
+  };
+  const seconds = Math.min(state.clock - turn * period, clip.duration);
+  const key = `${state.move} ${round ? 0 : turn}`;
+  const settling = bench.sway && bench.settled !== key;
+  bench.settled = key;
+  if (settling) bench.sway.through(poseAt, seconds);
+  else {
+    poseAt(seconds);
+    if (elapsed > 0) bench.sway?.step(elapsed);
   }
 }
 
@@ -238,17 +253,25 @@ function draw() {
   renderer.setScissor(0, 0, canvas.clientWidth, canvas.clientHeight);
   renderer.setClearColor(INK);
   renderer.clear();
-  for (const { bench, cell } of members) {
-    const box = cell.getBoundingClientRect();
+  for (const member of members) {
+    const box = member.cell.getBoundingClientRect();
     if (box.width < 2 || box.height < 2) continue;
-    bench.camera.aspect = box.width / box.height;
-    bench.camera.updateProjectionMatrix();
-    frameOn(bench.camera, bench.height, state.turn, state.room);
-    renderer.setViewport(box.left, canvas.clientHeight - box.bottom, box.width, box.height);
-    renderer.setScissor(box.left, canvas.clientHeight - box.bottom, box.width, box.height);
-    renderer.render(bench.scene, bench.camera);
+    try {
+      drawOne(member.bench, box);
+    } catch (error) {
+      fail(member, error);
+    }
   }
-  return members.length === shown().length && members.length > 0 && countDrawnFrame();
+  return shown().every((member) => member.bench || member.failed) && countDrawnFrame();
+}
+
+function drawOne(bench, box) {
+  bench.camera.aspect = box.width / box.height;
+  bench.camera.updateProjectionMatrix();
+  frameOn(bench.camera, bench.height, state.turn, state.room);
+  renderer.setViewport(box.left, canvas.clientHeight - box.bottom, box.width, box.height);
+  renderer.setScissor(box.left, canvas.clientHeight - box.bottom, box.width, box.height);
+  renderer.render(bench.scene, bench.camera);
 }
 
 let last = performance.now();
