@@ -62,7 +62,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - Materials and sounds: `pbr` (`build`, `set`, `tint`, `audit`) and `audio` (`search`, `music`, `voice`, `effects`, `add`, `edit`, `keep`, `process`, `loop`, `synth`, `check`), each sub-verb in `tools/README.md`; their code in `intake/pbr/` and `intake/audio/`, the paid services every tool calls in `intake/services.mjs`.
 - Agents: `worktree-ready`, `merge-agent`, `claude sync [--check]`, `stats`.
 - `update`: in a project, moves `studio/` to the newest pushed Studio main, installs, syncs the Claude copies if the project has them, verifies, and commits the new pointer; on a failure it puts everything back.
-- `export code <Studio paths>... --to <folder>`: copies Studio code and every file it imports into the game, which then owns it; `--check` reports drift.
+- `export code <Studio paths>... --to <folder>`: copies Studio code and every file it imports into the game, which then owns it, with the declaration file beside a module (`pace.d.ts` beside `pace.js`) when there is one; `--check` reports drift.
 - Bake and export: `bake prop` (a generated model to a light game-ready GLB), `export ue` (GLBs or a project's builder module to GLBs Unreal imports cleanly), `probe floating` (parts touching nothing, in a model or a node's props), each in `tools/README.md`.
 - `rig check|intake|clips|chains`, `marks`, `clips`, `motion audit`: the skeleton and motion tools (`tools/README.md`).
 
