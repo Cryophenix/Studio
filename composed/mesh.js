@@ -1,4 +1,4 @@
-import { bakeOcclusion } from '../bake/made/lantern.js';
+import { bakeOcclusion, carriedOcclusion } from '../bake/made/lantern.js';
 import { add, at, cross, determinant, dot, length, normalMatrix, normalOf, sub, triangulate, unit } from './space.js';
 
 export class Mesh {
@@ -133,7 +133,7 @@ export class Mesh {
 
   triangles() { return Object.values(this.parts).reduce((n, s) => n + s.idx.length / 3, 0); }
 
-  finish(reach, words) {
+  finish(reach, words, finer = null) {
     const names = Object.keys(this.parts).filter((m) => this.parts[m].idx.length);
     let nv = 0, ni = 0;
     for (const m of names) { nv += this.parts[m].pos.length; ni += this.parts[m].idx.length; }
@@ -151,7 +151,7 @@ export class Mesh {
     }
     const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < position.length; i += 3) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], position[i + k]); max[k] = Math.max(max[k], position[i + k]); }
-    const occlusion = bakeOcclusion(position, normal, index, groups.map((g) => ({ ...g, material: words[g.material] })), reach);
+    const occlusion = finer ? carriedOcclusion(position, normal, index, groups, finer, reach) : bakeOcclusion(position, normal, index, groups.map((g) => ({ ...g, material: words[g.material] })), reach);
     return { position, normal, grain, index, occlusion, groups, triangles: ni / 3, bounds: { min, max } };
   }
 }

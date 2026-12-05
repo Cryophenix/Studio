@@ -57,6 +57,7 @@ A proposal of a model is `<content>/proposals/<ID>.glb`, drawn as delivered besi
 - Record: `<content>/catalogue/<ID>.json`.
 - Model: `<content>/assets/<ID>.glb`, else the main checkout's (a worktree may lack the model files); the heavy model `intake` cuts from: `<content>/assets/source/<ID>.glb` in the main checkout.
 - Composed prop: `<content>/composed/<ID>.json` (parts of other assets); for a `model` record it is baked instead of a GLB, and its parts must measure `model.size`.
+- The occlusion shade of a composed prop or a lantern is cast by rays on its finest level only and carried to its coarser levels from the nearest finest point of the same material facing the same way (on the scratch content of 300 composed props, the levels step went from 23.4 s to 7.6 s on one core; their coarser levels came closer to the finest in pictures).
 - Regions: `<content>/regions/<ID>.json`, written by `studio regions <ID>`, holding the print of the model it was cut from; the asset's `regions` is that file's time, from `<out>/baked/regions.json` in a page.
 - Levels of detail: `<out>/baked/models.json`, entry `models.<ID>`: `file` (`model.<ID>.glb` in `<out>/baked/`), `version`, `triangles` per level, `images` (shared `image.<hash>.<ext>` files beside it); `<out>/baked/textures.json` maps each image to its KTX2 copy.
 - Small picture of the props page: `<out>/pictures/<ID>.png`; `pictures.json` keeps the key it was made from (record, composed file, model size and time), so a changed asset reads as out of date.
