@@ -24,9 +24,9 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 
 ## Folders
 
-- `props/`: the props page (`/studio/props/`): every asset in a tree of families (`nature/vegetation/tree`) with a small picture and tags, searchable, each asset alone at true scale beside a 1.7 m person and a 4 m giant. The picked asset and the search are kept in the address (`?id=<ID>&view=front`).
-- `live/`: a scene of the content's `scenes/` walked in first person, with its tree of cameras (see its README).
-- `scene/`: the drawing engine every page shares: view, sun, sky, materials, glass, water, and the effects in `scene/fx/` (see its README).
+- `props/`: the props page (`/studio/props/`): every asset in a tree of families (`nature/vegetation/tree`) with a small picture and tags, searchable, each asset alone at true scale beside a 1.7 m person and a 4 m giant. The picked asset and the search are kept in the address (`?id=<ID>&view=front`); `?node=<path>` lists only the assets placed in that place and the places under it.
+- `live/`: a scene of the content's `scenes/`, or one place of it, walked in first person, with its tree of places and cameras (see its README).
+- `scene/`: the drawing engine every page shares: view, sun, sky, materials, glass, water, the effects in `scene/fx/`, and the scene files' format and node loader (see its README).
 - `render/`: every drawing feature, the drawing switches and the profiles (see its README).
 - `models/`: a catalogue model loaded once, dressed in its look, drawn at its level of detail wherever it is placed; `kit.js` a fighter assembled from the content's `kit/` parts on one Mixamo skeleton, with its body's clips and the states its motions file names; the caller hands it those files (`kitFiles`), so a game can export it and pass its own.
 - `bake/`: the models' levels of detail and compressed textures into `<out>/baked/`; `bake/made/` makes the lamps and banners in code.
@@ -48,7 +48,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - `tools/wiki.py`: the wiki's gathered pages and checks (see `tools/README.md`).
 - `vscode/`: the board and wiki panels for VS Code (see `vscode/README.md`).
 - `tools/stats.mjs`: hours and tokens per project and kind of work, read from Claude Code transcripts (details in `tools/README.md`).
-- `sample/`: a small CC0 content set (one rigged character with clips, seven props, their catalogue records, the yard scene and its cameras) laid out like a project's content folder: the Studio's own `studio.config.mjs` names it, so the Studio runs without a game (sources in `sample/README.md`).
+- `sample/`: a small CC0 content set (one rigged character with clips, seven props, their catalogue records, the yard scene, three levels deep with a `sees` link and a sub-file, and its cameras) laid out like a project's content folder: the Studio's own `studio.config.mjs` names it, so the Studio runs without a game (sources in `sample/README.md`).
 - `motion/`: what the Studio measures on clips (formats and measures in `motion/README.md`): `studio marks <clips.glb>` each clip's blows, wind-up, feet planted, travel, loop, holds and twos into `<clip>.marks.json`; `studio clips list|distance|merge|teardown` an index of clips, which clip can follow which, clips merged onto one character, the timing figures of one clip; `studio motion audit <sequence.json>` a sequence of clips played through its blends, failing on a pop.
 - `GLOSSARY.md`: the agreed words.
 
@@ -56,27 +56,28 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 
 - Every tool runs as `node studio/bin/studio.mjs <verb> [arguments]` from anywhere in the project (`node bin/studio.mjs` inside the Studio); alone or with `help` it lists the verbs, `<verb> --help` prints the tool's flags, and `--dry-run` before the verb prints the command instead of running it.
 - The project root is `STUDIO_PROJECT` when set (the command line sets it), else the nearest folder above the current one holding `studio.config.mjs`; inside the Studio that is the Studio itself, working on `sample/`.
-- Pages and pictures: `dev`, `look`, `shots serve`, `perf`, `same`, `prop-shot`, `prop-pictures`, `showroom`, `bake`, `verify`.
+- Pages and pictures: `dev`, `look`, `shots serve`, `perf`, `same`, `prop-shot`, `prop-pictures`, `showroom`, `scene`, `bake`, `verify`.
 - Models: `take-download`, `intake`, `regions`, `compose`, `plants`, `pieces`, `before-after`, `props-pass`, `bench`, and the paid `picture`.
 - Board and wiki: `board`, `card`, `wiki`, their folders from `board` and `wiki` in `studio.config.mjs`.
 - Materials and sounds: `pbr` (`build`, `set`, `tint`, `audit`) and `audio` (`search`, `music`, `voice`, `effects`, `add`, `edit`, `keep`, `process`, `loop`, `synth`, `check`), each sub-verb in `tools/README.md`; their code in `intake/pbr/` and `intake/audio/`, the paid services every tool calls in `intake/services.mjs`.
 - Agents: `worktree-ready`, `merge-agent`, `claude sync [--check]`, `stats`.
 - `update`: in a project, moves `studio/` to the newest pushed Studio main, installs, syncs the Claude copies if the project has them, verifies, and commits the new pointer; on a failure it puts everything back.
 - `export code <Studio paths>... --to <folder>`: copies Studio code and every file it imports into the game, which then owns it; `--check` reports drift.
-- Bake and export: `bake prop` (a generated model to a light game-ready GLB), `export ue` (GLBs or a project's builder module to GLBs Unreal imports cleanly), `probe floating` (parts touching nothing), each in `tools/README.md`.
+- Bake and export: `bake prop` (a generated model to a light game-ready GLB), `export ue` (GLBs or a project's builder module to GLBs Unreal imports cleanly), `probe floating` (parts touching nothing, in a model or a node's props), each in `tools/README.md`.
 - `rig check|intake|clips|chains`, `marks`, `clips`, `motion audit`: the skeleton and motion tools (`tools/README.md`).
 
 ## Verbs
 
 - `dev`: the start page (`/studio/`, or `/` when the Studio runs alone) listing Studio pages, the project's titled pages and the scenes, every page with live reload, for people; it bakes by itself at start and when a catalogue, region, composed or model file changes. Tools never use it.
-- `bake [--force]`: every model's levels of detail into `<out>/baked/`, and every model texture compressed for the graphics card (KTX2: about 2 minutes on 4 cores the first time, kept afterwards); a WebP texture stays WebP, since Node has no WebP decoder to feed the KTX2 encoder.
-- `verify`: checks the project config, the Claude copies (`claude sync --check`, when the project's `.claude/` holds the synced hook), that every import of the Studio and of the project's pages resolves, bakes, then runs the project's own checks; last line `verify: ok` or what failed.
+- `bake [<node path>...] [--force]`: every model's levels of detail into `<out>/baked/`, and every model texture compressed for the graphics card (KTX2: about 2 minutes on 4 cores the first time, kept afterwards; a WebP texture stays WebP, since Node has no WebP decoder to feed the KTX2 encoder); with node paths, also one merged GLB per place and the tree file into `<out>/nodes/`, for a game that loads by node or ignores the tree.
+- `scene convert <scene file>...`: a `scene/1` file and its cameras into `scene/2`, once; `scene check`: every scene, its sub-files and its cameras (parents, ids, boxes, `sees`, cameras' places, assets' records); `scene load <path>...`: what the node loader reads and builds for a node path, without a page.
+- `verify`: checks the project config, the Claude copies (`claude sync --check`, when the project's `.claude/` holds the synced hook), that every import of the Studio and of the project's pages resolves, the scenes (`scene check`), bakes, then runs the project's own checks; last line `verify: ok` or what failed.
 - A fresh checkout (a cloud session) has nothing baked: run `verify` before the first shot there, else the models draw as delivered, a game shot stalls on its play steps and the triangle counts read several times too high.
 - `showroom`: rewrites the content's `scenes/showroom.json`, every modelled prop laid out by family.
-- `look <view>...`: one labelled contact sheet of a scene or any page, in `<out>/shots/`; also saves cameras (`--save`), prints the tree of cameras (`--tree`) and shows the shot queue. `page:<path>` takes a project page's name (`page:arena/`), a Studio page's folder (`page:props/`) or a path from the project's root.
+- `look <view>...`: one labelled contact sheet of a scene or any page, in `<out>/shots/`; `--isolate` loads only each camera's place (`?node=`); also saves cameras (`--save`), prints the tree of places and cameras (`--tree`) and shows the shot queue. `page:<path>` takes a project page's name (`page:arena/`), a Studio page's folder (`page:props/`) or a path from the project's root.
 - `look --asset <ID>`: where an asset stands in the scenes and the notes about it that wait in the inbox, then copies shot close and in their setting.
-- `perf <view>...`: per profile the bytes fetched and the time to a first picture, then the cost per step and per feature, in `<out>/shots/perf-<name>.json`; each feature's latest cost in `<out>/shots/costs.json`.
-- `prop-shot <ID>...`: a contact sheet of assets from the props page, with their sizes and warnings.
+- `perf <view>... [--isolate] [--batch]`: per profile the bytes fetched and the time to a first picture, then the cost per step and per feature, in `<out>/shots/perf-<name>.json`; each feature's latest cost in `<out>/shots/costs.json`.
+- `prop-shot <ID>... | --in <node path>`: a contact sheet of assets from the props page, with their sizes and warnings.
 - `prop-pictures [<ID>... | --all]`: the props page's small pictures, into `<out>/pictures/`; the page's "Make missing pictures" button runs it.
 - `picture <name> "<prompt>"`: the backup when Tripo refuses a picture: one picture through OpenRouter into the content's `gpt/<folder>/`, with references (`--ref`), its shape and its cost logged in `gpt/log.json`; a refusal prints the model's own words.
 - `same a.png b.png`: compares two pictures; exit 1 when they differ.
@@ -99,9 +100,9 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - The shot service and the dev server resolve `three` from the Studio for every page, so a page holds one copy; a game's own dev server that imports Studio code sets `resolve.dedupe: ['three']` instead.
 - Likewise they load a game's exported copy of a Studio file (`export code`) as the Studio's own file while both still match the hash in `studio-export.json` (`oneStudioCopy`), so a Studio page that reads a project module (the terrain) holds one copy of each Studio module and shares its state (models' levels, catalogue, switches); a copy the game changed is loaded as the game's. When the Studio file changes (a three.js upgrade), the old copy runs as its own module on the new three.js until the game exports again.
 - A scene with a `terrain` grid is drawn on the scene page by the project's terrain module (`loadDiorama(scene, { invalidate })` and `showMapLayers(diorama, address)`); its format is that module's.
-- A scene file is `{ format: "scene/1", name, note, ground: { box }, areas: [{ name, box }], props: [{ asset, at: [x, y], level?, turn? }], paths? }`: plan metres, x east and y south, `turn` in degrees, `level` the height of the prop's foot. The scene page opens `showroom` when there is one, else the first scene by name.
+- A scene file is `scene/2`, a tree of nodes with props as leaves, each node reached by its path (`yard/court`); the format is in `scene/README.md`. The scene page opens `showroom` when there is one, else the first scene by name.
 - Plan (x, y, level) is three.js (x, level, y).
-- Cameras live in the content's `views/<scene>.json` (`world.json` for cameras saved with `--scene` at the root): `{ name, under, at: [x, y], z, yaw, pitch, note }`, `z` the eye's height, `under` an area or a group of the scene; a camera's path is scene/under/name. A scene or area with no camera of its own gets an aerial stand-in camera. Every camera has a `note`, one plain line of what it shows.
+- Cameras live in the content's `views/<scene>.json`: `{ name, under, at: [x, y], z, yaw, pitch, note }`, `z` the eye's height, `under` the node path of the place it belongs to (`yard/court`), which must exist (`scene check`); a camera's path is under/name. A place with a box and no camera of its own gets an aerial stand-in camera. Every camera has a `note`, one plain line of what it shows.
 - The third number of a look address is the feet level; the eye stands 1.7 m above it.
 - Only the orchestrator starts the shot service: the first `look`, `perf` or `prop-shot` in the main checkout does. A worktree never starts it, except a private one on its own port (`SHOT_SERVICE_PORT`).
 - The shot service serves the main checkout it was started from and its worktrees (`.claude/worktrees/<name>`), each with its own project config; a checkout outside it is refused.
@@ -126,7 +127,7 @@ An art pipeline and its viewers, in the browser on three.js: the catalogue of pr
 - Lamps and banners are made in code (`bake/made/`), never a catalogue model: their catalogue status is `made`, and the bake builds each one's default piece under the asset's id.
 - A composed prop keeps the `front` of the model it replaces. Composed kinds: block, lathe, fluted, sweep, tube, cushion, plate, drape, drawer, hinge, knob, stud, model, globe, stave, rope, row, canopy, valance; any part takes `around`, `scale`, `prints`; materials may carry `finish` (`satin`, `damask`, `velvet`, `leaf`, `weave`).
 - The `fx/*.json` costs were measured in an earlier project, on its baked places; nothing here has re-measured them yet.
-- A hub scene carries `spots: [{ id, at: [x, y], faces }]`, where people stand: plan metres, `faces` in degrees, 0 north, 90 east.
+- A hub scene's places carry `spots: [{ id, at: [x, y], faces }]`, where people stand: plan metres, `faces` in degrees, 0 north, 90 east.
 - A catalogue `"look": "painted"`, like people and animals, is drawn with its own texture: no region file, no surface effect.
 - Under WSL the shot service draws in software whatever `SHOT_GL` says (a frame of a diorama takes 0.5 to 2 s there): its frame times mean nothing, only its counts; read frame time in a real browser with `?stats=1` and the window in front (a covered or locked window is throttled to one frame a second).
 - `?stats=1` shows the time between frames, held at the screen's pace; the graphics card's own time per frame needs a WebGL timer query (`EXT_disjoint_timer_query_webgl2`) on the page's canvas.

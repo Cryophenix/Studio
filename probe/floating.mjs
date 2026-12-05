@@ -1,5 +1,3 @@
-import { basename } from 'node:path';
-import { readModel } from '../export/glb.mjs';
 import { flag, numberAs } from '../tools/cli.mjs';
 
 const MOST_CELLS = 512;
@@ -8,17 +6,18 @@ const SHARE_OF_SIZE = 0.01;
 
 export const command = {
   name: 'probe floating',
-  usage: `usage: node studio/bin/studio.mjs probe floating <model.glb>... [--tolerance <m>] [--ground <y>] [--most <n>] [--json]
+  usage: `usage: node studio/bin/studio.mjs probe floating <model.glb | node path>... [--tolerance <m>] [--ground <y>] [--most <n>] [--json]
   a part is a piece of surface joined at its corners; it floats when it touches neither the ground plane nor,
-  through other parts, anything that does. One line per floating part, exit 1 when any floats`,
+  through other parts, anything that does; a node path takes the still props of the node and every place under it, placed as the scene places them.
+  One line per floating part, exit 1 when any floats`,
   flags: [
     flag('--tolerance <m>', `largest gap still counted as touching (default: ${SHARE_OF_SIZE * 100}% of the model's largest side)`, { as: numberAs('takes metres, 0 or more', (n) => n >= 0) }),
-    flag('--ground <y>', 'height of the ground plane (default: the lowest point of each model)', { as: numberAs('takes metres') }),
+    flag('--ground <y>', "height of the ground plane (default: a node's level, else the lowest point of each model)", { as: numberAs('takes metres') }),
     flag('--most <n>', 'floating parts printed per model, largest first', { default: '20', as: numberAs('takes a whole number', (n) => Number.isInteger(n) && n >= 0) }),
     flag('--json', 'prints every finding as JSON'),
   ],
   check: (options) => {
-    if (!options.args.length) throw new Error('give at least one .glb');
+    if (!options.args.length) throw new Error('give at least one .glb or node path');
     return options;
   },
 };
@@ -177,8 +176,7 @@ function linked(surface, piece, pieces, tolerance) {
   return groups;
 }
 
-function floatingIn(file, { tolerance: given, ground: groundAt }) {
-  const model = readModel(file);
+function floatingIn({ name, model, ground: placeGround }, { tolerance: given, ground: groundAt }) {
   const surface = surfaceOf(model);
   const { piece, pieces } = piecesOf(surface);
   const boxes = Array.from({ length: pieces }, () => ({ min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], triangles: 0, names: new Set() }));
@@ -192,7 +190,7 @@ function floatingIn(file, { tolerance: given, ground: groundAt }) {
       if (value > box.max[a]) box.max[a] = value;
     }
   }
-  const ground = groundAt ?? boxes.reduce((lowest, box) => Math.min(lowest, box.min[1]), Infinity);
+  const ground = groundAt ?? placeGround ?? boxes.reduce((lowest, box) => Math.min(lowest, box.min[1]), Infinity);
   const side = Math.max(...[0, 1, 2].map((a) => boxes.reduce((m, box) => Math.max(m, box.max[a]), -Infinity) - boxes.reduce((m, box) => Math.min(m, box.min[a]), Infinity)));
   const tolerance = given ?? side * SHARE_OF_SIZE;
   const groups = linked(surface, piece, pieces, tolerance);
@@ -208,13 +206,13 @@ function floatingIn(file, { tolerance: given, ground: groundAt }) {
       above: box.min[1] - ground,
     }))
     .sort((a, b) => b.triangles - a.triangles);
-  return { file: basename(file), parts: pieces, ground, tolerance, floating };
+  return { file: name, parts: pieces, ground, tolerance, floating };
 }
 
 const metres = (values) => values.map((v) => v.toFixed(2));
 
-export async function run({ args, tolerance, ground, most, json }) {
-  const found = args.map((file) => floatingIn(file, { tolerance, ground }));
+export async function run({ inputs, tolerance, ground, most, json }) {
+  const found = inputs.map((input) => floatingIn(input, { tolerance, ground }));
   if (json) console.log(JSON.stringify(found, null, 2));
   else {
     for (const { file, parts, ground: at, tolerance: gap, floating } of found) {

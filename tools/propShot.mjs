@@ -6,6 +6,7 @@ import { shoot } from './shoot.mjs';
 import { assetAt } from '../catalogue/files.mjs';
 import { assetNoteLines } from '../feedback/lines.mjs';
 import { whereLines } from './inPlace.mjs';
+import { assetsUnder } from '../scene/disk.mjs';
 
 const DESIGN = PROJECT.content;
 const CONTENT = inProject(PROJECT, DESIGN);
@@ -22,8 +23,10 @@ const TIMEOUT_MS = 180000;
 const PROP_SHOT = {
   name: 'prop-shot',
   usage: `usage: studio prop-shot <id> [--variant <key>] [<id> [--variant <key>]]... [flags]
+       studio prop-shot --in <node path> [flags]
   <id>  an asset of the catalogue (<content>/catalogue/<id>.json, with a size of three numbers)`,
   flags: [
+    flag('--in <path>', 'every asset placed in that node and the places under it, after the ids given; the sheet is named after the node'),
     flag('--variant <key>', 'the variant of the id before it', { take: (options, key) => { if (!options.args.length) throw new Error('follows an id'); (options.variants ??= {})[options.args.length - 1] = key; } }),
     flag('--view <view>', `${VIEWS.join(', ')}, repeatable (default: ${DEFAULT_VIEWS.join(', ')}; with --lods ${LEVEL_VIEWS.join(', ')})`, { key: 'views', many: true, as: (view) => need(view, (v) => VIEWS.includes(v), `takes ${VIEWS.join(', ')}`) }),
     flag('--size <pixels>', 'pixels per square cell', { default: String(SIZE), as: numberAs('takes whole pixels, at least 64', (n) => Number.isInteger(n) && n >= 64) }),
@@ -38,7 +41,8 @@ const PROP_SHOT = {
   ],
   notes: 'writes one sheet to <out>/shots/<name>.png: one row per asset, its concept crop first, then the views',
   check: (options) => {
-    if (!options.args.length) throw new Error('give an asset id');
+    if (options.in !== undefined) Object.assign(options, { args: [...new Set([...options.args, ...assetsUnder(options.in)])], name: options.name ?? options.in.replace(/\//g, '-') });
+    if (!options.args.length) throw new Error(options.in ? 'the node holds no prop' : 'give an asset id, or --in <node path>');
     const assets = options.args.map((id, k) => ({ id, ...(options.variants?.[k] && { variant: options.variants[k] }) }));
     if (options.model && options.compare !== undefined) throw new Error('--model and --compare or --no-compare exclude each other');
     return { ...options, assets, compare: options.compare ?? null, lods: options.lods ?? false, model: options.model ?? false, profile: options.profile ?? null, views: options.views ?? (options.lods ? LEVEL_VIEWS : DEFAULT_VIEWS) };

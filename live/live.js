@@ -1,43 +1,43 @@
 import { Box3, Vector3 } from 'three';
 import { createStudio } from '../props/studio.js';
-import { modelMeshes } from '../models/placing.js';
 import { EYE, cameraTree, camerasOf, firstScene, nodeAt, ringOf } from '../shared/cameras.js';
+import { NODE, loadPlace, openSceneFrom } from '../scene/loader.js';
+import { cleanPath, nameOf as placeName, placeAt, sceneIdOf } from '../scene/nodes.js';
 import { countDrawnFrame, drawnWaitsSettled, jumpedForShot, startDrawing } from '../shared/shot.js';
 import { addressPart, featuresReady, fromAddress as featuresFrom, onFeaturesChange, reloadWanted } from '../render/registry.js';
 import { profileInHash, reloadNeeded } from '../render/switches.js';
 import { jumped } from '../render/frame.js';
-import { createCameraMode } from './cameramode.js';
+import { CAMERA, createCameraMode } from './cameramode.js';
 import { createEffectsPanel } from './fxpanel.js';
 import { guardFrames } from './guard.js';
 import { offerNotes } from './notes.js';
 import { loadDiorama, showMapLayers } from 'virtual:studio-terrain';
-import SCENE_FILES from 'virtual:studio-files/{content}/scenes/*.json';
+import SCENE_FILES from 'virtual:studio-lazy/{content}/scenes/*.json';
 import VIEW_FILES from 'virtual:studio-files/{content}/views/*.json';
 import { standingFrom } from './onfoot.js';
 
 const $ = (id) => document.getElementById(id);
 const DEG = 180 / Math.PI;
 const ADDRESS_SETTLES_MS = 400;
+const BATCH = 'batch';
 const nameOf = (file) => file.split('/').pop().slice(0, -'.json'.length);
 const byName = (files) => Object.fromEntries(Object.entries(files).map(([file, json]) => [nameOf(file), json]));
 
-const SCENES = byName(SCENE_FILES);
+const SCENE_IDS = Object.keys(byName(SCENE_FILES));
 const VIEWS = byName(VIEW_FILES);
 
 const asked = new URLSearchParams(location.search);
-const sceneId = asked.get('scene') ?? firstScene(Object.keys(SCENES));
-const scene = SCENES[sceneId];
-if (!scene) throw new Error(`no scene "${sceneId}" in the content's scenes: ${Object.keys(SCENES).join(', ')}`);
+const nodePath = cleanPath(asked.get(NODE) ?? (asked.get(CAMERA) ? sceneIdOf(asked.get(CAMERA)) : firstScene(SCENE_IDS)));
+const sceneId = sceneIdOf(nodePath);
+if (!SCENE_IDS.includes(sceneId)) throw new Error(`no scene "${sceneId}" in the content's scenes: ${SCENE_IDS.join(', ')}`);
+const scene = await openSceneFrom(sceneId);
+if (!scene.root) throw new Error(`the scene ${sceneId} does not read: ${scene.problems.join('; ')}`);
 const shot = asked.has('shot');
 if (shot) document.body.classList.add('shot');
 const perf = asked.has('perf') ? await import('./perf.js') : null;
 
 const manual = [];
 let cameraActive = () => false, addressTimer = 0, ownHash = location.hash, guard = null;
-
-function areaAt(x, y) {
-  return (scene.areas ?? []).find(({ box: [x0, y0, x1, y1] }) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
-}
 
 function writeAddress() {
   if (location.hash !== ownHash || !studio.walking()) return;
@@ -47,8 +47,9 @@ function writeAddress() {
 }
 
 function moved() {
-  const { at: [x, y] } = studio.eye();
-  $('where').textContent = [scene.name, areaAt(x, y)?.name].filter(Boolean).join(' · ');
+  const { at } = studio.eye();
+  const here = placeAt(scene.root, at);
+  $('where').textContent = [placeName(scene.root), here && here !== scene.root && placeName(here)].filter(Boolean).join(' · ');
   clearTimeout(addressTimer);
   addressTimer = setTimeout(writeAddress, ADDRESS_SETTLES_MS);
 }
@@ -81,37 +82,44 @@ async function settle() {
 const standAt = (standing) => studio.walkFrom(standing).then(settle);
 const standAtView = ({ at: [x, y], z, yaw, pitch }) => standAt({ x, y, level: z - EYE, heading: yaw / DEG, pitch: pitch / DEG });
 
-function placements() {
-  const byAsset = new Map();
-  for (const { asset, at: [x, y], level = 0, turn = 0 } of scene.props ?? []) {
-    if (!byAsset.has(asset)) byAsset.set(asset, []);
-    byAsset.get(asset).push({ at: [x, y, level], turn: turn / DEG, scale: [1, 1, 1] });
-  }
-  return [...byAsset].map(([id, placed]) => ({ id, placements: placed }));
-}
-
-$('status').textContent = scene.terrain ? 'Building the map' : `Loading ${scene.props?.length ?? 0} props`;
-const diorama = scene.terrain ? await loadDiorama(scene, { invalidate: studio.invalidate }) : null;
-const meshes = diorama ? [diorama.group] : await modelMeshes(placements());
-const [gx0, gy0, gx1, gy1] = scene.ground.box;
+const terrain = Boolean(scene.root.written.terrain);
+$('status').textContent = terrain ? 'Building the map' : `Loading ${nodePath}`;
+const loaded = await loadPlace(scene, nodePath, { build: !terrain, batch: asked.has(BATCH) });
+const diorama = terrain ? await loadDiorama(loaded.place, { invalidate: studio.invalidate }) : null;
+if (diorama) loaded.root.add(diorama.group);
+const meshes = [loaded.root];
+const [gx0, gy0, gx1, gy1] = loaded.place.box;
 if (diorama) studio.stage(meshes, diorama.box, { sun: diorama.sun.direction, floor: diorama.box.min.y, grid: false });
 else studio.stage(meshes, new Box3(new Vector3(gx0, 0, gy0), new Vector3(gx1, 1, gy1)));
+window.place = { path: nodePath, nodes: loaded.isolation.nodes.length, props: loaded.isolation.props.length, assets: loaded.isolation.assets, files: loaded.isolation.files };
 if (diorama) {
   showMapLayers(diorama, asked);
   window.diorama = diorama;
 }
 $('status').textContent = '';
 
-const tree = cameraTree({ scenes: SCENES, files: VIEWS });
+const tree = cameraTree({ scenes: { [sceneId]: scene }, files: { [sceneId]: VIEWS[sceneId] ?? [] } });
 const top = nodeAt(tree, sceneId);
-const plans = Promise.resolve(top.children.filter((child) => child.kind === 'area').map((area) => ({ room: area, floor: 0, top: Infinity, rings: [ringOf(area.box)] })));
-const cameras = createCameraMode(tree, top, { standAtView, steering: { onManual: (leave) => manual.push(leave) }, plans });
+const placesBelow = (found) => found.children.flatMap((child) => [child, ...placesBelow(child)]);
+const plans = Promise.resolve(placesBelow(top).filter((found) => found.box).map((found) => ({ room: found, floor: found.floor, top: Infinity, rings: [ringOf(found.box)] })));
+const loadedPlaces = new Set(loaded.isolation.places.map((place) => place.path));
+function reopenAt(camera) {
+  const query = new URLSearchParams(location.search);
+  query.set(NODE, camera.node.path);
+  query.set(CAMERA, camera.path);
+  location.assign(`${location.pathname}?${query}`);
+  return new Promise(() => {});
+}
+const viewCamera = (camera) => (loadedPlaces.has(camera.node.path) ? standAtView(camera) : reopenAt(camera));
+const cameras = createCameraMode(tree, top, { standAtView: viewCamera, steering: { onManual: (leave) => manual.push(leave) }, plans, here: nodeAt(tree, nodePath) ?? top });
 cameraActive = cameras.active;
 
 createEffectsPanel($('fx'), $('effects'));
 const seen = { camera: studio.camera, root: studio.content, toPlan: (point) => [point.x, point.z], snapshot: studio.snapshot };
 if (!shot) offerNotes(seen, { letGo: studio.letGo, writeAddress, standing: studio.standing }, $('where'));
-perf?.attach({ view: studio.view, models: meshes });
+const drawnMeshes = [];
+loaded.root.traverse((object) => { if (object.isMesh) drawnMeshes.push(object); });
+perf?.attach({ view: studio.view, models: drawnMeshes });
 
 onFeaturesChange(() => {
   if (!reloadWanted()) return;
@@ -124,7 +132,7 @@ function fromAddress() {
   featuresFrom();
   const standing = standingFrom(location.hash.slice(1).split('&')[0]);
   if (standing) return standAt(standing);
-  if (!asked.has('camera')) return standAtView(camerasOf(top)[0]);
+  if (!asked.has('camera')) return standAtView(camerasOf(nodeAt(tree, nodePath) ?? top)[0]);
   return settle();
 }
 

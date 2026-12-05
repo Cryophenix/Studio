@@ -100,7 +100,7 @@ function dataPrint({ root, paths }) {
 function checkoutOfFile(file) {
   const parts = relative(realpathSync(MAIN), resolve(file)).split(sep);
   if (parts[0] === '..' || parts.includes('node_modules')) return EVERY_CHECKOUT;
-  if (parts[0] === WORKTREES[0] && parts[1] === WORKTREES[1] && parts.length > 3) return parts.slice(0, 3).join('/');
+  if (parts[0] === WORKTREES[0] && parts[1] === WORKTREES[1] && parts.length >= 3) return parts.slice(0, 3).join('/');
   return '';
 }
 

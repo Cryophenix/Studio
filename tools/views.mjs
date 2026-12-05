@@ -1,47 +1,43 @@
-import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BODY } from '../live/body.js';
-import { ROOT_FILE, allCameras, cameraTree, camerasFor, firstScene, nodeAt, sceneOf, slugOf, treeLines } from '../shared/cameras.js';
+import { allCameras, cameraTree, camerasFor, firstScene, nodeAt, sceneOf, slugOf, treeLines } from '../shared/cameras.js';
 import { PROJECT, STUDIO, inProject, studioUrl } from '../config.mjs';
 import { writeJsonAtomic } from './atomic.mjs';
-import { readJson } from './files.mjs';
 import { assetViews } from './inPlace.mjs';
+import { SCENES, VIEWS, sceneIds, scenesOnDisk, viewsOnDisk } from '../scene/disk.mjs';
+import { cleanPath, sceneIdOf } from '../scene/nodes.js';
 
 export const PAGE_VIEW = 'page:';
 export const ASSET_VIEW = 'asset:';
 export const ASPECT = 0.625;
-const VIEWS = join(PROJECT.content, 'views');
-const SCENES = join(PROJECT.content, 'scenes');
 const SCENES_SAID = inProject(PROJECT, SCENES);
 const VIEWS_SAID = inProject(PROJECT, VIEWS);
 const EVERY = '/*';
 
 const round = (v) => Math.round(v * 10) / 10;
 
-const jsonFiles = (folder) => Object.fromEntries((existsSync(folder) ? readdirSync(folder) : []).filter((name) => name.endsWith('.json')).map((name) => [name.slice(0, -5), readJson(join(folder, name))]));
-
-export const scenesOnDisk = () => jsonFiles(SCENES);
-
-export function sceneNamed(name) {
-  const scenes = scenesOnDisk();
-  if (!scenes[name]) throw new Error(`no scene "${name}" in ${SCENES_SAID}: ${Object.keys(scenes).join(', ') || 'none'}`);
-  return scenes[name];
+export function placeNamed(path) {
+  const wanted = cleanPath(path), id = sceneIdOf(wanted);
+  if (!sceneIds().includes(id)) throw new Error(`no scene "${id}" in ${SCENES_SAID}: ${sceneIds().join(', ') || 'none'}`);
+  if (!nodeAt(worldCameras(), wanted)) throw new Error(`no place "${wanted}" in the scene ${id} (studio look --tree ${id})`);
+  return wanted;
 }
 
-const worldCameras = () => cameraTree({ scenes: scenesOnDisk(), files: jsonFiles(VIEWS) });
+const worldCameras = () => cameraTree({ scenes: new Map([...scenesOnDisk()].map(([id, { scene }]) => [id, scene])), files: viewsOnDisk() });
 
 export function cameraLines(path = '') {
   const found = nodeAt(worldCameras(), path.split('/').map(slugOf).join('/'));
-  if (!found) throw new Error(`no place "${path}" in the tree of cameras`);
+  if (!found) throw new Error(`no place "${path}" in the tree of places`);
   return treeLines(found);
 }
 
-const asLookView = (view, name = view.path ?? view.name) => ({ name, scene: sceneOf(view), at: [view.at[0], view.at[1], round(view.z - BODY.eye), (Math.round(view.yaw) + 360) % 360, view.pitch] });
+const asLookView = (view, name = view.path ?? view.name) => ({ name, scene: sceneOf(view), node: view.node.path, at: [view.at[0], view.at[1], round(view.z - BODY.eye), (Math.round(view.yaw) + 360) % 360, view.pitch] });
 
 function camerasOfSpec(spec, tree = worldCameras()) {
   if (spec.endsWith(EVERY)) {
     const found = nodeAt(tree, spec.slice(0, -EVERY.length).split('/').map(slugOf).join('/'));
-    if (!found) throw new Error(`no place "${spec.slice(0, -EVERY.length)}" in the tree of cameras`);
+    if (!found) throw new Error(`no place "${spec.slice(0, -EVERY.length)}" in the tree of places`);
     const under = allCameras(found);
     if (!under.length) throw new Error(`no camera is saved under ${found.path || 'the world'}`);
     return under;
@@ -51,25 +47,24 @@ function camerasOfSpec(spec, tree = worldCameras()) {
   return cameras;
 }
 
-export function saveView({ save, numbers, note, replace, scene }) {
+export function saveView({ save, numbers, note, replace }) {
   const at = numbers?.split(',').map(Number);
   if (!at || at.length !== 5 || at.some((n) => !Number.isFinite(n))) throw new Error(`--save "<path>" takes x,y,level,heading,pitch as look takes them, got ${numbers ?? 'nothing'}`);
   const parts = save.split('/').map((part) => part.trim()).filter(Boolean);
   const name = parts.pop();
-  if (!name) throw new Error('--save needs a path ending with the camera\'s name, such as "showroom/furniture/From the south"');
+  if (!name || !parts.length) throw new Error('--save needs the path of a place, then the camera\'s name, such as "yard/court/The table"');
   const tree = worldCameras();
-  const file = parts.length ? slugOf(parts[0]) : ROOT_FILE;
-  if (file === ROOT_FILE && !scene) throw new Error(`a camera saved at the root of the world needs --scene: the scene it stands in (${tree.children.map((child) => child.slug).join(', ')})`);
-  if (file !== ROOT_FILE && !tree.children.some((child) => child.slug === file)) throw new Error(`a saved path starts with a scene (${tree.children.map((child) => child.slug).join(', ')}), or is a bare name with --scene; got "${parts[0]}"`);
-  const under = parts.slice(1).map(slugOf).join('/');
-  const path = [file === ROOT_FILE ? '' : file, under, slugOf(name)].filter(Boolean).join('/');
+  const under = parts.join('/');
+  if (!nodeAt(tree, under)) throw new Error(`no place "${under}" to save a camera under: the path of a place of the scenes (studio look --tree), then the camera's name`);
+  const file = sceneIdOf(under);
+  const path = `${under}/${slugOf(name)}`;
   const holder = allCameras(tree).find((camera) => camera.path === path);
   if (holder && !replace) throw new Error(`a camera ${path} is already in ${VIEWS_SAID}/${holder.file}.json: give another name, or --replace`);
   const [x, y, level, yaw, pitch] = at;
-  const view = { name, ...(under && { under }), ...(file === ROOT_FILE && { scene }), at: [x, y], z: Math.round((level + BODY.eye) * 100) / 100, yaw, pitch, ...(note && { note }) };
+  const view = { name, under, at: [x, y], z: Math.round((level + BODY.eye) * 100) / 100, yaw, pitch, ...(note && { note }) };
   mkdirSync(VIEWS, { recursive: true });
-  const kept = jsonFiles(VIEWS)[file] ?? [];
-  const slot = holder ? kept.findIndex((camera) => camera.name === holder.name && (camera.under ?? '') === (holder.under ?? '')) : -1;
+  const kept = viewsOnDisk()[file] ?? [];
+  const slot = holder ? kept.findIndex((camera) => camera.name === holder.name && cleanPath(camera.under ?? '') === holder.under) : -1;
   if (slot >= 0) kept[slot] = view;
   else kept.push(view);
   writeJsonAtomic(join(VIEWS, `${file}.json`), kept);
@@ -79,7 +74,8 @@ export function saveView({ save, numbers, note, replace, scene }) {
 function rawView(spec, scene) {
   const numbers = spec.split(',');
   if (numbers.length < 2 || numbers.length > 5 || numbers.some((n) => n !== '' && !Number.isFinite(Number(n)))) return null;
-  return { name: spec, scene: scene ?? firstScene(Object.keys(scenesOnDisk())), at: numbers.map((n) => (n === '' ? NaN : Number(n))) };
+  const place = scene ?? firstScene(sceneIds());
+  return { name: spec, scene: sceneIdOf(place), node: place, at: numbers.map((n) => (n === '' ? NaN : Number(n))) };
 }
 
 function resolveViews(specs, { aspect, scene, sites, near }) {
@@ -108,6 +104,8 @@ export function pageView(spec) {
 
 const hashOf = (view) => view.at.map((n) => (Number.isFinite(n) ? n : 'NaN')).join(',');
 
-export function liveViews(specs, { aspect = 1 / ASPECT, ...where } = {}) {
-  return resolveViews(specs, { aspect, ...where }).map((view) => ({ name: view.name, scene: view.scene, hash: hashOf(view) }));
+export const loadedNode = (view, isolate) => (isolate ? view.node ?? view.scene : view.scene);
+
+export function liveViews(specs, { aspect = 1 / ASPECT, isolate = false, ...where } = {}) {
+  return resolveViews(specs, { aspect, ...where }).map((view) => ({ name: view.name, scene: view.scene, node: loadedNode(view, isolate), hash: hashOf(view) }));
 }

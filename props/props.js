@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildCatalogue, SCENE_FORMAT, scaleFigures } from '../catalogue/index.js';
+import { buildCatalogue, scaleFigures } from '../catalogue/index.js';
+import { PROP, cleanPath, everything, openScene, readAsync } from '../scene/nodes.js';
 import { familyTree, ancestorsOf, assetTags } from './tree.js';
 import { deskUrl, readListing } from '../catalogue/listing.js';
 import { Catalogue } from '../catalogue/asset.js';
@@ -15,6 +16,7 @@ import { standingFrom } from '../live/onfoot.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const query = new URLSearchParams(location.search);
+const NODE = 'node';
 const SHOT = query.get('shot') === '1';
 const PICTURE = SHOT && query.get('picture') === '1';
 const FULL_PROFILE = 'full';
@@ -365,6 +367,7 @@ const batchOf = (number) => state.batches.find((b) => String(b.number) === numbe
 function inFilters(a) {
   const batch = state.batch ? batchOf(state.batch) : null;
   if (batch && !batch.props.includes(a.id)) return false;
+  if (state.nodeAssets && !state.nodeAssets.has(a.id)) return false;
   return !state.review || state.catalogue.get(a.id)?.review === state.review;
 }
 
@@ -453,10 +456,16 @@ async function refreshDesk() {
 
 async function readData(listing) {
   const files = {};
+  const read = (file) => getJson(`file/scenes/${file}`).catch(() => null);
+  const node = query.get(NODE) && cleanPath(query.get(NODE));
+  const under = new Set();
   await Promise.all(listing.scenes.map(async (name) => {
-    const json = await getJson(`file/scenes/${name}`);
-    if (json.format === SCENE_FORMAT) files[name.replace(/\.json$/, '')] = json;
+    const scene = await readAsync(openScene(name.replace(/\.json$/, '')), read);
+    const entries = await readAsync(everything(scene), read);
+    files[scene.id] = entries.map((entry) => entry.written);
+    for (const entry of entries) if (node && entry.kind === PROP && entry.path.startsWith(`${node}/`)) under.add(entry.written.asset);
   }));
+  state.nodeAssets = node ? under : null;
   return files;
 }
 

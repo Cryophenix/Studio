@@ -10,7 +10,7 @@ import { flag, numberAs, readCommand } from './cli.mjs';
 import { checkoutFile, readJson } from './files.mjs';
 import { readGlb, writeGlb } from '../export/glb.mjs';
 import { buildCatalogue } from '../catalogue/index.js';
-import { scenesOnDisk } from './views.mjs';
+import { sceneNodesOnDisk } from '../scene/disk.mjs';
 import { Asset } from '../catalogue/asset.js';
 import { cut } from './cut.mjs';
 import { lighten, pictureAsPng, readPicture } from './lighten.mjs';
@@ -71,7 +71,7 @@ function contentRoots(gltf) {
 }
 
 function standInBox(id) {
-  const asset = buildCatalogue(scenesOnDisk(), catalogueAt(DESIGN)).find((entry) => entry.id === id);
+  const asset = buildCatalogue(sceneNodesOnDisk(), catalogueAt(DESIGN)).find((entry) => entry.id === id);
   if (!asset) fail(`no asset "${id}" in the catalogue`);
   for (const variant of asset.variants) {
     const group = asset.build(variant.params);

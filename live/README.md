@@ -1,6 +1,6 @@
 # The scene page
 
-A scene of the content's `scenes/` on foot (`/studio/live/?scene=<id>`, the showroom by default, else the first scene by name): its props drawn at their levels of detail, walked in first person at eye height.
+A scene of the content's `scenes/` on foot (`/studio/live/?node=<node path>`, the showroom by default, else the first scene by name): the isolation of that node built by `../scene/loader.js` (the whole scene for a scene's id), its props drawn at their levels of detail, walked in first person at eye height.
 
 - `live.js`, `index.html`: the page. `#x,y,level,heading,pitch` (plan metres, degrees) keeps where you stand.
 - `terrain.js`, `body.js`, `walker.js`: the ground as a grid, the walker's body and rules, moving it (F flies through anything, F again lands); `onfoot.js`: the keys, mouse look and the address of where you stand, shared with the props page.
@@ -11,7 +11,9 @@ A scene of the content's `scenes/` on foot (`/studio/live/?scene=<id>`, the show
 
 ## What the code does not tell
 
-- C or the Cameras button: left and right go through every camera on the current level of the tree, up (or Enter) into the first area below, down back to the parent; `[` and `]` change the profile. L opens or hides the camera panel: a map of the camera's area with the camera and its field of view, then one line per camera, 1 to 9 and 0 jump to one, PgUp and PgDn move the numbers. `?camera=<path>` keeps the camera through a reload; walking or turning leaves the mode.
+- C or the Cameras button: left and right go through every camera on the current level of the tree, up (or Enter) into the first place below, down back to the parent; `[` and `]` change the profile. L opens or hides the camera panel: a map of the place holding the camera's place, its places drawn from their boxes, with the camera and its field of view, then one line per camera, 1 to 9 and 0 jump to one, PgUp and PgDn move the numbers. `?camera=<path>` keeps the camera through a reload; walking or turning leaves the mode.
 - `guard.js` reloads the page one profile lower (full, play, plain, shapes) when frames stay long or graphics memory passes the limit in `../render/guard.json`, and says why; after `steadyMinutes` near the frame cap it lowers the cap to `steadyFps`; off under automation, `?shot` and `?perf`.
+- `?camera=<path>` without `?node=` loads the camera's whole scene; a camera whose place the page did not load (by the camera mode, its panel or `?camera=`) reopens the page with that place as `?node=`. C starts at the loaded place's camera. `?batch` merges each place's props by material (`../scene/README.md`).
+- `window.place` names what the page loaded: the node path, its nodes, props, assets and the scene files read.
 - `?shot` hides the interface. While `perf` measures, the page's own frame loop stands still and `window.shotProgress` moves, so the shot service sees it working.
 - A page reloads when the dev server finishes a bake.

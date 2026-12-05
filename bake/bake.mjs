@@ -11,13 +11,27 @@ export async function bakeAll(log = console.log, { force = false } = {}) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { force = false } = readCommand({
+  const { force = false, args } = readCommand({
     name: 'bake',
-    usage: 'usage: studio bake [--force]\n  every catalogue model\'s levels of detail and its textures compressed for the graphics card, into <out>/baked/',
+    usage: `usage: studio bake [<node path>...] [--force]
+  every catalogue model's levels of detail and its textures compressed for the graphics card, into <out>/baked/;
+  with node paths, then for each node and every place under it one GLB of its own props merged by material into <out>/nodes/<path>.glb,
+  and the tree of those nodes, each naming its GLB, into <out>/nodes/<path>.tree.json`,
     flags: [flag('--force', 'remakes every model, changed or not')],
   });
   const { failures, remade, said } = await bakeAll(console.log, { force });
   for (const failure of failures) console.error(failure);
   process.send?.({ remade, said });
+  if (args.length) {
+    const { bakeNodes } = await import('./nodes.mjs');
+    for (const path of args) {
+      try {
+        await bakeNodes(path);
+      } catch (error) {
+        failures.push(`bake ${path}: ${error.message}`);
+        console.error(`bake ${path}: ${error.message}`);
+      }
+    }
+  }
   if (failures.length) process.exit(1);
 }

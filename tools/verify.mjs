@@ -5,10 +5,11 @@ import { bakeAll } from '../bake/bake.mjs';
 import { PROJECT, STUDIO, configProblems, projectFolders } from '../config.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { brokenImports } from './imports.mjs';
+import { checkScenes } from '../scene/disk.mjs';
 
 const VERIFY = {
   name: 'verify',
-  usage: 'usage: studio verify [flags]\n  checks the project config, the Claude copies, the imports of the Studio and of the project\'s pages, bakes, then runs the project\'s own checks (verify in studio.config.mjs); last line verify: ok or what failed',
+  usage: 'usage: studio verify [flags]\n  checks the project config, the Claude copies, the imports of the Studio and of the project\'s pages, the scenes and their cameras, bakes, then runs the project\'s own checks (verify in studio.config.mjs); last line verify: ok or what failed',
   flags: [flag('--force', 'bakes every model, changed or not')],
   check: (options) => {
     if (options.args.length) throw new Error(`takes no ${options.args.join(' ')}`);
@@ -54,6 +55,12 @@ function imports() {
   return { ok: !broken.length, said: broken.length ? `${broken.length} broken` : 'every import resolves', detail: broken.map((line) => `    ${line}`).join('\n') };
 }
 
+function scenes() {
+  const { problems, warnings, counts } = checkScenes();
+  const nodes = counts.reduce((sum, count) => sum + count.nodes, 0), cameras = counts.reduce((sum, count) => sum + count.cameras, 0);
+  return { ok: !problems.length, said: problems.length ? `${problems.length} problems (studio scene check)` : `${counts.length} scenes, ${nodes} nodes, ${cameras} cameras${warnings.length ? `, ${warnings.length} warnings (studio scene check)` : ''}`, detail: problems.map((line) => `    ${line}`).join('\n') };
+}
+
 async function bake() {
   const { failures: failed, remade, said } = await bakeAll(() => {}, { force });
   return { ok: !failed.length, said: [remade?.length ? `remade ${remade.length} models` : 'no model changed', said, failed.length && `${failed.length} failed`].filter(Boolean).join('; '), detail: failed.map((failure) => `    ${failure}`).join('\n') };
@@ -65,6 +72,7 @@ const began = Date.now();
 await step('config', config);
 if (PROJECT.root !== STUDIO && existsSync(join(PROJECT.root, SYNCED))) await step('claude', claude);
 await step('imports', imports);
+await step('scenes', scenes);
 await step('bake', bake);
 for (const command of PROJECT.config.verify) await step(command, projectCheck(command));
 console.log(failures.length ? `verify: FAILED ${failures.join(', ')} (${seconds(Date.now() - began)})` : `verify: ok (${seconds(Date.now() - began)})`);

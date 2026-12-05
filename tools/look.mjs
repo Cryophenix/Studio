@@ -8,7 +8,7 @@ import { PROJECT, isNever } from '../config.mjs';
 import { askService, serviceStatus } from './browser.mjs';
 import { flag, listOf, millisecondsOf, need, numberAs, oneOf, readCommand } from './cli.mjs';
 import { LIVE, shootSheets, shotAspect } from './sheets.mjs';
-import { ASSET_VIEW, PAGE_VIEW, cameraLines, liveViews, pageView, saveView, sceneNamed } from './views.mjs';
+import { ASSET_VIEW, PAGE_VIEW, cameraLines, liveViews, pageView, placeNamed, saveView } from './views.mjs';
 import { whereLines } from './inPlace.mjs';
 import { assetNoteLines } from '../feedback/lines.mjs';
 import { assetAt } from '../catalogue/files.mjs';
@@ -34,21 +34,20 @@ export function switchOptions(options) {
 }
 
 export function viewsOfScene(options) {
+  if (options.scene !== undefined) options.scene = placeNamed(options.scene);
   if (options.args.length) return options.args;
-  if (options.scene !== undefined) {
-    sceneNamed(options.scene);
-    return [options.scene];
-  }
-  return [];
+  return options.scene !== undefined ? [options.scene] : [];
 }
+
+export const ISOLATE_FLAG = flag('--isolate', "loads only each view's place: the node its camera hangs under (--scene for raw views), everything under it and the nodes it sees, with their props (?node=<path>); without it the page loads the view's whole scene");
 
 const LOOK = {
   name: 'look',
   usage: `usage: studio look <view>... [flags]
-       studio look --save "<path>/<name>" x,y,level,heading,pitch [--note "<words>"] [--replace]
+       studio look --save "<place path>/<name>" x,y,level,heading,pitch [--note "<words>"] [--replace]
        studio look --tree [<path>]
        studio look --queue | --cancel <sheet name>|mine
-  <view>  a camera by its path in the tree of cameras (scene/area/camera, such as showroom/furniture/from-the-south),
+  <view>  a camera by its path: the node path of its place, then its name (yard/court/the-table),
           the end of a path, or any part of a camera's name, case ignored; a place's path takes its own cameras, <path>/* every camera under it
           x,y,level,heading,pitch as the live page's address takes it (plan metres, degrees, 0 = north, negative pitch looks down), in --scene or the showroom
           page:<path>[?query][#hash] any page as it opens, its interface hidden unless the project's pages entry says interface: true;
@@ -64,7 +63,8 @@ const LOOK = {
     flag('--asset <ID>', 'an asset of the catalogue where the scenes place it: says how many copies stand where, prints the notes about it that wait in the inbox, then shoots copies close and in their setting'),
     flag('--sites <n>', 'with --asset, how many copies are shot', { default: '2', as: numberAs('takes a whole number of groups', (n) => Number.isInteger(n) && n > 0) }),
     flag('--near <x,y>', 'with --asset, the copies nearest that plan point', { as: (text) => need(text.split(',').map(Number), (at) => at.length === 2 && at.every(Number.isFinite), 'takes x,y in plan metres') }),
-    flag('--scene <id>', 'the scene of the content\'s scenes the raw views and --asset look in; alone, its cameras'),
+    flag('--scene <path>', 'a scene of the content\'s scenes, or a place in one by its node path, that the raw views and --asset look in; alone, its cameras'),
+    ISOLATE_FLAG,
     flag('--profile <name>', 'a named set of drawing switches from studio/render/profiles (?profile=<name>); the flags given beside it win over it; without it, a --fx that adds effects of one group only (stone, frost, light) takes that group\'s profile with only the effects asked'),
     flag('--fx <list>', 'the features drawn, words applied to those drawn by default (render/features and scene/fx): a,-b | all,-b | none,a | default'),
     flag('--show <id>', "draws one surface effect's mask"),
@@ -73,7 +73,7 @@ const LOOK = {
     flag('--fx-missing', 'each view as drawn by default, then without each feature drawn by default (only those of --fx when given)'),
     flag('--fx-steps <a,b,c>', 'each view as drawn by default, then adding the listed effects one at a time', { as: listOf }),
     flag('--twice', 'loads the page under another profile (none when --profile is given, else full), then shoots each sheet twice on that kept page and fails with the count of pixels that differ; the second sheet is kept as <name>-again.png only when they differ'),
-    flag('--save <path>', 'writes one camera (the same five numbers look takes) instead of shooting: its path is its scene, the areas or groups under it, and its name last'),
+    flag('--save <path>', 'writes one camera (the same five numbers look takes) instead of shooting: its path is the node path of an existing place, and its name last'),
     flag('--tree', 'prints the tree of places and their cameras (or the part under a path) instead of shooting'),
     flag('--note <words>', 'with --save, a note kept with the view'),
     flag('--replace', 'with --save, overwrites the camera at that path'),
@@ -183,16 +183,16 @@ const withFlags = (address, flags) => (flags ? `${address ? `${address}&` : ''}$
 const variantName = (name, label) => (label ? `${label} - ${name}` : name);
 
 function shotViews(specs, aspect, options, variants = [{ label: '', fx: options.fx, show: options.show }]) {
-  const { scene, profile, sites, near } = options;
+  const { scene, profile, sites, near, isolate } = options;
   return specs.flatMap((spec) => {
     if (spec.startsWith(PAGE_VIEW)) {
       const page = pageView(spec);
       if (isNever(PROJECT, page.path)) throw new Error(`${page.path} is a page no tool opens (never in studio.config.mjs)`);
       return variants.map((variant) => ({ ...page, name: variantName(page.name, variant.label), query: withFlags(withFlags(page.query, profile && `profile=${profile}`), addressOfVariant(options, variant).hash) }));
     }
-    return liveViews([spec], { aspect, scene, sites, near }).flatMap((view) => variants.map((variant) => {
+    return liveViews([spec], { aspect, scene, sites, near, isolate }).flatMap((view) => variants.map((variant) => {
       const { query, hash } = addressOfVariant(options, variant);
-      return { name: variantName(view.name, variant.label), path: LIVE, hash: withFlags(view.hash, hash), query: withFlags(`scene=${view.scene}`, query) };
+      return { name: variantName(view.name, variant.label), path: LIVE, hash: withFlags(view.hash, hash), query: withFlags(`node=${view.node}`, query) };
     }));
   });
 }

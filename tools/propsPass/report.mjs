@@ -23,7 +23,7 @@ function tallyBy(props, key) {
 }
 
 const sourceText = (p) => (p.made ? `${p.source}: ${p.made}` : p.source);
-const roomWords = (p) => (p.places.length === 1 ? p.rooms.map((r) => ({ ...r, where: r.where.slice(p.places[0].where.length + 2) })) : p.rooms);
+const roomWords = (p) => (p.places.length === 1 ? p.rooms.map((r) => ({ ...r, where: r.where.slice(p.places[0].where.length + 1) })) : p.rooms);
 
 export function writeInventory({ props, unused, unlisted }, proposed) {
   mkdirSync(PASS, { recursive: true });

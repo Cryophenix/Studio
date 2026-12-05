@@ -1,7 +1,7 @@
 import { BODY } from '../live/body.js';
 import { assetAt } from '../catalogue/files.mjs';
 import { PROJECT } from '../config.mjs';
-import { scenesOnDisk } from './views.mjs';
+import { propsOnDisk } from '../scene/disk.mjs';
 
 const DESIGN = PROJECT.content;
 
@@ -16,8 +16,8 @@ const halfAngle = (aspect) => Math.min((FOV / 2) * RAD, Math.atan(Math.tan((FOV 
 
 export function copiesOf(id, scene) {
   const size = assetAt(DESIGN, id)?.box ?? [1, 1, 1];
-  return Object.entries(scenesOnDisk()).filter(([name]) => !scene || name === scene)
-    .flatMap(([name, found]) => (found.props ?? []).filter((prop) => prop.asset === id).map((prop) => ({ scene: name, at: [prop.at[0], prop.at[1], prop.level ?? 0], size })));
+  return propsOnDisk().filter(({ prop }) => prop.asset === id && (!scene || prop.path.startsWith(`${scene}/`)))
+    .map(({ scene: name, entry, prop }) => ({ scene: name, node: entry.parent.path, at: [prop.at[0], prop.at[1], prop.level], size }));
 }
 
 function lookingNorthAt([x, y, z], distance, pitch, floor) {
@@ -30,8 +30,8 @@ function copyViews(id, copy, aspect) {
   const close = Math.max(CLOSE.nearest, (CLOSE.margin * radius) / Math.sin(half));
   const where = `${copy.scene} (${round(x)}, ${round(y)})`;
   return [
-    { name: `${id} close, ${where}`, scene: copy.scene, at: lookingNorthAt([x, y, base + copy.size[2] / 2], close, CLOSE.pitch, base) },
-    { name: `${id} in its setting, ${where}`, scene: copy.scene, at: lookingNorthAt([x, y, base + copy.size[2] / 2], Math.max(SETTING.nearest, SETTING.reach * close), SETTING.pitch, base) },
+    { name: `${id} close, ${where}`, scene: copy.scene, node: copy.node, at: lookingNorthAt([x, y, base + copy.size[2] / 2], close, CLOSE.pitch, base) },
+    { name: `${id} in its setting, ${where}`, scene: copy.scene, node: copy.node, at: lookingNorthAt([x, y, base + copy.size[2] / 2], Math.max(SETTING.nearest, SETTING.reach * close), SETTING.pitch, base) },
   ];
 }
 

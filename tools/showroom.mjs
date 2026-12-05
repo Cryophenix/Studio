@@ -1,9 +1,11 @@
 import { join } from 'node:path';
-import { writeJsonAtomic } from './atomic.mjs';
+import { writeAtomic } from './atomic.mjs';
 import { PROJECT, inProject } from '../config.mjs';
 import { readCommand } from './cli.mjs';
 import { catalogueAt } from '../catalogue/files.mjs';
-import { SCENE_FORMAT } from '../catalogue/index.js';
+import { PROP, SCENE_FORMAT, SCENE_KIND, pathOf } from '../scene/nodes.js';
+import { sceneText } from '../scene/disk.mjs';
+import { slugOf } from '../shared/cameras.js';
 
 const ID = 'showroom';
 const GAP = 1.5;
@@ -15,7 +17,7 @@ const round = (v) => Math.round(v * 100) / 100;
 const words = (slug) => slug.charAt(0).toUpperCase() + slug.slice(1).replace(/-/g, ' ');
 
 function areaOf(name, assets, top) {
-  const props = [];
+  const parent = pathOf(ID, name), props = [], counts = new Map();
   let x = 0, y = top, rowDeep = 0, widest = 0;
   for (const asset of assets) {
     const [length, depth] = asset.box, turned = FACING_SOUTH[asset.model.front] === 90, wide = turned ? depth : length, deep = turned ? length : depth;
@@ -24,39 +26,41 @@ function areaOf(name, assets, top) {
       x = 0;
       rowDeep = 0;
     }
-    props.push({ asset: asset.id, at: [round(x + wide / 2), round(y + deep / 2)], turn: FACING_SOUTH[asset.model.front] ?? 0 });
+    const slug = slugOf(asset.id), n = (counts.get(slug) ?? 0) + 1;
+    counts.set(slug, n);
+    props.push({ id: `${slug}-${n}`, kind: PROP, parent, asset: asset.id, at: [round(x + wide / 2), round(y + deep / 2)], turn: FACING_SOUTH[asset.model.front] ?? 0 });
     x += wide + GAP;
     widest = Math.max(widest, x - GAP);
     rowDeep = Math.max(rowDeep, deep);
   }
-  return { area: { name: words(name), box: [0, round(top), round(widest), round(y + rowDeep)] }, props, bottom: round(y + rowDeep) };
+  return { area: { id: name, name: words(name), kind: 'area', parent: ID, box: [0, round(top), round(widest), round(y + rowDeep)] }, props, bottom: round(y + rowDeep) };
 }
 
 export function showroom(catalogue) {
   const shown = [...catalogue].filter((asset) => asset.box && (asset.modelled || asset.status === 'made'));
-  const families = [...new Set(shown.map((asset) => asset.family?.split('/')[0] ?? 'unsorted'))].sort();
+  const families = [...new Set(shown.map((asset) => slugOf(asset.family?.split('/')[0] ?? 'unsorted')))].sort();
   const areas = [], props = [];
   let top = 0;
   for (const family of families) {
-    const assets = shown.filter((asset) => (asset.family?.split('/')[0] ?? 'unsorted') === family).sort((a, b) => (a.family ?? '').localeCompare(b.family ?? '') || a.id.localeCompare(b.id));
+    const assets = shown.filter((asset) => slugOf(asset.family?.split('/')[0] ?? 'unsorted') === family).sort((a, b) => (a.family ?? '').localeCompare(b.family ?? '') || a.id.localeCompare(b.id));
     const laid = areaOf(family, assets, top);
     areas.push(laid.area);
     props.push(...laid.props);
     top = round(laid.bottom + BETWEEN_AREAS);
   }
   const east = Math.max(...areas.map((area) => area.box[2]));
-  return {
-    format: SCENE_FORMAT,
+  const root = {
+    id: ID,
     name: 'Showroom',
+    kind: SCENE_KIND,
+    box: [-MARGIN, -MARGIN, round(east + MARGIN), round(top - BETWEEN_AREAS + MARGIN)],
     note: 'Every modelled prop of the catalogue, by family; remade by studio showroom, never by hand',
-    ground: { box: [-MARGIN, -MARGIN, round(east + MARGIN), round(top - BETWEEN_AREAS + MARGIN)] },
-    areas,
-    props,
   };
+  return { format: SCENE_FORMAT, nodes: [root, ...areas, ...props] };
 }
 
-readCommand({ name: 'showroom', usage: 'usage: studio showroom\n  lays every modelled prop of the catalogue out by family into <content>/scenes/showroom.json' });
+readCommand({ name: 'showroom', usage: 'usage: studio showroom\n  lays every modelled prop of the catalogue out by family into <content>/scenes/showroom.json, one area node per family' });
 const scene = showroom(catalogueAt(PROJECT.content));
 const file = join(PROJECT.content, 'scenes', `${ID}.json`);
-writeJsonAtomic(file, scene);
-console.log(`showroom: ${scene.props.length} props in ${scene.areas.length} areas -> ${inProject(PROJECT, file)}`);
+writeAtomic(file, sceneText(scene));
+console.log(`showroom: ${scene.nodes.filter((node) => node.kind === PROP).length} props in ${scene.nodes.filter((node) => node.kind === 'area').length} areas -> ${inProject(PROJECT, file)}`);

@@ -1,0 +1,9 @@
+{
+  "format": "scene/2",
+  "nodes": [
+    {"id":"store","name":"Store","kind":"area","box":[9.5,0,12,10]},
+    {"id":"crate-wood-1","kind":"prop","parent":"yard/store","asset":"CRATE_WOOD","at":[10,2]},
+    {"id":"bucket-wood-1","kind":"prop","parent":"yard/store","asset":"BUCKET_WOOD","at":[10.9,3.1]},
+    {"id":"tree-pine-1","kind":"prop","parent":"yard/store","asset":"TREE_PINE","at":[10.5,8]}
+  ]
+}

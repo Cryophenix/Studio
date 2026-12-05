@@ -1,4 +1,5 @@
-export const ROOT_FILE = 'world';
+import { boxOf, cleanPath, isProp, levelOf, nameOf, padded, sceneIdOf } from '../scene/nodes.js';
+
 const SHOWROOM = 'showroom';
 
 export const firstScene = (names) => (names.includes(SHOWROOM) ? SHOWROOM : [...names].sort()[0]);
@@ -8,18 +9,18 @@ const FOV = 65;
 const ASPECT = 1.6;
 const RAD = Math.PI / 180;
 const AERIAL = { pitch: 40, margin: 1.2, nearest: 12 };
-const AREA_PAD = 3;
+const PLACE_PAD = 3;
 
-export const slugOf = (words) => String(words).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['\u2019]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
-const wordsOf = (slug) => slug.charAt(0).toUpperCase() + slug.slice(1).replace(/-/g, ' ');
+export const slugOf = (words) => String(words).normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/['’]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
 const joined = (...parts) => parts.filter(Boolean).join('/');
 const round = (v) => Math.round(v * 10) / 10;
 
 export const ringOf = ([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
-function node(parent, slug, name, kind, facts = {}) {
-  const made = { path: joined(parent?.path, slug), slug, name, kind, parent: parent ?? null, children: [], cameras: [], ...facts };
-  parent?.children.push(made);
+function placeNode(parent, entry) {
+  const box = boxOf(entry);
+  const made = { path: entry.path, slug: entry.id, name: nameOf(entry), kind: entry.kind, parent, children: [], cameras: [], entry, box, zone: box && ringOf(box), floor: levelOf(entry), props: entry.children.filter(isProp).length };
+  parent.children.push(made);
   return made;
 }
 
@@ -32,51 +33,22 @@ function aerialOver([x0, y0, x1, y1], floor) {
   return { at: [round((x0 + x1) / 2), round((y0 + y1) / 2 + reach * Math.cos(tilt))], z: round(floor + reach * Math.sin(tilt)), yaw: 0, pitch: -AERIAL.pitch };
 }
 
-const padded = ([x0, y0, x1, y1], pad) => [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
-
 function standIn(found) {
-  if (found.kind === 'scene') return { ...aerialOver(found.box, 0), note: `The whole of ${found.name} from above, from the south` };
-  if (found.kind === 'area') return { ...aerialOver(padded(found.box, AREA_PAD), 0), note: `${found.name} from above, from the south` };
-  return null;
+  if (!found.box || found.kind === 'world') return null;
+  const whole = !found.parent?.parent;
+  return { ...aerialOver(whole ? found.box : padded(found.box, PLACE_PAD), found.floor), note: whole ? `The whole of ${found.name} from above, from the south` : `${found.name} from above, from the south` };
 }
 
-export function sceneOf(camera) {
-  let found = camera.node;
-  while (found && found.kind !== 'scene') found = found.parent;
-  return camera.scene ?? found?.slug ?? null;
-}
+export const sceneOf = (camera) => camera.path.split('/')[0];
 
 export function camerasOf(found) {
   if (found.cameras.length) return found.cameras;
   const stand = found.standInCamera ?? standIn(found);
   if (stand) {
-    found.standInCamera ??= { name: 'Seen from its stand-in camera', path: joined(found.path, 'stand-in'), node: found, standIn: true, ...stand };
+    found.standInCamera ??= { name: 'Seen from its stand-in camera', path: joined(found.path, 'stand-in'), under: found.path, node: found, standIn: true, ...stand };
     return [found.standInCamera];
   }
   return found.children.length ? camerasOf(found.children[0]).slice(0, 1) : [];
-}
-
-export function cameraTree({ scenes, files }) {
-  const root = node(null, '', 'The world', 'world');
-  for (const [id, scene] of Object.entries(scenes)) {
-    const holder = node(root, id, scene.name ?? wordsOf(id), 'scene', { box: scene.ground.box, zone: ringOf(scene.ground.box) });
-    for (const area of scene.areas ?? []) node(holder, slugOf(area.name), area.name, 'area', { box: area.box, zone: ringOf(area.box), scene: id });
-  }
-  const byPath = new Map();
-  for (const [file, cameras] of Object.entries(files)) {
-    const base = file === ROOT_FILE ? root : childOf(root, file);
-    if (!base) throw new Error(`views/${file}.json names no scene: the files are ${ROOT_FILE}.json and one per scene of scenes/ (${Object.keys(scenes).join(', ')})`);
-    for (const camera of cameras) {
-      let under = base;
-      for (const slug of (camera.under ?? '').split('/').filter(Boolean)) under = childOf(under, slug) ?? node(under, slug, wordsOf(slug), 'group');
-      const path = joined(under.path, slugOf(camera.name));
-      if (byPath.has(path)) throw new Error(`two cameras have the path ${path} (in views/${byPath.get(path).file}.json and ${file}.json)`);
-      const placed = { ...camera, path, node: under, file };
-      byPath.set(path, placed);
-      under.cameras.push(placed);
-    }
-  }
-  return root;
 }
 
 function* nodesOf(root) {
@@ -84,10 +56,40 @@ function* nodesOf(root) {
   for (const child of root.children) yield* nodesOf(child);
 }
 
+export function cameraTree({ scenes, files }) {
+  const root = { path: '', slug: '', name: 'The world', kind: 'world', parent: null, children: [], cameras: [] };
+  const add = (parent, entry) => {
+    const made = placeNode(parent, entry);
+    for (const child of entry.children) if (!isProp(child)) add(made, child);
+  };
+  for (const scene of scenes instanceof Map ? scenes.values() : Object.values(scenes)) if (scene.root) add(root, scene.root);
+  const byPath = new Map([...nodesOf(root)].map((found) => [found.path, found]));
+  const cameraPaths = new Map();
+  for (const [file, cameras] of Object.entries(files)) {
+    if (!childOf(root, file)) throw new Error(`views/${file}.json names no scene: one file per scene of scenes/ (${root.children.map((child) => child.slug).join(', ')})`);
+    for (const camera of cameras) {
+      const under = cleanPath(camera.under ?? '');
+      if (sceneIdOf(under) !== file) throw new Error(`views/${file}.json: "${camera.name}" is under ${under || 'nothing'}, not a path in the scene ${file} (studio scene check)`);
+      let holder = byPath.get(under);
+      if (!holder) {
+        const ancestor = [...byPath.values()].filter((found) => found.path && under.startsWith(`${found.path}/`)).sort((a, b) => b.path.length - a.path.length)[0];
+        if (!ancestor || ancestor.entry.opened) throw new Error(`views/${file}.json: "${camera.name}" is under ${under}, which is no place of the scene (studio scene check)`);
+        holder = ancestor;
+      }
+      const path = joined(under, slugOf(camera.name));
+      if (cameraPaths.has(path)) throw new Error(`two cameras have the path ${path} (in views/${file}.json)`);
+      const placed = { ...camera, under, path, node: holder, file };
+      cameraPaths.set(path, placed);
+      holder.cameras.push(placed);
+    }
+  }
+  return root;
+}
+
 export const allCameras = (root) => [...nodesOf(root)].flatMap((found) => found.cameras);
 
 export function nodeAt(root, path) {
-  return path.split('/').filter(Boolean).reduce((found, slug) => found && childOf(found, slug), root) ?? null;
+  return cleanPath(path).split('/').filter(Boolean).reduce((found, slug) => found && childOf(found, slug), root) ?? null;
 }
 
 const asPath = (spec) => spec.split('/').map(slugOf).filter(Boolean).join('/');
@@ -114,6 +116,7 @@ export function camerasFor(root, spec) {
 
 export function treeLines(found, depth = 0) {
   const own = found.cameras.map((camera) => `${'  '.repeat(depth + 1)}· ${camera.name}  [${camera.path}]`);
-  const head = found.path ? `${'  '.repeat(depth)}${found.name}  (${found.kind}, ${found.path})${found.cameras.length ? '' : found.kind === 'group' || found.kind === 'world' ? '' : ', stand-in camera only'}` : found.name;
+  const facts = [found.kind, found.path, found.props && `${found.props} props`, !found.cameras.length && found.box && 'stand-in camera only', found.entry && !found.entry.opened && `in ${found.entry.sub}, not read`].filter(Boolean).join(', ');
+  const head = found.path ? `${'  '.repeat(depth)}${found.name}  (${facts})` : found.name;
   return [head, ...own, ...found.children.flatMap((child) => treeLines(child, depth + 1))];
 }

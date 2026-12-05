@@ -41,6 +41,7 @@ const VERBS = [
   { verb: 'same', tool: node('tools/same.mjs'), help: 'compares two pictures; exit 1 when they differ' },
   { verb: 'prop-shot', tool: node('tools/propShot.mjs'), help: 'a contact sheet of assets from the props page' },
   { verb: 'prop-pictures', tool: node('tools/propPictures.mjs'), help: "the props page's small pictures" },
+  { verb: 'scene', tool: node('tools/scene.mjs'), help: 'convert | check | load: scene/1 files to scene/2 once, the check of every scene and its cameras, what the node loader builds for a path' },
   { verb: 'showroom', tool: node('tools/showroom.mjs'), help: 'rewrites the showroom scene, every modelled prop by family' },
   { verb: 'inbox', tool: node('tools/inbox.mjs'), help: 'the notes the user sent from the browser; done <id>... removes them' },
   { verb: 'take-download', tool: node('tools/takeDownload.mjs'), help: 'takes a downloaded file out of Downloads for the intake' },

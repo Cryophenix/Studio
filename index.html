@@ -51,8 +51,10 @@ for (const group of new Set(pages.map((page) => page.group))) {
 }
 document.getElementById('scenes').append(...Object.entries(scenes).map(([file, scene]) => {
   const id = file.split('/').pop().slice(0, -'.json'.length);
-  const link = Object.assign(document.createElement('a'), { href: `live/?scene=${encodeURIComponent(id)}`, textContent: scene.name ?? id });
-  link.append(Object.assign(document.createElement('small'), { textContent: `${scene.props?.length ?? 0} props, ${scene.areas?.length ?? 0} areas${scene.note ? ` · ${scene.note}` : ''}` }));
+  const nodes = scene.nodes ?? [], root = nodes.find((node) => node.parent === undefined) ?? {};
+  const props = nodes.filter((node) => node.kind === 'prop').length, files = nodes.filter((node) => node.file).length;
+  const link = Object.assign(document.createElement('a'), { href: `live/?node=${encodeURIComponent(id)}`, textContent: root.name ?? id });
+  link.append(Object.assign(document.createElement('small'), { textContent: `${props} props, ${nodes.length - props - 1} places${files ? ` here, ${files} of them with a file of their own` : ''}${root.note ? ` · ${root.note}` : ''}` }));
   const item = document.createElement("li");
   item.append(link);
   return item;
