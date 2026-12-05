@@ -2,6 +2,7 @@ import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { USHORT, UINT, data, imagesOf } from './gltf.js';
 import { normal, skeleton, studioName, uniqueNames } from './contract.js';
 import { clipsOf, poseAt, rigid } from './source.js';
+import { FINE, HALF_KEY_MISS, clipName, keptKeys, sampleTimes } from './clips.js';
 
 const RIGID_KEY = skeleton.rigid_parts.extras_key;
 const SKIN_ATTRIBUTES = /^(JOINTS|WEIGHTS)_\d+$/;
@@ -135,6 +136,55 @@ function heldOn(rig, clips, sockets, top) {
   return winner ? { socket: sockets[winner[0]], relation: winner[1].relation, clips: winner[1].count, of: clips.length } : null;
 }
 
+function partClips(rig, clips, bones, worldOf) {
+  const slot = new Map(bones.map((index, k) => [index, k]));
+  const parentOf = bones.map((index) => slot.get(rig.tree.parent.get(index)));
+  const chain = (locals) => {
+    const worlds = [];
+    locals.forEach(({ p, q }, k) => {
+      const above = parentOf[k] === undefined ? null : worlds[parentOf[k]];
+      worlds.push(above ? { p: p.clone().applyQuaternion(above.q).add(above.p), q: above.q.clone().multiply(q) } : { p: p.clone(), q: q.clone() });
+    });
+    return worlds;
+  };
+  return clips.map((clip) => {
+    const fine = sampleTimes(clip.duration, FINE);
+    const frames = fine.map((time) => {
+      const pose = poseAt(rig, clip, Math.min(time, clip.duration));
+      const worlds = bones.map((index) => worldOf(pose, index));
+      const locals = worlds.map((world, k) => {
+        const above = parentOf[k] === undefined ? null : worlds[parentOf[k]];
+        const inverse = above ? above.q.clone().invert() : new Quaternion();
+        return { p: above ? world.p.clone().sub(above.p).applyQuaternion(inverse) : world.p, q: inverse.multiply(world.q).normalize() };
+      });
+      return { worlds, locals };
+    });
+    const missed = (k) => {
+      const [a, b] = [frames[k - 1], frames[k + 1]];
+      const between = chain(a.locals.map((local, n) => ({ p: local.p.clone().lerp(b.locals[n].p, 0.5), q: local.q.clone().slerp(b.locals[n].q, 0.5) })));
+      return between.some((world, n) => world.p.distanceTo(frames[k].worlds[n].p) > HALF_KEY_MISS);
+    };
+    const kept = keptKeys(fine, missed);
+    const times = Float32Array.from(kept, (k) => fine[k]);
+    const rotations = bones.map(() => new Float32Array(times.length * 4));
+    const translations = bones.map(() => new Float32Array(times.length * 3));
+    const previous = bones.map(() => null);
+    kept.forEach((frame, n) => {
+      frames[frame].locals.forEach(({ p, q }, k) => {
+        if (previous[k] && previous[k].dot(q) < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+        previous[k] = q;
+        rotations[k].set([q.x, q.y, q.z, q.w], n * 4);
+        translations[k].set([p.x, p.y, p.z], n * 3);
+      });
+    });
+    const channels = bones.flatMap((_, k) => [
+      { node: k, path: 'rotation', times, values: rotations[k] },
+      { node: k, path: 'translation', times, values: translations[k] },
+    ]);
+    return { name: clipName(clip.name), channels };
+  });
+}
+
 export function separateRigs({ src, rig, studio, leftOut, final, finalWorld, scale }) {
   const { json, read } = src;
   const apart = rig.bones.filter((bone) => rig.kinds.get(bone.index).kind === 'apart');
@@ -158,7 +208,9 @@ export function separateRigs({ src, rig, studio, leftOut, final, finalWorld, sca
   }
   const taken = new Set();
   const sockets = [...studio.items.values()].filter((item) => item.kind === 'socket');
-  const clips = sockets.length ? clipsOf(rig) : [];
+  let sourceClips;
+  const allClips = () => (sourceClips ??= clipsOf(rig));
+  const clips = sockets.length ? allClips() : [];
   return [...groups.values()].filter((group) => group.primitives.length).map((group) => {
     const [name] = uniqueNames([studioName(json.nodes[group.top].name ?? `rig${group.top}`)], taken);
     taken.add(name);
@@ -191,7 +243,32 @@ export function separateRigs({ src, rig, studio, leftOut, final, finalWorld, sca
       const parent = jointOf.get(rig.tree.parent.get(index));
       if (parent !== undefined) (nodes[parent].children ??= []).push(k);
     });
-    if (holder) nodes[0].extras = { [RIGID_KEY]: holder.name };
+    bones.forEach((index, k) => {
+      if (json.nodes[index].extras) nodes[k].extras = json.nodes[index].extras;
+    });
+    if (holder) nodes[0].extras = { ...nodes[0].extras, [RIGID_KEY]: holder.name };
+    const partWorld = new Map(bones.map((index, k) => [index, { k, world: worlds[k] }]));
+    const named = new Set(names);
+    for (const index of rig.tree.order) {
+      const above = partWorld.get(rig.tree.parent.get(index));
+      if (!above || rig.kinds.get(index)?.kind !== 'helper') continue;
+      const world = rigid(toPart.clone().multiply(bindOf(index)));
+      const inverse = above.world.q.clone().invert();
+      const [helperName] = uniqueNames([studioName(json.nodes[index].name ?? `node${index}`)], named);
+      named.add(helperName);
+      const k = nodes.length;
+      nodes.push({ name: helperName, translation: world.p.clone().sub(above.world.p).applyQuaternion(inverse).toArray(), rotation: inverse.multiply(world.q).normalize().toArray(), ...(json.nodes[index].extras ? { extras: json.nodes[index].extras } : {}) });
+      (nodes[above.k].children ??= []).push(k);
+      partWorld.set(index, { k, world });
+    }
+    const toPartSpace = holder
+      ? (pose, { p, q }) => {
+        const socket = pose.get(holder.source.index);
+        const inverse = socket.q.clone().invert();
+        return { p: p.clone().sub(socket.p).applyQuaternion(inverse).multiplyScalar(scale), q: inverse.multiply(q) };
+      }
+      : (pose, { p, q }) => ({ p: p.clone().applyMatrix4(final), q: q.clone() });
+    const animations = partClips(rig, allClips(), bones, (pose, index) => toPartSpace(pose, pose.get(index)));
     const inverseBinds = new Float32Array(bones.length * 16);
     worlds.forEach((w, k) => new Matrix4().compose(w.p, w.q, new Vector3(1, 1, 1)).invert().toArray(inverseBinds, k * 16));
     const look = lookOf(src, new Set(group.primitives.map((entry) => entry.primitive.material).filter((m) => m !== undefined)));
@@ -206,7 +283,9 @@ export function separateRigs({ src, rig, studio, leftOut, final, finalWorld, sca
     const roots = [0];
     meshes.forEach((mesh, k) => {
       roots.push(nodes.length);
-      nodes.push({ name: mesh.name, mesh: k, skin: 0 });
+      const [meshName] = mesh.name === undefined ? [undefined] : uniqueNames([mesh.name], named);
+      named.add(meshName);
+      nodes.push({ name: meshName, mesh: k, skin: 0 });
     });
     return {
       name,
@@ -215,6 +294,7 @@ export function separateRigs({ src, rig, studio, leftOut, final, finalWorld, sca
       held: held && held.socket === holder ? `held there in ${held.clips} of ${held.of} clips` : null,
       bones: bones.length,
       meshes: meshes.length,
+      clips: animations.length,
       meshNames: [...new Set(group.primitives.map((entry) => entry.name))],
       model: {
         generator: 'studio rig intake',
@@ -224,7 +304,7 @@ export function separateRigs({ src, rig, studio, leftOut, final, finalWorld, sca
         nodes,
         meshes,
         skins: [{ name, joints: bones.map((_, k) => k), skeleton: 0, inverseBindMatrices: data(inverseBinds, 'MAT4') }],
-        animations: [],
+        animations,
         materials: look.materials,
         textures: look.textures,
         images: look.images,

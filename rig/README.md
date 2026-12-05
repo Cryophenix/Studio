@@ -35,9 +35,11 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - An extra bone never takes a body bone's name: a renamed body bone is refused.
 - A socket is a weightless node named `socket_<name>` on a body or extra bone; `sockets.standard` lists the four the maps produce.
 - A socket's local +Y runs along what it holds, grip to tip (Biped's `wep_` nodes do); clips key its rotation, never its translation.
+- A helper node (an effect mount, a hit box, a look-at point) is any other node that is not a joint of the skin and not named `socket_`: it keeps its rest place on its bone, socket, helper or the scene, carries no weight and no keys, and `rig check` lists it without fault (it is told from a socket by its name, from an extra bone by not being a joint).
 - A rigid part (head, weapon) hangs on the bone or socket named under `bone` in its root node's glTF extras, or on its slot's bone (`rigid_parts.slots`, named under `slot` in the extras); the name may be the Studio name or the source name; intake keeps the part's place and writes the Studio name back under `bone`, and `rig check` fails when no skeleton node has that name or the part hangs elsewhere.
-- Clips are glTF animations on this skeleton at 30 samples a second, times in seconds.
-- A clip keys rotation on every bone, translation on Hips only, and no scale.
+- Clips are glTF animations on this skeleton at 30 samples a second, times in seconds; a clip whose length is not a whole number of samples ends on one more key at its true end, so its length and its last pose are the source's.
+- Where the pose halfway between two samples misses the source's by more than `half_key_miss_m` (1 cm) at a body joint or socket, the source's pose there is added as a half-step key (a fast spin of a source keyed 60 times a second).
+- A clip keys rotation on every bone, translation on Hips and on the extra bones its source moves (Biped correctives, face joints), and no scale.
 - On load the Hips translation keeps its height and every key's x and z are set to the first key's: the hips' travel across the floor is removed.
 - Which span of which clip plays each state, and its marks, are in the motion json (`clips.motion_json`), the shape of the fighter kit's `motions/<body>.json`.
 - A span has `clip`, `from`, `to` (seconds of the clip), `loop`, `rate`, `marks`, `holds`, `twos`.
@@ -73,11 +75,12 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 2. Found in `bones`: a body bone.
 3. Matches `fold`: folded.
 4. Matches `drop`: dropped.
-5. A plain node (not a skin joint): kept only as the end of an extra chain (a leaf whose parent is an extra), otherwise dropped.
+5. A plain node (not a skin joint): the end of an extra chain when it is a leaf whose parent is an extra, otherwise a helper node.
 6. Matches `extras`: an extra bone.
 7. Anything else is refused, by name.
 - After that, an optional body bone whose Studio parent is absent is dropped (a Biped finger tip on a one-segment finger).
-- Joints that do not hang under the source's Hips belong to another rig in the same file (a weapon's own skeleton) and are split off: `rig intake` writes each, with the meshes skinned mostly to it, as `<out>.<top joint>.glb` (rest pose only, no clips; `--no-parts` skips it).
+- Nodes outside the bones that neither hold the Hips nor a mesh (effect mounts under the source's root) are helper nodes too, on the scene; those under another rig's joints go with that rig.
+- Joints that do not hang under the source's Hips belong to another rig in the same file (a weapon's own skeleton) and are split off: `rig intake` writes each, with the meshes skinned mostly to it, as `<out>.<top joint>.glb` (`--no-parts` skips it), with the source's clips, under the same names and lengths as the body's, keyed in the frame of the socket it hangs on (or of the scene when it hangs on none), translation and rotation on every joint, half-step keys by the same rule as the body.
 - Such a part hangs on the socket named under `bone` in its top joint's extras, else on the socket that holds it in the most clips (its top joint within 3 % of a leg of one place in that socket's frame through the clip, sampled 10 times a second), placed as in the first such clip; with neither, it stays where the source puts it at rest.
 - Some Biped sockets rest at the floor and reach the hand only in the clips (seen on one file): intake keeps their rest place, so a part hung there rests at the floor too.
 
@@ -91,8 +94,9 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - `unweighted_body_nodes`: Tripo leaves unweighted body bones (finger segments, HeadTop_End, Toe_End, finger tips) as plain nodes outside the skin: they become joints.
 - `many_skins`: one skin per mesh (12 in one Biped file): merge them into one skin.
 - `separate_rigs`: a weapon or shield with its own skeleton beside the body's: split it off as its own part.
-- `helper_nodes`: hit boxes, colliders and look-at helpers as plain nodes under body bones: dropped by rule 5.
-- `clip_rate_60`: Biped source clips seen at 60 samples a second: resample to 30.
+- `helper_nodes`: hit boxes, colliders, look-at helpers and effect mounts as plain nodes under body bones or the root: kept as helper nodes by rule 5.
+- `clip_rate_60`: Biped source clips seen at 60 samples a second: resample to 30, with half-step keys where a fast move needs them (a 2000 degrees a second spin put a knee 5 cm lower between two samples).
+- `correctives`: Biped knee, elbow and wrist correctives (`_t[xyz]_plus|minus`, `corrective_`) are moved by the clips (up to 12 cm): kept as extra bones with their translation; folded, the knee lost its shape (6 cm); Unreal's correctives (`knee_`, `thigh_bck_` and the like) are extras by the same rule.
 - `not_humanoid`: Biped also rigs animals (a dog with one-segment fingers passed the map): intake asks before taking a four-legged Biped.
 - `root_bone`: a `root` joint above the hips: dropped, its motion goes into Hips.
 - `z_up_inside`: the bones are Z-up inside, turned by a node (a -90 degree turn about X): bake it.
@@ -122,14 +126,15 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 9. Set every bone's frame by the rule (Y to aim child, Z from roll, X = Y cross Z) and rewrite local transforms and inverse bind matrices; the mesh does not move.
 10. Scale to the height given at intake when the family is `height_normalised`; place Hips at x = z = 0 and the lowest rest vertex at y = 0.
 11. Clips: each Studio bone keeps the world turn of its source bone (Studio world = source world x inverse source rest world x inverse T-pose turn x Studio rest world); where folded bones sit between two body bones in a chain, the upper body bone takes the turn of the last folded bone of that run.
-12. Clips: Hips translation in metres (scaled by the hips-height ratio when the clip goes to another body), resampled to 30 a second, tracks of folded and dropped bones removed, extras' tracks re-expressed in their new frames.
-13. Write one glb (one skin, Studio names, extras and sockets kept), then run `rig check` on it.
+12. Clips: Hips translation in metres (scaled by the hips-height ratio when the clip goes to another body), resampled to 30 a second with the true end and half-step keys, tracks of folded and dropped bones removed, extras' tracks re-expressed in their new frames.
+13. Write one glb (one skin, Studio names, extra bones, sockets and helper nodes kept, the glTF `extras` of the scene, of kept nodes, meshes and primitives kept, the extras of the nodes above the Hips merged onto Hips), then run `rig check` on it.
 
 ## How the converter does it
 
 - Node with three.js maths, not Blender: the rebind is plain linear skinning in the T-pose (what Blender's "apply pose as rest" does), so node gives the same mesh, runs headless on WSL and Windows without an install, gives byte-identical output for the same input, and shares its reading of the skeleton with `rig check`.
 - Skins are merged into the reference skin (the one holding Hips) through a joint they share, else through the node tree.
-- Facing is measured on the hips, feet and head; within 10 degrees of an axis turn it is snapped to it, else the measured turn is kept (a tilted model).
+- Facing is measured on the hips, feet and head; within 10 degrees of an axis turn that whole axis turn is applied, so a model standing a few degrees off its axes keeps that small angle (nothing moves against the source); further off, the measured turn is applied (a tilted model).
+- A mesh node whose name a skeleton node already takes is renamed by the repeat rule (`Head` becomes `Head_2`), and intake prints it; helper nodes are named by the extra-bone rule.
 - A source whose head stands more than 20 units above its feet is read as centimetres.
 - Arm, ForeArm, Hand, UpLeg and Leg are turned exactly to their direction; any other bone outside its tolerance is turned to 95 % of its tolerance, the least change to the mesh; fingers inside their tolerance keep their curl.
 - A missing Spine, Spine1, Spine2 or Neck is inserted with no weight, evenly spaced on the line between its neighbours, and reported.
@@ -139,9 +144,11 @@ The Studio's one humanoid skeleton, and the maps that convert every outside rig 
 - Clip names lose Blender's `<armature>|` prefix.
 - Hips translation in a clip: the target's rest place plus the source's move scaled by the leg length ratio (hip joint to ankle; 1 within one character); a body bone the source does not have holds its rest.
 - A foot moved through `parents` is reached with a two-bone bend of the leg in every sample (the knee bends in its own plane, then the leg swings to the target).
-- `rig clips` writes the character's skeleton (no mesh) with the clips; the extra bones of the character hold their rest (springs move them at run time).
+- `rig clips` writes the character's skeleton (no mesh, no helper nodes) with the clips; an extra bone of the character the source lacks holds its rest (springs move it at run time).
 - `rig clips` adds each socket of the source the character lacks, on the same bone (or its nearest kept ancestor), its offset turned into that bone's frame and scaled by the leg length ratio.
-- `rig clips --ground`: where the source's lowest body joint is not a foot or toe and is lower than a quarter of the source's leg (lying, kneeling, a hand down), the hips move up or down so the character's lowest skinned vertex (at most 3000 per primitive, evenly picked) is at height 0, or its lowest joint at the source's height above the floor when it has no mesh; the move fades out over 6 frames on each side; frames where a foot is lowest never change, so standing clips stay as they are. Off by default.
+- `rig clips --ground`: where the source's lowest body joint is not a foot or toe and is lower than a quarter of the source's leg (lying, kneeling, a hand down), the hips move up or down so the character's lowest body vertex is at height 0, or its lowest joint at the source's height above the floor when it has no mesh; the move fades out over 0.2 s on each side; frames where a foot is lowest never change, so standing clips stay as they are. Off by default.
+- A body vertex is one weighted at least half to body bones (at most 3000 per primitive, evenly picked): cloth and hair chains, rigid parts and split-off rigs never count.
+- `--ground` only corrects a frame where the source's own lowest body vertex is within 2 cm of the source's floor or below it (its lowest rest vertex), and never lowers a frame where the source body is higher than that, so a body thrown into the air stays in the air; a source with no mesh is judged by its joints alone.
 - `rig clips --ground` is safe to pass always: measured, it never changes a frame where a foot is the lowest joint, so standing clips come out byte-identical with or without it.
 
 ## Chains (`rig chains`)

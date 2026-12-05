@@ -77,9 +77,7 @@
     "^spine_0[4-9]$",
     "^neck_0[2-9]$",
     "^(upperarm|lowerarm|thigh|calf)_twist_[0-9]+_[lr]$",
-    "^(index|middle|ring|pinky)_metacarpal_[lr]$",
-    "^(clavicle|upperarm|lowerarm|elbow|wrist|thigh|knee|calf|ankle)_[A-Za-z]+(_[a-z]+)?_[lr]$",
-    "^spine_0[0-9]_[A-Za-z]+_[lr]$"
+    "^(index|middle|ring|pinky)_metacarpal_[lr]$"
   ],
   "drop": ["^root$", "^ik_", "^center_of_mass$", "^interaction$"],
   "sockets": {},

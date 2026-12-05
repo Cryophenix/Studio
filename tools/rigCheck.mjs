@@ -25,7 +25,7 @@ for (const file of options.args) {
 if (options.json) console.log(JSON.stringify(results.map(({ file, faults, facts }) => ({ file, ok: !faults.length, faults, facts })), null, 2));
 else {
   for (const { file, faults, facts } of results) {
-    if (!faults.length) console.log(`${file}: ok (${facts.height} m, ${facts.bones} body bones, ${facts.extras.length} extra, ${facts.sockets.length} sockets, ${facts.clips} clips)`);
+    if (!faults.length) console.log(`${file}: ok (${facts.height} m, ${facts.bones} body bones, ${facts.extras.length} extra, ${facts.sockets.length} sockets, ${facts.helpers.length ? `${facts.helpers.length} helper nodes, ` : ''}${facts.clips} clips)`);
     for (const fault of faults) console.log(`${file}: ${fault}`);
   }
 }
