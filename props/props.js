@@ -8,7 +8,7 @@ import { deskUrl, readListing } from '../catalogue/listing.js';
 import { Catalogue } from '../catalogue/asset.js';
 import { createStudio, VIEWS } from './studio.js';
 import { retractablePanel } from '../shared/panel.js';
-import { loadModel } from '../models/load.js';
+import { loadModel, partNames } from '../models/load.js';
 import { switches } from '../render/switches.js';
 import { featuresReady } from '../render/registry.js';
 import { WORDS, drawnColour, hexOf } from '../models/regionWords.js';
@@ -530,6 +530,7 @@ function select(id, { variant = null, camera = 'fit' } = {}) {
     $('regionMenu').hidden = true;
     loadRegions();
     loadComments();
+    loadParts();
     if (asset.code) sourceFileOf(asset.id).then((file) => { if (file) asset.file = file; }, () => {});
   }
 }
@@ -544,7 +545,8 @@ async function refreshDesk() {
   const listing = await readListing({ cuts: 'written' });
   const madeInCode = [...listing.catalogue].filter((asset) => asset.status === 'made').map((asset) => [asset.id, { file: 'studio/bake/made', baked: true, made: true }]);
   const composed = [...listing.catalogue].filter((asset) => asset.note.model?.parts).map((asset) => [asset.id, { file: asset.note.model.parts, baked: true }]);
-  state.models = { ...listing.models, ...Object.fromEntries([...madeInCode, ...composed]) };
+  const variants = [...listing.catalogue].filter((asset) => asset.variant).map((asset) => [asset.id, { file: `variant of ${asset.variant.of}`, bytes: 0, baked: false, modified: JSON.stringify(asset.variant) }]);
+  state.models = { ...listing.models, ...Object.fromEntries([...madeInCode, ...composed, ...variants]) };
   state.pictures = listing.pictures ?? {};
   state.batches = listing.batches ?? [];
   picturesBusy = Boolean(listing.picturesBusy);
@@ -696,6 +698,43 @@ async function refreshSoon(data) {
   refreshing = false;
 }
 
+let partsTicket = 0;
+
+async function loadParts() {
+  const ticket = ++partsTicket, { asset } = state, listed = state.catalogue.get(asset.id), base = listed?.variant?.of ?? asset.id;
+  $('parts').hidden = true;
+  if (SHOT || asset.code || !state.models[base] || state.models[base].made) return;
+  const model = await loadModel(base, { from: 'delivered' });
+  if (ticket !== partsTicket || !model) return;
+  const names = [...new Set(model.parts.map((part) => partNames(part)[0]).filter(Boolean))];
+  const lowered = (map = {}) => Object.fromEntries(Object.entries(map).map(([part, value]) => [part.toLowerCase(), value]));
+  const swap = lowered(listed?.variant?.swap), colour = lowered(listed?.variant?.colour);
+  $('partList').innerHTML = names.map((name) => `<li data-part="${esc(name)}"><span title="part of ${esc(base)}">${esc(name)}</span><input type="text" data-swap placeholder="ASSET/part" value="${esc(swap[name] ?? '')}" title="Swap this part for a part of another asset"><input type="checkbox" data-tint${colour[name] ? ' checked' : ''} title="Recolour this part"><input type="color" data-colour value="${esc(colour[name] ?? '#a0522d')}"></li>`).join('');
+  $('variantId').value = listed?.variant ? asset.id : '';
+  $('parts').dataset.base = base;
+  $('parts').hidden = false;
+}
+
+async function saveVariant() {
+  const swap = {}, colour = {};
+  for (const row of $('partList').querySelectorAll('li')) {
+    const part = row.dataset.part, from = row.querySelector('[data-swap]').value.trim();
+    if (from) swap[part] = from;
+    if (row.querySelector('[data-tint]').checked) colour[part] = row.querySelector('[data-colour]').value;
+  }
+  const id = $('variantId').value.trim().toUpperCase();
+  try {
+    const response = await fetch(api('variant'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, of: $('parts').dataset.base, swap, colour }) });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error);
+    $('status').textContent = `Variant saved to ${body.saved}`;
+    await refreshInPlace({ data: false });
+    select(id);
+  } catch (error) {
+    $('status').textContent = `The variant was not saved: ${error.message}`;
+  }
+}
+
 const INBOX = '/api/inbox';
 const COMMENT_PICTURE = { longest: 1280, quality: 0.85 };
 let commentsTicket = 0;
@@ -759,6 +798,7 @@ function wire() {
     show();
   });
   $('commentSend').addEventListener('click', sendComment);
+  $('variantSave').addEventListener('click', saveVariant);
   $('commentList').addEventListener('click', (e) => {
     const url = e.target.closest('button')?.dataset.url;
     if (url) location.assign(url);

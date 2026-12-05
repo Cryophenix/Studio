@@ -94,6 +94,11 @@ label.field,div.field{color:var(--soft);font-size:12px;display:flex;flex-directi
 #chips button{border:1px solid var(--line);background:var(--chip);color:var(--soft);border-radius:999px;padding:1px 8px;font:500 11.5px/1.4 inherit;cursor:pointer}
 #chips button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 #chips button.family{color:var(--ink)}
+#parts summary{cursor:pointer;color:var(--soft);font-size:12px}
+#partList{list-style:none;margin:4px 0;padding:0;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+#partList li{display:grid;grid-template-columns:1fr 1.3fr auto auto;gap:4px;align-items:center}
+#partList input[type=text]{padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--chip);color:inherit;font:inherit;font-size:12px}
+#partList input[type=color]{width:28px;height:22px;padding:0;border:1px solid var(--line);border-radius:4px}
 #comments summary{cursor:pointer;color:var(--soft);font-size:12px}
 #commentText{width:100%;margin-top:4px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--chip);color:inherit;font:inherit;resize:vertical}
 #commentList{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:180px;overflow-y:auto;font-size:12.5px}
@@ -144,6 +149,10 @@ body.shot .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1
     <section id="selected">
       <label class="field" id="variantField" hidden>Variant<select id="variant"></select></label>
       <div class="field" id="seedField" hidden><span>Seed</span><div class="seedrow"><input id="seed" type="number" min="1" step="1" title="The seed the builder is given; Variations shows this seed and the eight after it"><button id="reroll" type="button" title="A random seed from 1 to 1,000,000">Reroll</button></div></div>
+      <details id="parts" open hidden><summary title="Swap a part for another asset's part, recolour a part, and save it as a variant record; studio props variant does the same">Parts and variant</summary>
+        <ol id="partList"></ol>
+        <div class="seedrow"><input id="variantId" placeholder="New id, such as CHAIR_BENTWOOD_RED" autocomplete="off"><button id="variantSave" type="button">Save variant</button></div>
+      </details>
       <details id="comments" open><summary title="Comments about this asset, kept in the inbox with the seed and the camera; studio inbox about <id> lists them">Comments</summary>
         <textarea id="commentText" rows="2" placeholder="What to change, seen from this view"></textarea>
         <div class="seedrow"><select id="commentAbout" hidden><option value="current">About the current asset</option><option value="proposal">About the proposal</option><option value="both">About both</option></select><button id="commentSend" type="button">Send</button></div>

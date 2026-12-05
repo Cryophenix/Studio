@@ -7,6 +7,9 @@ A scene of the content's `scenes/` on foot (`/studio/live/?node=<node path>`, th
 - `cameramode.js`, `cameramap.js`: the named cameras and their panel.
 - `fxpanel.js`: the Effects panel (profile, features, effects, params). `notes.js`: offers the note tool the drawn view, the camera and the props under each mark (`window.studioNote`, see `../feedback/README.md`).
 - `guard.js`: watches frame times and graphics memory.
+- `inspector.js`: I, then a click: what the object is (asset, node path, copy number, level of detail in use, triangles, materials and their textures, the look), with links to its prop page and record, its box outlined; the notes' marks name the same.
+- `meters.js`: the Meters at the top of the Effects panel (M or the button): frame time, graphics card time by a WebGL timer query where the browser has one, draws, triangles and WebGL calls of the last frame; Draw every frame keeps the page drawing so the times mean something.
+- Copy look copies the `look` command of where you stand; the address always holds it (`#x,y,level,heading,pitch`).
 - `perf.js`: what `studio perf` measures, loaded only with `?perf`.
 
 ## What the code does not tell

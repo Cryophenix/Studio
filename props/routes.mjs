@@ -5,6 +5,7 @@ import { storedObject, wholeFile as whole } from '../tools/files.mjs';
 import { readCatalogueFiles, regionsListing } from '../catalogue/files.mjs';
 import { pictureFile, picturesListing } from './pictures.mjs';
 import { WORDS } from '../models/regionWords.js';
+import { writeVariant } from '../catalogue/variant.mjs';
 
 const TYPES = { '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2' };
 const LFS_TYPES = new Set(['.png', '.jpg', '.jpeg', '.webp', '.glb']);
@@ -12,7 +13,7 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const MOST = 64 * 1024;
 const BATCHES = join('props-pass', 'batches.json');
 export const PROPOSALS = 'proposals';
-const ROUTES = 'api/props/regions, listing, picture/<id>, baked/<file> or file/<path under the content folder>';
+const ROUTES = 'api/props/regions, variant, listing, picture/<id>, baked/<file> or file/<path under the content folder>';
 
 export function reply(res, status, body) {
   res.statusCode = status;
@@ -113,9 +114,23 @@ function regions(req, res, paths, id, readOnly) {
   });
 }
 
+function variant(req, res, paths, readOnly) {
+  if (req.method !== 'POST') return reply(res, 400, { error: 'POST /api/props/variant with { "id", "of", "swap", "colour" }' });
+  if (readOnly) return reply(res, 403, { error: 'the shot service only reads: save variants through the dev server' });
+  bodyOf(req, (text) => {
+    try {
+      const { id, ...made } = JSON.parse(text ?? 'null') ?? {};
+      reply(res, 200, { saved: writeVariant(paths.content, id, made), id });
+    } catch (error) {
+      reply(res, 400, { error: error.message });
+    }
+  });
+}
+
 export function answerProps(req, res, rest, { paths, readOnly = false, more = {}, listed = () => ({}) }) {
   const url = new URL(rest, 'http://localhost');
   try {
+    if (url.pathname === '/variant') return variant(req, res, paths, readOnly);
     if (url.pathname === '/regions') return regions(req, res, paths, url.searchParams.get('id') ?? '', readOnly);
     if (url.pathname === '/listing') return reply(res, 200, { ...listing(paths), ...listed() });
     if (url.pathname.startsWith('/file/')) return serveFile(res, paths, url.pathname.slice('/file/'.length));

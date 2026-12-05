@@ -4,7 +4,9 @@ One record per asset, `<content>/catalogue/<ID>.json` (`content` in `studio.conf
 
 ## Fields
 
-- `status`: `stand-in` (default: drawn as a grey box of `size`), `wanted` (a stand-in tagged as wanted on the props page), `model` (drawn from its GLB; needs `model.size`), `made` (built in code by a maker of `bake/made/` at bake time; needs `size`).
+- `status`: `stand-in` (default: drawn as a grey box of `size`), `wanted` (a stand-in tagged as wanted on the props page), `model` (drawn from its GLB; needs `model.size`), `made` (built in code by a maker of `bake/made/` at bake time; needs `size`), `code` (built by the prop source; the record only adds `label`, `family`, `notes`, `review`, `view`).
+- `view`: `{ yaw, pitch, distance?, target? }` in degrees and metres, the asset's own camera on the props page (Own); the distance and point looked at default to the fitted front view.
+- `variant`: `{ of: "<ID>", swap: { "<part>": "<ID>/<part>" }, colour: { "<part>": "#rrggbb" } }`: drawn as the model of `of` with those parts swapped for another asset's parts (placed as in that asset) and recoloured; a part is named by its material or node name, case ignored, like `look`. Written by `studio props variant` or the page's Save variant, with `status: model` and the sizes of `of`; it has no file and no levels of its own.
 - `label`: the name shown on the props page and in sheets (default the id).
 - `family`: where it sits in the props page's tree, lower-case words joined by `/` such as `furniture/table` (default `unsorted`); `people/...` and `nature/animal/...` are painted.
 - `notes`: free words shown with the asset.
@@ -22,6 +24,21 @@ One record per asset, `<content>/catalogue/<ID>.json` (`content` in `studio.conf
 - `model.turn`: degrees `intake` turns the model about the vertical before fitting; given, `intake` no longer tries `+Z`.
 - `model.tripo`: the Tripo model id, written by `intake --tripo`.
 - `model.crystals`: crystals grown on the model, each `{ recipe, seed, tint?, at: [x, y, z], turn?, height }` (recipes in `crystals/recipes.json`).
+
+## The prop source
+
+A project whose props are built in code names one module as `props` in `studio.config.mjs`. It imports `three` (the Studio's in every page) and nothing of the Studio, and loads in Node too, where the tools read its kinds.
+
+- `kinds()`: `[{ kind, id, label?, family?, seeded?, tags? }]`. Each kind is an asset of the catalogue under its `id` with no record needed; `family` is a lower-case path, `tags` words the page's chips filter by. A record of the same id, `status: code`, adds review, notes and a view.
+- `build(kind, { seed, params })`: a three.js object at once, foot at the origin, metres, Y up. Its root's `userData` may carry `facts` (words shown under Facts), `view` (like the record's `view`) and `update(dt, time)`, called every frame while it is shown.
+- `proposals()` (optional, async): `[{ kind, file, error, build(options) }]`, a proposal built beside the current kind; `kind` null or unknown is shown as a proposal with nothing to compare to.
+- `sourceFile(kind)` (optional, async): the file shown as the asset's source.
+- A seeded kind is shown at seed 1 and the eight after it; a scene prop of that asset takes `seed`.
+- What applies to files only is skipped with one line: levels of detail (`bake`), the merged node GLBs (`bake <node path>` keeps their nodes in the tree file), `regions`.
+
+## Proposals
+
+A proposal of a model is `<content>/proposals/<ID>.glb`, drawn as delivered beside the current asset; `studio props accept <ID>` moves it over `assets/<ID>.glb`, `studio props drop <ID>` deletes it. A code proposal is the prop source's, settled in the project's own files.
 
 ## From an id to its files
 

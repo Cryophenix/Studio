@@ -38,6 +38,9 @@ export class Asset {
     if (written.gilt !== undefined && typeof written.gilt !== 'boolean') this.problems.push(`gilt is ${JSON.stringify(written.gilt)}, not false (no gold leaf: its warm colours are wood, fur or cloth) or true`);
     this.lookByPart = this.look && typeof this.look === 'object' ? Object.fromEntries(Object.entries(this.look).map(([part, word]) => [part.toLowerCase(), word])) : null;
     this.regions = regions;
+    const variant = written.variant;
+    this.variant = variant && typeof variant.of === 'string' ? { of: variant.of, swap: variant.swap ?? {}, colour: variant.colour ?? {} } : null;
+    if (variant !== undefined && !this.variant) this.problems.push('variant is not { of: "<ID>", swap?: { "<part>": "<ID>/<part>" }, colour?: { "<part>": "#rrggbb" } }');
     this.concept = written.concept?.image ? written.concept : written.request?.from ? { image: written.request.from, crop: written.request.crop } : null;
   }
 

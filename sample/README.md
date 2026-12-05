@@ -15,6 +15,7 @@ Every file is by Quaternius under CC0 1.0 (public domain dedication, https://cre
 - `assets/WALL_STONE.glb`: https://poly.pizza/m/CkF171SeTV, "Wall", pack not named on the page, Quaternius, CC0 1.0.
 - `assets/BUCKET_WOOD.glb`: https://poly.pizza/m/83obI9bNun, "Bucket", pack not named on the page, Quaternius, CC0 1.0.
 - `catalogue/*.json`: written for this repo, CC0 like the models.
+- `props.js`: the sample prop source, written for this repo, CC0: a seeded crate stack (with a proposal) and a weather vane whose vane turns.
 
 ## Facts the files do not tell
 
