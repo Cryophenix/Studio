@@ -7,6 +7,7 @@ const RATE = skeleton.clips.sample_rate;
 const FRAME_DEG = 2;
 const BIND_TOLERANCE = 1e-3;
 const TIME_TOLERANCE = 1e-3;
+const MOST_BETWEEN = 1 / 3;
 const FACING_DEG = 20;
 const HEIGHT_M = [0.3, 5];
 const PART_SHARE = 0.5;
@@ -22,14 +23,15 @@ const isIdentity = (node) => !node.matrix && !(node.translation ?? []).some((x) 
 function offRate(times) {
   const near = (a, b) => Math.abs(a - b) < TIME_TOLERANCE;
   const last = times.length - 1;
-  let grid = 0;
+  let grid = 0, between = 0;
   for (let k = 1; k <= last; k++) {
     const below = grid / RATE;
     const above = (grid + 1) / RATE;
     if (near(times[k], above)) grid++;
-    else if (k < last && near(times[k], (below + above) / 2) && near(times[k + 1], above)) continue;
-    else if (k !== last || times[k] <= times[k - 1] || times[k] >= above) return times[k];
+    else if (k < last && near(times[k], (below + above) / 2) && near(times[k + 1], above)) between++;
+    else if (k !== last || times[k] <= times[k - 1] || times[k] >= above) return `a key at ${times[k].toFixed(4)} s`;
   }
+  if (between > times.length * MOST_BETWEEN) return `${between} of its ${times.length} keys sit halfway between samples, over ${Math.round(MOST_BETWEEN * 100)} %`;
   return null;
 }
 
@@ -261,7 +263,7 @@ export function checkRig(src) {
       const times = src.read(sampler.input).values;
       if (Math.abs(times[0]) > TIME_TOLERANCE) once(`starts at ${times[0].toFixed(3)} s, not 0`);
       const off = offRate(times);
-      if (off !== null) once(`not sampled at ${RATE} a second (a key at ${off.toFixed(4)} s)`);
+      if (off !== null) once(`not sampled at ${RATE} a second (${off})`);
     }
     const missing = keyed.filter((index) => !rotated.has(index));
     if (missing.length) once(`no rotation keys on ${missing.length} bones (${missing.slice(0, 4).map((index) => nodes[index].name).join(', ')}${missing.length > 4 ? ' ...' : ''})`);
