@@ -15,6 +15,17 @@ const freePort = () => new Promise((done, fail) => {
   });
 });
 
+const folderPages = () => ({
+  name: 'studio-folder-pages',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const [path, query] = (req.url ?? '/').split(/\?(.*)/s);
+      if (path.startsWith('/@fs/') && path.endsWith('/')) req.url = `${path}index.html${query ? `?${query}` : ''}`;
+      next();
+    });
+  },
+});
+
 const server = await createServer({
   configFile: false,
   root: PROJECT.root,
@@ -22,7 +33,7 @@ const server = await createServer({
   appType: 'mpa',
   logLevel: 'warn',
   clearScreen: false,
-  plugins: [oneThree(PROJECT), oneStudioCopy(), propsDesk(), ...(await projectPlugins())],
+  plugins: [folderPages(), oneThree(PROJECT), oneStudioCopy(), propsDesk(), ...(await projectPlugins())],
   server: { host: HOST, port: await freePort(), strictPort: false, hmr: false, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`, '**/node_modules/**'] }, headers: { 'Document-Policy': 'js-profiling' } },
 });
 await server.listen();
