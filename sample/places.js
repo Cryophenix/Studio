@@ -54,7 +54,7 @@ export function placeGeometry(node, { path, level }) {
   return [
     { name: 'court-floor', layer: 'floor', look: 'floor', material: SLAB, attributes: { slabSeed }, ...boxes(floor) },
     { name: 'court-wall', layer: 'walls', material: STONE, ...boxes(walls) },
-    { name: 'court-glass', layer: 'glass', look: 'glass', ...boxes(glass) },
+    { name: 'court-glass', layer: 'glass', look: 'clear', ...boxes(glass) },
     { name: 'court-rail', layer: 'standIn', drawn: false, ...boxes(rail) },
     { name: 'court-figure', layer: 'crowd', look: 'crowd', solid: false, feature: 'people', material: FIGURE, ...boxes(figure) },
   ];

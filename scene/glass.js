@@ -57,7 +57,11 @@ const f = (x) => x.toFixed(3);
 
 const FRAGMENT_PANES = `
 #include <roughnessmap_fragment>
+#ifdef GLASS_WHOLE
+float glassPane = 1.0;
+#else
 float glassPane = paneShare(diffuseColor.rgb);
+#endif
 roughnessFactor = mix(${f(GILT.roughness)}, ${f(PANE_ROUGHNESS)}, glassPane);
 diffuseColor.rgb *= mix(vec3(${GILT.tint.map(f).join(', ')}), vec3(${PANE_TINT.map(f).join(', ')}), glassPane);`;
 
@@ -122,11 +126,12 @@ const patchWith = (roofed, edged, thick) => (shader) => {
     ['#include <opaque_fragment>', skyFragment(roofed, thick)]) + SKY_END + GLASS_END;
 };
 
-export function glaze(material, clear = false, street = false, roofed = false, edged = false) {
+export function glaze(material, { clear = false, street = false, roofed = false, edged = false, whole = false } = {}) {
   if (!drawn('glass')) return material;
   const thick = edged && drawn('glass-depth');
-  patchMaterial(material, 'glass', patchWith(roofed, edged, thick), `glass|${clear}|${street}${roofed ? '|roofed' : ''}${edged ? '|edged' : ''}${thick ? '|thick' : ''}`);
+  patchMaterial(material, 'glass', patchWith(roofed, edged, thick), `glass|${clear}|${street}${roofed ? '|roofed' : ''}${edged ? '|edged' : ''}${thick ? '|thick' : ''}${whole ? '|whole' : ''}`);
   if (clear) material.defines = { ...material.defines, GLASS_CLEAR: '' };
   if (street) material.defines = { ...material.defines, GLASS_STREET: '' };
+  if (whole) material.defines = { ...material.defines, GLASS_WHOLE: '' };
   return material;
 }
