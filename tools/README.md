@@ -76,6 +76,7 @@ Python 3, standard library only. Run from the project root; every path is from t
 ## Stats
 
 - `stats.mjs`: hours, tokens and kinds of work from Claude Code transcripts (`node tools/stats.mjs --help`); a project is the last folder of the session's working folder, without any `.claude/worktrees/...` part and compared without case, so the WSL copy, the Windows copy and worktrees count as one (`--alias name=other` merges the rest, `--project` takes the merged name); in each 15-minute stretch every folder, tool, command and agent brief goes to the first rule of `stats.kinds.json` it matches, the stretch takes the kind with the most matches, and the words of the prompt decide only when nothing matched.
+- Its figures: wall-clock hours (the union of the main sessions' active stretches), active hours (the same stretches summed, so sessions side by side count twice), subagent hours, sessions, subagents, prompts, turns (answers of the model, each message counted once across files), tokens by kind (input, output, cache read, cache write) per project and per day, messages and output tokens by model, tool calls by tool; `--project` narrows every figure to that project.
 
 ## Rig
 
