@@ -35,10 +35,11 @@ if (!(rig.json.animations ?? []).length) {
   process.exit(1);
 }
 const character = openGlb(options.on);
-const { model, scale, added, grounded, halfKeys, moving } = clipsFor(rig, character, { ground: options.ground });
+const { model, scale, added, grounded, halfKeys, moving, socketsMoved } = clipsFor(rig, character, { ground: options.ground });
 writeModel(options.out, model);
 console.log(`family ${rig.family}; ${model.animations.length} clips at 30 a second, each ending on its true end${halfKeys ? `, ${halfKeys} half-step keys where the pose between two samples missed the source by more than 1 cm` : ''}; hips travel scaled by ${scale.toFixed(3)} (leg length of the character over the source's)`);
 if (moving.length) console.log(`${moving.length} extra bones the source moves, keyed with translation: ${moving.slice(0, 8).join(', ')}${moving.length > 8 ? ' ...' : ''}`);
+if (socketsMoved.length) console.log(`sockets the source moves off their rest place, keyed with translation: ${socketsMoved.map(({ name, most }) => `${name} (up to ${(most * 100).toFixed(1)} cm)`).join(', ')}`);
 if (added.length) console.log(`sockets of the source added to the character's skeleton: ${added.join(', ')}`);
 if (options.ground) console.log(grounded.length ? `ground fix: ${grounded.map(({ clip, frames, most }) => `${clip} (${frames} frames, hips moved ${most > 0 ? 'up' : 'down'} by up to ${(Math.abs(most) * 100).toFixed(1)} cm)`).join(', ')}` : 'ground fix: no clip rests on the ground other than by its feet');
 const checked = checkRig(openGlb(options.out));

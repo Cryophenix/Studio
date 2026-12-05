@@ -120,7 +120,8 @@
     "last_key": "true_end",
     "time_unit": "s",
     "rotation_tracks": "every bone",
-    "translation_tracks": ["Hips", "extra bones the source moves"],
+    "translation_tracks": ["Hips", "extra bones the source moves", "sockets the source moves more than socket_move_m off their rest place in any clip"],
+    "socket_move_m": 0.005,
     "scale_tracks": [],
     "hips_travel_on_load": {
       "removed": ["x", "z"],
