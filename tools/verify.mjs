@@ -44,7 +44,7 @@ const projectParts = (folders) => folders.filter(Boolean).map((folder) => `${pos
 const placesModule = PROJECT.places ? [posix(relative(PROJECT.root, PROJECT.places))] : [];
 const INPUTS = {
   config: ['studio.config.mjs', studioPart('config.mjs'), studioPart('render/'), studioPart('scene/fx/'), contentOf('slots.json'), contentOf('geometry.json'), ...projectParts([PROJECT.effects, PROJECT.features, PROJECT.profiles])],
-  shaders: [studioPart('scene/'), studioPart('render/'), studioPart('models/'), ...projectParts([PROJECT.effects])],
+  shaders: [studioPart('scene/'), studioPart('render/'), studioPart('models/'), studioPart('tools/shaderPatches.mjs'), contentOf('scenes/'), contentOf('materials/'), ...projectParts([PROJECT.effects]), ...placesModule],
   claude: ['.claude/', studioPart('claude/')],
   imports: [/\.(m?js|html)$/],
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('scene/'), ...placesModule],

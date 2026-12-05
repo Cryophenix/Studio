@@ -24,6 +24,7 @@ Every file is by Quaternius under CC0 1.0 (public domain dedication, https://cre
 - `wiki/`: two wiki pages and the gathered `open.md` and `to-make.md`, so `studio wiki` runs on the Studio alone; written for this repo.
 - `budget.json`: a counts-only budget for `perf page:live/?node=yard/court --budget sample/budget.json` (draws, triangles, GL calls, programs, megabytes fetched, the frame steps' spend), counts that hold on any machine; written for this repo.
 - `effects/vignette.js`, `.json`, `profiles/yard.json`, `lod.json`: the sample's own effect (darker corners), profile and level-of-detail override, written for this repo, CC0, named in the Studio's `studio.config.mjs`.
+- `effects/doorway-tint.js`, `.json`: a surface effect that reads the place data `doorways` and warms what stands near the court's doorway, written for this repo, CC0.
 
 ## Facts the files do not tell
 

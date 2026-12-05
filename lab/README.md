@@ -46,7 +46,9 @@ The one contract of every effect, in `scene/fx/` and in a lab's `effects/`.
 
 ### surface
 
-`export default { uses, key(params, facts), patch(shader, params, options) }`, run in every MeshStandardMaterial's `onBeforeCompile`.
+`export default { uses, load?(params, { data }), key(params, facts), patch(shader, params, options) }`, run in every MeshStandardMaterial's `onBeforeCompile`.
+
+- `data` in its json: the names of the place data it reads (lamps, doorways); `load` gets `data(name)` (as a light effect's `attach` does) and runs again each time a page loads place data, then every material is compiled again, so `key` and `patch` may use what `load` read (the sample's `doorway-tint` compiles one entry per doorway). The `shaders` step of `verify` runs `load` of such an effect with the places' data read from disk before it tries the patch.
 
 - `patch` only inserts code after a chunk include (`insertAfter` of `render/kit.js`) among `common`, `begin_vertex`, `worldpos_vertex`, `color_fragment`, `roughnessmap_fragment`, `normal_fragment_maps`, `emissivemap_fragment`, `aomap_fragment`, `lights_fragment_end`, `opaque_fragment`; never replaces one.
 - Every name it adds starts with `fx_<id>_` (an id's dashes as `_`); uniforms are made from the parameters by name, so a slider changes a uniform without a recompile.
@@ -59,7 +61,7 @@ The one contract of every effect, in `scene/fx/` and in a lab's `effects/`.
 
 ### light
 
-`export default { load?(params), attach({ scene, renderer, camera, frame, invalidate, data }, params) }` returning `{ update(params), detach() }`; `frame.plug(step, hooks)` adds to a step of the frame its json's `plugs` names.
+`export default { load?(params, { data }), attach({ scene, renderer, camera, frame, invalidate, data }, params) }` returning `{ update(params), detach() }`; `frame.plug(step, hooks)` adds to a step of the frame its json's `plugs` names.
 
 - `data(name)`: the place data of that name of every loaded place, `[{ path, value }]` (`placeData` of the project's places module, `scene/README.md`); an effect whose json lists the names it reads in `data` is attached again when a page loads place data, since it may be attached before.
 

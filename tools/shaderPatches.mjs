@@ -7,6 +7,9 @@ import { importAsVite } from './asVite.mjs';
 import { regionMaterial } from '../models/regionLook.js';
 import { FINISHES, REGION_WORDS } from '../models/regionWords.js';
 import { waterMaterial } from '../scene/water.js';
+import { scenesOnDisk } from '../scene/disk.mjs';
+import { placesOf } from '../scene/nodes.js';
+import { dataOnDisk } from '../scene/places.mjs';
 
 const FACTS = [{}, { layer: 'glass' }, { layer: 'windows' }, { region: 'gilt' }, { model: true }, { model: true, look: 'stone' }, { place: true }, { show: true }];
 const WATERS = [{}, { foam: true, clear: true }, { bed: true }];
@@ -37,20 +40,28 @@ async function regionCases() {
 
 const codeOf = (note) => (note.codeSource === PROJECT_SOURCE ? resolve(PROJECT.root, note.codeFile) : join(STUDIO, note.codeFile));
 
+async function placeDataReader() {
+  const byPath = [];
+  for (const { entries } of scenesOnDisk().values()) for (const place of placesOf(entries)) byPath.push([place.path, await dataOnDisk(place)]);
+  return (name) => byPath.filter(([, data]) => name in data).map(([path, data]) => ({ path, value: data[name] }));
+}
+
+const valuesOf = (note) => Object.fromEntries(Object.entries(note.params ?? {}).map(([key, param]) => [key, param.value]));
+
 async function effectCases() {
   importAsVite();
   const notes = FEATURES.filter((note) => note.effect && note.family === 'surface');
+  const data = notes.some((note) => note.data) ? await placeDataReader() : null;
   const loaded = await Promise.all(notes.map(async (note) => {
     try {
-      return { note, effect: (await import(pathToFileURL(codeOf(note)).href)).default };
+      const effect = (await import(pathToFileURL(codeOf(note)).href)).default;
+      if (note.data) await effect.load?.(valuesOf(note), { data });
+      return { note, effect };
     } catch {
       return { note, effect: null };
     }
   }));
-  const cases = loaded.filter(({ effect }) => effect).flatMap(({ note, effect }) => {
-    const values = Object.fromEntries(Object.entries(note.params ?? {}).map(([key, param]) => [key, param.value]));
-    return FACTS.map((facts) => [`effect ${note.id} ${JSON.stringify(facts)}`, (shader) => effect.patch(shader, values, facts)]);
-  });
+  const cases = loaded.filter(({ effect }) => effect).flatMap(({ note, effect }) => FACTS.map((facts) => [`effect ${note.id} ${JSON.stringify(facts)}`, (shader) => effect.patch(shader, valuesOf(note), facts)]));
   return { cases, unread: loaded.filter(({ effect }) => !effect).map(({ note }) => note.id) };
 }
 

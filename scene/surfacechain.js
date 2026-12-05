@@ -142,7 +142,7 @@ function partsOf(chain) {
   return { facts, parts };
 }
 
-const keyOf = (chain) => [...chain.patches.map(({ key }) => key), ...partsOf(chain).parts.map(({ effect, key }) => `fx:${effect.id}:${key}:${effect.show ? 1 : 0}`)].join('|');
+const keyOf = (chain) => [...chain.patches.map(({ key }) => key), ...partsOf(chain).parts.map(({ effect, key }) => `fx:${effect.id}:${key}:${effect.show ? 1 : 0}${effect.stamp === undefined ? '' : `:${effect.stamp}`}`)].join('|');
 
 function keepUniforms(chain, shader) {
   const kept = chain.uniforms;
