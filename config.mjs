@@ -287,14 +287,44 @@ export const oneStudioCopy = () => ({
   },
 });
 
-const ownPageFile = (paths, importer) => Boolean(importer) && !withinFolder(STUDIO, importer) && Object.values(paths.pageFolders).some((folder) => withinFolder(folder, importer));
+const SPECIFIERS = /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s*['"]([^'"]+)['"]|\bsrc\s*=\s*["']([^"']+)["']/g;
+const PAGE_CODE = /\.(m?js|html)$/;
+const studioFreeFiles = new Map();
+
+function pageFilesOf(paths, folder) {
+  const reached = new Set(), waiting = globSync('**/*.{html,js,mjs}', { cwd: folder, exclude: (name) => name === 'node_modules' }).map((file) => join(folder, file));
+  let usesStudio = false;
+  while (waiting.length) {
+    const file = waiting.pop();
+    if (reached.has(file) || !existsSync(file) || !statSync(file).isFile()) continue;
+    reached.add(file);
+    for (const match of readFileSync(file, 'utf8').matchAll(SPECIFIERS)) {
+      const spec = (match[1] ?? match[2] ?? match[3] ?? match[4]).split(/[?#]/)[0];
+      if (spec.startsWith(VIRTUAL)) usesStudio = true;
+      if (!spec.startsWith('.') && !spec.startsWith('/')) continue;
+      const target = spec.startsWith('/') ? join(paths.root, spec) : resolve(dirname(file), spec);
+      if (withinFolder(STUDIO, target)) usesStudio = true;
+      else if (PAGE_CODE.test(target) && !target.includes(`${sep}node_modules${sep}`)) waiting.push(target);
+    }
+  }
+  return usesStudio ? new Set() : reached;
+}
+
+function ownThreeFile(paths, importer) {
+  if (!importer || withinFolder(STUDIO, importer)) return false;
+  for (const folder of Object.values(paths.pageFolders)) {
+    if (!studioFreeFiles.has(folder)) studioFreeFiles.set(folder, pageFilesOf(paths, folder));
+    if (studioFreeFiles.get(folder).has(importer)) return true;
+  }
+  return false;
+}
 
 export const oneThree = (paths = null) => ({
   name: 'studio-one-three',
   enforce: 'pre',
   async resolveId(id, importer, options) {
     if ((id !== 'three' && !id.startsWith('three/')) || importer === STUDIO_IMPORTER) return null;
-    if (paths && ownPageFile(paths, importer.split('?')[0])) {
+    if (paths && ownThreeFile(paths, importer.split('?')[0])) {
       const own = await this.resolve(id, importer, { ...options, skipSelf: true });
       if (own) return own;
     }
