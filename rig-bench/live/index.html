@@ -14,7 +14,7 @@ button:hover{background:#2d3645}
 button.on{background:#ffd678;border-color:#ffd678;color:#10141c}
 #help{position:fixed;right:8px;bottom:5px;z-index:2;color:#1d232b;background:#e6eaf0b0;padding:2px 7px;border-radius:4px;pointer-events:none}
 #wall{position:fixed;left:0;right:0;top:40px;bottom:0;display:grid;gap:4px;z-index:1;touch-action:none;cursor:grab}
-.cell{position:relative;min-width:0;min-height:0}
+.cell{position:relative;min-width:0;min-height:0;overflow:hidden}
 .cell .label{position:absolute;left:0;top:0;padding:4px 8px;background:#10141cb8;pointer-events:none}
 .cell .label b{font-size:15px;font-weight:600}
 .cell .label span{display:block;color:#ffd678}
@@ -23,7 +23,7 @@ button.on{background:#ffd678;border-color:#ffd678;color:#10141c}
 .cell .hide:hover{opacity:1}
 .cell.waiting{background:#1a202b}
 .cell.failed{background:#261a20}
-.cell.failed .label{right:0;white-space:normal}
+.cell.failed .label{right:0;bottom:0;padding-right:34px;white-space:normal;overflow-wrap:anywhere;overflow:hidden}
 .cell.failed .label i{color:#ff9c8a}
 </style>
 </head>
