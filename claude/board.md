@@ -8,7 +8,7 @@ The first `board` or `card` run in a project without a `layout.json` writes the 
 
 ## A card
 
-`<number>-<slug>.md`, the number being the next free one. Make cards with `node studio/bin/studio.mjs card new`, never
+`<number>-<slug>.md`, the number being the next free one, in the cards folder or the subfolder its status is filed in (`folders` below). Make cards with `node studio/bin/studio.mjs card new`, never
 by hand, so numbers never clash; `card log` adds a log line, `card status` changes the status.
 
 ```
@@ -57,6 +57,9 @@ in the panel). Two other kinds: `count` (one line of text with `{count}`), and `
 section `{ "kind": "table", "title": "Places through the pipeline", "rows": "track", "columns": "stage", "corner":
 "Place", "finished": "done", "open": "open" }`. A `later` block moves the cards it matches into the file given by
 `later` in `studio.config.mjs`, under its `heading`, keeping what is written above it.
+`folders` (`{ "<status>": "<subfolder>" }`, such as `{ "done": "done", "later": "later" }`) files each card of those
+statuses in that subfolder of the cards folder, the others at its top: `board` and `card status` move a card when its
+status says another folder, fixing its `../` links; numbers run across every folder.
 
 ## The ritual
 

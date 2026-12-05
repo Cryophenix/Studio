@@ -5,7 +5,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-from board import NAME, read_layout
+from board import NAME, card_paths, file_card, read_layout
 
 FRONT = re.compile(r'^---\n(.*?)\n---\n(.*)$', re.S)
 
@@ -21,12 +21,12 @@ def slug_of(words):
     return '-'.join(out) or 'card'
 
 
-def numbers(cards_dir):
-    return {int(m.group(1)): path for path in cards_dir.glob('*.md') if (m := NAME.match(path.name))}
+def numbers(cards_dir, layout):
+    return {int(m.group(1)): path for path in card_paths(cards_dir, layout) if (m := NAME.match(path.name))}
 
 
-def find(cards_dir, number):
-    path = numbers(cards_dir).get(number)
+def find(cards_dir, layout, number):
+    path = numbers(cards_dir, layout).get(number)
     if not path:
         sys.exit(f'no card #{number} in {cards_dir}')
     return path
@@ -65,8 +65,10 @@ def new(args, layout):
         fields.append((key, value))
     if args.needs:
         fields.append(('needs', '[' + ', '.join(args.needs.split(',')) + ']'))
-    number = max(numbers(args.cards), default=0) + 1
-    path = args.cards / f'{number:03d}-{args.slug or slug_of(args.title)}.md'
+    number = max(numbers(args.cards, layout), default=0) + 1
+    folder = layout.get('folders', {}).get(args.status)
+    path = (args.cards / folder if folder else args.cards) / f'{number:03d}-{args.slug or slug_of(args.title)}.md'
+    path.parent.mkdir(exist_ok=True)
     body = (args.body or '') + '\n\n## Log'
     if args.log:
         body = with_log(body, args.log)
@@ -75,7 +77,7 @@ def new(args, layout):
 
 
 def log(args, layout):
-    path = find(args.cards, args.number)
+    path = find(args.cards, layout, args.number)
     front, body = split(path)
     write(path, front, with_log(body, args.text))
     print(path.as_posix())
@@ -83,13 +85,13 @@ def log(args, layout):
 
 def status(args, layout):
     check(layout, 'status', args.status)
-    path = find(args.cards, args.number)
+    path = find(args.cards, layout, args.number)
     front, body = split(path)
     front = [f'status: {args.status}' if line.startswith('status:') else line for line in front]
     if args.log:
         body = with_log(body, args.log)
     write(path, front, body)
-    print(path.as_posix())
+    print(file_card(path, args.status, args.cards, layout).as_posix())
 
 
 def main():

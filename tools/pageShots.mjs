@@ -12,14 +12,13 @@ import { compare } from './same.mjs';
 import { PAGE_TIMEOUT_MS, shoot } from './shoot.mjs';
 import { failureOf, saidOf, signalsOf } from './signals.mjs';
 import { checkSteps, framesAsSteps } from './steps.mjs';
-import { PAGE_VIEW, pageView } from './views.mjs';
+import { PAGE_VIEW, hiddenUi, pageView } from './views.mjs';
 import { STATIC_READY, isStaticView, staticView } from './staticFiles.mjs';
 
 const DEFAULT_SIZE = [1280, 800];
 export const shownPath = (file) => (relative(process.cwd(), file).startsWith('..') ? file : relative(process.cwd(), file));
 const SHEET_WIDTH = 1600;
 const COLUMNS = 3;
-const PAGE_HIDDEN_UI = '.app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}.app>aside,#panelToggle,.bar,.tools,.note,#status,#view .tags{display:none!important}.stage{height:100vh!important}';
 const PLAIN_FLAGS = ['plain', 'steps', 'frames', 'view', 'query', 'video', 'out', 'ready'];
 
 export function pageEntryOf(spec) {
@@ -71,7 +70,7 @@ export function pageRequest(spec, options, root = PROJECT.root) {
     size: sizeOf(options, entry),
     ready: signalsOf(options.ready ?? entry?.ready ?? (isStaticView(spec) ? STATIC_READY : undefined)),
     failed: failureOf(entry?.failed),
-    hide: entry || asked.interface ? '' : PAGE_HIDDEN_UI,
+    hide: entry && !entry.interface ? '' : hiddenUi(entry ? entry.interface : asked.interface),
     hooks: entry?.hooks ?? {},
     steps,
     frameHook: steps?.some((step) => step.action === 'frames') ? entry?.hooks?.frame ?? null : null,

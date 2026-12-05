@@ -9,6 +9,8 @@ import { SCENES, VIEWS, sceneIds, scenesOnDisk, viewsOnDisk } from '../scene/dis
 import { cleanPath, sceneIdOf } from '../scene/nodes.js';
 
 export const PAGE_VIEW = 'page:';
+const PAGE_HIDDEN_UI = '.app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}.app>aside,#panelToggle,.bar,.tools,.note,#status,#view .tags{display:none!important}.stage{height:100vh!important}';
+export const hiddenUi = (shown) => (shown === true ? '' : typeof shown === 'string' || Array.isArray(shown) ? `${[shown].flat().join(',')}{display:none!important}` : PAGE_HIDDEN_UI);
 export const ASSET_VIEW = 'asset:';
 export const ASPECT = 0.625;
 const SCENES_SAID = inProject(PROJECT, SCENES);
@@ -92,7 +94,7 @@ function pagePath(asked) {
   if (page) {
     const namesFile = rest.length > 0 && rest.at(-1) !== '';
     const path = `${[inProject(PROJECT, PROJECT.pageFolders[first]), ...rest].filter(Boolean).join('/')}${namesFile ? '' : '/'}`;
-    return { path: path === '/' ? '' : path, interface: Boolean(page.interface) };
+    return { path: path === '/' ? '' : path, interface: page.interface ?? false };
   }
   if (!asked || existsSync(join(STUDIO, first))) return { path: `${studioUrl(PROJECT)}${asked}`, interface: false };
   return { path: asked, interface: false };

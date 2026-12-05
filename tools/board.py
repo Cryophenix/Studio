@@ -41,13 +41,33 @@ def read_layout(cards_dir):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
+def card_paths(cards_dir, layout):
+    folders = sorted(set(layout.get('folders', {}).values()))
+    paths = [*cards_dir.glob('*.md'), *(p for f in folders for p in (cards_dir / f).glob('*.md'))]
+    return sorted((p for p in paths if p.name != 'README.md'), key=lambda p: p.name)
+
+
+def file_card(path, status, cards_dir, layout):
+    folders = layout.get('folders', {})
+    folder = cards_dir / folders[status] if status in folders else cards_dir
+    if path.parent == folder:
+        return path
+    text = path.read_text(encoding='utf-8')
+    depth = len(path.parent.relative_to(cards_dir).parts)
+    new_depth = len(folder.relative_to(cards_dir).parts)
+    text = re.sub(r'\]\(((?:\.\./)+)', lambda m: '](' + '../' * (len(m.group(1)) // 3 - depth + new_depth), text)
+    folder.mkdir(exist_ok=True)
+    target = folder / path.name
+    target.write_text(text, encoding='utf-8', newline='\n')
+    path.unlink()
+    return target
+
+
 def read_cards(cards_dir, layout):
     cards, problems = {}, []
     fields = layout.get('fields', {})
     required = layout.get('required', [])
-    for path in sorted(cards_dir.glob('*.md')):
-        if path.name == 'README.md':
-            continue
+    for path in card_paths(cards_dir, layout):
         m = NAME.match(path.name)
         if not m:
             problems.append(f'{path.name}: name is not <number>-<slug>.md')
@@ -58,9 +78,10 @@ def read_cards(cards_dir, layout):
         except ValueError as error:
             problems.append(f'{path.name}: {error}')
             continue
-        card['file'] = path.name
+        path = file_card(path, card.get('status'), cards_dir, layout)
+        card['file'] = path.relative_to(cards_dir).as_posix()
         if number in cards:
-            problems.append(f'{path.name}: number {number} also used by {cards[number]["file"]}')
+            problems.append(f'{card["file"]}: number {number} also used by {cards[number]["file"]}')
         for field, values in fields.items():
             if (field in required or card.get(field)) and card.get(field) not in values:
                 problems.append(f'{path.name}: {field} {card.get(field)!r} not in {values}')

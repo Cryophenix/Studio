@@ -67,7 +67,7 @@ const LOOK = {
   <view>  a camera by its path: the node path of its place, then its name (yard/court/the-table),
           the end of a path, or any part of a camera's name, case ignored; a place's path takes its own cameras, <path>/* every camera under it
           x,y,level,heading,pitch as the live page's address takes it (plan metres, degrees, 0 = north, negative pitch looks down), in --scene or the showroom
-          page:<path>[?query][#hash] any page as it opens, its interface hidden unless the project's pages entry says interface: true;
+          page:<path>[?query][#hash] any page as it opens, the Studio's panels hidden when the page has no pages entry, else the elements its entry's interface selectors pick;
           <path> starts with a project page's name (pages in studio.config.mjs), a Studio page's folder, or is a path from the project's root;
           page: alone is the start page; a page listed in never is refused
           static:<folder>[/<page>] a built site as plain files, a folder its root (a page file: the highest folder above it with an index.html), nothing compiled (ready when loaded, or --ready)

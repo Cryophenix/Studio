@@ -4,11 +4,16 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = WIKI = WIKI_NAME = CATALOGUE = ICONS = PEOPLE = None
+ROOT = WIKI = WIKI_NAME = CATALOGUE = ICONS = PEOPLE = MAKE = DECISIONS = None
 TIERS = {}
 COMMAND = None
+INDEX = 'README.md'
+DIRECTION_QUESTIONS = True
 SETTINGS_FILE = 'wiki.json'
 GATHERED = {'open.md', 'to-make.md'}
+RECORD = re.compile(r'^(\d{4})-[a-z0-9-]+\.md$')
+RECORD_KEYS = {'by', 'date', 'supersedes'}
+BY = {'user': 'the user', 'claude': 'Claude'}
 IN = {'slice': 'slice', 'game': 'full game', 'maybe': 'proposed', 'dropped': 'dropped'}
 STATUS = {'test': 'test content', 'direction': 'direction'}
 KEYS = {'in', 'status', 'picture', 'data', 'tier', 'people', 'role', 'icons', 'from'}
@@ -38,9 +43,12 @@ def title_of(file, body):
 
 def read_page(path):
     meta, body = front(path.read_text(encoding='utf-8').replace('\r\n', '\n'))
-    page = {'path': path, 'rel': path.relative_to(WIKI).as_posix(), 'meta': meta, 'body': body, 'title': title_of(path, body)}
+    rel = path.relative_to(WIKI).as_posix()
+    page = {'path': path, 'rel': rel, 'meta': meta, 'body': body, 'title': title_of(path, body)}
     page['questions'], page['makes'], page['links'] = [], [], []
-    section, lines, i = page['title'], body.split('\n'), 0
+    prompts = MAKE / rel if MAKE else None
+    text = body + ('\n' + prompts.read_text(encoding='utf-8').replace('\r\n', '\n') if prompts and prompts.exists() else '')
+    section, lines, i = page['title'], text.split('\n'), 0
     while i < len(lines):
         line = lines[i]
         fence = FENCE.match(line)
@@ -84,8 +92,9 @@ def made(block):
 def problems_of(page, known):
     found = []
     where = f'{WIKI_NAME}/{page["rel"]}'
+    keys = RECORD_KEYS if is_record(page) else KEYS
     for key, value in page['meta'].items():
-        if key not in KEYS:
+        if key not in keys:
             found.append(f'{where}: unknown setting {key!r}')
         elif key == 'in' and value not in IN:
             found.append(f'{where}: in {value!r} is not one of {list(IN)}')
@@ -101,8 +110,9 @@ def problems_of(page, known):
             found.append(f'{where}: from {missing} has no page beside it')
         elif key in ('picture', 'data') and not (ROOT / value).exists():
             found.append(f'{where}: {key} {value} does not exist')
-    if page['meta'].get('status') == 'test' and page['questions']:
-        found.append(f'{where}: a test page carries no open question ({len(page["questions"])} found)')
+    quiet = {'test': 'test'} if DIRECTION_QUESTIONS else STATUS
+    if page['meta'].get('status') in quiet and page['questions']:
+        found.append(f'{where}: a {quiet[page["meta"]["status"]]} page carries no open question ({len(page["questions"])} found)')
     for href in page['links']:
         if re.match(r'^[a-z]+:', href):
             continue
@@ -136,18 +146,18 @@ def folders_of(pages):
 def folder_title(pages, folder):
     if not folder:
         return 'The game'
-    index = next((p for p in pages if p['rel'] == folder + '/README.md'), None)
+    index = next((p for p in pages if p['rel'] == f'{folder}/{INDEX}'), None)
     return index['title'] if index else folder
 
 
 def in_folder(pages, folder):
     if not folder:
         return [p for p in pages if '/' not in p['rel'] and p['rel'] != 'README.md']
-    return sorted((p for p in pages if p['rel'].startswith(folder + '/') and not p['rel'].endswith('README.md')), key=lambda p: p['title'])
+    return sorted((p for p in pages if p['rel'].startswith(folder + '/') and not p['rel'].endswith(f'/{INDEX}')), key=lambda p: p['title'])
 
 
 def asked_in(pages, folder):
-    index = next((x for x in pages if x['rel'] == (folder + '/README.md' if folder else 'README.md')), None)
+    index = next((x for x in pages if x['rel'] == (f'{folder}/{INDEX}' if folder else 'README.md')), None)
     return [p for p in [index] + in_folder(pages, folder) if p and p['questions']]
 
 
@@ -170,6 +180,14 @@ def questions_by_folder(pages, everything, level):
 
 def write_open(pages):
     design = [p for p in pages if not p['meta'].get('status')]
+    if not DIRECTION_QUESTIONS:
+        total = sum(len(p['questions']) for p in design)
+        out = ['# Open questions', '',
+               f'Every question the current phase needs from the user, gathered by `{COMMAND}`. Do not edit this page: answer on the page the question comes from, then run the tool again. Test and direction pages carry no question.', '',
+               f'{total} questions, on {sum(1 for p in design if p["questions"])} pages.', '']
+        out += questions_by_folder(design, pages, 3)
+        (WIKI / 'open.md').write_text('\n'.join(out).rstrip() + '\n', encoding='utf-8', newline='\n')
+        return f'{total} open questions'
     directions = [p for p in pages if p['meta'].get('status') == 'direction']
     count = lambda group: sum(len(p['questions']) for p in group)
     asking = lambda group: sum(1 for p in group if p['questions'])
@@ -180,7 +198,7 @@ def write_open(pages):
     if count(directions):
         out += ['## Directions, not worked out yet', ''] + questions_by_folder(directions, pages, 3)
     (WIKI / 'open.md').write_text('\n'.join(out).rstrip() + '\n', encoding='utf-8', newline='\n')
-    return count(design), count(directions)
+    return f'{count(design)} open questions on the game design, {count(directions)} on directions'
 
 
 def wanted_props():
@@ -202,7 +220,7 @@ def write_to_make(pages):
     waiting = [(page, block) for page, block in blocks if not made(block)]
     props = wanted_props()
     out = ['# To make', '',
-           f'Every picture, model and sound the wiki asks for and that does not exist yet, gathered by `{COMMAND}`. Do not edit this page: the prompts live on the pages they come from. A line leaves this page once its file exists.', '',
+           f'Every picture, model and sound the wiki asks for and that does not exist yet, gathered by `{COMMAND}`. Do not edit this page: {prompts_home()}. A line leaves this page once its file exists.', '',
            f'{len(waiting)} to make, {len(blocks) - len(waiting)} made; {len(props)} props wanted in the catalogue.', '']
     for tool, heading in TOOLS.items():
         group = [(p, b) for p, b in waiting if b['tool'] == tool]
@@ -276,9 +294,9 @@ def tier_rows(pages, everything):
 
 def write_indexes(pages):
     for folder in folders_of(pages):
-        if not folder:
+        if not folder or WIKI / folder == DECISIONS:
             continue
-        index = WIKI / folder / 'README.md'
+        index = WIKI / folder / INDEX
         head = index.read_text(encoding='utf-8').replace('\r\n', '\n') if index.exists() else f'# {folder}\n\n'
         head = re.split(r'^## Pages\s*$', head, maxsplit=1, flags=re.M)[0].rstrip()
         listed = in_folder(pages, folder)
@@ -286,8 +304,87 @@ def write_indexes(pages):
         index.write_text(head + '\n\n## Pages\n\n' + '\n'.join(rows) + '\n', encoding='utf-8', newline='\n')
 
 
+def prompts_home():
+    return f'the prompts live in `{relative(MAKE)}/`, one file beside each page' if MAKE else 'the prompts live on the pages they come from'
+
+
+def relative(path):
+    return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path.as_posix()
+
+
+def is_record(page):
+    return bool(DECISIONS) and page['path'].parent == DECISIONS
+
+
+def read_records():
+    records, problems = {}, []
+    if not DECISIONS:
+        return records, problems
+    for path in sorted(DECISIONS.glob('*.md')):
+        if path.name == INDEX:
+            continue
+        where = f'{relative(DECISIONS)}/{path.name}'
+        m = RECORD.match(path.name)
+        if not m:
+            problems.append(f'{where}: name is not <four digits>-<slug>.md')
+            continue
+        meta, body = front(path.read_text(encoding='utf-8').replace('\r\n', '\n'))
+        number = int(m.group(1))
+        supersedes = [s.strip() for s in meta.get('supersedes', '').strip('[]').split(',') if s.strip()]
+        record = {'number': number, 'file': path.name, 'title': title_of(path, body), 'by': meta.get('by', ''),
+                  'date': meta.get('date', ''), 'supersedes': supersedes, 'superseded_by': None}
+        if number in records:
+            problems.append(f'{where}: number {number} also used by {records[number]["file"]}')
+        if record['by'] not in BY:
+            problems.append(f'{where}: by {record["by"]!r} is not one of {list(BY)}')
+        if not re.match(r'^\d{4}-\d{2}-\d{2}$', record['date']):
+            problems.append(f'{where}: date {record["date"]!r} is not YYYY-MM-DD')
+        records[number] = record
+    for record in records.values():
+        for old in record['supersedes']:
+            if not old.isdigit() or int(old) not in records:
+                problems.append(f'{relative(DECISIONS)}/{record["file"]}: supersedes {old}, which is not a record')
+            else:
+                records[int(old)]['superseded_by'] = record['number']
+    return records, problems
+
+
+def write_decisions(records):
+    def row(r):
+        return f'- [{r["number"]:04d}]({r["file"]}) {r["title"]} ({BY.get(r["by"], r["by"])}, {r["date"]})'
+    current = [r for r in records.values() if r['superseded_by'] is None]
+    old = [r for r in records.values() if r['superseded_by'] is not None]
+    out = ['# Decisions', '',
+           f'Every decision record, gathered by `{COMMAND}`. Do not edit this page. A record is never edited: a new one supersedes it (rules in `{WIKI_NAME}/README.md`).', '',
+           f'## Current ({len(current)})', ''] + [row(r) for r in sorted(current, key=lambda r: -r['number'])] + ['']
+    if old:
+        out += [f'## Superseded ({len(old)})', ''] + [row(r) + f', by [{r["superseded_by"]:04d}]({records[r["superseded_by"]]["file"]})' for r in sorted(old, key=lambda r: -r['number'])] + ['']
+    DECISIONS.mkdir(exist_ok=True)
+    (DECISIONS / INDEX).write_text('\n'.join(out).rstrip() + '\n', encoding='utf-8', newline='\n')
+
+
+def stale_links(pages, records):
+    found = []
+    by_file = {r['file']: r for r in records.values()}
+    for page in pages:
+        if is_record(page):
+            continue
+        for href in page['links']:
+            target = (page['path'].parent / href).resolve()
+            record = by_file.get(target.name) if target.parent == DECISIONS else None
+            if record and record['superseded_by'] is not None:
+                found.append(f'{WIKI_NAME}/{page["rel"]}: links record {record["number"]:04d}, superseded by {record["superseded_by"]:04d}')
+    return found
+
+
+def lonely_prompts():
+    if not MAKE or not MAKE.exists():
+        return []
+    return [f'{relative(MAKE)}/{p.relative_to(MAKE).as_posix()}: no wiki page beside it' for p in sorted(MAKE.rglob('*.md')) if not (WIKI / p.relative_to(MAKE)).exists()]
+
+
 def configure():
-    global ROOT, WIKI, WIKI_NAME, CATALOGUE, ICONS, PEOPLE, TIERS, COMMAND
+    global ROOT, WIKI, WIKI_NAME, CATALOGUE, ICONS, PEOPLE, TIERS, COMMAND, INDEX, MAKE, DECISIONS, DIRECTION_QUESTIONS
     parser = argparse.ArgumentParser(description='Build the gathered pages of a wiki and check every page.')
     parser.add_argument('--wiki', required=True, type=Path)
     parser.add_argument('--root', default=Path('.'), type=Path)
@@ -302,21 +399,32 @@ def configure():
     PEOPLE = settings.get('people')
     TIERS = settings.get('tiers', {})
     COMMAND = settings.get('command', 'node studio/bin/studio.mjs wiki')
+    INDEX = settings.get('index', 'README.md')
+    MAKE = ROOT / settings['make'] if settings.get('make') else None
+    DECISIONS = WIKI / settings['decisions'] if settings.get('decisions') else None
+    DIRECTION_QUESTIONS = settings.get('directionQuestions', True)
+    if DECISIONS:
+        GATHERED.add(f'{settings["decisions"]}/{INDEX}')
 
 
 def main():
     configure()
-    paths =[p for p in sorted(WIKI.rglob('*.md')) if p.relative_to(WIKI).as_posix() not in GATHERED]
+    paths = [p for p in sorted(WIKI.rglob('*.md')) if p.relative_to(WIKI).as_posix() not in GATHERED]
     pages = [read_page(p) for p in paths]
-    known, problems = {}, []
+    records, problems = read_records()
+    if DECISIONS:
+        write_decisions(records)
+    known = {}
     for page in pages:
         problems += problems_of(page, known)
+    problems += stale_links(pages, records) + lonely_prompts()
     write_indexes(pages)
     pages = [read_page(p) for p in paths]
-    design, directions = write_open(pages)
+    questions = write_open(pages)
     waiting = write_to_make(pages)
     tests = sum(1 for p in pages if p['meta'].get('status') == 'test')
-    print(f'wiki: {len(pages)} pages ({tests} of test content), {design} open questions on the game design, {directions} on directions, {waiting} to make')
+    decided = f', {len(records)} decisions, next record {max(records, default=0) + 1:04d}' if DECISIONS else ''
+    print(f'wiki: {len(pages)} pages ({tests} of test content), {questions}, {waiting} to make{decided}')
     for problem in problems:
         print('  ' + problem)
     return 1 if problems else 0

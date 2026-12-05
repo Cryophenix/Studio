@@ -17,6 +17,7 @@
   let pages = [];
   let icons = {};
   let home = 'README.md';
+  let indexName = 'README.md';
   let wikiFolder = 'wiki';
   let infos = new Map();
   let renderFile = null;
@@ -58,7 +59,8 @@
 
   function pageFor(from, target) {
     const file = resolve(from, target);
-    return findPage(file) || findPage(file.replace(/\/?$/, '/README.md').replace(/^\//, '')) || null;
+    const folder = file.replace(/\/$/, '');
+    return findPage(file) || (folder ? findPage(folder + '/' + indexName) : findPage('README.md')) || null;
   }
 
   function startRender(file, prefix) {
@@ -433,7 +435,7 @@
   }
 
   function folderPages(folder) {
-    return pages.filter((p) => folderOf(p.file) === folder && p.file !== folder + '/README.md');
+    return pages.filter((p) => folderOf(p.file) === folder && p.file !== folder + '/' + indexName);
   }
 
   function info(page) {
@@ -450,7 +452,7 @@
     const rest = sections.filter((s) => s.kind !== 'open' && s.kind !== 'make');
     let kind = 'plain';
     if (page.file === 'README.md') kind = 'cover';
-    else if (page.file.endsWith('/README.md') && folderPages(folderOf(page.file)).length) kind = 'folder';
+    else if (page.file.endsWith('/' + indexName) && folderPages(folderOf(page.file)).length) kind = 'folder';
     else if (Object.keys(meta).length) kind = 'element';
     else if (!['open.md', 'to-make.md'].includes(page.file) && rest.length >= 3) kind = 'topic';
     inf = { meta, pre, sections, title: parts.title || page.title, lede: parts.lede, preRest: parts.rest, opens, makes, open, make, todo: Math.max(0, make - made), kind };
@@ -1192,7 +1194,7 @@
     const shell = el('div', 'shell kind-' + inf.kind);
     const head = el('header', 'head');
     const folder = folderOf(page.file);
-    const index = folder && page.file !== folder + '/README.md' ? findPage(folder + '/README.md') : null;
+    const index = folder && page.file !== folder + '/' + indexName ? findPage(folder + '/' + indexName) : null;
     if (index && inf.kind !== 'topic') {
       const eyebrow = el('a', 'eyebrow', info(index).title);
       eyebrow.href = '#';
@@ -1584,6 +1586,7 @@
     pages = message.pages || [];
     icons = message.icons || {};
     classes = classSettings(message.settings || {});
+    indexName = (message.settings || {}).index || 'README.md';
     wikiFolder = message.folder || wikiFolder;
     loadFonts();
     infos = new Map();

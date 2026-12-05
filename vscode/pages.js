@@ -12,21 +12,24 @@ function markdownFiles(folder, prefix = '') {
   });
 }
 
-function titleOf(file, text) {
+function titleOf(file, text, index) {
   text = text.replace(/^---\n[\s\S]*?\n---\n/, '');
   const heading = text.match(/^#\s+(.+)$/m);
   if (heading) return heading[1].trim();
   const name = path.posix.basename(file, '.md');
-  return name === 'README' ? path.posix.basename(path.posix.dirname(file)) || 'Home' : name.replace(/[-_]/g, ' ');
+  return name === 'README' || name === path.posix.basename(index, '.md') ? path.posix.basename(path.posix.dirname(file)) || 'Home' : name.replace(/[-_]/g, ' ');
 }
 
 function readPages(root, folder) {
   const wiki = path.join(root, folder);
+  const settings = readSettings(root, folder);
   return markdownFiles(wiki).map((file) => {
-    const text = fs.readFileSync(path.join(wiki, file), 'utf8').replace(/\r\n/g, '\n');
+    const own = fs.readFileSync(path.join(wiki, file), 'utf8');
+    const prompts = settings.make && path.join(root, settings.make, file);
+    const text = (prompts && fs.existsSync(prompts) ? own.trimEnd() + '\n\n' + fs.readFileSync(prompts, 'utf8') : own).replace(/\r\n/g, '\n');
     const outs = [...text.matchAll(/^```make\s+\S+\s+(\S+)/gm)].map((m) => m[1]);
     const made = outs.filter((out) => fs.existsSync(path.join(root, out)));
-    return { file, title: titleOf(file, text), text, made };
+    return { file, title: titleOf(file, text, settings.index || 'README.md'), text, made };
   });
 }
 

@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Sketch · sample page</title>
-<style>html,body{margin:0;height:100%;background:#1d232b}canvas{display:block;width:100%;height:100%}</style>
+<style>html,body{margin:0;height:100%;background:#1d232b}canvas{display:block;width:100%;height:100%}#panel{position:fixed;top:16px;left:16px;width:220px;padding:12px 14px;background:#0f1318e6;color:#d8dee6;font:14px system-ui,sans-serif;border-radius:6px}</style>
 </head>
 <body>
 <canvas id="sketch"></canvas>
+<aside id="panel"><b>Sketch</b><br>Five posts on sand. A panel of the page, hidden in shots by the <code>interface</code> key of its pages entry.</aside>
 <script type="module">
 const canvas = document.getElementById('sketch');
 const g = canvas.getContext('2d');
