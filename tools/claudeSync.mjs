@@ -2,16 +2,15 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { PROJECT, STUDIO } from '../config.mjs'
+import { flag, readCommand } from './cli.mjs'
 
 const claudeDir = join(STUDIO, 'claude')
 
-function parseArgs(argv) {
-  const args = { check: false }
-  for (const arg of argv) {
-    if (arg === '--check') args.check = true
-    else throw new Error(`unknown argument: ${arg}`)
-  }
-  return args
+const CLAUDE_SYNC = {
+  name: 'claude sync',
+  usage: "usage: studio claude sync [--check]\n  copies the Studio's claude/agents, claude/skills and the fill-studio hook into the project's .claude/",
+  flags: [flag('--check', 'writes nothing, lists the copies that differ from the Studio; exit 1 on one')],
+  failCode: 2,
 }
 
 function filesUnder(dir) {
@@ -34,7 +33,7 @@ function copies(project) {
 const sameText = (a, b) => a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n')
 
 function main() {
-  const args = parseArgs(process.argv.slice(2))
+  const args = readCommand(CLAUDE_SYNC)
   const project = PROJECT.root
   if (project === STUDIO) throw new Error('the Studio itself is not a project: run it from a project that holds the Studio')
   const differing = []

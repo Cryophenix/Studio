@@ -8,6 +8,9 @@ import { modelLabDesk } from './model-lab/server.js';
 import { motionGraphDesk } from './motion/graph/server.js';
 import { labDesk } from './lab/server.js';
 import { DEV_SERVER, PROJECT, STUDIO, oneStudioCopy, oneThree, projectPlugins, studioUrl } from './config.mjs';
+import { readCommand } from './tools/cli.mjs';
+
+readCommand({ name: 'dev', usage: `usage: studio dev\n  the dev server on http://${DEV_SERVER.host}:${DEV_SERVER.port}/: the start page and every page with live reload, the desks of the Studio and of the project` });
 
 const START = `/${studioUrl(PROJECT)}`;
 
