@@ -1,6 +1,6 @@
 ---
 title: Bake and export, intake, labs, sample content
-status: ready
+status: done
 track: step-2
 needs: [9]
 ---
