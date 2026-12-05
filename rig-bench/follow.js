@@ -1,15 +1,10 @@
 import { AnimationMixer, Vector3 } from 'three';
+import { skeletonNodes } from '../shared/gltf.js';
 
-const NOT_ON_SKELETON = 'has no bone named Hips: it is not on the Studio skeleton (convert it once with studio rig intake)';
+const NOT_ON_SKELETON = 'has no node named Hips: it is not on the Studio skeleton (convert it once with studio rig intake)';
 const LOW_JOINTS = ['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase', 'LeftLeg', 'RightLeg'];
 
 const worldPosition = (bone) => bone.getWorldPosition(new Vector3());
-
-export function bonesByName(root) {
-  const map = new Map();
-  root.traverse((node) => { if (node.isBone && !map.has(node.name)) map.set(node.name, node); });
-  return map;
-}
 
 function restOf(root, map) {
   root.updateMatrixWorld(true);
@@ -17,7 +12,7 @@ function restOf(root, map) {
 }
 
 export function motionSource(scene, clips) {
-  const map = bonesByName(scene);
+  const map = skeletonNodes(scene);
   if (!map.has('Hips')) throw new Error(`the motions' body ${NOT_ON_SKELETON}`);
   const rest = restOf(scene, map);
   const mixer = new AnimationMixer(scene);
@@ -112,7 +107,7 @@ function settled(raw, reach) {
 }
 
 export function follower(target, source) {
-  const map = bonesByName(target);
+  const map = skeletonNodes(target);
   if (!map.has('Hips')) throw new Error(`the entry ${NOT_ON_SKELETON}`);
   const rest = restOf(target, map);
   const soles = solesOf(target, map);

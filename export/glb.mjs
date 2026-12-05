@@ -40,6 +40,81 @@ export function readGlb(bytes) {
   return { json, bin: bin ?? Buffer.alloc(0) };
 }
 
+export const imagesOfTexture = (texture) => [texture.source, ...Object.values(texture.extensions ?? {}).map((extension) => extension?.source)].filter(Number.isInteger);
+
+export function renumberedTexture(texture, imageTo) {
+  const { source, extensions, ...rest } = texture;
+  return {
+    ...rest,
+    ...(source !== undefined && { source: imageTo(source) }),
+    ...(extensions && { extensions: Object.fromEntries(Object.entries(extensions).map(([name, extension]) => [name, Number.isInteger(extension?.source) ? { ...extension, source: imageTo(extension.source) } : extension])) }),
+  };
+}
+
+export function brokenIndices(json) {
+  const broken = [];
+  const named = (where, index, list) => {
+    if (index === undefined) return;
+    const held = (json[list] ?? []).length;
+    if (!Number.isInteger(index) || index < 0 || index >= held) broken.push(`${where} names ${list} ${index}, and the file holds ${held}`);
+  };
+  const textureUses = (where, value) => {
+    if (!value || typeof value !== 'object') return;
+    for (const [key, inner] of Object.entries(value)) {
+      if (key.endsWith('Texture') && inner && typeof inner === 'object' && 'index' in inner) named(`${where}.${key}`, inner.index, 'textures');
+      textureUses(`${where}.${key}`, inner);
+    }
+  };
+  named('scene', json.scene, 'scenes');
+  (json.scenes ?? []).forEach((scene, k) => (scene.nodes ?? []).forEach((node, n) => named(`scenes[${k}].nodes[${n}]`, node, 'nodes')));
+  (json.nodes ?? []).forEach((node, k) => {
+    (node.children ?? []).forEach((child, n) => named(`nodes[${k}].children[${n}]`, child, 'nodes'));
+    named(`nodes[${k}].mesh`, node.mesh, 'meshes');
+    named(`nodes[${k}].skin`, node.skin, 'skins');
+    named(`nodes[${k}].camera`, node.camera, 'cameras');
+  });
+  (json.meshes ?? []).forEach((mesh, k) => (mesh.primitives ?? []).forEach((primitive, p) => {
+    const where = `meshes[${k}].primitives[${p}]`;
+    for (const [name, index] of Object.entries(primitive.attributes ?? {})) named(`${where}.attributes.${name}`, index, 'accessors');
+    named(`${where}.indices`, primitive.indices, 'accessors');
+    named(`${where}.material`, primitive.material, 'materials');
+    (primitive.targets ?? []).forEach((target, t) => { for (const [name, index] of Object.entries(target)) named(`${where}.targets[${t}].${name}`, index, 'accessors'); });
+  }));
+  (json.accessors ?? []).forEach((accessor, k) => {
+    named(`accessors[${k}].bufferView`, accessor.bufferView, 'bufferViews');
+    named(`accessors[${k}].sparse.indices.bufferView`, accessor.sparse?.indices?.bufferView, 'bufferViews');
+    named(`accessors[${k}].sparse.values.bufferView`, accessor.sparse?.values?.bufferView, 'bufferViews');
+  });
+  (json.bufferViews ?? []).forEach((view, k) => {
+    named(`bufferViews[${k}].buffer`, view.buffer, 'buffers');
+    for (const [name, extension] of Object.entries(view.extensions ?? {})) named(`bufferViews[${k}].extensions.${name}.buffer`, extension?.buffer, 'buffers');
+  });
+  (json.skins ?? []).forEach((skin, k) => {
+    (skin.joints ?? []).forEach((joint, j) => named(`skins[${k}].joints[${j}]`, joint, 'nodes'));
+    named(`skins[${k}].skeleton`, skin.skeleton, 'nodes');
+    named(`skins[${k}].inverseBindMatrices`, skin.inverseBindMatrices, 'accessors');
+  });
+  (json.animations ?? []).forEach((animation, k) => {
+    (animation.channels ?? []).forEach((channel, c) => {
+      const held = (animation.samplers ?? []).length;
+      if (!Number.isInteger(channel.sampler) || channel.sampler < 0 || channel.sampler >= held) broken.push(`animations[${k}].channels[${c}].sampler names sampler ${channel.sampler}, and the clip holds ${held}`);
+      named(`animations[${k}].channels[${c}].target.node`, channel.target?.node, 'nodes');
+    });
+    (animation.samplers ?? []).forEach((sampler, n) => {
+      named(`animations[${k}].samplers[${n}].input`, sampler.input, 'accessors');
+      named(`animations[${k}].samplers[${n}].output`, sampler.output, 'accessors');
+    });
+  });
+  (json.textures ?? []).forEach((texture, k) => {
+    named(`textures[${k}].source`, texture.source, 'images');
+    for (const [name, extension] of Object.entries(texture.extensions ?? {})) named(`textures[${k}].extensions.${name}.source`, extension?.source, 'images');
+    named(`textures[${k}].sampler`, texture.sampler, 'samplers');
+  });
+  (json.images ?? []).forEach((image, k) => named(`images[${k}].bufferView`, image.bufferView, 'bufferViews'));
+  (json.materials ?? []).forEach((material, k) => textureUses(`materials[${k}]`, material));
+  return broken;
+}
+
 const GLB_HEAD = 20;
 
 export function glbJsonOf(file) {

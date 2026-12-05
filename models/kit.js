@@ -2,10 +2,8 @@ import { BoxGeometry, Color, ConeGeometry, CylinderGeometry, Group, Mesh, MeshSt
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 
-const STAND_IN_FILES = import.meta.glob('./stand-in/*.glb', { eager: true, query: '?url', import: 'default' });
 const byName = (files) => Object.fromEntries(Object.entries(files).map(([path, value]) => [path.split('/').pop().replace(/\.(glb|json)$/, ''), value]));
-export const kitFiles = ({ parts = {}, clips = {}, specs = {} }) => ({ parts: byName(parts), clips: byName(clips), specs: byName(specs) });
-const STAND_IN = './stand-in/Xbot.glb';
+export const kitFiles = ({ parts = {}, clips = {}, specs = {}, standIn = null }) => ({ parts: byName(parts), clips: byName(clips), specs: byName(specs), standIn });
 const HANGS_ON = { head: 'Head', right: 'RightHand', left: 'LeftHand' };
 const STAND_IN_HEIGHT = { player: 1.62, enemy: 1.75 };
 const STAND_IN_TINT = { player: '#3d5a9e', enemy: '#8a4a32' };
@@ -29,13 +27,12 @@ export async function preloadRecipe(recipe, files) {
   await Promise.all([...names.map((name) => gltfAt(partUrl(name, files))), ...(motions ? [gltfAt(motions)] : [])]);
 }
 
-export const standInReady = () => Boolean(STAND_IN_FILES[STAND_IN]);
+export const standInReady = (files) => Boolean(files.standIn);
 
 function partUrl(name, files) {
   if (name.startsWith('stand-in:')) {
-    const url = STAND_IN_FILES[STAND_IN];
-    if (!url) throw new Error('the stand-in fighter needs studio/models/stand-in/Xbot.glb (three.js r170 examples/models/gltf/Xbot.glb through studio rig intake, kept out of git)');
-    return url;
+    if (!files.standIn) throw new Error('the stand-in fighter needs a stand-in model handed to kitFiles as standIn (the Studio\'s pages hand models/stand-in/Xbot.glb: three.js r170 examples/models/gltf/Xbot.glb through studio rig intake, kept out of git)');
+    return files.standIn;
   }
   const url = files.parts[name];
   if (!url) throw new Error(`no kit part "${name}" in the content's kit/parts/`);

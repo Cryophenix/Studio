@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GPU_PROBE } from './chrome.mjs';
@@ -61,19 +61,29 @@ async function picture(page, out, name, step, at) {
 }
 
 async function shootViews(session, base, request, step) {
-  const pictures = [], loads = [];
+  const pictures = [], loads = [], saved = [];
   for (const view of request.views) {
     const address = addressOf(base, request, view);
     loads.push({ name: view.name, ms: await opened(session, address, request, step) });
     if (request.clock) await step(`stepping the clock at ${view.name}`, shootClock(session.page, request.clock));
     if (request.steps) {
-      await runSteps(session.page, request.steps, { hooks: request.hooks, frameHook: request.frameHook, clock: request.clock, step, shoot: async (name, at) => pictures.push(await picture(session.page, request.out, request.views.length > 1 ? `${view.name}-${name}` : name, step, at)) });
+      const named = (name) => (request.views.length > 1 ? `${view.name}-${name}` : name);
+      await runSteps(session.page, request.steps, {
+        hooks: request.hooks, frameHook: request.frameHook, clock: request.clock, step,
+        shoot: async (name, at) => pictures.push(await picture(session.page, request.out, named(name), step, at)),
+        save: (name, value) => {
+          mkdirSync(request.out, { recursive: true });
+          const file = join(request.out, named(name));
+          writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+          saved.push(file);
+        },
+      });
     } else {
       await step(`waiting for two frames at ${view.name}`, session.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))));
       pictures.push(await picture(session.page, request.out, view.name, step, view.name));
     }
   }
-  return { pictures, loads };
+  return { pictures, loads, saved };
 }
 
 async function held(page, move, run) {
@@ -202,9 +212,9 @@ export async function runPageJob({ openFresh, browser, base }, request, step) {
   const session = await openFresh();
   try {
     if (request.clock) await session.page.addInitScript(clockScript(request.clock));
-    const { pictures, loads } = await shootViews(session, base, request, (name, promise) => step(name, promise, session));
+    const { pictures, loads, saved } = await shootViews(session, base, request, (name, promise) => step(name, promise, session));
     const gpu = await session.page.evaluate(GPU_PROBE);
-    return { pictures, views: loads.map((load) => ({ name: load.name })), loads, gpu, ms: Date.now() - began, errors: [], warnings: session.warnings };
+    return { pictures, saved, views: loads.map((load) => ({ name: load.name })), loads, gpu, ms: Date.now() - began, errors: [], warnings: session.warnings };
   } finally {
     await session.page.close().catch(() => {});
   }

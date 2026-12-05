@@ -1,7 +1,7 @@
 import '../shared/bench.css';
 import { Box3, BufferAttribute, BufferGeometry, Color, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, OctahedronGeometry, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { gltfLoader } from '../shared/gltf.js';
+import { gltfLoader, skeletonNodes } from '../shared/gltf.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 import MODELS from 'virtual:studio-urls/{content}/**/*.glb';
@@ -74,8 +74,10 @@ function keepAddress() {
 function kindsOf(root, report) {
   const extras = new Set(report?.facts?.extras ?? []);
   const kinds = new Map();
+  const skinned = Boolean(root.getObjectsByProperty('isBone', true).length);
+  const skeleton = new Set(skeletonNodes(root).values());
   root.traverse((node) => {
-    if (node.isBone) kinds.set(node, extras.has(node.name) ? 'extra' : 'body');
+    if (node.isBone || (!skinned && skeleton.has(node) && !node.name.startsWith('socket_'))) kinds.set(node, extras.has(node.name) ? 'extra' : 'body');
     else if (node.name.startsWith('socket_')) kinds.set(node, 'socket');
   });
   root.traverse((node) => {
@@ -289,7 +291,8 @@ function showDistance() {
 function listSockets() {
   const select = $('socket');
   const nodes = [];
-  state.root?.traverse((node) => { if (node.name.startsWith('socket_') || node.isBone) nodes.push(node.name); });
+  const skeleton = state.root ? new Set(skeletonNodes(state.root).values()) : new Set();
+  state.root?.traverse((node) => { if (node.name.startsWith('socket_') || skeleton.has(node)) nodes.push(node.name); });
   const sockets = nodes.filter((name) => name.startsWith('socket_'));
   select.replaceChildren(...[...sockets, ...nodes.filter((name) => !name.startsWith('socket_'))].map((name) => new Option(name, name)));
   if (!state.socket || !nodes.includes(state.socket)) state.socket = sockets[0] ?? 'RightHand';

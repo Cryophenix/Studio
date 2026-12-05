@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PROJECT, STUDIO } from '../config.mjs';
 import { chromePlan, startChrome } from './chrome.mjs';
-import { codePrint } from './codePrint.mjs';
 
 const WORKTREE = PROJECT.worktree;
 
 export const HOST = '127.0.0.1';
+const FAVICON = '/favicon.ico';
 const DEFAULT_PORT = 5190;
 export const SERVICE_PORT = Number(process.env.SHOT_SERVICE_PORT) || DEFAULT_PORT;
 export const SERVICE_VITE_PORT = Number(process.env.SHOT_SERVICE_VITE_PORT) || null;
@@ -40,16 +40,16 @@ const SERVICE_STOP_MS = 15000;
 
 async function restartWhenStale() {
   const status = await serviceStatus();
-  if (!status || status.studio !== STUDIO || status.code === codePrint()) return;
+  if (!status || status.studio !== STUDIO || !status.stale) return;
   if (WORKTREE && !PRIVATE_SERVICE) {
-    console.log(`  shot service: it runs older Studio code than ${STUDIO}; it restarts at the next look from the main checkout`);
+    console.log('  shot service: its code or config changed since it started; it restarts at the next look from the main checkout');
     return;
   }
   if (status.running || status.waiting) {
-    console.log('  shot service: it runs older Studio code; it is busy, so this job uses it as it is, and the next one finds it idle and restarts it');
+    console.log('  shot service: its code or config changed since it started; it is busy, so this job uses it as it is, and the next one finds it idle and restarts it');
     return;
   }
-  console.log('  shot service: its code changed since it started: restarting it');
+  console.log('  shot service: its code or its config changed since it started: restarting it');
   await new Promise((done) => {
     const ask = httpRequest({ host: HOST, port: SERVICE_PORT, path: '/stop', method: 'POST' }, (reply) => { reply.resume(); reply.on('end', done); });
     ask.on('error', done);
@@ -98,6 +98,9 @@ export async function openPage(browser, origin, { width, height, dpr = 1 }, { to
   page.on('console', (message) => {
     if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) failWith(message.text());
     else if (tolerant && message.type() === 'warning') warnings.push(`warning: ${message.text()}`);
+  });
+  page.on('response', (response) => {
+    if (response.status() >= 400 && !response.url().endsWith(FAVICON)) warnings.push(`the page asked for ${response.url()} and got ${response.status()}`);
   });
   if (!outside) await page.route('**/*', (route) => (route.request().url().startsWith(origin) ? route.continue() : route.abort()));
   return { page, errors, warnings, failed };

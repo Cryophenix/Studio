@@ -10,7 +10,8 @@ import PARTS from 'virtual:studio-urls/{content}/kit/parts/*.glb';
 import SPECS from 'virtual:studio-files/{content}/kit/motions/*.json';
 import { motionSource } from './follow.js';
 
-const KIT = kitFiles({ parts: PARTS, clips: MOTIONS, specs: SPECS });
+const STAND_IN = Object.values(import.meta.glob('../models/stand-in/Xbot.glb', { eager: true, query: '?url', import: 'default' }))[0] ?? null;
+const KIT = kitFiles({ parts: PARTS, clips: MOTIONS, specs: SPECS, standIn: STAND_IN });
 
 export const NO_BENCH = 'this project has no rig bench: bench.folder in studio.config.mjs names a folder holding entries/<technique>/<model>.json and rigged/, and the content needs kit/motions/ with the bodies the entries play';
 export const stem =(path) => path.split('/').pop().replace(/\.(json|glb|mp4)$/, '');

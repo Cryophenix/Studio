@@ -1,5 +1,5 @@
 import { DirectionalLight, GridHelper, Group, Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Vector3, WebGLRenderer } from 'three';
-import { gltfLoader } from '../shared/gltf.js';
+import { gltfLoader, skeletonNodes } from '../shared/gltf.js';
 import { countDrawnFrame, drawnAfter } from '../shared/shot.js';
 import { defaultEntry, entries, targetFor } from '../rig-bench/load.js';
 import { motionSource } from '../rig-bench/follow.js';
@@ -100,11 +100,7 @@ const fileOf = (path) => files.get(path) ?? files.set(path, load(path)).get(path
 const kitParts = new Map();
 const partOf = (name) => kitParts.get(name) ?? kitParts.set(name, loader.loadAsync(parts[name])).get(name);
 
-const boneIn = (root, wanted) => {
-  let found = null;
-  root.traverse((node) => { if (!found && node.isBone && node.name === wanted) found = node; });
-  return found;
-};
+const boneIn = (root, wanted) => skeletonNodes(root).get(wanted) ?? null;
 
 async function held(name) {
   const [gltf, body] = await Promise.all([partOf(name), partOf(`body-${notes[name].body}`)]);

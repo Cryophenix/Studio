@@ -6,10 +6,10 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createVite } from 'vite';
 import { HOST, PRIVATE_SERVICE, SERVICE_DIR, SERVICE_PORT, SERVICE_VITE_PORT, freePort, launchBrowser, listening, openPage } from './browser.mjs';
-import { PROJECT, STUDIO, forgetProjectModules, isNever, oneStudioCopy, oneThree, projectModules, projectPaths } from '../config.mjs';
+import { PROJECT, STUDIO, forgetProjectModules, isNever, oneStudioCopy, oneThree, projectModules, projectPaths, studioCopyOf } from '../config.mjs';
 import { GPU_PROBE, chromePlan, stopChrome } from './chrome.mjs';
 import { clockKey, clockScript } from './clock.mjs';
-import { studioCodeOf, studioOf, worktreesOf } from './checkouts.mjs';
+import { studioOf, worktreesOf } from './checkouts.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { codePrint, filesPrint, serverCode } from './codePrint.mjs';
 import { codeFiles } from '../bake/inputs.mjs';
@@ -39,7 +39,6 @@ const MAIN = PROJECT.main;
 const WORKTREE = PROJECT.worktree;
 const CONTENT_DATA = ['assets', 'materials', 'catalogue', 'data', 'data/floors', 'plants', 'kit'];
 const FALLBACK_DATA = ['assets', 'materials'];
-const WORKTREES = ['.claude', 'worktrees'];
 const PAGE_SERVER_START_MS = 90000;
 const PAGE_SERVER_IDLE_MS = 15 * 60 * 1000;
 const CHROME_IDLE_MS = 10 * 60 * 1000;
@@ -77,6 +76,7 @@ function scheduler(count) {
 const seconds = (ms) => Math.round(ms / 1000);
 
 const projects = new Map();
+const checkoutsInside = new Set();
 
 function pathsOf(root) {
   const config = join(root, 'studio.config.mjs');
@@ -94,7 +94,9 @@ async function checkoutOf(root) {
   if (outside && !worktreesOf(main).some((tree) => tree.path === real) && !worktreesOf(real).length) throw new Error(`${root} is not in a git checkout: the shot service serves the main checkout, folders inside it, its worktrees, and any other project's checkout or worktree`);
   const paths = await pathsOf(real);
   const ownStudio = studioOf(real);
-  return { root: real, within: outside ? real : inside.split(sep).join('/'), outside, paths, studio: ownStudio.submodule ? `${ownStudio.path}/` : '' };
+  const within = outside ? real : inside.split(sep).join('/');
+  if (!outside && within) checkoutsInside.add(within);
+  return { root: real, within, outside, paths, config: filesPrint([join(real, 'studio.config.mjs')]), studio: ownStudio.submodule ? `${ownStudio.path}/` : '' };
 }
 
 const isProjectPage = (checkout, path) => checkout.outside || !path.replace(/^\/+/, '').startsWith(checkout.studio);
@@ -117,8 +119,8 @@ function dataPrint({ root, paths }) {
 function checkoutOfFile(file) {
   const parts = relative(realpathSync(MAIN), resolve(file)).split(sep);
   if (parts[0] === '..' || parts.includes('node_modules')) return EVERY_OWNER;
-  if (parts[0] === WORKTREES[0] && parts[1] === WORKTREES[1] && parts.length >= 3) return parts.slice(0, 3).join('/');
-  return '';
+  const path = parts.join('/');
+  return [...checkoutsInside].filter((within) => path === within || path.startsWith(`${within}/`)).sort((a, b) => b.length - a.length)[0] ?? '';
 }
 
 const rootOfFile = (file) => join(realpathSync(MAIN), checkoutOfFile(file ?? MAIN) ?? '');
@@ -161,7 +163,7 @@ async function startService() {
 
   const pageServers = new Map();
   async function pageServerOf(checkout) {
-    const code = studioCodeOf(checkout.root, STUDIO);
+    const code = studioCopyOf(checkout.root);
     const print = filesPrint([...serverCode(code, 'pageServer.mjs'), join(checkout.root, 'studio.config.mjs'), ...codeFiles(...checkout.paths.desks)]);
     const kept = pageServers.get(checkout.root);
     if (kept && kept.print === print && kept.child.exitCode === null) {
@@ -220,6 +222,14 @@ async function startService() {
     for (const owner of editsSince()) codeEdits.set(owner, (codeEdits.get(owner) ?? 0) + 1);
     forgetProjectModules(vite.moduleGraph);
   }
+  const configsSeen = new Map();
+  function forgetChangedConfig(checkout) {
+    const seen = configsSeen.get(checkout.root);
+    configsSeen.set(checkout.root, checkout.config);
+    if (seen === undefined || seen === checkout.config) return;
+    vite.moduleGraph.invalidateAll();
+    codeEdits.set(checkout.within, (codeEdits.get(checkout.within) ?? 0) + 1);
+  }
   async function pageServerEdits(checkout, path) {
     if (!isProjectPage(checkout, path)) return '';
     const reply = await fetch(new URL(EDITS_ROUTE, (await pageServerOf(checkout)).origin)).then((answer) => answer.json()).catch(() => null);
@@ -241,6 +251,7 @@ async function startService() {
   setInterval(closeIdle, 60000).unref();
 
   async function pageAttempt(request, checkout, ticket) {
+    forgetChangedConfig(checkout);
     forgetEditedModules();
     const plan = planOf(request, checkout);
     const browser = await chrome(plan);
@@ -284,8 +295,9 @@ async function startService() {
   async function attempt(request, checkout, ticket) {
     if (request.kind === 'page') return pageAttempt(request, checkout, ticket);
     const { key } = ticket;
+    forgetChangedConfig(checkout);
     forgetEditedModules();
-    const code = `${codeOf(checkout.within)}${await pageServerEdits(checkout, request.path)}`;
+    const code = `${codeOf(checkout.within)}${await pageServerEdits(checkout, request.path)}${isProjectPage(checkout, request.path) ? ` ${(await pageServerOf(checkout)).origin}` : ''}`;
     const data = dataPrint(checkout);
     const kept = warm.get(key);
     if (kept && kept.code !== code) await close(key);
@@ -451,7 +463,7 @@ async function startService() {
       res.end(`${JSON.stringify(body)}\n`);
     };
     const limits = { worktreeJobS: WORKTREE_JOB_S, mainJobS: MAIN_JOB_S, worktreeStallS: WORKTREE_STALL_S, mainStallS: MAIN_STALL_S, queueWaitS: QUEUE_WAIT_S, worktreeViews: WORKTREE_VIEWS, oneJobPerCheckout: true };
-    if (req.method === 'GET' && req.url === '/status') return answer(200, { running: pages.running.length, waiting: pages.waiting.length, jobs: queue(), warm: [...warm.keys()], vite: origin, studio: STUDIO, code: startedCode, chromes: [...chromes.keys()], pageServers: [...pageServers].map(([root, server]) => `${root} ${server.origin}`), limits });
+    if (req.method === 'GET' && req.url === '/status') return answer(200, { running: pages.running.length, waiting: pages.waiting.length, jobs: queue(), warm: [...warm.keys()], vite: origin, studio: STUDIO, code: startedCode, stale: codePrint() !== startedCode, chromes: [...chromes.keys()], pageServers: [...pageServers].map(([root, server]) => `${root} ${server.origin}`), limits });
     if (req.method === 'POST' && req.url === '/stop') {
       answer(200, { stopping: true, running: pages.running.length, waiting: pages.waiting.length });
       return stop();

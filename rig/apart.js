@@ -1,5 +1,6 @@
 import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { USHORT, UINT, data, imagesOf } from './gltf.js';
+import { imagesOfTexture, renumberedTexture } from '../export/glb.mjs';
 import { normal, skeleton, studioName, uniqueNames } from './contract.js';
 import { clipsOf, poseAt, rigid } from './source.js';
 import { FINE, HALF_KEY_MISS, clipName, keptKeys, sampleTimes } from './clips.js';
@@ -34,26 +35,27 @@ function texturesIn(value, found) {
 function remapTextures(value, to) {
   if (Array.isArray(value)) return value.map((inner) => remapTextures(inner, to));
   if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, isTexture(key, inner) ? { ...remapTextures(inner, to), index: to.get(inner.index) } : remapTextures(inner, to)]));
+  return Object.fromEntries(Object.entries(value).filter(([key, inner]) => !isTexture(key, inner) || to.has(inner.index)).map(([key, inner]) => [key, isTexture(key, inner) ? { ...remapTextures(inner, to), index: to.get(inner.index) } : remapTextures(inner, to)]));
 }
 
 function lookOf(src, materialIndices) {
   const { json } = src;
   const materials = [...materialIndices].sort((a, b) => a - b);
   const materialTo = new Map(materials.map((m, k) => [m, k]));
-  const textures = [...texturesIn(materials.map((m) => json.materials[m]), new Set())].sort((a, b) => a - b);
+  const allImages = imagesOf(src);
+  const whole = (t) => json.textures?.[t] && imagesOfTexture(json.textures[t]).every((i) => i < allImages.length);
+  const textures = [...texturesIn(materials.map((m) => json.materials[m]), new Set())].filter(whole).sort((a, b) => a - b);
   const textureTo = new Map(textures.map((t, k) => [t, k]));
-  const images = [...new Set(textures.map((t) => json.textures[t].source).filter((s) => s !== undefined))].sort((a, b) => a - b);
+  const images = [...new Set(textures.flatMap((t) => imagesOfTexture(json.textures[t])))].sort((a, b) => a - b);
   const imageTo = new Map(images.map((i, k) => [i, k]));
   const samplers = [...new Set(textures.map((t) => json.textures[t].sampler).filter((s) => s !== undefined))].sort((a, b) => a - b);
   const samplerTo = new Map(samplers.map((s, k) => [s, k]));
-  const allImages = imagesOf(src);
   return {
     materialTo,
     materials: materials.map((m) => remapTextures(json.materials[m], textureTo)),
     textures: textures.map((t) => {
-      const { source, sampler, ...rest } = json.textures[t];
-      return { ...rest, ...(source !== undefined ? { source: imageTo.get(source) } : {}), ...(sampler !== undefined ? { sampler: samplerTo.get(sampler) } : {}) };
+      const { sampler, ...rest } = renumberedTexture(json.textures[t], (i) => imageTo.get(i));
+      return { ...rest, ...(sampler !== undefined ? { sampler: samplerTo.get(sampler) } : {}) };
     }),
     images: images.map((i) => allImages[i]),
     samplers: samplers.map((s) => json.samplers[s]),

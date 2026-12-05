@@ -50,7 +50,7 @@ const INPUTS = {
   imports: [/\.(m?js|html)$/],
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('scene/'), ...placesModule],
   loader: [contentOf('scenes/'), contentOf('slots.json'), contentOf('materials/'), studioPart('scene/'), studioPart('models/'), studioPart('render/'), studioPart('catalogue/'), ...projectParts([PROJECT.effects]), ...placesModule, ...(PROJECT.props ? [posix(relative(PROJECT.root, PROJECT.props))] : [])],
-  rig: [contentOf('assets/'), contentOf('kit/'), studioPart('rig/')],
+  rig: [contentOf('assets/'), contentOf('kit/'), studioPart('rig/'), studioPart('export/'), 'studio.config.mjs', ...projectParts([PROJECT.benchFolder])],
   bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json'].map(contentOf), studioPart('bake/'), studioPart('export/'), studioPart('banners/'), studioPart('scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
@@ -87,7 +87,8 @@ function claude() {
 }
 
 function imports() {
-  const broken = [STUDIO, ...projectFolders()].flatMap((folder) => brokenImports(folder, PROJECT.out).map((line) => `${relative(PROJECT.root, folder) || '.'}/${line}`));
+  const mounted = Object.entries(PROJECT.config.pages).filter(([, page]) => page.mounted).map(([name]) => PROJECT.pageFolders[name]);
+  const broken = [STUDIO, ...projectFolders().filter((folder) => !mounted.includes(folder))].flatMap((folder) => brokenImports(folder, PROJECT.out).map((line) => `${relative(PROJECT.root, folder) || '.'}/${line}`));
   return { ok: !broken.length, said: broken.length ? `${broken.length} broken` : 'every import resolves', detail: broken.map((line) => `    ${line}`).join('\n') };
 }
 
@@ -118,14 +119,15 @@ function forbid() {
 }
 
 function rig() {
-  const { results, unfetched } = checkCharacters(PROJECT);
+  const { results, unfetched, broken } = checkCharacters(PROJECT);
   const failed = results.filter((result) => result.faults.length);
   const ms = results.reduce((sum, result) => sum + result.ms, 0);
   const fetched = unfetched.length ? `, ${unfetched.length} not fetched here` : '';
+  const said = failed.length ? `${failed.length} of ${results.length} characters off the Studio skeleton (studio rig check)` : `${results.length} characters on the Studio skeleton, ${Math.round(ms / Math.max(1, results.length))} ms each${fetched}`;
   return {
-    ok: !failed.length,
-    said: failed.length ? `${failed.length} of ${results.length} characters off the Studio skeleton (studio rig check)` : `${results.length} characters on the Studio skeleton, ${Math.round(ms / Math.max(1, results.length))} ms each${fetched}`,
-    detail: failed.flatMap(({ file, faults }) => faults.map((fault) => `    ${file}: ${fault}`)).join('\n'),
+    ok: !failed.length && !broken.length,
+    said: broken.length ? `${said}; ${broken.length} indices in other models name nothing` : said,
+    detail: [...failed.flatMap(({ file, faults }) => faults.map((fault) => `    ${file}: ${fault}`)), ...broken.map((fault) => `    ${fault}`)].join('\n'),
   };
 }
 

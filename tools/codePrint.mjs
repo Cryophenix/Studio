@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { STUDIO } from '../config.mjs';
+import { PROJECT, STUDIO } from '../config.mjs';
 import { codeFiles } from '../bake/inputs.mjs';
 
 export function filesPrint(files) {
@@ -13,4 +13,4 @@ export function filesPrint(files) {
 
 export const serverCode = (studio, entry) => codeFiles(join(studio, 'tools', entry));
 
-export const codePrint = (studio = STUDIO) => filesPrint(serverCode(studio, 'service.mjs'));
+export const codePrint = () => filesPrint([...serverCode(STUDIO, 'service.mjs'), join(PROJECT.root, 'studio.config.mjs')]);

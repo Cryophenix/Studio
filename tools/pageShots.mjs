@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
-import { basename, join, relative, resolve } from 'node:path';
-import { PROJECT, isNever } from '../config.mjs';
+import { basename, extname, join, relative, resolve } from 'node:path';
+import { PROJECT, inProject, isNever } from '../config.mjs';
 import { atRef, planLines as refLines, refPlan } from './atRef.mjs';
 import { chromePlan, drawnInSoftware, planLines } from './chrome.mjs';
 import { clockOf, clockWords } from './clock.mjs';
@@ -24,9 +24,15 @@ const PLAIN_FLAGS = ['plain', 'steps', 'frames', 'view', 'query', 'video', 'out'
 
 export function pageEntryOf(spec) {
   if (!spec.startsWith(PAGE_VIEW)) return null;
-  const name = spec.slice(PAGE_VIEW.length).split(/[/?#]/)[0];
+  const path = spec.slice(PAGE_VIEW.length).split(/[?#]/)[0].replace(/^\/+/, '');
+  const name = path.split('/')[0];
   const entry = PROJECT.config.pages[name];
-  return entry?.folder ? { name, ...entry } : null;
+  if (entry?.folder) return { name, ...entry };
+  const holding = Object.entries(PROJECT.pageFolders).filter(([, folder]) => {
+    const inside = inProject(PROJECT, folder);
+    return inside !== '' && path.startsWith(`${inside}/`) && extname(path) === '.html';
+  }).sort((a, b) => b[1].length - a[1].length)[0];
+  return holding ? { name: holding[0], ...PROJECT.config.pages[holding[0]], held: true } : null;
 }
 
 export const wantsPageJob = (options) => PLAIN_FLAGS.some((key) => options[key] !== undefined && options[key] !== false) || options.views.some((spec) => isStaticView(spec) || (spec.startsWith(PAGE_VIEW) && pageEntryOf(spec)));
@@ -38,22 +44,22 @@ const sizeOf = (options, entry) => {
   return { width, height, dpr };
 };
 
-function viewsOf(entry, spec, options) {
-  const asked = isStaticView(spec) ? staticView(spec) : pageView(spec);
+function viewsOf(entry, spec, options, root) {
+  const asked = isStaticView(spec) ? staticView(spec, root) : pageView(spec);
   const named = entry?.views ?? {};
   const picked = options.view ?? Object.keys(named);
   const unknown = picked.filter((name) => !(name in named));
   if (unknown.length) throw new Error(`--view ${unknown.join(', ')}: ${entry ? `the page ${entry.name} names the views ${Object.keys(named).join(', ') || 'none'} (pages.${entry.name}.views in studio.config.mjs)` : 'only a project page named in studio.config.mjs has named views'}`);
-  const views = picked.length ? picked.map((name) => ({ name, query: named[name] })) : [{ name: fileName(entry?.name ?? asked.name, 'page'), query: '' }];
+  const views = picked.length ? picked.map((name) => ({ name, query: named[name] })) : [{ name: fileName(entry && !entry.held ? entry.name : asked.name, 'page'), query: '' }];
   return { asked, views };
 }
 
 export function pageRequest(spec, options, root = PROJECT.root) {
   const entry = pageEntryOf(spec);
-  const { asked, views } = viewsOf(entry, spec, options);
+  const { asked, views } = viewsOf(entry, spec, options, root);
   if (isNever(PROJECT, asked.path)) throw new Error(`${asked.path} is a page no tool opens (never in studio.config.mjs)`);
   const steps = options.steps ? checkSteps(JSON.parse(readFileSync(resolve(options.steps), 'utf8'))) : options.frames ? framesAsSteps(options.frames, options.every ?? 1000 / 24) : null;
-  const sheet = options.name ? fileName(options.name, 'page') : fileName(`${entry?.name ?? asked.name}${options.view?.length === 1 ? ` ${options.view[0]}` : ''}`, 'page');
+  const sheet = options.name ? fileName(options.name, 'page') : fileName(`${entry && !entry.held ? entry.name : asked.name}${options.view?.length === 1 ? ` ${options.view[0]}` : ''}`, 'page');
   const out = options.out ? resolve(options.out) : join(PROJECT.shots, `${sheet}${options.plain || options.frames ? '' : '-pictures'}`);
   return {
     kind: 'page',
@@ -120,12 +126,14 @@ async function shootOnce(request, options, log, suffix = '') {
   if (reply.errors?.length) throw new Error(reply.errors.join(' | '));
   if (reply.gpu) log(`drawn by ${reply.gpu.renderer}${drawnInSoftware(reply.gpu.renderer) ? ' (software)' : ''}${reply.chrome ? `; ${reply.chrome}` : ''}`);
   for (const load of reply.loads ?? []) log(`  ${load.name}: ready ${load.ms} ms after loading began`);
+  for (const file of reply.saved ?? []) log(`  saved ${shownPath(file)}`);
   if (options.plain || options.frames) {
     for (const picture of reply.pictures) log(`  ${shownPath(picture.file)}`);
     return { pictures: reply.pictures, sheet: null };
   }
   const sheet = sheetOf(reply.pictures, join(PROJECT.shots, `${request.sheet}${suffix}.png`));
-  rmSync(request.out, { recursive: true, force: true });
+  for (const picture of reply.pictures) rmSync(picture.file, { force: true });
+  if (!reply.saved?.length) rmSync(request.out, { recursive: true, force: true });
   log(`sheet ${relative(process.cwd(), sheet)}  (${reply.pictures.length} pictures, ${(reply.ms / 1000).toFixed(1)} s)`);
   return { pictures: reply.pictures, sheet };
 }

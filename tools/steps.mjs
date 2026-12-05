@@ -3,6 +3,7 @@ import { SIGNALS_HOLD, saidOf, signalsOf } from './signals.mjs';
 
 const ACTIONS = ['press', 'hold', 'click', 'wait', 'eval', 'time', 'shoot', 'frames'];
 const MOST_WAIT_MS = 120000;
+const SAVE_NAME = /^[A-Za-z0-9._-]+$/;
 const FRAME_NAME = (prefix, n) => `${prefix ? `${prefix}-` : ''}${String(n).padStart(5, '0')}`;
 
 const keysOf = (value) => [value].flat().map(String);
@@ -33,7 +34,8 @@ function stepOf(raw, n) {
   }
   if (action === 'eval') {
     if (typeof value !== 'string') throw new Error(`${at}: eval takes an expression of the page`);
-    return { action, expression: value, said: `evaluate ${value}` };
+    if (raw.save !== undefined && !SAVE_NAME.test(raw.save)) throw new Error(`${at}: save takes a file name for the value, such as "numbers.json" (letters, digits, dots, dashes and underscores)`);
+    return { action, expression: value, save: raw.save ?? null, said: `evaluate ${value}${raw.save ? ` into ${raw.save}` : ''}` };
   }
   if (action === 'time') {
     if (!Number.isFinite(value)) throw new Error(`${at}: time takes the hour of the day as a number`);
@@ -54,6 +56,9 @@ export function checkSteps(raw) {
   if (!names.length) throw new Error('the steps take no picture: add { "shoot": "<name>" } or { "frames": n, "every": ms }');
   const twice = names.filter((name, k) => names.indexOf(name) !== k);
   if (twice.length) throw new Error(`two pictures named ${twice[0]}`);
+  const saves = steps.flatMap((step) => (step.save ? [step.save] : []));
+  const savedTwice = saves.filter((name, k) => saves.indexOf(name) !== k);
+  if (savedTwice.length) throw new Error(`two eval steps save into ${savedTwice[0]}`);
   return steps;
 }
 
@@ -61,7 +66,7 @@ export const framesAsSteps = (count, every, name = '') => [{ action: 'frames', c
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-export async function runSteps(page, steps, { hooks = {}, shoot: take, step = (name, promise) => promise, frameHook = null, clock = null }) {
+export async function runSteps(page, steps, { hooks = {}, shoot: take, save = () => {}, step = (name, promise) => promise, frameHook = null, clock = null }) {
   const pass = (ms) => (clock ? runClock(page, ms) : pause(ms));
   const shoot = async (name, at) => {
     if (clock) await step(`${at}, one frame`, runClock(page, 0));
@@ -81,7 +86,10 @@ export async function runSteps(page, steps, { hooks = {}, shoot: take, step = (n
       await step(at, page.waitForFunction(SIGNALS_HOLD, one.signals, { timeout: one.ms, polling: 100 }));
       if (clock) await step(at, runClock(page, 0));
     }
-    else if (one.action === 'eval') await step(at, page.evaluate((expression) => Promise.resolve((0, eval)(expression)).then(() => true), one.expression));
+    else if (one.action === 'eval') {
+      const value = await step(at, page.evaluate((expression) => Promise.resolve((0, eval)(expression)).then((answer) => JSON.stringify(answer ?? null)), one.expression));
+      if (one.save) save(one.save, JSON.parse(value));
+    }
     else if (one.action === 'time') {
       const hook = hooks.time ?? 'window.studioTime';
       await step(at, page.evaluate(([expression, hour]) => {
