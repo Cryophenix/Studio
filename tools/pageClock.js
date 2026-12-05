@@ -4,6 +4,8 @@
   const realFrame = window.requestAnimationFrame.bind(window);
   const realTimeout = window.setTimeout.bind(window);
   const RealDate = Date;
+  const realNow = performance.now.bind(performance);
+  let realAt = realNow();
   const noon = new RealDate(2026, 5, 21, 12).getTime();
   const seen = new WeakMap();
   let now = START, mark = settings.markMs, phase = 'loading', pending = 0, finished = null, lastFrame = null, looping = false, shots = 0;
@@ -52,7 +54,9 @@
   function advance(frameTime) {
     if (frameTime === lastFrame) return;
     lastFrame = frameTime;
-    if (phase === 'loading') now += settings.stepMs;
+    const real = realNow(), elapsed = real - realAt;
+    realAt = real;
+    if (phase === 'loading') now += Math.min(settings.loadingMostMs, Math.max(settings.stepMs, elapsed));
     else if (pending > 0) {
       now += settings.stepMs;
       pending -= 1;
