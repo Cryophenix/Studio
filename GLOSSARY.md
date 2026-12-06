@@ -57,6 +57,20 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Geometry effect** | An effect that adds meshes to a model or place at bake time; one may hide layers of a place geometry it replaces. | `family: geometry`, `<content>/geometry.json`, `hides` |
 | **Profile** | A named set of switches, picked with `profile=<name>` or `--profile <name>`; a switch given beside it wins over it. | `engine/render/profiles/<name>.json`; a project's `profiles` folder |
 
+## Timed effects
+
+| Term | Meaning | In the code today |
+|---|---|---|
+| **Timed effect** | An effect that starts, plays and ends: a blow, a spell. Many may live at once. Not a feature: it is started, never switched on. | `<id>.js` in the project's `timed.effects` folder; the last section of `labs/lab/contract.md` |
+| **Host** | What plays timed effects: it owns the clock, the seeded random, the shared systems, and hands them to each effect. A game has its own copy. | `engine/timed/host.js` |
+| **Base** | The code timed effects share: particles, decals, bursts, ribbon strip, noise, pools, frame values, maths, colour. | `engine/timed/base/` |
+| **Stage** | The neutral place the Studio plays a timed effect on: two grounds, two cameras, a caster playing a clip in front of a target. | `engine/timed/stage/`, `pages/timed/` |
+| **Beat** | A named moment of a timed effect, in seconds from its start. | `settings.beats` |
+| **Freeze**, **shake**, **flash**, **dim** | What an effect asks of its host at a time or a beat and never does itself: hold the clips, move the camera, brighten the picture, darken the scene behind a glow. | `settings.freezes`, `shakes`, `flashes`, `dims`; `engine/timed/timeline.js` |
+| **Reaction** | The clip the target plays when the effect hits it. | `stage.react` |
+| **Soft particles** | Particles that fade where they meet the scene instead of cutting into it; they need the scene's depth. | `softFade` of the base; the stage's depth pass in `engine/timed/stage/picture.js` |
+| **Strip** | Pictures of one timed effect at several times, side by side, with the numbers of each. | `studio timed strip` |
+
 ## Motion
 
 | Term | Meaning | In the code today |

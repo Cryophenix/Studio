@@ -1,0 +1,100 @@
+import { AnimationMixer, Group, Quaternion, Vector3 } from 'three';
+import { gltfLoader, skeletonNodes } from '../../shared/gltf.js';
+
+const ROOT = 'Hips';
+const FEET = ['LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot'];
+
+function skeleton(root) {
+  root.updateMatrixWorld(true);
+  const bones = Object.fromEntries(skeletonNodes(root));
+  if (!bones[ROOT]) throw new Error(`the figure is not on the Studio skeleton: it has no bone named ${ROOT}`);
+  const order = [];
+  bones[ROOT].traverse((node) => {
+    if (bones[node.name] === node) order.push(node.name);
+  });
+  const bound = new Map();
+  root.traverse((node) => {
+    if (node.isSkinnedMesh) node.skeleton.bones.forEach((bone, n) => bound.set(bone, node.skeleton.boneInverses[n].clone().invert()));
+  });
+  const rest = {}, place = {};
+  for (const [name, bone] of Object.entries(bones)) {
+    rest[name] = new Quaternion();
+    place[name] = new Vector3();
+    if (bound.has(bone)) bound.get(bone).decompose(place[name], rest[name], new Vector3());
+    else {
+      bone.getWorldQuaternion(rest[name]);
+      bone.getWorldPosition(place[name]);
+    }
+  }
+  const floor = Math.min(...FEET.filter((name) => place[name]).map((name) => place[name].y));
+  return { root, bones, order, rest, place, hipsHeight: place[ROOT].y - floor };
+}
+
+export async function loadFigure(url) {
+  const file = await gltfLoader().loadAsync(url);
+  file.scene.traverse((node) => {
+    if (!node.isMesh) return;
+    node.castShadow = true;
+    node.frustumCulled = false;
+  });
+  const stand = new Group();
+  stand.add(file.scene);
+  const body = skeleton(file.scene);
+  const hipsParent = body.bones[ROOT].parent;
+  return {
+    ...body,
+    stand,
+    hipsParentTurn: hipsParent.getWorldQuaternion(new Quaternion()),
+    hipsParentInverse: hipsParent.matrixWorld.clone().invert(),
+    local: Object.fromEntries(Object.entries(body.bones).map(([name, bone]) => [name, bone.quaternion.clone()])),
+  };
+}
+
+export function clipFinder(urls) {
+  const files = Object.entries(urls).map(([path, url]) => ({ name: path.split('/').pop().replace(/\.glb$/i, ''), url, opened: null }));
+  const found = new Map();
+  const open = (file) => {
+    file.opened ??= gltfLoader().loadAsync(file.url).then((gltf) => ({ ...skeleton(gltf.scene), mixer: new AnimationMixer(gltf.scene), clips: gltf.animations, playing: null }));
+    return file.opened;
+  };
+  return async function find(name) {
+    if (found.has(name)) return found.get(name);
+    for (const file of [...files.filter((one) => one.name === name), ...files.filter((one) => one.name !== name)]) {
+      const rig = await open(file);
+      const clip = rig.clips.find((one) => one.name === name) ?? (file.name === name ? rig.clips[0] : null);
+      if (!clip) continue;
+      found.set(name, { rig, action: rig.mixer.clipAction(clip), seconds: clip.duration });
+      return found.get(name);
+    }
+    throw new Error(`no clip ${name} in the files timed.clips names in studio.config.mjs`);
+  };
+}
+
+const turn = new Quaternion();
+const moved = new Vector3();
+
+export function pose(source, figure, seconds) {
+  const { rig, action } = source;
+  if (rig.playing !== action) {
+    rig.playing?.stop();
+    action.play();
+    rig.playing = action;
+  }
+  action.time = Math.min(Math.max(seconds, 0), source.seconds);
+  rig.mixer.update(0);
+  rig.root.updateMatrixWorld(true);
+  const scale = figure.hipsHeight / rig.hipsHeight;
+  const world = {};
+  for (const name of figure.order) {
+    const from = rig.bones[name], to = figure.bones[name];
+    const parent = world[to.parent.name] ?? figure.hipsParentTurn;
+    if (from) {
+      from.getWorldQuaternion(turn);
+      world[name] = turn.clone().multiply(rig.rest[name].clone().invert()).multiply(figure.rest[name]);
+    } else world[name] = parent.clone().multiply(figure.local[name]);
+    to.quaternion.copy(parent.clone().invert().multiply(world[name]));
+  }
+  rig.bones[ROOT].getWorldPosition(moved).sub(rig.place[ROOT]).multiplyScalar(scale).add(figure.place[ROOT]);
+  figure.bones[ROOT].position.copy(moved.applyMatrix4(figure.hipsParentInverse));
+  figure.root.updateMatrixWorld(true);
+}

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timed effects · Studio</title>
+<link rel="stylesheet" href="../shell/shell.css">
+<style>
+body:not(.bare) .app:not(.panel-closed) .view{margin-right:344px}
+.view canvas{cursor:grab}
+.view canvas:active{cursor:grabbing}
+.transport button{min-width:34px}
+.transport .group{display:flex;gap:2px}
+#bar{position:relative;flex:1;min-width:200px;height:34px;cursor:pointer;touch-action:none}
+#bar::before{content:'';position:absolute;left:0;right:0;top:22px;height:4px;border-radius:2px;background:var(--edge)}
+#played{position:absolute;left:0;top:22px;height:4px;border-radius:2px;background:var(--accent)}
+#head{position:absolute;top:17px;width:2px;height:14px;margin-left:-1px;background:#fff}
+#bar .beat{position:absolute;top:0;translate:-50% 0;padding-bottom:9px;font:400 10.5px/1.2 var(--mono);color:var(--soft);white-space:nowrap;pointer-events:none}
+#bar .beat::after{content:'';position:absolute;left:50%;bottom:0;width:1px;height:8px;background:var(--soft)}
+#clock{min-width:118px;text-align:right}
+#numbers{right:12px;bottom:12px;font:400 11.5px/1.5 var(--mono);white-space:pre;pointer-events:none}
+#error{position:absolute;left:12px;right:12px;top:56px;z-index:6;padding:8px 12px;border:1px solid var(--warn);border-radius:8px;background:#2A1512;color:var(--warn);white-space:pre-wrap}
+.setting{display:grid;grid-template-columns:1fr 64px;gap:1px 6px;margin:5px 0}
+.setting span{grid-column:1/3;color:var(--soft)}
+.setting.changed span{color:var(--accent)}
+.setting input[type=range]{width:100%}
+.setting input[type=number]{width:64px}
+aside details{margin:2px 0}
+aside summary{cursor:pointer;color:var(--soft);font:500 12px/1.8 var(--ui)}
+.bare aside,.bare #panelToggle,.bare .bar,.bare .transport,.bare #numbers{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage">
+    <div class="view"><canvas id="picture"></canvas><div class="card" id="numbers" hidden></div></div>
+    <div class="bar">
+      <div class="group" id="views"><button data-view="battle" title="The battle camera, from above (1)">Battle</button><button data-view="close" title="The close camera, from the side (2)">Close</button></div>
+      <div class="group" id="grounds"><button data-ground="dark" title="The dark ground (G)">Dark</button><button data-ground="bright" title="The bright sunlit ground (G)">Bright</button></div>
+      <button id="bloom" title="The bloom pass (B)">Bloom</button>
+      <button id="soft" title="Particles fade where they meet the scene, read from a depth pass (S)">Soft</button>
+      <button id="count" title="Draw calls, triangles, particles and frame times (N)">Numbers</button>
+    </div>
+    <div id="error" hidden></div>
+    <div class="transport">
+      <button id="play" title="Play or pause (Space)">Pause</button>
+      <button id="back" title="One frame back (Left)">-1</button>
+      <button id="on" title="One frame on (Right)">+1</button>
+      <div class="group" id="speeds"><button data-speed="1">1x</button><button data-speed="0.5">0.5</button><button data-speed="0.25">0.25</button><button data-speed="0.1">0.1</button></div>
+      <button id="loop" title="Start again at the end (L)">Loop</button>
+      <div id="bar"><i id="played"></i><i id="head"></i></div>
+      <span id="clock"></span>
+    </div>
+  </div>
+  <aside>
+    <section>
+      <h2>Effect</h2>
+      <label><select id="effect"></select></label>
+      <div id="about" class="say"></div>
+    </section>
+    <section>
+      <h2>Settings</h2>
+      <input type="search" id="find" placeholder="find a setting" hidden>
+      <div id="settings"></div>
+      <div class="row"><button id="defaults">Defaults</button></div>
+    </section>
+  </aside>
+</div>
+<script type="module" src="../shell/shell.js"></script>
+<script type="module" src="./timed.js" onerror="window.timedFailed = true; document.getElementById('error').hidden = false; document.getElementById('error').textContent = 'the code of this page did not load'"></script>
+</body>
+</html>

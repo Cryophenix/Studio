@@ -14,6 +14,7 @@ import { checkPlaceGeometry } from '../engine/scene/places.mjs';
 import { loadEveryPlace } from '../engine/scene/pageload.mjs';
 import { checkCharacters } from '../pipeline/rig/characters.mjs';
 import { shaderPatchStep } from './shaderPatches.mjs';
+import { timedStep } from './timedEffects.mjs';
 
 const VERIFY = {
   name: 'verify',
@@ -49,6 +50,7 @@ const INPUTS = {
   config: ['studio.config.mjs', studioPart('config.mjs'), studioPart('engine/render/'), studioPart('engine/scene/fx/'), contentOf('slots.json'), contentOf('geometry.json'), ...projectParts([PROJECT.effects, PROJECT.features, PROJECT.profiles])],
   shaders: [studioPart('engine/scene/'), studioPart('engine/render/'), studioPart('engine/models/'), studioPart('tools/shaderPatches.mjs'), contentOf('scenes/'), contentOf('materials/'), ...projectParts([PROJECT.effects]), ...placesModule],
   claude: ['.claude/', studioPart('claude/')],
+  timed: [studioPart('engine/timed/'), studioPart('tools/timedEffects.mjs'), 'studio.config.mjs', ...projectParts([PROJECT.timed])],
   imports: [/\.(m?js|html)$/],
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('engine/scene/'), ...placesModule],
   loader: [contentOf('scenes/'), contentOf('slots.json'), contentOf('materials/'), studioPart('engine/scene/'), studioPart('engine/models/'), studioPart('engine/render/'), studioPart('engine/catalogue/'), ...projectParts([PROJECT.effects]), ...placesModule, ...(PROJECT.props ? [posix(relative(PROJECT.root, PROJECT.props))] : [])],
@@ -154,6 +156,7 @@ await step('imports', imports);
 await step('scenes', scenes);
 if (!failures.includes('scenes')) await step('loader', loader);
 await step('shaders', shaderPatchStep);
+if (PROJECT.timed) await step('timed', timedStep);
 await step('rig', rig);
 await step('bake', bake);
 for (const check of PROJECT.config.verify) {

@@ -1,6 +1,6 @@
 # The effects contract
 
-The one contract of every effect: the Studio's in `engine/scene/fx/`, a project's in its `effects` folder, a lab's in `effects/`.
+The one contract of every effect: the Studio's in `engine/scene/fx/`, a project's in its `effects` folder, a lab's in `effects/`. A timed effect (a blow, a spell: it starts, plays and ends) has its own shape, the last section.
 
 ## Files
 
@@ -57,3 +57,22 @@ The one contract of every effect: the Studio's in `engine/scene/fx/`, a project'
 - It finds what it needs (ledges, eaves, slabs) in the meshes, by material names, with helpers in its own `<id>/` folder.
 - A built mesh's `name` may be a slot part (`*/<name>`), so slots and swaps draw it. `hides` (optional): the place layers it replaces while drawn.
 - Where it runs is the project's choice, never the effect's: `<content>/geometry.json`. Its params are read at bake time: a change rebakes, and page sliders do not move it.
+
+## timed
+
+`<id>.js` in the project's `timed.effects` folder: `export default { label, stage?, settings, ranges?, create(host) }`, `create` returning `{ start(inputs), step(dt), clear(), facts?(), dispose?() }`. Its helpers and settings files go in `<id>/`. It is no feature and has no json.
+
+- It imports `three` and its own files: nothing of a game, nothing of the Studio. Everything else is handed by the host.
+- `create(host)` runs once and makes everything it will ever draw: pools, materials, warm-up. `start(inputs)` plays one more; many may live at once. `step(dt)` moves every live one on by `dt` seconds. `clear()` ends them all and leaves nothing drawn. `facts()` returns plain counts for budgets.
+- What it shows depends only on the steps it was given and on `host.random()`: never on the wall clock, never on `Math.random`. From zero, with the same seed and the same steps, it draws the same picture. `verify` plays it twice without a renderer (`host.renderer` is null there) and compares its counts.
+- `host`: `scene` (a group of its own: what it adds there is removed and freed with it), `camera`, `renderer`, `ground` (`{ y, kind }`), `time` (seconds since the host was reset), `random()`, `frame`, `base`, `cue(type, data?)` (a named moment a game or a budget listens to).
+- `host.frame`, the values every shader of the base shares: `uTime`, `uDelta`, `uResolution`, `uCameraNear`, `uCameraFar`, `uSceneDepth` (the scene's depth without the effects, packed as three.js `RGBADepthPacking` at the size of the picture and given by `host.depth(texture)`; without one, a stand-in at the far plane, and nothing fades), `uLightDir` (towards the sun).
+- `host.base`, the shared code (`engine/timed/base/index.js`): particles (`ParticleShape`, `RateEmitter`), decals (`DecalType`), bursts (`BurstMode`), `createRibbonStrip`, `noiseGLSL`, `commonGLSL`, `ObjectPool`, maths (`Easing`, `clamp`, `lerp`, `envelope`, `randRange` ...), colour (`getColor`, `makeColor`), layers.
+- The host owns one of each shared system: `host.particles.get(name, options)`, `host.decals`, `host.bursts`, and `host.emit(system, count, params)`, which also hides a particle system once its last particle is dead. `host.reserve('decals' | 'bursts', type, most)` fills a pool ahead.
+- `host.warm(object)` draws a hidden object's program once, on the first frame; `host.warmMaterial(material, geometry?)` does it for a material alone. `host.flash(colour, distance, decay?)` returns `{ position, color, intensity }`: the host lights the scene with the strongest few.
+- `inputs.points`: `{ <name>: { position, direction, speed } }`, kept current by the host before each step: `bladeTip`, `bladeBase`, `rightHand`, `leftHand`, `chest`, `head`, `feet`, `targetChest`, `targetHead`, `targetFeet`.
+- `inputs.place` (the caster's feet), `inputs.heading` (radians as three.js `rotation.y`: 0 faces +z, a quarter turn faces +x), `inputs.radius` (metres to the target). `inputs.track(name, seconds)`, when the host knows the motion ahead (the stage does, a game may not): a point at any time of the effect.
+- `settings`: plain values in a tree (numbers, booleans, `#rrggbb` colours), read by the effect as it runs. `ranges`: `{ '<path.to.setting>': { min, max, step, label } }`, each optional, for sliders and sweeps. A host that changes a setting makes the effect again.
+- `settings.beats`: `{ <name>: seconds }`. `settings.freezes`: `[{ at, seconds }]`. `settings.shakes`: `[{ at, seconds, strength }]`. `settings.flashes`: `[{ at, seconds, strength }]`. `settings.dims`: `[{ at, seconds, amount }]`. `at` is a time or a beat's name. The host applies them (`engine/timed/timeline.js`): a freeze holds the clips of the caster and the target, a shake moves the camera, a flash adds `strength` to the picture's exposure and fades out, a dim takes the share `amount` off the scene's light and background so a glow reads on a bright ground. The effect does none of them, and its own light is never dimmed.
+- `stage`: what the neutral stage plays it with: the caster's `clip`, the `length` in seconds (default: the clip's, else 2), the `range` in metres to the target (default 1.4), `react: { clip, at }` the clip the target plays from that time or beat on (before it, it stands; its points stay where it stands).
+- A game takes its own copy: `export code engine/timed/host.js --to <folder>` copies the host, the base and their notices, and the game imports nothing of the Studio at run time. It makes one host (`createHost({ scene, camera, renderer, ground })`), adds each effect (`add(id, entry)`), and calls `advance(dt)` then `present()` each frame; `reset(seed)` clears everything. The base is MIT code of another project: the game lists it as the Studio's `ATTRIBUTION.md` does.

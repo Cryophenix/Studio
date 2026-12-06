@@ -45,6 +45,7 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - `forbid`: extended regular expressions (`git grep -E`) that must never match a tracked file or one git would add; `verify` fails on a match. The Studio's own config forbids machine paths.
 - `tripo`: `{ pbr, maxCredits, floor }`, the limits the `tripo-operator` agent obeys.
 - `bench`: `{ entry, springed, folder, clips }`: the entries the rig bench, posing page and motion bench open by default, the rig bench folder (`entries/`, `rigged/`, `results/`, `video/`, `models.json`), and globs of extra clips for the motion bench.
+- `timed`: `{ effects, caster, target, clips, stance, picture }`: the folder of the project's timed effects; the stage's two figures (GLBs on the Studio skeleton; without them the points stand still); the clip files or folders (default: the caster's own clips); the clip both stand in; `picture: { tone: 'aces' | 'neutral' | 'none', exposure, bloom: { strength, radius, threshold }, soft }`, the game's own tone and bloom; `soft: false` when the game has no depth pass for particles to fade against.
 - `posing`: `{ sam, python, lock, threads, moves, tools }`: SAM 3D Body's folder and its Python, the heavy lock file, the moves folder, the motion tools folder. Without it the posing page says SAM 3D Body is not there.
 
 ### Project pages (`pages`)
@@ -70,6 +71,7 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - Five folders group the code by role: `engine/` (what every page and tool draws and loads with), `made/` (props made in code), `pipeline/` (what transforms or checks content), `pages/` (the standard pages), `labs/` (temporary pages, each with an interface of its own).
 - `engine/scene/`: the drawing engine every page shares. `nodes.js` is the one reader of scene files, `places.js` of the places module, `loader.js` builds a place on a page, `fx/` holds the Studio's effects.
 - `engine/render/`: the feature notes (`features/`), profiles (`profiles/`), drawing switches (`switches.js`), the registry (`features.js`, `registry.js`), the frame as timed steps (`frame.js`), every page's frame loop (`pace.js`), the frame and memory guard (`guard.js`).
+- `engine/timed/`: timed effects. `host.js` plays them on a clock it is given, `base/` is the code they share (third-party, see `ATTRIBUTION.md`), `stage/` the neutral stage of `pages/timed/`, `timeline.js` freezes, shakes, flashes and dims, `settings.js` settings by path.
 - `engine/models/`: a catalogue model loaded, dressed in its look and drawn at its level of detail. `kit.js`: a fighter assembled from the content's `kit/` parts.
 - `engine/catalogue/`: the one reader of records (`asset.js`) and of the prop source. `made/composed/`, `made/plants/`, `made/pieces/`, `made/crystals/`, `made/banners/`: props made in code.
 - `pipeline/bake/`: levels of detail, compressed textures and node GLBs. `pipeline/bake/made/`: the Studio's makers (lamps, banners).
@@ -81,7 +83,7 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - `pages/`: `start/` (the overview), `catalogue/` (every record by family), `props/` (the viewer of one prop), `scenes/` (the tree of places, with a picture of each place and camera), `scene/` (the scene page), `posing/`. `pages/feedback/`: the note tool every page loads, and the inbox.
 - `pages/shell/`: the page `dev` opens: the sidebar and a frame that holds one page, so a sidebar click changes only the frame; its address is `pages/shell/#<the framed page's address>` or `#lab:<name>`. Also the one stylesheet (colours, fonts, the floating bar and cards, the tree and cards of the two browsers) and `shell.js`, which every Studio page loads: a page opened on its own moves into the frame, except with `?alone` or when a tool opened it.
 - `labs/`: `lab/` (the look lab and the kit that scaffolds one), `rig-bench/`, `motion-bench/`, `model-lab/`, `motion-graph/` (listed when the project has `graphs/`).
-- `claude/`: the Claude layer. `vscode/`: the board and wiki panels. `sample/`: the sample content. `board/` and `BOARD.md`: the Studio's own board. `GLOSSARY.md`: the agreed words.
+- `claude/`: the Claude layer. `vscode/`: the board and wiki panels. `sample/`: the sample content. `board/` and `BOARD.md`: the Studio's own board. `GLOSSARY.md`: the agreed words. `ATTRIBUTION.md`: the third-party code in the Studio and its licences.
 
 ## Page addresses
 
@@ -94,6 +96,8 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - `labs/rig-bench/?entry=<technique>/<model>`, hash `move=<move>&side=front|side|back|three&at=<s>`. `labs/rig-bench/live/` shows every entry of a model: shoot it with `paused&at=`, since a playing page never settles.
 - `labs/motion-bench/?key=<path>&try=<path>`: a clip inside a glb is `<path>%23<clip>`; `study/` paths read the folder linked at `<out>/shots/motion-study`.
 - `labs/model-lab/?file=<path>`, hash `clip`, `second`, `mode=after|side`, `blend`, `part`, `on=<socket>`, `paused&at=<s>`.
+- `pages/timed/?effect=<id>&view=battle|close&ground=dark|bright&t=<s>&seed=<n>&set=<path>=<value>`, with `paused`, `speed=<n>`, `loop=off`, `bloom=off`, `soft=off`, `numbers`, and `bare` (the picture alone, as `timed` shoots it). The address follows what is on screen. `window.studioTimed` (`show(t)`, `set(path, value)`, `sheet()`, `trace()`) is what `timed` drives.
+- Its keys: Space plays or pauses, Left and Right step one frame, Home goes to the start, 1 and 2 the cameras, G the ground, L loop, B bloom, S soft particles, N the numbers. Dragging the picture turns the camera, the wheel zooms, a double click puts it back.
 - `pages/posing/?move=<name>`, hash `mark=<k>&joint=<Bone>&pose=off`.
 - `labs/motion-graph/?graph=<name>&case=<case>`, hash `paused&at=<s>`.
 - The shot service serves no desk: the model lab reads the report `rig report --save` wrote, the posing page is read only, and saving from the lab and motion graph pages needs `dev`.
@@ -171,6 +175,14 @@ A maker builds a `made` asset at bake time, in Node, into a GLB with levels of d
 - A project's own drawing gives its materials slots with `dressSlots(object, '*')` of `engine/models/slots.js`.
 - A material: `<name>.png` (colour, sRGB), `<name>_normal.png` (OpenGL, green up), `<name>_orm.png` (red occlusion, green roughness, blue 0), `<name>.json` (`tile` in metres, `normal`, `orm`, `metal`, `source`: how to make the maps again; optional `relief`: a height map in the red channel).
 
+### Timed effects
+
+- The contract is the last section of `labs/lab/contract.md`. `timed list` lists a project's; `verify` plays each twice without a picture and fails when the two runs differ.
+- `timed strip <effect>` shoots it over time with the numbers of each picture; `--sweep <path>=<from>..<to> --at <s>` steps one setting; `--twice` is the replay proof; `--video <file>` needs ffmpeg; `--gpu --repeat <n>` gives frame times that mean something; `--soft off` draws without the depth pass.
+- `timed check [<effect>]` opens the page as a person has it and uses its controls (play, pause, the time bar, a frame step, a slider, camera, ground, numbers); any page error fails it. It is not part of `verify`.
+- `timed budget` keeps each effect's peaks in `<effects folder>/budget.json` (`--write`) and fails on any rise: draw calls, triangles, live particles, pool use, anything a second run still allocates, the cues.
+- A picture at a time is made by playing from zero in steps of 1/120 s with the same seed, so it is the same on every run; going back replays from zero.
+
 ### Characters and clips
 
 - One humanoid skeleton. `pipeline/rig/skeleton.json` is the contract: Mixamo's names without the prefix, metres, Y up, facing +Z with its left hand on +X, a T-pose at rest, clips at 30 samples a second.
@@ -215,6 +227,7 @@ A game imports no Studio code; it reads files, or owns copies.
 
 - Only the orchestrator starts the shot service: the first `look`, `perf` or `prop-shot` in the main checkout does. A worktree never starts it, except a private one on its own port (`SHOT_SERVICE_PORT`).
 - The service serves the main checkout, every worktree `git worktree list` names, and any other checkout holding a `studio.config.mjs`, each with its own config. Project pages, and worktrees outside the main checkout, get a page server of their own, stopped after 15 idle minutes.
+- A worktree inside the main checkout is served by the main checkout's `config.mjs`: a branch that adds a `virtual:studio-` module or a config key cannot shoot the page that needs it until it is merged. Prove it from a copy of the branch's Studio as `studio/` in a git folder outside the checkout, with `STUDIO_PROJECT`.
 - The service restarts by itself when the Studio's tool code changed and it is idle. One started from another Studio checkout is not restarted: `shots serve --stop`, then any `look`.
 - A shot depends only on its address: `look` and `prop-shot` drive the page's clock (`tools/clock.mjs`), so `same --within 0` is the test for "unchanged". Shoot reference pictures before touching code.
 - Under the driven clock timers stay real and workers keep their own clock. A page that counts frames or adds up `dt` since it opened still varies with how long it took to load. `perf` keeps the real clock.
@@ -298,6 +311,7 @@ A game imports no Studio code; it reads files, or owns copies.
 - Everything else in `sample/` was written for this repo, CC0.
 - Sizes are the box of every vertex in the rest pose, written x, z, y in metres. The crate, bucket, wall and tree have no real front: `+Z` is the axis they face in the file.
 - The character is the Studio's end-to-end proof of `rig intake`: it must pass `rig check`.
+- `sample/timed/example.js` is the sample timed effect: a ring under the target and dots off the blade, with a freeze, a shake, a flash, a dim and the target's reaction at its one beat.
 
 ## The Claude layer
 

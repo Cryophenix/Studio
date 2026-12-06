@@ -6,7 +6,7 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
-const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, posing: {}, shots: {} };
+const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, posing: {}, shots: {}, timed: {} };
 const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'props', 'places', 'effects', 'features', 'profiles', 'makers'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
@@ -15,6 +15,8 @@ const PAGE_KEYS = ['folder', 'link', 'group', 'title', 'note', 'lab', 'icon', 'i
 export const PAGE_HOOKS = ['bench', 'state', 'spend', 'time', 'frame', 'uncap', 'moves'];
 const TRIPO_KEYS = ['pbr', 'maxCredits', 'floor'];
 const SHOTS_KEYS = ['gpu', 'chrome', 'adapter'];
+const TIMED_KEYS = ['effects', 'caster', 'target', 'clips', 'stance', 'picture'];
+const TIMED_PICTURE_KEYS = ['tone', 'exposure', 'bloom', 'soft'];
 const VERIFY_KEYS = ['run', 'inputs'];
 const VIRTUAL = 'virtual:studio-';
 const VIRTUAL_ID = `\0${VIRTUAL}`;
@@ -94,6 +96,7 @@ export async function projectPaths(root = projectRoot()) {
     features: config.features ? at(config.features) : null,
     profiles: config.profiles ? at(config.profiles) : null,
     makers: config.makers ? at(config.makers) : null,
+    timed: config.timed.effects ? at(config.timed.effects) : null,
     desks: config.desks.map(at),
     pageFolders: Object.fromEntries(Object.entries(config.pages).filter(([, page]) => page.folder).map(([name, page]) => [name, at(page.folder)])),
     main,
@@ -125,7 +128,7 @@ export async function configProblems(root = projectRoot()) {
   const written = await writtenConfig(root);
   const problems = Object.keys(written).filter((key) => !KEYS.includes(key)).map((key) => `${FILE}: unknown key ${key} (known: ${KEYS.join(', ')})`);
   const unknownIn = (name, value, known) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).filter((key) => !known.includes(key)).map((key) => `${FILE}: ${name} has an unknown key ${key} (known: ${known.join(', ')})`) : []);
-  problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('posing', written.posing, POSING_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS), ...unknownIn('shots', written.shots, SHOTS_KEYS));
+  problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('posing', written.posing, POSING_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS), ...unknownIn('shots', written.shots, SHOTS_KEYS), ...unknownIn('timed', written.timed, TIMED_KEYS), ...unknownIn('timed.picture', written.timed?.picture, TIMED_PICTURE_KEYS));
   if (written.forbid !== undefined && !(Array.isArray(written.forbid) && written.forbid.every((pattern) => typeof pattern === 'string' && pattern))) problems.push(`${FILE}: forbid is a list of patterns (extended regular expressions, as git grep -E reads them)`);
   for (const [n, check] of (written.verify ?? []).entries()) {
     if (typeof check === 'string') continue;
@@ -153,6 +156,10 @@ export async function configProblems(root = projectRoot()) {
     ['bench.folder', written.bench?.folder],
     ['posing.moves', written.posing?.moves],
     ['posing.tools', written.posing?.tools],
+    ['timed.effects', written.timed?.effects],
+    ['timed.caster', written.timed?.caster],
+    ['timed.target', written.timed?.target],
+    ...[written.timed?.clips ?? []].flat().map((clips, n) => [`timed.clips[${n}]`, clips]),
     ...Object.entries(written.pages ?? {}).filter(([, page]) => page.folder).map(([name, page]) => [`pages.${name}`, page.folder]),
     ...(written.desks ?? []).map((desk, n) => [`desks[${n}]`, desk]),
   ];
@@ -161,7 +168,7 @@ export async function configProblems(root = projectRoot()) {
   return problems;
 }
 
-const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, moves: paths.moves, effects: paths.effects, features: paths.features, profiles: paths.profiles, makers: paths.makers });
+const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, moves: paths.moves, effects: paths.effects, features: paths.features, profiles: paths.profiles, makers: paths.makers, timed: paths.timed });
 
 function filesOf(paths, pattern) {
   const patterns = pattern === '{clips}' ? paths.clips : [pattern];
@@ -216,14 +223,25 @@ function boardSummary(paths) {
   };
 }
 
+function timedCast(paths) {
+  const { caster, target, clips, stance = null, picture = {} } = paths.config.timed;
+  const at = (path) => fromRoot(paths.root, resolve(paths.root, path));
+  const files = [clips ?? caster ?? []].flat().flatMap((path) => {
+    const found = resolve(paths.root, path);
+    return existsSync(found) && statSync(found).isDirectory() ? globSync('*.glb', { cwd: found }).sort().map((file) => join(found, file)) : [found];
+  });
+  return { caster: caster ? at(caster) : null, target: target ? at(target) : null, clips: files.map(at), stance, picture };
+}
+
 async function virtualModule(name, root) {
   const paths = await projectPaths(root);
   const { config } = paths;
   if (name === 'pages') return `export default ${JSON.stringify(Object.entries(config.pages).filter(([, page]) => page.title).map(([page, { folder, link, group, title, note, lab, icon }]) => ({ name: page, folder: folder && fromRoot(root, resolve(root, folder)), link, group, title, note, lab, icon })))};`;
-  if (name === 'shell') return `export default ${JSON.stringify({ project: basename(root), branch: gitWord(root, ['rev-parse', '--abbrev-ref', 'HEAD']), commit: gitWord(root, ['rev-parse', '--short', 'HEAD']), counts: { props: countOf(paths, 'catalogue'), scenes: countOf(paths, 'scenes'), graphs: countOf(paths, 'graphs') } })};`;
+  if (name === 'shell') return `export default ${JSON.stringify({ project: basename(root), branch: gitWord(root, ['rev-parse', '--abbrev-ref', 'HEAD']), commit: gitWord(root, ['rev-parse', '--short', 'HEAD']), counts: { props: countOf(paths, 'catalogue'), scenes: countOf(paths, 'scenes'), graphs: countOf(paths, 'graphs'), timed: paths.timed && existsSync(paths.timed) ? globSync('*.js', { cwd: paths.timed }).length : 0 } })};`;
   if (name === 'board') return `export default ${JSON.stringify(boardSummary(paths))};`;
   if (name === 'bench') return `export default ${JSON.stringify({ entry: config.bench.entry, springed: config.bench.springed })};`;
   if (name === 'places') return `export default ${JSON.stringify({ root: fromRoot(studioCopyOf(root), root), studio: studioUrl(paths), content: fromRoot(root, paths.content), out: fromRoot(root, paths.out), bench: paths.benchFolder && fromRoot(root, paths.benchFolder), moves: paths.moves && fromRoot(root, paths.moves) })};`;
+  if (name === 'timed') return `export default ${JSON.stringify(timedCast(paths))};`;
   if (name === `terrain-${NO_TERRAIN}`) return `const none = () => { throw new Error('this project names no terrain module in ${FILE}'); };\nexport { none as loadDiorama, none as showMapLayers };`;
   if (name === NO_PROPS) return 'export const kinds = () => [];\nexport const build = (kind) => { throw new Error(`no prop source builds ${kind}`); };';
   if (name === NO_PLACES) return 'export const placeGeometry = () => null;';
@@ -401,6 +419,6 @@ export async function projectPlugins(paths = PROJECT) {
 }
 
 export function projectFolders(paths = PROJECT) {
-  const folders = [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, paths.props, paths.places, ...paths.desks].filter(Boolean).map((file) => dirname(file)), ...[paths.effects, paths.makers].filter(Boolean)])];
+  const folders = [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, paths.props, paths.places, ...paths.desks].filter(Boolean).map((file) => dirname(file)), ...[paths.effects, paths.makers, paths.timed].filter(Boolean)])];
   return folders.filter((folder) => !folders.some((other) => other !== folder && withinFolder(other, folder)));
 }

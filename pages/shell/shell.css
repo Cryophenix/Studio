@@ -76,6 +76,7 @@ body.shell{display:grid;grid-template-columns:200px minmax(0,1fr);height:100vh;o
 .bar button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .bar .group{gap:2px;padding:2px}
 .bar .group button{min-height:26px;padding:0 9px;border:0;border-radius:6px;background:none;backdrop-filter:none}
+.bar .group button[aria-pressed=true]{background:var(--accent)}
 .bar .title{display:flex;align-items:center;min-height:32px;padding:0 10px;background:var(--float);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:8px;font:600 13px/1 var(--mono);color:#fff;white-space:nowrap}
 .bar .title:empty{display:none}
 .card{position:absolute;z-index:2;background:var(--float);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;font-size:12.5px}

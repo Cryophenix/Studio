@@ -1,0 +1,317 @@
+import '../../engine/shared/bench.css';
+import cast from 'virtual:studio-timed';
+import modules from 'virtual:studio-modules/{timed}/*.js';
+import { paceFrames } from '../../engine/render/pace.js';
+import { retractablePanel } from '../../engine/shared/panel.js';
+import { projectUrl } from '../../engine/shared/project.js';
+import { countDrawnFrame } from '../../engine/shared/shot.js';
+import { SEED } from '../../engine/timed/host.js';
+import { createStage } from '../../engine/timed/stage/stage.js';
+
+const FRAME = 1 / 60;
+const TURN_PER_PIXEL = 0.006;
+const ZOOM_PER_WHEEL_UNIT = 0.001;
+const NUMBERS_EVERY_MS = 250;
+const SETTINGS_BEFORE_A_FINDER = 24;
+const GROUP_OPEN_UP_TO = 12;
+const KEYS = { Space: 'play', ArrowLeft: 'back', ArrowRight: 'on', KeyL: 'loop', KeyB: 'bloom', KeyS: 'soft', KeyN: 'count' };
+
+const ask = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const idOf = (path) => path.split('/').pop().replace(/\.js$/, '');
+const effects = Object.fromEntries(Object.entries(modules).map(([path, load]) => [idOf(path), load]));
+const ids = Object.keys(effects).sort();
+const urlOf = (path) => (path ? projectUrl(path) : null);
+const made = (tag, given = {}, ...inside) => {
+  const element = Object.assign(document.createElement(tag), given);
+  element.append(...inside);
+  return element;
+};
+
+function writtenSettings() {
+  return Object.fromEntries(ask.getAll('set').map((word) => {
+    const cut = word.indexOf('=');
+    if (cut < 1) throw new Error(`set takes <path>=<value>, not ${word}`);
+    return [word.slice(0, cut), word.slice(cut + 1)];
+  }));
+}
+
+function report(error) {
+  window.timedFailed = true;
+  $('error').hidden = false;
+  $('error').textContent = error?.message ?? String(error);
+  console.error(error?.stack ?? error);
+}
+
+async function main() {
+  if (!ids.length) throw new Error('this project names no timed effects: timed.effects in studio.config.mjs is the folder of its <id>.js files');
+  if (ask.has('bare')) document.body.classList.add('bare');
+  else retractablePanel();
+  const canvas = $('picture');
+  const stage = await createStage({
+    canvas,
+    cast: { caster: urlOf(cast.caster), target: urlOf(cast.target), clips: Object.fromEntries(cast.clips.map((path) => [path, projectUrl(path)])), stance: cast.stance },
+    picture: cast.picture,
+    ground: ask.get('ground') ?? undefined,
+    view: ask.get('view') ?? undefined,
+    seed: ask.has('seed') ? Number(ask.get('seed')) : SEED,
+  });
+  const state = { playing: !ask.has('paused'), speed: Number(ask.get('speed') ?? 1), loop: ask.get('loop') !== 'off', bloom: ask.get('bloom') !== 'off', soft: ask.has('soft') ? ask.get('soft') !== 'off' : cast.picture.soft !== false, count: ask.has('numbers') };
+  let sheet = null, wanted = null, writing = false, countedAt = 0;
+
+  function address() {
+    const query = new URLSearchParams({ effect: sheet.id, view: sheet.view, ground: sheet.ground });
+    if (state.speed !== 1) query.set('speed', state.speed);
+    for (const [key, on] of [['loop', state.loop], ['bloom', state.bloom], ['soft', state.soft]]) if (!on) query.set(key, 'off');
+    for (const [path, value] of Object.entries(stage.written)) query.append('set', `${path}=${value}`);
+    history.replaceState(null, '', `?${query}${state.playing ? '' : '&paused'}${state.count ? '&numbers' : ''}${ask.has('bare') ? '&bare' : ''}`);
+  }
+
+  function numbers(now) {
+    $('numbers').hidden = !state.count;
+    if (!state.count || !stage.last || now - countedAt < NUMBERS_EVERY_MS) return;
+    countedAt = now;
+    const { counts, cpu, gpu } = stage.last;
+    const own = Object.entries(counts.effects[sheet.id] ?? {}).filter(([, value]) => typeof value === 'number').map(([name, value]) => `${name} ${Number(value.toFixed(2))}`);
+    gpu.then((ms) => {
+      $('numbers').textContent = [
+        `${counts.drawCalls} draw calls  ${counts.triangles} triangles`,
+        `${counts.particles} particles  ${counts.decals} decals  ${counts.bursts} bursts`,
+        ...(own.length ? [`the effect says: ${own.join('  ')}`] : []),
+        `cpu ${cpu.toFixed(2)} ms  gpu ${ms === null ? 'not timed here' : `${ms.toFixed(2)} ms`}`,
+      ].join('\n');
+    });
+  }
+
+  function refresh() {
+    const share = sheet.length ? stage.time / sheet.length : 0;
+    $('played').style.width = $('head').style.left = `${share * 100}%`;
+    $('clock').textContent = `${stage.time.toFixed(3)} / ${sheet.length.toFixed(3)} s`;
+    $('play').textContent = state.playing ? 'Pause' : 'Play';
+    for (const button of $('views').children) button.setAttribute('aria-pressed', button.dataset.view === sheet.view);
+    for (const button of $('grounds').children) button.setAttribute('aria-pressed', button.dataset.ground === sheet.ground);
+    for (const button of $('speeds').children) button.setAttribute('aria-pressed', Number(button.dataset.speed) === state.speed);
+    for (const key of ['loop', 'bloom', 'soft', 'count']) $(key).setAttribute('aria-pressed', state[key]);
+    numbers(performance.now());
+  }
+
+  function redraw() {
+    if (!state.playing) stage.draw();
+    countedAt = 0;
+    refresh();
+  }
+
+  function beats() {
+    for (const mark of [...$('bar').querySelectorAll('.beat')]) mark.remove();
+    for (const [name, at] of Object.entries(sheet.beats)) {
+      const mark = made('span', { className: 'beat', textContent: name });
+      mark.style.left = `${(at / sheet.length) * 100}%`;
+      $('bar').append(mark);
+    }
+  }
+
+  function pause() {
+    state.playing = false;
+  }
+
+  function goTo(seconds) {
+    pause();
+    stage.seek(seconds);
+    redraw();
+    address();
+  }
+
+  async function write() {
+    if (writing) return;
+    writing = true;
+    try {
+      while (wanted) {
+        const written = wanted;
+        wanted = null;
+        sheet = await stage.write(written);
+      }
+    } finally {
+      writing = false;
+    }
+    const values = new Map(sheet.settings.map((setting) => [setting.path, setting]));
+    for (const row of $('settings').querySelectorAll('.setting')) row.classList.toggle('changed', values.get(row.dataset.path).value !== values.get(row.dataset.path).initial);
+    beats();
+    redraw();
+    address();
+  }
+
+  function change(path, value) {
+    wanted = { ...(wanted ?? stage.written), [path]: value };
+    write().catch(report);
+  }
+
+  function rowOf(setting) {
+    const row = made('div', { className: `setting${setting.value === setting.initial ? '' : ' changed'}` }, made('span', { textContent: setting.label, title: setting.path }));
+    row.dataset.path = setting.path;
+    if (typeof setting.value === 'number') {
+      const range = made('input', { type: 'range', min: setting.min, max: setting.max, step: setting.step, value: setting.value });
+      const number = made('input', { type: 'number', step: setting.step, value: setting.value });
+      const set = (value) => {
+        range.value = number.value = value;
+        change(setting.path, Number(value));
+      };
+      range.addEventListener('input', () => set(range.value));
+      number.addEventListener('change', () => set(number.value));
+      row.append(range, number);
+    } else if (typeof setting.value === 'boolean') {
+      const box = made('input', { type: 'checkbox', checked: setting.value });
+      box.addEventListener('change', () => change(setting.path, box.checked));
+      row.append(box);
+    } else {
+      const pick = made('input', { type: 'color', value: setting.value });
+      pick.addEventListener('input', () => change(setting.path, pick.value));
+      row.append(pick);
+    }
+    return row;
+  }
+
+  function panel() {
+    const groups = new Map();
+    for (const setting of sheet.settings) {
+      const cut = setting.path.indexOf('.');
+      const name = cut < 0 ? '' : setting.path.slice(0, cut);
+      groups.set(name, [...(groups.get(name) ?? []), setting]);
+    }
+    $('settings').replaceChildren(...[...groups].map(([name, settings]) => (name ? made('details', { open: settings.length <= GROUP_OPEN_UP_TO && sheet.settings.length <= SETTINGS_BEFORE_A_FINDER }, made('summary', { textContent: `${name} (${settings.length})` }), ...settings.map(rowOf)) : made('div', {}, ...settings.map(rowOf)))));
+    $('find').hidden = sheet.settings.length <= SETTINGS_BEFORE_A_FINDER;
+    $('find').value = '';
+    $('about').textContent = `${sheet.label}\n${sheet.length.toFixed(2)} s${sheet.clip ? `, clip ${sheet.clip}` : ''}${sheet.react ? `, the target plays ${sheet.react.clip}` : ''}`;
+    $('effect').value = sheet.id;
+    beats();
+  }
+
+  function find() {
+    const words = $('find').value.trim().toLowerCase();
+    for (const row of $('settings').querySelectorAll('.setting')) row.hidden = Boolean(words) && !`${row.dataset.path} ${row.firstChild.textContent}`.toLowerCase().includes(words);
+    for (const group of $('settings').querySelectorAll('details')) {
+      group.hidden = Boolean(words) && !group.querySelector('.setting:not([hidden])');
+      if (words) group.open = true;
+    }
+  }
+
+  async function open(id, written = {}) {
+    const load = effects[id];
+    if (!load) throw new Error(`no timed effect ${id}; there are: ${ids.join(', ')}`);
+    sheet = await stage.open(id, (await load()).default, written);
+    panel();
+    redraw();
+    address();
+    return sheet;
+  }
+
+  function look(apply) {
+    apply();
+    sheet = stage.describe();
+    redraw();
+    address();
+  }
+
+  const press = {
+    play() {
+      if (!state.playing && stage.time > sheet.length - FRAME) stage.seek(0);
+      state.playing = !state.playing;
+      refresh();
+      address();
+    },
+    back: () => goTo(stage.time - FRAME),
+    on: () => goTo(stage.time + FRAME),
+    loop: () => look(() => { state.loop = !state.loop; }),
+    bloom: () => look(() => stage.bloom(state.bloom = !state.bloom)),
+    soft: () => look(() => stage.soft(state.soft = !state.soft)),
+    count: () => look(() => { state.count = !state.count; }),
+  };
+
+  $('effect').append(...ids.map((id) => made('option', { value: id, textContent: id })));
+  $('effect').addEventListener('change', () => open($('effect').value).catch(report));
+  $('defaults').addEventListener('click', () => open(sheet.id).catch(report));
+  $('find').addEventListener('input', find);
+  for (const [key, act] of Object.entries(press)) $(key).addEventListener('click', act);
+  for (const button of $('views').children) button.addEventListener('click', () => look(() => stage.view(button.dataset.view)));
+  for (const button of $('grounds').children) button.addEventListener('click', () => look(() => stage.ground(button.dataset.ground)));
+  for (const button of $('speeds').children) button.addEventListener('click', () => look(() => { state.speed = Number(button.dataset.speed); }));
+
+  const scrub = (event) => {
+    const box = $('bar').getBoundingClientRect();
+    goTo(Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1) * sheet.length);
+  };
+  const orbit = (event) => {
+    stage.turn(-event.movementX * TURN_PER_PIXEL, -event.movementY * TURN_PER_PIXEL);
+    redraw();
+  };
+  const dragged = (element, move) => element.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    move(event);
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', () => removeEventListener('pointermove', move), { once: true });
+  });
+  dragged($('bar'), scrub);
+  dragged(canvas, orbit);
+  canvas.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    stage.zoom(Math.exp(event.deltaY * ZOOM_PER_WHEEL_UNIT));
+    redraw();
+  }, { passive: false });
+  canvas.addEventListener('dblclick', () => {
+    stage.home();
+    redraw();
+  });
+
+  addEventListener('keydown', (event) => {
+    if (event.target.matches('input:not([type=range]), select, textarea') || event.ctrlKey || event.metaKey || event.altKey) return;
+    const view = { Digit1: 'battle', Digit2: 'close' }[event.code];
+    if (view) look(() => stage.view(view));
+    else if (event.code === 'KeyG') look(() => stage.ground(sheet.ground === 'dark' ? 'bright' : 'dark'));
+    else if (event.code === 'Home') goTo(0);
+    else if (KEYS[event.code]) press[KEYS[event.code]]();
+    else return;
+    event.preventDefault();
+  });
+
+  new ResizeObserver(() => {
+    stage.resize();
+    if (sheet) redraw();
+  }).observe(canvas.parentElement);
+
+  stage.bloom(state.bloom);
+  stage.soft(state.soft);
+  await open(ask.get('effect') ?? ids[0], writtenSettings());
+  if (ask.has('t')) await stage.show(Number(ask.get('t')));
+  refresh();
+
+  let before = performance.now();
+  paceFrames((now) => {
+    const passed = (now - before) / 1000;
+    before = now;
+    if (!state.playing) return false;
+    if (!stage.tick(passed * state.speed, state.loop)) pause();
+    stage.draw();
+    refresh();
+    return true;
+  });
+
+  window.studioTimed = {
+    effects: ids,
+    state,
+    open,
+    time: () => stage.time,
+    sheet: () => stage.describe(),
+    show: (t, options) => stage.show(t, options),
+    showShare: (share, from, to, options) => stage.show((from ?? 0) + share * ((to ?? stage.length) - (from ?? 0)), options),
+    set: (path, value) => stage.set(path, value),
+    trace: (options) => stage.trace(options),
+    ground: (kind) => stage.ground(kind),
+    view: (kind) => stage.view(kind),
+    seed: (value) => stage.seed(value),
+  };
+  countDrawnFrame();
+  window.timedReady = true;
+}
+
+addEventListener('error', (event) => report(event.error ?? new Error(event.message)));
+addEventListener('unhandledrejection', (event) => report(event.reason));
+main().catch(report);

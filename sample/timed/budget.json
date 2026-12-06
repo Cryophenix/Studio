@@ -1,0 +1,34 @@
+{
+ "example": {
+  "length": 1.3,
+  "frames": 40,
+  "idle": {
+   "drawCalls": 84,
+   "triangles": 27344
+  },
+  "peak": {
+   "drawCalls": 3,
+   "triangles": 768,
+   "particles": 30,
+   "decals": 0,
+   "bursts": 0
+  },
+  "peakSystems": {
+   "example.dots": 30
+  },
+  "peakPools": {},
+  "allocations": {
+   "first": {
+    "geometries": 1,
+    "textures": 0,
+    "programs": 2
+   },
+   "again": {
+    "geometries": 0,
+    "textures": 0,
+    "programs": 0
+   }
+  },
+  "cues": []
+ }
+}
