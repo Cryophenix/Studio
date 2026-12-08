@@ -13,7 +13,7 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Maker** | A module that builds a `made` asset at bake time into a GLB. | `pipeline/bake/made/`, `makers` in `studio.config.mjs` |
 | **Piece** | One build of a made asset, `<ID>~<variant>`, placed in a scene as its `asset`. | `defaultPiece`, `pieceLevels` |
 | **Prop source** | A project module that builds props in code from a kind and a seed. | `props` in `studio.config.mjs` |
-| **Proposal** | A candidate for an asset, shown beside the current one until accepted or dropped. | `<content>/proposals/<ID>.glb`, `proposals()` |
+| **Proposal** | A candidate shown beside what is kept until accepted or dropped: for an asset, a model; in a study, an item the tool found, drawn hollow. | `<content>/proposals/<ID>.glb`, `proposals()`; a study's `proposals/<take>.json` |
 | **Variant** | An asset drawn as another's model with parts swapped or recoloured. | `variant` |
 | **Comment** | A note about one asset, kept with its seed and camera. | `asset` of a note |
 | **Review** | Where the user's judgement stands: `created`, `pending`, `accepted`. | `review` |
@@ -83,6 +83,16 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Transition** | An arrow of a graph: from, to, blend seconds, when (a signal or words). | `transitions` |
 | **Signal** | A named reason to take a transition, listed in the graph. | `signals` |
 | **Case** | A named path through a graph, played and audited as a sequence. | `cases` |
+
+## Studies
+
+| Term | Meaning | In the code today |
+|---|---|---|
+| **Study** | One recording of someone else's work, taken apart to learn how it was made: its takes and a timeline of each. | `<study folder>/<name>/`, `study.json`; `pages/study/`, `studio study` |
+| **Take** | One video of a study, or of a posing move. | `takes/<file>` |
+| **Track** | One named row of a timeline: its colour, its group and the words it suggests. | `tracks.json`; `engine/timeline/` |
+| **Span** | A timeline item from one time to another, both on whole frames. | an item with `from` and `to` |
+| **Mark** | A timeline item at one time. Not the marks of a clip. | an item with `from` alone |
 
 ## Labs
 

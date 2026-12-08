@@ -1,0 +1,14 @@
+{
+ "tracks": [
+  {"id":"shots","name":"Shots","group":"Camera","colour":"#6cb6ff","words":["cut","fade","flash cut"]},
+  {"id":"camera-move","name":"Camera move","group":"Camera","colour":"#4fb3a9","words":["still","pan","tilt","track","push in","pull out","orbit","crane","follow","whip"]},
+  {"id":"camera-effect","name":"Camera effect","group":"Camera","colour":"#8f9fe8","words":["shake","roll","zoom","blur","focus"]},
+  {"id":"figure-a","name":"Figure A","group":"Figures","colour":"#f2a33a","words":["ready","approach","wind-up","strike","follow-through","recover","return","hit","dodge","block","fall","pose","contact","release","step"]},
+  {"id":"figure-b","name":"Figure B","group":"Figures","colour":"#e0703c","words":["ready","approach","wind-up","strike","follow-through","recover","return","hit","dodge","block","fall","pose","contact","release","step"]},
+  {"id":"effects","name":"Effects","group":"Picture","colour":"#e8c36a","words":["trail","flash","sparks","dust","glow","tint","lines"]},
+  {"id":"time","name":"Time","group":"Picture","colour":"#d9c8ff","words":["hold","slow","fast"]},
+  {"id":"sound","name":"Sound","group":"Sound","colour":"#5fd08a","words":["whoosh","impact","voice","music"]},
+  {"id":"interface","name":"Interface","group":"Other","colour":"#a3acba","words":["number","bar","name","portrait"]},
+  {"id":"notes","name":"Notes","group":"Other","colour":"#c9cfd8","words":[]}
+ ]
+}

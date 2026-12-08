@@ -28,6 +28,7 @@ const ICONS = {
   box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4',
   out: 'M9 5H5v14h14v-4M13 5h6v6M19 5l-8 8',
   spark: 'M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3',
+  film: 'M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4',
 };
 const LOGO = '<svg width="22" height="22" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2L24 8L13 14L2 8Z" fill="#F2A33A"/><path d="M2 12.5L13 18.5L24 12.5" fill="none" stroke="#F2A33A" stroke-width="2"/><path d="M2 17.5L13 23.5L24 17.5" fill="none" stroke="#8A6A2E" stroke-width="2"/></svg>';
 
@@ -51,7 +52,7 @@ function groups() {
   const inGroup = (name) => mine.filter((page) => (page.group ?? 'Project') === name).map(own);
   const built = [
     { name: 'Library', items: [{ label: 'Props', at: studio('pages/catalogue/'), also: studio('pages/props/'), icon: 'cube', count: shell.counts.props }, { label: 'Scenes', at: studio('pages/scenes/'), also: studio('pages/scene/'), icon: 'map', count: shell.counts.scenes }, { label: 'Models', at: studio('pages/models/'), icon: 'figure' }] },
-    { name: 'Motion', items: [{ label: 'Posing', at: studio('pages/posing/'), icon: 'pose' }, ...(shell.counts.timed ? [{ label: 'Timed effects', at: studio('pages/timed/'), icon: 'spark', count: shell.counts.timed }] : []), ...(shell.counts.graphs ? [{ label: 'Motion graph', at: studio('labs/motion-graph/'), icon: 'graph', count: shell.counts.graphs }] : [])] },
+    { name: 'Motion', items: [{ label: 'Study', at: studio('pages/study/'), icon: 'film' }, { label: 'Posing', at: studio('pages/posing/'), icon: 'pose' }, ...(shell.counts.timed ? [{ label: 'Timed effects', at: studio('pages/timed/'), icon: 'spark', count: shell.counts.timed }] : []), ...(shell.counts.graphs ? [{ label: 'Motion graph', at: studio('labs/motion-graph/'), icon: 'graph', count: shell.counts.graphs }] : [])] },
   ];
   const builtNames = new Set(built.map((group) => group.name));
   const labItems = [

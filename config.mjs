@@ -6,11 +6,12 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
-const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, posing: {}, shots: {}, timed: {} };
+const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, posing: {}, study: {}, shots: {}, timed: {} };
 const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'props', 'places', 'effects', 'features', 'profiles', 'makers'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
 const POSING_KEYS = ['sam', 'python', 'lock', 'threads', 'moves', 'tools'];
+const STUDY_KEYS = ['folder'];
 const PAGE_KEYS = ['folder', 'link', 'group', 'title', 'note', 'lab', 'icon', 'interface', 'notes', 'ready', 'failed', 'query', 'views', 'size', 'hooks', 'mounted'];
 export const PAGE_HOOKS = ['bench', 'state', 'spend', 'time', 'frame', 'uncap', 'moves'];
 const TRIPO_KEYS = ['pbr', 'maxCredits', 'floor'];
@@ -89,6 +90,7 @@ export async function projectPaths(root = projectRoot()) {
     clips: (config.bench.clips ?? []).map((pattern) => posixPath(pattern)),
     moves: config.posing.moves ? at(config.posing.moves) : null,
     posingTools: config.posing.tools ? at(config.posing.tools) : null,
+    studies: config.study.folder ? at(config.study.folder) : null,
     terrain: config.terrain ? at(config.terrain) : null,
     props: config.props ? at(config.props) : null,
     places: config.places ? at(config.places) : null,
@@ -128,7 +130,7 @@ export async function configProblems(root = projectRoot()) {
   const written = await writtenConfig(root);
   const problems = Object.keys(written).filter((key) => !KEYS.includes(key)).map((key) => `${FILE}: unknown key ${key} (known: ${KEYS.join(', ')})`);
   const unknownIn = (name, value, known) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).filter((key) => !known.includes(key)).map((key) => `${FILE}: ${name} has an unknown key ${key} (known: ${known.join(', ')})`) : []);
-  problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('posing', written.posing, POSING_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS), ...unknownIn('shots', written.shots, SHOTS_KEYS), ...unknownIn('timed', written.timed, TIMED_KEYS), ...unknownIn('timed.picture', written.timed?.picture, TIMED_PICTURE_KEYS));
+  problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('posing', written.posing, POSING_KEYS), ...unknownIn('study', written.study, STUDY_KEYS),...unknownIn('tripo', written.tripo, TRIPO_KEYS), ...unknownIn('shots', written.shots, SHOTS_KEYS), ...unknownIn('timed', written.timed, TIMED_KEYS), ...unknownIn('timed.picture', written.timed?.picture, TIMED_PICTURE_KEYS));
   if (written.forbid !== undefined && !(Array.isArray(written.forbid) && written.forbid.every((pattern) => typeof pattern === 'string' && pattern))) problems.push(`${FILE}: forbid is a list of patterns (extended regular expressions, as git grep -E reads them)`);
   for (const [n, check] of (written.verify ?? []).entries()) {
     if (typeof check === 'string') continue;
@@ -156,6 +158,7 @@ export async function configProblems(root = projectRoot()) {
     ['bench.folder', written.bench?.folder],
     ['posing.moves', written.posing?.moves],
     ['posing.tools', written.posing?.tools],
+    ['study.folder', written.study?.folder],
     ['timed.effects', written.timed?.effects],
     ['timed.caster', written.timed?.caster],
     ['timed.target', written.timed?.target],
@@ -168,7 +171,7 @@ export async function configProblems(root = projectRoot()) {
   return problems;
 }
 
-const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, moves: paths.moves, effects: paths.effects, features: paths.features, profiles: paths.profiles, makers: paths.makers, timed: paths.timed });
+const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, moves: paths.moves, studies: paths.studies, effects: paths.effects, features: paths.features, profiles: paths.profiles, makers: paths.makers, timed: paths.timed });
 
 function filesOf(paths, pattern) {
   const patterns = pattern === '{clips}' ? paths.clips : [pattern];
@@ -240,7 +243,7 @@ async function virtualModule(name, root) {
   if (name === 'shell') return `export default ${JSON.stringify({ project: basename(root), branch: gitWord(root, ['rev-parse', '--abbrev-ref', 'HEAD']), commit: gitWord(root, ['rev-parse', '--short', 'HEAD']), counts: { props: countOf(paths, 'catalogue'), scenes: countOf(paths, 'scenes'), graphs: countOf(paths, 'graphs'), timed: paths.timed && existsSync(paths.timed) ? globSync('*.js', { cwd: paths.timed }).length : 0 } })};`;
   if (name === 'board') return `export default ${JSON.stringify(boardSummary(paths))};`;
   if (name === 'bench') return `export default ${JSON.stringify({ entry: config.bench.entry, springed: config.bench.springed })};`;
-  if (name === 'places') return `export default ${JSON.stringify({ root: fromRoot(studioCopyOf(root), root), studio: studioUrl(paths), content: fromRoot(root, paths.content), out: fromRoot(root, paths.out), bench: paths.benchFolder && fromRoot(root, paths.benchFolder), moves: paths.moves && fromRoot(root, paths.moves) })};`;
+  if (name === 'places') return `export default ${JSON.stringify({ root: fromRoot(studioCopyOf(root), root), studio: studioUrl(paths), content: fromRoot(root, paths.content), out: fromRoot(root, paths.out), bench: paths.benchFolder && fromRoot(root, paths.benchFolder), moves: paths.moves && fromRoot(root, paths.moves), studies: paths.studies && fromRoot(root, paths.studies) })};`;
   if (name === 'timed') return `export default ${JSON.stringify(timedCast(paths))};`;
   if (name === `terrain-${NO_TERRAIN}`) return `const none = () => { throw new Error('this project names no terrain module in ${FILE}'); };\nexport { none as loadDiorama, none as showMapLayers };`;
   if (name === NO_PROPS) return 'export const kinds = () => [];\nexport const build = (kind) => { throw new Error(`no prop source builds ${kind}`); };';

@@ -44,7 +44,7 @@
       if (!svg.animationsPaused()) svg.pauseAnimations();
       svg.setCurrentTime(at);
     }
-    for (const video of document.querySelectorAll('video')) {
+    for (const video of document.querySelectorAll('video:not([data-own-time])')) {
       const at = (now - startOf(video)) / 1000;
       if (!video.paused) video.pause();
       if (Math.abs(video.currentTime - at) > 0.001) video.currentTime = at;

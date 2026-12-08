@@ -47,6 +47,7 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - `bench`: `{ entry, springed, folder, clips }`: the entries the rig bench, posing page and motion bench open by default, the rig bench folder (`entries/`, `rigged/`, `results/`, `video/`, `models.json`), and globs of extra clips for the motion bench.
 - `timed`: `{ effects, caster, target, clips, stance, picture }`: the folder of the project's timed effects; the stage's two figures (GLBs on the Studio skeleton; without them the points stand still); the clip files or folders (default: the caster's own clips); the clip both stand in; `picture: { tone: 'aces' | 'neutral' | 'none', exposure, bloom: { strength, radius, threshold }, soft }`, the game's own tone and bloom; `soft: false` when the game has no depth pass for particles to fade against.
 - `posing`: `{ sam, python, lock, threads, moves, tools }`: SAM 3D Body's folder and its Python, the heavy lock file, the moves folder, the motion tools folder. Without it the posing page says SAM 3D Body is not there.
+- `study`: `{ folder }`: the studies folder of the Study page and the `study` verb. A study is `<folder>/<name>/`: `study.json` (title, note), its videos in `takes/`, and what the tools write: `tracks.json`, `timeline/<take>.json`, `proposals/<take>.json`.
 
 ### Project pages (`pages`)
 
@@ -73,6 +74,7 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - `engine/scene/`: the drawing engine every page shares. `nodes.js` is the one reader of scene files, `places.js` of the places module, `loader.js` builds a place on a page, `fx/` holds the Studio's effects.
 - `engine/render/`: the feature notes (`features/`), profiles (`profiles/`), drawing switches (`switches.js`), the registry (`features.js`, `registry.js`), the frame as timed steps (`frame.js`), every page's frame loop (`pace.js`), the frame and memory guard (`guard.js`).
 - `engine/timed/`: timed effects. `host.js` plays them on a clock it is given, `base/` is the code they share (third-party, see `ATTRIBUTION.md`), `stage/` the neutral stage of `pages/timed/`, `timeline.js` freezes, shakes, flashes and dims, `settings.js` settings by path.
+- `engine/timeline/`: a timeline any page can show, DOM and canvas only: a ruler in seconds and frames, tracks in groups, spans and marks drawn, moved and undone, rows the page draws itself. `timeline(element, { length, fps, tracks, items, rows, readOnly, onSeek, onSelect, onChange })`.
 - `engine/figure/`: a rigged figure on a plain stage, as the posing page, `why` and the rig and motion benches share it: the bench entries loaded (`load.js`), the stage (`stage.js`), the Studio skeleton's clips followed (`follow.js`), stood and posed (`stand.js`, `sway.js`), measured (`measure.js`).
 - `engine/models/`: a catalogue model loaded, dressed in its look and drawn at its level of detail. `kit.js`: a fighter assembled from the content's `kit/` parts.
 - `engine/catalogue/`: the one reader of records (`asset.js`) and of the prop source. `made/composed/`, `made/plants/`, `made/pieces/`, `made/crystals/`, `made/banners/`: props made in code.
@@ -82,7 +84,7 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - `pipeline/rig/`: the Studio skeleton, the maps of outside rigs, the rig tools' code. `pipeline/motion/`: marks, clips, the audit and the motion graph's format and check.
 - `pipeline/intake/`: the model intake, materials (`pbr/`), sounds (`audio/`), the paid services (`services.mjs`).
 - `engine/shared/`: what every page and tool uses: cameras, shot helpers, the side panel, `project.js` (project addresses), `gltf.js` (a body's skeleton by name).
-- `pages/`: `start/` (the overview), `catalogue/` (every record by family), `props/` (the viewer of one prop), `scenes/` (the tree of places, with a picture of each place and camera), `scene/` (the scene page), `models/` (any GLB: its view, checks and counts, and for a rigged one its rig check and clips; `counts.js` is what `rig report` prints too), `posing/`. `pages/feedback/`: the note tool every page loads, and the inbox.
+- `pages/`: `start/` (the overview), `catalogue/` (every record by family), `props/` (the viewer of one prop), `scenes/` (the tree of places, with a picture of each place and camera), `scene/` (the scene page), `models/` (any GLB: its view, checks and counts, and for a rigged one its rig check and clips; `counts.js` is what `rig report` prints too), `study/` (a recorded take watched frame by frame with its timeline; `store.mjs`, `detect.mjs` and `media.mjs` are what the `study` verb runs too), `posing/`. `pages/feedback/`: the note tool every page loads, and the inbox.
 - `pages/shell/`: the page `dev` opens: the sidebar and a frame that holds one page, so a sidebar click changes only the frame; its address is `pages/shell/#<the framed page's address>` or `#lab:<name>`. Also the one stylesheet (colours, fonts, the floating bar and cards, the tree and cards of the two browsers) and `shell.js`, which every Studio page loads: a page opened on its own moves into the frame, except with `?alone` or when a tool opened it.
 - `labs/`: `lab/` (the look lab and the kit that scaffolds one), `rig-bench/`, `motion-bench/`, `motion-graph/` (listed under Motion when the project has `graphs/`). None is in the sidebar; the verbs that drive them (`lab`, `bench`, `motion graph`) reach them by address. Only their desks are imported from outside `labs/`, and the `lab` verb imports the look lab's own scaffold.
 - `claude/`: the Claude layer. `vscode/`: the board and wiki panels. `sample/`: the sample content. `board/` and `BOARD.md`: the Studio's own board. `GLOSSARY.md`: the agreed words. `ATTRIBUTION.md`: the third-party code in the Studio and its licences.
@@ -101,9 +103,10 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - A texture channel draws a material's factor where it has no texture; roughness, metalness and occlusion are the green, blue and red of their texture, drawn as stored.
 - `pages/timed/?effect=<id>&view=battle|close&ground=dark|bright&t=<s>&seed=<n>&set=<path>=<value>`, with `paused`, `speed=<n>`, `loop=off`, `bloom=off`, `soft=off`, `numbers`, and `bare` (the picture alone, as `timed` shoots it). The address follows what is on screen. `window.studioTimed` (`show(t)`, `set(path, value)`, `sheet()`, `trace()`) is what `timed` drives.
 - Its keys: Space plays or pauses, Left and Right step one frame, Home goes to the start, 1 and 2 the cameras, G the ground, L loop, B bloom, S soft particles, N the numbers. Dragging the picture turns the camera, the wheel zooms, a double click puts it back.
+- `pages/study/?study=<name>&take=<file>`, hash `f=<frame>&sel=<id,...>&zoom=<pixels a second>&x=<seconds at the left>&inspector=off`; without `?study=` the list of studies. Its keys are behind its "?" button.
 - `pages/posing/?move=<name>`, hash `mark=<k>&joint=<Bone>&pose=off`.
 - `labs/motion-graph/?graph=<name>&case=<case>`, hash `paused&at=<s>`.
-- The shot service serves no desk: the Models page reads the report `rig report --save` wrote in `<out>/models/`, the posing page is read only, and saving from the lab and motion graph pages needs `dev`.
+- The shot service serves no desk: the Models page reads the report `rig report --save` wrote in `<out>/models/`, the posing and Study pages are read only (the Study page's filmstrip is what `study shot` or `study detect` made), and saving from the lab and motion graph pages needs `dev`.
 
 ## The contracts of a project's files
 
@@ -236,6 +239,7 @@ A game imports no Studio code; it reads files, or owns copies.
 - A shot depends only on its address: `look` and `prop-shot` drive the page's clock (`tools/clock.mjs`), so `same --within 0` is the test for "unchanged". Shoot reference pictures before touching code.
 - Under the driven clock timers stay real and workers keep their own clock. A page that counts frames or adds up `dt` since it opened still varies with how long it took to load. `perf` keeps the real clock.
 - An object with `userData.update(dt, time)` moves with the page's clock, so its shots repeat.
+- The driven clock plays every `<video>` as if it started with the page; a `<video data-own-time>` is left to its page, which seeks it from its address (the Study page).
 - Chrome draws in software (SwiftShader) by default, and pictures depend on Chrome's flags to the pixel: a flag changed in `tools/chrome.mjs` moves every reference shot.
 - In software a frame of a large place takes 0.5 to 2 s: frame times mean nothing there, only counts. For times use `--gpu` (check with `shots gpu --gpu` that the renderer names the card), or a real browser with `?stats=1` and the window in front (a covered window is throttled).
 - `perf` times compare only between runs on the same machine; counts hold anywhere. Compare A and B in one run (`perf --ab`), never against a number from earlier.
@@ -304,6 +308,13 @@ A game imports no Studio code; it reads files, or owns copies.
 - The marks' limits were tuned on a small set of hand-marked clips; contact is within about 2 frames of the hand mark. A ground punch reads as a landing, a raised fist as a gesture, and a socket's tip is one forearm along it, for an unknown weapon length.
 - `motion audit` blends are the plain textbook fade and inertial blend; a game whose blend differs is judged by the closer one. Its limits judge only what a change adds over the two clips played alone.
 - pnpm refuses a package release younger than a week.
+
+### Studies
+
+- The Study page and `study` need ffmpeg 5.1 or newer on PATH; ffprobe is not used. A take's frame rate is ffmpeg's rounded figure snapped to the nearest usual rate.
+- Frame n is the n-th picture ffmpeg decodes. The page shows the middle of frame n, the same picture only for a take that starts at 0 with a steady frame rate: a variable-rate capture may be a frame off.
+- `study detect`'s limits were tuned on the synthetic sample study only (`sample/studies/synthetic`, its truth in its `study.json`), not yet on a real game's take.
+- A span's `to` is the time its last frame ends; the page and `study show` print its last frame.
 
 ## The sample
 

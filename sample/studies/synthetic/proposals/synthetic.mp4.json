@@ -1,0 +1,13 @@
+{
+ "take": "synthetic.mp4",
+ "found": {"frames":360,"every":2,"drawn":30,"cuts":2,"holds":1,"flashes":1,"sounds":2},
+ "proposals": [
+  {"id":"p1","track":"shots","from":0,"to":2,"label":"shot 1","frame":0,"strength":0},
+  {"id":"p6","track":"sound","from":1,"label":"loud sound starts","frame":60,"strength":1},
+  {"id":"p2","track":"shots","from":2,"to":4.5,"kind":"cut","label":"shot 2","frame":120,"strength":0.36},
+  {"id":"p4","track":"time","from":3,"to":3.5333,"kind":"hold","label":"held 32 frames","frame":180,"strength":1},
+  {"id":"p7","track":"sound","from":4,"label":"loud sound starts","frame":240,"strength":1},
+  {"id":"p5","track":"effects","from":4,"to":4.1,"kind":"flash","label":"flash","frame":240,"strength":1},
+  {"id":"p3","track":"shots","from":4.5,"to":6,"kind":"cut","label":"shot 3","frame":270,"strength":0.35}
+ ]
+}

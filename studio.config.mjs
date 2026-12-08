@@ -10,6 +10,7 @@ export default {
   pages: { sketch: { folder: 'sample/pages/sketch', group: 'Sample', title: 'Sketch', interface: '#panel', note: 'A tiny project page: a canvas drawing, for the tools that open a project page' } },
   bench: { folder: 'sample/bench', entry: 'intake/adventurer', springed: 'intake/adventurer' },
   posing: { moves: 'sample/moves' },
+  study: { folder: 'sample/studies' },
   timed: { effects: 'sample/timed', caster: 'sample/assets/CHARACTER_ADVENTURER.glb', target: 'sample/assets/CHARACTER_ADVENTURER.glb', stance: 'Idle' },
   forbid: ['/home/[A-Za-z0-9._-]+/', '/Users/[A-Za-z0-9._-]+/', '[A-Za-z]:[\\\\/]+Users[\\\\/]+[A-Za-z0-9._-]+', '/mnt/[a-z]/Users/[A-Za-z0-9._-]+'],
 };
