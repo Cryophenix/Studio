@@ -4,7 +4,10 @@ import { PROJECT, inProject, studioCommand } from '../config.mjs';
 import { clock, cleanItem, frameOf, isMark, nextId, slug, timeOf } from '../pages/study/format.js';
 import { NO_FFMPEG, hasFfmpeg, streamFrames } from '../pages/study/media.mjs';
 import { detect } from '../pages/study/detect.mjs';
-import { NO_STUDIES, STUDIES, addTake, describe, factsFor, folderOf, mediaFor, newStudy, readProposals, readTimeline, readTracks, studyNames, takesOf, writeProposals, writeTimeline, writeTracks } from '../pages/study/store.mjs';
+import { NO_STUDIES, STUDIES, addTake, describe, factsFor, folderOf, mediaFor, newStudy, readJson, readProposals, readStage, readTimeline, readTracks, studyNames, takesOf, writeProposals, writeStage, writeTimeline, writeTracks } from '../pages/study/store.mjs';
+import { cameraAt, cameraKeysOf, cameraRounded, figuresOf, fitInput, fitSummary, lensOf, lensWords, lockOf, oneSentence, placesOfFit, shotAt, shotsOf } from '../pages/study/keys.js';
+import { figureJoints, savePoses } from '../pages/study/motion.mjs';
+import { fit, relativeTo } from '../engine/figure/cameraFit.js';
 import { captioned, contactSheet, writePng } from './png.mjs';
 import { flag, listOf, numberAs, readCommand } from './cli.mjs';
 
@@ -91,11 +94,63 @@ const SUBS = {
     help: 'makes the filmstrip and waveform if missing, then prints the look command for the page at a frame',
     command: {
       name: 'study shot',
-      usage: 'usage: studio study shot <name> [--take <file>] [--at <time>] [--select <id,...>] [--zoom <px a second>] [--scroll <seconds>] [--inspector off]\n  prints the command; under the shot service the page reads the study without the dev server',
-      flags: [takeFlag, flag('--at <time>', 'the frame shown (default the first)'), flag('--select <ids>', 'items selected'), flag('--zoom <px>', 'pixels a second on the timeline (default: the whole take)'), flag('--scroll <seconds>', 'the time at the left edge of the timeline'), flag('--inspector <off>', 'off closes the inspector')],
+      usage: 'usage: studio study shot <name> [--take <file>] [--at <time>] [--select <id,...>] [--zoom <px a second>] [--scroll <seconds>] [--inspector off] [--stage] [--handle <name>] [--second] [--above off]\n  prints the command; under the shot service the page reads the study without the dev server',
+      flags: [takeFlag, flag('--at <time>', 'the frame shown (default the first)'), flag('--select <ids>', 'items selected (a camera or pose key selects its tools)'), flag('--zoom <px>', 'pixels a second on the timeline (default: the whole take)'), flag('--scroll <seconds>', 'the time at the left edge of the timeline'), flag('--inspector <off>', 'off closes the inspector'), flag('--stage', 'the stage drawn over the take'), flag('--handle <name>', 'with a pose key selected: the handle chosen (hips, chest, head, LeftHand, LeftKnee...)'), flag('--second', 'with a pose key selected: the second view, which orbits'), flag('--above <off>', 'off closes the view from above')],
       check: needs(1, 'give a study'),
     },
     job: shot,
+  },
+  camera: {
+    help: 'the camera found in each shot: its lens angle and where it came from, each key in fight-camera terms, the path sampled; also camera fit and camera drop',
+    command: { name: 'study camera', usage: 'usage: studio study camera <name> [--take <file>] [--shot <n>] [--step <frames>] [--json]', flags: [takeFlag, flag('--shot <n>', 'only this shot', { as: whole('takes a shot number from 1') }), flag('--step <frames>', 'samples the path every n frames (default: at the keys only)', { as: whole('takes a whole number of frames') }), jsonFlag], check: needs(1, 'give a study') },
+    job: cameraList,
+  },
+  'camera fit': {
+    help: 'the fit the page runs, from points clicked on a frame, written as a camera key at that frame',
+    command: {
+      name: 'study camera fit',
+      usage: 'usage: studio study camera fit <name> --frame <f> --point A.feet=<x>,<y> --point A.head=<x>,<y> ... [--standing A,B] [--lens <deg>] [--find-lens] [--height A=<m>] [--take <file>] [--json]\n  a point is <figure>.<feet|head|Joint>=<x>,<y> in the take\'s pixels; a figure left out of --standing uses its joints (of its pose key at or before the frame) and not its head',
+      flags: [takeFlag, flag('--frame <time>', 'the frame (f12 or seconds)'), flag('--point <figure.part=x,y>', 'a point, repeatable', { many: true }), flag('--standing <figures>', 'the figures standing (default all)', { as: listOf }), flag('--lens <deg>', "holds the lens angle for the shot, as set by hand (default: the shot's own, else carried, else assumed)", { as: numberAs('takes degrees', (n) => n > 1 && n < 170) }), flag('--find-lens', "frees the lens angle; when the fit is decided it becomes the shot's, found"), flag('--height <figure=m>', "a figure's standing height when the page has not measured it, repeatable", { many: true }), flag('--camera-height <m>', "holds the camera's height over the ground, when the fit asks to lock the height", { as: numberAs('takes metres', (n) => n > 0) }), jsonFlag],
+      check: (options) => {
+        needs(1, 'give a study')(options);
+        if (options.frame === undefined) throw new Error('give --frame');
+        if (!options.point?.length) throw new Error('give the points with --point');
+        return options;
+      },
+    },
+    job: cameraFit,
+  },
+  'camera drop': {
+    help: 'removes camera keys, by id or frame (f12)',
+    command: { name: 'study camera drop', usage: 'usage: studio study camera drop <name> <id|frame>... [--take <file>]', flags: [takeFlag], check: needs(2, 'give a study and a key') },
+    job: (options) => dropKeys(options, 'cameras'),
+  },
+  pose: {
+    help: 'list | show | drop | save: the pose keys of the figures, one of them, removing them, and the files the motion tools build a clip from',
+    command: { name: 'study pose', usage: 'usage: studio study pose list|show|drop|save <name> ...' },
+    job: () => {
+      throw new Error('give list, show, drop or save: studio study pose list <name>');
+    },
+  },
+  'pose list': {
+    help: 'the pose keys, figure by figure',
+    command: { name: 'study pose list', usage: 'usage: studio study pose list <name> [--take <file>] [--json]', flags: [takeFlag, jsonFlag], check: needs(1, 'give a study') },
+    job: poseList,
+  },
+  'pose show': {
+    help: 'one pose key: its place, the bones it turns, its pins and hand shapes',
+    command: { name: 'study pose show', usage: 'usage: studio study pose show <name> <id> [--take <file>] [--json]', flags: [takeFlag, jsonFlag], check: needs(2, 'give a study and a key') },
+    job: poseShow,
+  },
+  'pose drop': {
+    help: 'removes pose keys, by id',
+    command: { name: 'study pose drop', usage: 'usage: studio study pose drop <name> <id>... [--take <file>]', flags: [takeFlag], check: needs(2, 'give a study and a key') },
+    job: (options) => dropKeys(options, 'poses'),
+  },
+  'pose save': {
+    help: "a figure's pose keys for the motion tools: keys.glb, poses.json, poses.glb (kimodo/poses.mjs), track.json, in <study>/motion/<figure>/",
+    command: { name: 'study pose save', usage: 'usage: studio study pose save <name> [--figure <A>] [--take <file>]\n  prints the command that builds the clip and its motion bench address', flags: [takeFlag, flag('--figure <id>', 'the figure (default A)')], check: needs(1, 'give a study') },
+    job: poseSave,
   },
 };
 
@@ -322,11 +377,186 @@ async function sheet({ args: [name], take, from, to, every = 1, at, times, colum
   return 0;
 }
 
-function shot({ args: [name], take, at, select, zoom, scroll, inspector }) {
+function shot({ args: [name], take, at, select, zoom, scroll, inspector, stage, handle, second, above }) {
   const study = opened(name, take);
   if (hasFfmpeg()) mediaFor(name, study.take);
-  const hash = [`f=${at === undefined ? 0 : timeIn(at, study.facts.fps)}`, ...(select ? [`sel=${select}`] : []), ...(zoom ? [`zoom=${zoom}`] : []), ...(scroll ? [`x=${scroll}`] : []), ...(inspector === 'off' ? ['inspector=off'] : [])].join('&');
+  const hash = [`f=${at === undefined ? 0 : timeIn(at, study.facts.fps)}`, ...(select ? [`sel=${select}`] : []), ...(zoom ? [`zoom=${zoom}`] : []), ...(scroll ? [`x=${scroll}`] : []), ...(inspector === 'off' ? ['inspector=off'] : []), ...(stage || handle || second ? ['stage=on'] : []), ...(handle ? [`handle=${handle}`] : []), ...(second ? ['second=on'] : []), ...(above === 'off' ? ['above=off'] : [])].join('&');
   console.log(`${studioCommand('look')} "page:pages/study/?study=${name}&take=${encodeURIComponent(study.take)}#${hash}" --interface`);
+  return 0;
+}
+
+function staged(name, take) {
+  const study = opened(name, take);
+  const config = readJson(join(study.folder, 'study.json'), {});
+  const figures = figuresOf(config);
+  const stage = readStage(study.folder, study.take);
+  const all = [...study.timeline.items, ...study.proposed.proposals];
+  const shots = shotsOf(all, study.facts.fps, study.facts.frames);
+  return { ...study, config, figures, stage, shots };
+}
+
+function heightsOf(study, given = []) {
+  const heights = {};
+  for (const figure of study.figures) heights[figure.id] = figure.height ?? study.stage.figures?.find((each) => each.id === figure.id)?.height;
+  for (const text of given) {
+    const [id, metres] = text.split('=');
+    if (!(Number(metres) > 0)) throw new Error(`--height takes <figure>=<metres>: "${text}"`);
+    heights[id] = Number(metres);
+  }
+  const missing = study.figures.filter((figure) => !(heights[figure.id] > 0)).map((figure) => figure.id);
+  if (missing.length) throw new Error(`no standing height for ${missing.join(', ')}: open the study's page with the Stage on once (it measures each figure's bench entry), or give --height ${missing[0]}=<metres>`);
+  return heights;
+}
+
+const degrees = (value) => `${value.toFixed(1)} deg`;
+
+function relativeWords(key, figures, heights, size) {
+  if (!key.camera) return 'no camera yet';
+  const [a, b] = figures.map((figure) => ({ at: key.figures?.[figure.id]?.at ?? [0, 0], height: heights[figure.id] ?? 1.7 }));
+  if (!b) return `at ${key.camera.at.map((v) => v.toFixed(2)).join(', ')} m, lens ${degrees(key.camera.fov)}`;
+  const rel = relativeTo(key.camera, a, b, size);
+  const frame = rel.frame.map((each, k) => `${figures[k].id} feet ${each.feet ? each.feet.map((v) => v.toFixed(2)).join(',') : 'behind'} head ${each.head ? each.head.map((v) => v.toFixed(2)).join(',') : 'behind'}`).join('; ');
+  return `distance ${rel.distance.toFixed(2)} m, height ${rel.height.toFixed(2)} m, around ${degrees(rel.around)}, looks at ${rel.look.height.toFixed(2)} m high, ${rel.look.toward.toFixed(2)} of the way from A to B, lens ${degrees(rel.fov)}${Math.abs(rel.roll) > 0.05 ? `, roll ${degrees(rel.roll)}` : ''}; in the frame: ${frame}`;
+}
+
+function cameraList({ args: [name], take, shot: only, step, json }) {
+  const study = staged(name, take);
+  const { fps, width, height } = study.facts;
+  const cameras = cameraKeysOf(study.stage);
+  let heights = {};
+  try {
+    heights = heightsOf(study);
+  } catch {
+    heights = {};
+  }
+  const shots = study.shots.filter((each) => !only || each.n === only);
+  if (only && !shots.length) throw new Error(`${name} has ${study.shots.length} shots`);
+  const report = shots.map((each) => {
+    const lens = lensOf(study.shots, cameras, each);
+    const keys = cameras.filter((key) => key.frame >= each.from && key.frame < each.to);
+    const sampled = step && keys.length ? Array.from({ length: Math.floor((each.to - 1 - each.from) / step) + 1 }, (_, k) => each.from + k * step).map((frame) => ({ frame, camera: cameraAt(study.shots, cameras, frame) })) : [];
+    return { shot: each.n, from: each.from, to: each.to - 1, lens: { fov: lens.fov, how: lens.how, from: lens.from, words: lensWords(lens) }, keys: keys.map((key) => ({ id: key.id, frame: key.frame, hand: Boolean(key.hand), decided: key.fit?.cameraDecided ?? false, worst: key.fit?.worst ?? null, why: key.fit?.why ?? [], camera: key.camera ?? null, relative: key.camera && study.figures.length > 1 && heights.A ? relativeTo(key.camera, { at: key.figures?.A?.at ?? [0, 0], height: heights[study.figures[0].id] }, { at: key.figures?.[study.figures[1].id]?.at ?? [1, 0], height: heights[study.figures[1].id] }, [width, height]) : null, words: relativeWords(key, study.figures, heights, [width, height]) })), path: sampled };
+  });
+  if (json) {
+    console.log(JSON.stringify({ take: study.take, shots: report }, null, 1));
+    return 0;
+  }
+  console.log(`${name} / ${study.take}: ${study.shots.length} shot${study.shots.length === 1 ? '' : 's'}, ${cameras.length} camera keys`);
+  for (const each of report) {
+    console.log(`shot ${each.shot}  f${each.from} to f${each.to}  lens ${degrees(each.lens.fov)}, ${each.lens.words}`);
+    if (!each.keys.length) console.log('  no camera key: click the feet and head of each figure on a frame, Stage on, or studio study camera fit');
+    for (const key of each.keys) console.log(`  ${key.id.padEnd(5)} f${String(key.frame).padEnd(5)} ${key.hand ? 'by hand' : key.decided ? `decided, worst ${key.worst} px` : `not decided (left out of the path): ${key.why[0] ?? 'no fit'}`}\n        ${key.words}`);
+    for (const sample of each.path) console.log(`    f${String(sample.frame).padEnd(5)} ${sample.camera ? `at ${sample.camera.at.map((v) => v.toFixed(2)).join(', ')}  yaw ${degrees(sample.camera.yaw)}  pitch ${degrees(sample.camera.pitch)}  lens ${degrees(sample.camera.fov)}` : 'no camera'}`);
+  }
+  return 0;
+}
+
+function pointOf(text) {
+  const found = /^([A-Za-z0-9]+)\.([A-Za-z0-9_]+)=(-?[\d.]+),(-?[\d.]+)$/.exec(text.trim());
+  if (!found) throw new Error(`a point is <figure>.<part>=<x>,<y>: "${text}"`);
+  return { figure: found[1], part: found[2], px: [Number(found[3]), Number(found[4])] };
+}
+
+function saveStage(study) {
+  writeStage(study.folder, study.take, { figures: study.stage.figures, cameras: study.stage.cameras, poses: study.stage.poses });
+}
+
+function cameraFit({ args: [name], take, frame: when, point, standing, lens: lensGiven, findLens, height, cameraHeight, json }) {
+  const study = staged(name, take);
+  const { fps, width, height: tall } = study.facts;
+  const frame = timeIn(when, fps);
+  const heights = heightsOf(study, height);
+  const points = point.map(pointOf);
+  for (const each of points) if (!study.figures.some((figure) => figure.id === each.figure)) throw new Error(`no figure ${each.figure} (the figures: ${study.figures.map((figure) => figure.id).join(', ')})`);
+  const standingNow = Object.fromEntries(study.figures.map((figure) => [figure.id, standing ? standing.includes(figure.id) : true]));
+  const shot = shotAt(study.shots, frame);
+  const cameras = cameraKeysOf(study.stage).filter((key) => key.frame !== frame);
+  const before = study.stage.cameras.find((each) => each.frame === frame);
+  const lens = lensGiven ? { fov: lensGiven, how: 'set' } : ['found', 'set'].includes(before?.lens?.how) ? before.lens : lensOf(study.shots, cameras, shot);
+  const joints = {};
+  for (const figure of study.figures) {
+    if (standingNow[figure.id]) continue;
+    const key = study.stage.poses.filter((each) => each.figure === figure.id && each.frame <= frame).at(-1) ?? study.stage.poses.find((each) => each.figure === figure.id);
+    if (!key) throw new Error(`${figure.id} is not standing, so its joints come from its pose: it has no pose key yet`);
+    joints[figure.id] = figureJoints(key.pose, heights[figure.id]);
+  }
+  const key = { points, standing: standingNow, lens: { fov: lens.fov, how: lens.how }, ...(cameraHeight > 0 ? { hold: { height: cameraHeight } } : before?.hold ? { hold: before.hold } : {}) };
+  const input = fitInput(key, study.figures, heights, joints);
+  const result = fit({ size: [width, tall], ...input, lock: lockOf(key, { freeLens: findLens }) });
+  if (findLens && result.cameraDecided) key.lens = { fov: Number(result.camera.fov.toFixed(3)), how: 'found' };
+  const final = findLens && !result.cameraDecided ? fit({ size: [width, tall], ...input, lock: lockOf(key) }) : result;
+  if (!final.camera) throw new Error(final.why[0] ?? 'no camera found');
+  Object.assign(key, { camera: cameraRounded(final.camera), fit: fitSummary(final), figures: placesOfFit(final, study.figures), ...(Object.keys(joints).length ? { joints } : {}) });
+  const old = before;
+  const id = old?.id ?? nextId('i', study.timeline.items, study.proposed.proposals, study.stage.cameras, study.stage.poses);
+  study.stage.cameras = [...study.stage.cameras.filter((each) => each !== old), { id, frame, ...key }].sort((a, b) => a.frame - b.frame);
+  if (key.lens.how === 'found' || key.lens.how === 'set') for (const each of study.stage.cameras) if (each.frame >= shot.from && each.frame < shot.to) each.lens = key.lens;
+  study.stage.figures = study.stage.figures ?? study.figures.map((figure) => ({ id: figure.id, entry: figure.entry ?? null, height: heights[figure.id] }));
+  saveStage(study);
+  if (json) {
+    console.log(JSON.stringify({ id, frame, shot: shot.n, ...key, relative: relativeWords({ ...key }, study.figures, heights, [width, tall]) }, null, 1));
+    return 0;
+  }
+  console.log(`${old ? 'replaced' : 'wrote'} camera key ${id} at f${frame} (shot ${shot.n}), lens ${degrees(key.lens.fov)}, ${lensWords(key.lens)}`);
+  if (findLens) console.log(`  lens free: ${result.cameraDecided ? `found ${degrees(result.camera.fov)}` : `not decided (${result.why[0]}), so the shot's lens was kept`}`);
+  console.log(`  ${oneSentence(key.fit)}`);
+  const used = input.points;
+  used.forEach((each, k) => console.log(`  ${study.figures[each.figure].id}.${each.part.padEnd(12)} ${final.errors[k].toFixed(1).padStart(6)} px${final.errors[k] === final.worst ? '  worst' : ''}`));
+  console.log(`  ${relativeWords(key, study.figures, heights, [width, tall])}`);
+  return 0;
+}
+
+function dropKeys({ args: [name, ...wanted], take }, list) {
+  const study = staged(name, take);
+  for (const word of wanted) {
+    const frame = /^f\d+$/i.test(word) ? Number(word.slice(1)) : null;
+    const found = study.stage[list].filter((key) => key.id === word || key.frame === frame);
+    if (!found.length) throw new Error(`no ${list === 'cameras' ? 'camera' : 'pose'} key ${word} in ${study.take}`);
+    study.stage[list] = study.stage[list].filter((key) => !found.includes(key));
+    console.log(`dropped ${found.map((key) => `${key.id} (f${key.frame})`).join(', ')}`);
+  }
+  saveStage(study);
+  return 0;
+}
+
+function poseWords(key) {
+  const pins = Object.entries(key.handles ?? {}).filter(([, handle]) => handle?.pinned).map(([handle]) => handle);
+  const shapes = Object.entries(key.handles ?? {}).filter(([, handle]) => handle?.shape).map(([handle, value]) => `${handle} ${value.shape}`);
+  return `${Object.keys(key.pose.turns).length} bones turned, hips at ${key.pose.hips.map((v) => v.toFixed(2)).join(', ')}${key.place ? `, stands at ${key.place.at.map((v) => v.toFixed(2)).join(', ')} facing ${degrees(key.place.facing ?? 0)}` : ''}; pinned: ${pins.join(', ') || 'none'}${shapes.length ? `; hands: ${shapes.join(', ')}` : ''}${key.from ? `; started from ${key.from}` : ''}`;
+}
+
+function poseList({ args: [name], take, json }) {
+  const study = staged(name, take);
+  if (json) {
+    console.log(JSON.stringify({ take: study.take, poses: study.stage.poses.map((key) => ({ id: key.id, figure: key.figure, frame: key.frame, place: key.place ?? null, from: key.from ?? null })) }, null, 1));
+    return 0;
+  }
+  console.log(`${name} / ${study.take}: ${study.stage.poses.length} pose keys`);
+  for (const figure of study.figures) {
+    const keys = study.stage.poses.filter((key) => key.figure === figure.id);
+    console.log(`figure ${figure.id}${figure.entry ? ` (${figure.entry})` : ''}: ${keys.length ? '' : 'no pose key'}`);
+    for (const key of keys) console.log(`  ${key.id.padEnd(5)} f${String(key.frame).padEnd(5)} ${poseWords(key)}`);
+  }
+  return 0;
+}
+
+function poseShow({ args: [name, id], take, json }) {
+  const study = staged(name, take);
+  const key = study.stage.poses.find((each) => each.id === id);
+  if (!key) throw new Error(`no pose key ${id} in ${study.take}`);
+  if (json) console.log(JSON.stringify(key, null, 1));
+  else {
+    console.log(`${key.id}: figure ${key.figure} at f${key.frame}; ${poseWords(key)}`);
+    for (const [bone, turn] of Object.entries(key.pose.turns)) console.log(`  ${bone.padEnd(20)} ${turn.map((v) => v.toFixed(4)).join(' ')}`);
+  }
+  return 0;
+}
+
+async function poseSave({ args: [name], take, figure = 'A' }) {
+  const chosen = pickTake(name, take);
+  const answer = await savePoses(name, chosen, figure);
+  console.log(`${name} / ${chosen} / ${figure}: ${answer.keys} keys; wrote ${answer.written.join(', ')}${answer.note ? `; ${answer.note}` : ''}`);
+  if (answer.build) console.log(`  build the clip: ${answer.build}\n  then look at it: ${answer.bench}`);
   return 0;
 }
 
@@ -335,7 +565,9 @@ function usage() {
   return ['usage: studio study <sub-verb> [arguments]; studio study <sub-verb> --help prints its flags', ...Object.entries(SUBS).map(([sub, { help }]) => `  ${sub.padEnd(width)}  ${help}`)].join('\n');
 }
 
-const [sub, ...rest] = process.argv.slice(2);
+const [first, ...after] = process.argv.slice(2);
+const sub = SUBS[`${first} ${after[0]}`] ? `${first} ${after[0]}` : first;
+const rest = sub === first ? after : after.slice(1);
 if (!sub || ['help', '--help', '-h'].includes(sub)) console.log(usage());
 else if (!SUBS[sub]) {
   console.error(`study: no sub-verb ${sub}\n${usage()}`);

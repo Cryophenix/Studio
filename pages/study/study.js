@@ -3,6 +3,7 @@ import { retractablePanel } from '../../engine/shared/panel.js';
 import { PLACES, outUrl, projectUrl } from '../../engine/shared/project.js';
 import { countDrawnFrame, drawnAfter } from '../../engine/shared/shot.js';
 import { clock, frameOf, isMark, timeOf } from './format.js';
+import { figuresOf, isStageTrack, itemsOfStage, stageOfItems, stageTracks } from './keys.js';
 
 const API = '/api/study';
 const SAVE_AFTER_MS = 700;
@@ -102,26 +103,37 @@ async function openPage() {
   const total = () => Math.max(1, facts.frames);
   const state = { frame: 0, playing: false, speed: 1, loop: false, muted: false, asked: null, media: null, strip: null, saving: null, dirty: false, problem: null };
 
-  const items = [...shown.items, ...shown.proposals.map((item) => ({ ...item, proposed: true }))];
+  const keyItems = itemsOfStage(shown.stage, fps);
+  const items = [...shown.items, ...shown.proposals.map((item) => ({ ...item, proposed: true })), ...keyItems];
   const rows = [{ id: 'filmstrip', name: 'Pictures', note: 'Small pictures along the take, made once by the desk with ffmpeg', height: FILMSTRIP_ROW, draw: drawFilmstrip }];
   if (facts.sound) rows.push({ id: 'sound', name: 'Sound', note: "The sound's loudness along the take", height: WAVE_ROW, draw: drawWave });
+  const keyTracks = stageTracks(figuresOf(study));
+  const missingTracks = keyTracks.filter((track) => !opened.tracks.some((each) => each.id === track.id));
+  const cameraEnd = opened.tracks.findLastIndex((track) => track.group === 'Camera') + 1;
+  const tracks = keyItems.length && missingTracks.length ? [...opened.tracks.slice(0, cameraEnd), ...missingTracks, ...opened.tracks.slice(cameraEnd)] : opened.tracks;
 
+  let stage = null;
   const tl = timeline($('timeline'), {
     length: facts.seconds || 1,
     fps,
-    tracks: opened.tracks,
+    tracks,
     items,
     rows,
     readOnly: !live,
     onSeek: (frame) => seek(frame),
-    onSelect: () => {
+    onSelect: (ids) => {
+      const picked = ids?.length === 1 ? tl.item(ids[0]) : null;
+      if (stage?.on && stage.owns(picked) && frameOf(picked.from, fps) !== state.frame) seek(frameOf(picked.from, fps));
       inspect();
       address();
+      stage?.render();
     },
     onChange: (data, why) => {
+      if (stage?.on) tl.addTracks(keyTracks, { afterGroup: 'Camera' });
       inspect();
       changed(why);
       trackList();
+      stage?.render();
     },
     onTrack: () => trackList(),
     onView: () => address(),
@@ -309,6 +321,8 @@ async function openPage() {
     tl.playhead(to, { follow: true });
     showClock();
     address();
+    if (stage?.on) inspect();
+    stage?.render();
   }
 
   function play() {
@@ -338,6 +352,7 @@ async function openPage() {
       state.frame = frame;
       tl.playhead(frame, { follow: true });
       showClock();
+      stage?.render();
     }
     requestAnimationFrame(follow);
   }
@@ -399,6 +414,7 @@ async function openPage() {
     if (!button) return;
     if (button.dataset.do) actions[button.dataset.do]();
     else if (button.dataset.picture) pictureActions[button.dataset.picture]();
+    else if (button.id === 'stageOn') setStage(!stage?.on);
     else if (button.dataset.speed) setSpeed(Number(button.dataset.speed));
     else if (button.id === 'loop') setLoop(!state.loop);
     else if (button.id === 'mute') {
@@ -418,11 +434,15 @@ async function openPage() {
   async function save() {
     state.dirty = false;
     setStatus('saving', 'saving');
-    const { tracks, items: all } = tl.data();
-    const items = all.filter((item) => !item.proposed);
+    const { tracks, items: every } = tl.data();
+    const all = stage ? stage.defaults(every) : every;
+    const keyed = all.filter((item) => isStageTrack(item.track) && item.key);
+    const items = all.filter((item) => !item.proposed && !keyed.includes(item));
     const proposals = all.filter((item) => item.proposed).map(({ proposed, ...item }) => item);
+    const figures = stage?.stageOf() ?? shown.stage?.figures ?? null;
+    const stageNow = keyed.length || shown.stage ? stageOfItems(keyed, fps, figures) : null;
     try {
-      await api('/save', { name, take, tracks, items, proposals });
+      await api('/save', { name, take, tracks, items, proposals, stage: stageNow });
       if (!state.dirty) setStatus('saved', 'saved');
     } catch (error) {
       setStatus('unsaved', `not saved: ${error.message}`);
@@ -467,8 +487,17 @@ async function openPage() {
   }
 
   function inspect() {
-    const box = $('inspector');
+    const box = $('itemPanel');
     const picked = tl.selected.map((id) => tl.item(id)).filter(Boolean);
+    const stagePanel = $('stagePanel');
+    stagePanel.hidden = !stage?.on;
+    if (stage?.on) stage.panel(stagePanel);
+    const keyPicked = Boolean(stage?.on && picked.length === 1 && stage.owns(picked[0]));
+    box.hidden = keyPicked;
+    if (keyPicked) {
+      box.dataset.item = '';
+      return;
+    }
     if (box.contains(document.activeElement) && document.activeElement.matches('input,textarea,select') && picked.length === 1 && box.dataset.item === picked[0].id) return;
     if (picked.length > 1) {
       box.dataset.item = '';
@@ -501,7 +530,7 @@ ${item.strength !== undefined ? `<p>Found with a strength of ${item.strength} (0
 
   $('inspector').addEventListener('change', (event) => {
     const field = event.target.dataset.f;
-    const id = $('inspector').dataset.item;
+    const id = $('itemPanel').dataset.item;
     const item = id && tl.item(id);
     if (!field || !item) return;
     const value = event.target.value;
@@ -526,7 +555,7 @@ ${item.strength !== undefined ? `<p>Found with a strength of ${item.strength} (0
   });
   $('inspector').addEventListener('click', (event) => {
     const act = event.target.closest('button')?.dataset.act;
-    const id = $('inspector').dataset.item;
+    const id = $('itemPanel').dataset.item;
     const item = id && tl.item(id);
     if (act === 'remove') tl.remove();
     else if (act === 'duplicate') tl.duplicate();
@@ -549,6 +578,12 @@ ${item.strength !== undefined ? `<p>Found with a strength of ${item.strength} (0
       }
       if (app.classList.contains('panel-closed')) hash.set('inspector', 'off');
       if (!picture.fit) hash.set('picture', [Number(picture.zoom.toFixed(4)), Number(picture.cx.toFixed(1)), Number(picture.cy.toFixed(1))].join(','));
+      if (stage?.on) {
+        hash.set('stage', 'on');
+        if (stage.chosen) hash.set('handle', stage.chosen);
+        if (stage.second) hash.set('second', 'on');
+        if (!stage.above) hash.set('above', 'off');
+      }
       const words = `#${hash.toString().replace(/%2C/g, ',')}`;
       if (words !== location.hash) history.replaceState(null, '', words);
     }, ADDRESS_AFTER_MS);
@@ -569,6 +604,35 @@ ${item.strength !== undefined ? `<p>Found with a strength of ${item.strength} (0
     showPicture();
     state.asked = frame;
     seek(frame);
+    if (hash.get('stage') === 'on' || stage?.on) state.staging = setStage(hash.get('stage') === 'on', { chosen: hash.get('handle') || null, second: hash.get('second') === 'on', above: hash.get('above') !== 'off' });
+  }
+
+  async function setStage(on, config = {}) {
+    if (on && !stage) {
+      const { createStage } = await import('./stage.js');
+      stage = createStage({
+        host: $('stagePanel'), viewer, video, tl, facts, study, live, api, name, take, readOnly: !live,
+        say: (words, bad = false) => tl.tell(words, bad),
+        seek,
+        frameNow: () => state.frame,
+        onInspect: () => inspect(),
+        onAddress: () => address(),
+        pictureRect,
+      });
+      picture.watchers.push(() => stage.render());
+      stage.loaded.then(() => {
+        inspect();
+        stage.render();
+        if (JSON.stringify(stage.stageOf()) !== JSON.stringify(shown.stage?.figures ?? null) && tl.data().items.some((item) => item.key)) changed('figures measured');
+      });
+    }
+    if (!stage) return;
+    stage.configure(config);
+    stage.setOn(on);
+    if (on) tl.addTracks(keyTracks, { afterGroup: 'Camera' });
+    $('stageOn').setAttribute('aria-pressed', on);
+    inspect();
+    address();
   }
 
   document.addEventListener('click', (event) => {
@@ -579,6 +643,9 @@ ${item.strength !== undefined ? `<p>Found with a strength of ${item.strength} (0
     tl.drawNow();
     if (state.asked !== null && Math.floor(video.currentTime * fps + 1e-4) !== state.asked) return;
     if (video.readyState < 2 || video.seeking) return;
+    if (state.staging && !stage) return void state.staging.then(drawn);
+    if (stage?.on && !stage.ready()) return void stage.loaded.then(drawn);
+    stage?.render();
     requestAnimationFrame(() => countDrawnFrame());
   }
   video.addEventListener('seeked', () => {
@@ -648,7 +715,10 @@ ${item.strength !== undefined ? `<p>Found with a strength of ${item.strength} (0
       const k = tracks.findIndex((track) => track.id === tl.track);
       tl.chooseTrack(tracks[(k + (event.shiftKey ? -1 : 1) + tracks.length) % tracks.length].id);
     } else if (key === 'Delete' || key === 'Backspace') tl.remove();
-    else if (key === 'Escape') tl.select([]);
+    else if (key === 'Escape') {
+      stage?.escape();
+      tl.select([]);
+    } else if (lower === 's') setStage(!stage?.on);
     else if (lower === 'f') tl.fit();
     else if (key === '+' || key === '=') tl.zoomIn();
     else if (key === '-') tl.zoomOut();

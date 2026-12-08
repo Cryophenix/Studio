@@ -25,7 +25,7 @@ export async function openStudy(name, asked) {
   const takes = {};
   for (const take of [...new Set([...takesOf(name), ...(asked ? [asked] : [])])]) {
     const timeline = await fresh(name, `timeline/${encodeURIComponent(take)}.json`);
-    if (timeline) takes[take] = { ...timeline, ...((await fresh(name, `proposals/${encodeURIComponent(take)}.json`)) ?? { proposals: [] }) };
+    if (timeline) takes[take] = { ...timeline, ...((await fresh(name, `proposals/${encodeURIComponent(take)}.json`)) ?? { proposals: [] }), stage: await fresh(name, `stage/${encodeURIComponent(take)}.json`) };
   }
   return { name, study, tracks: (await fresh(name, 'tracks.json'))?.tracks ?? DEFAULT_TRACKS, takes };
 }

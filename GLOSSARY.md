@@ -89,10 +89,17 @@ The words the studio is described in. One word per thing: if the code or a docum
 | Term | Meaning | In the code today |
 |---|---|---|
 | **Study** | One recording of someone else's work, taken apart to learn how it was made: its takes and a timeline of each. | `<study folder>/<name>/`, `study.json`; `pages/study/`, `studio study` |
-| **Take** | One video of a study, or of a posing move. | `takes/<file>` |
+| **Take** | One video of a study. | `takes/<file>` |
 | **Track** | One named row of a timeline: its colour, its group and the words it suggests. | `tracks.json`; `engine/timeline/` |
 | **Span** | A timeline item from one time to another, both on whole frames. | an item with `from` and `to` |
 | **Mark** | A timeline item at one time. Not the marks of a clip. | an item with `from` alone |
+| **Shot** | The frames between two cuts: a span of the Shots track, or the take whole when it has none. | `shotsOf` in `pages/study/keys.js` |
+| **Figure** | One person of a study, by a letter (A, B), drawn from a bench entry at its standing height. | `figures` of `study.json` |
+| **Stage** | The 3D ground and the figures as ghosts, drawn over a take through the camera of the frame. | the Stage switch; `pages/study/stage.js` |
+| **Camera key** | The camera at one frame, fitted from points clicked on the picture or placed by hand; between two keys of a shot the camera follows a path. | `cameras` of `stage/<take>.json`; `engine/figure/cameraFit.js` |
+| **Lens** | A shot's lens angle, top to bottom: found, set by hand, carried from another shot, or assumed. | `lens` of a camera key |
+| **Pose key** | A figure's pose at one frame, with its handles' state (pins, directions, hand shapes) and where it stands. | `poses` of `stage/<take>.json`; `engine/figure/pose.js`, `handles.js` |
+| **Handle** | A point of a figure dragged to pose it: hips, chest, head, hands, feet, elbows and knees. | `engine/figure/handles.js` |
 
 ## Labs
 

@@ -30,10 +30,10 @@ body{overflow:hidden}
 #zoomShown{min-width:54px;font-family:var(--mono)}
 .viewer .empty{position:absolute;inset:0;display:grid;place-content:center;gap:8px;padding:24px;text-align:center;color:var(--soft)}
 .viewer .empty b{color:var(--ink);font:600 15px/1.3 var(--head)}
-.transport{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 12px;background:var(--rail);border-top:1px solid var(--line)}
+.transport{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:7px 12px;background:var(--rail);border-top:1px solid var(--line)}
 .transport .set{display:flex;align-items:center;gap:3px}
 .transport .set>span{margin-right:3px;color:var(--soft);font-size:12px}
-.transport button{min-width:34px}
+.transport button{min-width:30px;padding-left:8px;padding-right:8px}
 .transport button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .transport select{min-height:30px;width:108px}
 #clock{margin-left:auto;display:flex;align-items:baseline;gap:6px;font:500 18px/1 var(--mono);color:#fff;white-space:nowrap}
@@ -62,6 +62,40 @@ aside p{margin:0;color:var(--soft);line-height:1.5}
 aside .note{white-space:pre-wrap;color:var(--ink)}
 aside .hint{padding:8px 10px;border:1px dashed var(--edge);border-radius:8px;color:var(--soft);font-size:12px;line-height:1.5}
 .proposal{border-color:var(--accent);color:var(--accent)}
+.glass{position:absolute;inset:0;pointer-events:none}
+.glass canvas{position:absolute;inset:0;width:100%;height:100%}
+.glass .marks{pointer-events:auto}
+.stage-say{position:absolute;left:12px;top:10px;max-width:60%;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;background:rgb(13 15 18/.82);color:var(--ink);font-size:12.5px;line-height:1.45}
+.second{position:absolute;right:10px;bottom:10px;width:38%;height:58%;border:1px solid var(--edge);border-radius:10px;overflow:hidden;background:#151a20}
+.second canvas{position:absolute;inset:0;width:100%;height:100%}
+.second .label{position:absolute;left:8px;bottom:6px;right:8px;color:var(--soft);font-size:11px;pointer-events:none}
+#stagePanel{display:flex;flex-direction:column;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#stagePanel[hidden]{display:none}
+#itemPanel{display:flex;flex-direction:column;gap:12px}
+#itemPanel[hidden]{display:none}
+#stagePanel canvas.above{width:100%;height:210px;border:1px solid var(--edge);border-radius:8px;cursor:grab;display:block}
+#stagePanel .good{color:var(--good)}
+#stagePanel .bad{color:var(--warn)}
+#stagePanel .soft{font-size:12px}
+#stagePanel .parts{display:flex;flex-direction:column;gap:6px}
+#stagePanel .part-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#stagePanel .part-row label,#stagePanel .row label{display:flex;align-items:center;gap:5px;color:var(--soft);font-size:12px}
+#stagePanel .part-row input[type=checkbox],#stagePanel .row input[type=checkbox],#stagePanel .pair input[type=checkbox]{width:auto;min-height:0}
+#stagePanel button.has{border-color:var(--good)}
+#stagePanel button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#111)}
+#stagePanel table.errors{border-collapse:collapse;font:12px/1.4 var(--mono)}
+#stagePanel table.errors td{padding:2px 6px;border-bottom:1px solid var(--line)}
+#stagePanel table.errors tr.worst td{color:var(--warn)}
+#stagePanel .lens{display:grid;grid-template-columns:minmax(0,1fr) 56px;align-items:center;gap:6px}
+#stagePanel .lens input{min-height:0;padding:0}
+#stagePanel .lens b{font:500 12px/1 var(--mono);text-align:right}
+#stagePanel .hold .row{align-items:center;flex-wrap:nowrap}
+#stagePanel .hold input[type=number]{width:72px}
+#stagePanel .hold small{color:var(--dim)}
+#stagePanel .clip{display:grid;grid-template-columns:minmax(0,1fr) 64px auto;gap:6px}
+#stagePanel .pins{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#stagePanel button.icon{min-width:24px;min-height:22px;padding:0 6px}
+#stageOn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#111)}
 #list{position:fixed;inset:0;overflow:auto;padding:22px 26px 30px;background:var(--bg)}
 #list h1{margin:0 0 4px;font:600 20px/1.2 var(--head)}
 #list>p{max-width:760px;margin:0 0 16px;color:var(--soft);line-height:1.55}
@@ -113,11 +147,12 @@ dialog form{margin:12px 0 0;text-align:right}
         <button type="button" class="ghost" data-picture="in" title="Zoom in (Ctrl and the wheel over the picture); pan with the middle button, or by dragging with Space held" aria-label="Zoom in">+</button>
       </div>
       <div class="set">
+        <button type="button" class="ghost" id="stageOn" title="Stage: the 3D stage over the take, a ground grid and the figures as ghosts, seen through the camera of the frame; with it, the camera, pose and from-above tools (S)">Stage</button>
         <button type="button" class="ghost" id="loop" title="Play the selected span again and again (L)">Loop</button>
         <button type="button" class="ghost" id="mute" title="Sound on or off; sound plays at speed 1 only (V)">Sound</button>
       </div>
       <div class="set" title="Mark while watching: choose a track, then Start and End at the playhead, or Mark">
-        <span>On</span><select id="track" class="input" title="The track that Start, End and Mark write on (T for the next one)"></select>
+<select id="track" class="input" title="The track that Start, End and Mark write on (T for the next one)"></select>
         <button type="button" class="ghost" data-do="spanStart" title="A span starts at this frame (I)">Start</button>
         <button type="button" class="ghost" data-do="spanEnd" title="The span ends at this frame, this frame included (O)">End</button>
         <button type="button" class="ghost" data-do="mark" title="A mark at this frame (M)">Mark</button>
@@ -127,7 +162,7 @@ dialog form{margin:12px 0 0;text-align:right}
     <div id="split" title="Drag to give the timeline more or less room"></div>
     <div id="timeline"></div>
   </div>
-  <aside id="inspector"></aside>
+  <aside id="inspector"><section id="stagePanel" hidden></section><div id="itemPanel"></div></aside>
 </div>
 <div id="list" hidden></div>
 <dialog id="keys">
@@ -149,7 +184,9 @@ dialog form{margin:12px 0 0;text-align:right}
     <tr><td>Ctrl+D, Ctrl+C, Ctrl+V</td><td>Duplicate, copy, paste at the playhead</td></tr>
     <tr><td>Ctrl+Z, Ctrl+Shift+Z</td><td>Undo, redo</td></tr>
     <tr><td>F, +, -</td><td>Fit the whole take, zoom in, zoom out (or Ctrl and the wheel)</td></tr>
-    <tr><td>Escape</td><td>Select nothing</td></tr>
+    <tr><td>Escape</td><td>Select nothing; with the Stage on, also disarm a point button and drop the chosen handle</td></tr>
+    <tr><td>S</td><td>The Stage on or off</td></tr>
+    <tr><td>With the Stage on</td><td>Camera key: press Feet A, Head A, Feet B, Head B in turn, each then clicked on the picture; drag a point to move it, Alt+click to remove it; the fit runs when you let go. Not standing: drag the green joint dots onto the picture. Pose key: drag a handle on the picture or in the second view; its coloured rings turn it; Alt+click a hand or foot to pin or free it; drag the dashed ring on the ground to move the figure. From above: drag the camera or a figure.</td></tr>
     <tr><td>On the timeline</td><td>Drag on an empty part of a track: a span. Double-click: a mark. Drag an item to move it, its edges to change it; Alt while dragging turns snapping off. Click a hollow item to keep it.</td></tr>
   </table>
   <form method="dialog"><button class="ghost" type="submit">Close</button></form>

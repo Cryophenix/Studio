@@ -1,4 +1,5 @@
 {
  "title": "The sample run",
- "note": "One second of the sample character's run, shot from the rig bench's front view: a take to try the page on."
+ "note": "One second of the sample character's run, shot from the rig bench's front view: a take to try the page on.",
+ "figures": [{ "id": "A", "entry": "intake/adventurer" }]
 }

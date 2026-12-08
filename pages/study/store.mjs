@@ -28,6 +28,16 @@ export const studyNames = () => (STUDIES && existsSync(STUDIES) ? readdirSync(ST
 
 const timelineFile = (folder, take) => join(folder, 'timeline', `${take}.json`);
 const proposalsFile = (folder, take) => join(folder, 'proposals', `${take}.json`);
+const stageFile = (folder, take) => join(folder, 'stage', `${take}.json`);
+
+export function readStage(folder, take) {
+  return readJson(stageFile(folder, take), { take, figures: null, cameras: [], poses: [] });
+}
+
+export function writeStage(folder, take, { figures, cameras, poses }) {
+  mkdirSync(join(folder, 'stage'), { recursive: true });
+  writeFileSync(stageFile(folder, take), writtenJson({ take, figures, cameras, poses }, ['cameras', 'poses']));
+}
 
 export function readTracks(folder) {
   return readJson(join(folder, 'tracks.json'), { tracks: DEFAULT_TRACKS }).tracks.map(cleanTrack);
@@ -92,12 +102,12 @@ export function openStudy(name) {
         problem = error.message;
       }
     }
-    takes[take] = { ...readTimeline(folder, take), facts, problem, ...readProposals(folder, take) };
+    takes[take] = { ...readTimeline(folder, take), facts, problem, ...readProposals(folder, take), stage: readStage(folder, take) };
   }
   return { name, study, tracks: readTracks(folder), takes };
 }
 
-export function saveStudy({ name, take, tracks, items, proposals }) {
+export function saveStudy({ name, take, tracks, items, proposals, stage }) {
   const folder = folderOf(name);
   takeName(take);
   if (!Array.isArray(tracks) || !Array.isArray(items) || !Array.isArray(proposals)) throw new Error('a save gives tracks, items and proposals as lists');
@@ -109,6 +119,7 @@ export function saveStudy({ name, take, tracks, items, proposals }) {
   writeTracks(folder, tracks);
   writeTimeline(folder, take, { facts: readTimeline(folder, take).facts, items });
   writeProposals(folder, take, { found: readProposals(folder, take).found, proposals });
+  if (stage) writeStage(folder, take, stage);
   return { saved: new Date().toISOString() };
 }
 

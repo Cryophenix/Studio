@@ -1014,6 +1014,13 @@ export function timeline(host, options = {}) {
       state.fitted = true;
       refresh();
     },
+    addTracks(tracks, { afterGroup } = {}) {
+      const missing = tracks.filter((track) => !trackById(track.id));
+      if (!missing.length) return;
+      const after = afterGroup ? state.tracks.findLastIndex((track) => track.group === afterGroup) : -1;
+      state.tracks.splice(after < 0 ? state.tracks.length : after + 1, 0, ...clone(missing));
+      refresh();
+    },
     replaceItems(why, change) {
       return edit(why, () => {
         state.items = change(clone(state.items));

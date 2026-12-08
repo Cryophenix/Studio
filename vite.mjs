@@ -3,7 +3,6 @@ import { createServer } from 'vite';
 import { bakedModels } from './pipeline/bake/server.js';
 import { propsDesk } from './pages/props/server.js';
 import { feedbackDesk } from './pages/feedback/server.js';
-import { posingDesk } from './pages/posing/server.js';
 import { modelsDesk } from './pages/models/server.js';
 import { studyDesk } from './pages/study/server.js';
 import { motionGraphDesk } from './labs/motion-graph/server.js';
@@ -37,7 +36,7 @@ const server = await createServer({
   root: PROJECT.root,
   cacheDir: join(PROJECT.out, 'vite'),
   appType: 'mpa',
-  plugins: [startPage(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), posingDesk(), studyDesk(), modelsDesk(), motionGraphDesk(), labDesk(), labsDesk(), ...(await projectPlugins())],
+  plugins: [startPage(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), studyDesk(), modelsDesk(), motionGraphDesk(), labDesk(), labsDesk(), ...(await projectPlugins())],
   server: { ...DEV_SERVER, open: START, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`] } },
 });
 await server.listen();
