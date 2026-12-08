@@ -24,15 +24,19 @@ body{overflow:hidden}
 #status.unsaved i{background:var(--warn)}
 .viewer{position:relative;min-height:0;display:grid;place-items:center;background:#000;overflow:hidden}
 .viewer video{max-width:100%;max-height:100%;width:auto;height:100%;object-fit:contain;background:#000}
+.viewer.zoomed{display:block}
+.viewer.zoomed video{position:absolute;max-width:none;max-height:none;object-fit:fill}
+.viewer.panning{cursor:grabbing}
+#zoomShown{min-width:54px;font-family:var(--mono)}
 .viewer .empty{position:absolute;inset:0;display:grid;place-content:center;gap:8px;padding:24px;text-align:center;color:var(--soft)}
 .viewer .empty b{color:var(--ink);font:600 15px/1.3 var(--head)}
-.transport{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:7px 12px;background:var(--rail);border-top:1px solid var(--line)}
+.transport{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 12px;background:var(--rail);border-top:1px solid var(--line)}
 .transport .set{display:flex;align-items:center;gap:3px}
 .transport .set>span{margin-right:3px;color:var(--soft);font-size:12px}
 .transport button{min-width:34px}
 .transport button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.transport select{min-height:30px;width:128px}
-#clock{margin-left:auto;display:flex;align-items:baseline;gap:6px;font:500 21px/1 var(--mono);color:#fff;white-space:nowrap}
+.transport select{min-height:30px;width:108px}
+#clock{margin-left:auto;display:flex;align-items:baseline;gap:6px;font:500 18px/1 var(--mono);color:#fff;white-space:nowrap}
 #clock small{margin-right:8px;font:400 12px/1 var(--mono);color:var(--soft)}
 .stage #panelToggle{top:8px;translate:none;height:30px;border-radius:7px 0 0 7px}
 .heading{padding-right:30px}
@@ -102,6 +106,12 @@ dialog form{margin:12px 0 0;text-align:right}
         <button type="button" class="ghost" data-do="end" title="To the last frame (End)" aria-label="To the last frame"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 6l9 6-9 6z"/></svg></button>
       </div>
       <div class="set" id="speeds" title="Speed"><button type="button" class="ghost" data-speed="0.1" title="A tenth of the speed (1)">0.1</button><button type="button" class="ghost" data-speed="0.25" title="A quarter of the speed (2)">0.25</button><button type="button" class="ghost" data-speed="0.5" title="Half the speed (3)">0.5</button><button type="button" class="ghost" data-speed="1" title="Full speed, with sound (4)">1</button></div>
+      <div class="set" id="zoomSet" title="The picture: fitted to the viewer, or at a zoom you choose">
+        <button type="button" class="ghost" data-picture="fit" id="fit" title="Fit: the whole picture in the viewer (0). Off: the picture at its real size, then zoom and pan">Fit</button>
+        <button type="button" class="ghost" data-picture="out" title="Zoom out (Ctrl and the wheel over the picture)" aria-label="Zoom out">&minus;</button>
+        <button type="button" class="ghost" data-picture="real" id="zoomShown" title="The zoom, in percent of the real size; click for the real size: one pixel of the video for one pixel of the screen (Shift+0)">100%</button>
+        <button type="button" class="ghost" data-picture="in" title="Zoom in (Ctrl and the wheel over the picture); pan with the middle button, or by dragging with Space held" aria-label="Zoom in">+</button>
+      </div>
       <div class="set">
         <button type="button" class="ghost" id="loop" title="Play the selected span again and again (L)">Loop</button>
         <button type="button" class="ghost" id="mute" title="Sound on or off; sound plays at speed 1 only (V)">Sound</button>
@@ -123,7 +133,9 @@ dialog form{margin:12px 0 0;text-align:right}
 <dialog id="keys">
   <h2>Keys</h2>
   <table>
-    <tr><td>Space</td><td>Play or pause</td></tr>
+    <tr><td>Space</td><td>Play or pause; held while dragging the picture, it pans instead</td></tr>
+    <tr><td>0, Shift+0</td><td>Fit the picture in the viewer; the picture at its real size</td></tr>
+    <tr><td>Ctrl and the wheel</td><td>Over the picture: zoom in or out at the pointer. Middle button drag: pan</td></tr>
     <tr><td>Left, Right</td><td>One frame back or on; with Shift, ten frames</td></tr>
     <tr><td>Up, Down</td><td>The previous or next edge of any item</td></tr>
     <tr><td>Home, End</td><td>The first or last frame</td></tr>

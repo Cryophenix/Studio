@@ -11,6 +11,9 @@ const SPEEDS = [0.1, 0.25, 0.5, 1];
 const FILMSTRIP_ROW = 50;
 const WAVE_ROW = 36;
 const BIG_STEP = 10;
+const ZOOM_STEP = 1.25;
+const ZOOM_LEAST = 0.1;
+const ZOOM_MOST = 16;
 
 const $ = (id) => document.getElementById(id);
 const esc = (text) => String(text ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -185,6 +188,107 @@ async function openPage() {
 
   video.src = projectUrl(`${PLACES.studies}/${name}/takes/${encodeURIComponent(take)}`);
 
+  const viewer = $('viewer');
+  const picture = { fit: true, zoom: 1, cx: 0, cy: 0, watchers: [], pan: null, space: false, panned: false };
+  const pictureSize = () => [video.videoWidth || facts.width || 1, video.videoHeight || facts.height || 1];
+  const screenScale = () => 1 / (devicePixelRatio || 1);
+
+  function pictureRect() {
+    const [w, h] = pictureSize();
+    const vw = viewer.clientWidth, vh = viewer.clientHeight;
+    if (picture.fit) {
+      const scale = Math.min(vw / w, vh / h);
+      return { left: (vw - w * scale) / 2, top: (vh - h * scale) / 2, width: w * scale, height: h * scale, scale, size: [w, h] };
+    }
+    const scale = picture.zoom * screenScale();
+    const width = w * scale, height = h * scale;
+    const along = (room, length, wanted) => (length <= room ? (room - length) / 2 : Math.min(0, Math.max(room - length, wanted)));
+    const left = along(vw, width, vw / 2 - picture.cx * scale), top = along(vh, height, vh / 2 - picture.cy * scale);
+    picture.cx = (vw / 2 - left) / scale;
+    picture.cy = (vh / 2 - top) / scale;
+    return { left, top, width, height, scale, size: [w, h] };
+  }
+
+  function showPicture() {
+    const box = pictureRect();
+    viewer.classList.toggle('zoomed', !picture.fit);
+    if (picture.fit) for (const key of ['left', 'top', 'width', 'height']) video.style[key] = '';
+    else Object.assign(video.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    $('fit').setAttribute('aria-pressed', picture.fit);
+    $('zoomShown').textContent = `${Math.round((box.scale / screenScale()) * 100)}%`;
+    for (const watcher of picture.watchers) watcher(box);
+  }
+
+  function zoomTo(zoom, at = null) {
+    const before = pictureRect();
+    const [x, y] = at ?? [viewer.clientWidth / 2, viewer.clientHeight / 2];
+    const takeX = (x - before.left) / before.scale, takeY = (y - before.top) / before.scale;
+    picture.fit = false;
+    picture.zoom = Math.max(ZOOM_LEAST, Math.min(ZOOM_MOST, zoom));
+    const scale = picture.zoom * screenScale();
+    picture.cx = takeX + (viewer.clientWidth / 2 - x) / scale;
+    picture.cy = takeY + (viewer.clientHeight / 2 - y) / scale;
+    showPicture();
+    address();
+  }
+
+  function fitPicture(on) {
+    if (on) picture.fit = true;
+    else {
+      const [w, h] = pictureSize();
+      picture.fit = false;
+      picture.zoom = 1;
+      picture.cx = w / 2;
+      picture.cy = h / 2;
+    }
+    showPicture();
+    address();
+  }
+
+  const zoomNow = () => pictureRect().scale / screenScale();
+  const pictureActions = {
+    fit: () => fitPicture(!picture.fit),
+    real: () => fitPicture(false),
+    in: () => zoomTo(zoomNow() * ZOOM_STEP),
+    out: () => zoomTo(zoomNow() / ZOOM_STEP),
+  };
+
+  viewer.addEventListener('wheel', (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    const box = viewer.getBoundingClientRect();
+    zoomTo(zoomNow() * (event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP), [event.clientX - box.left, event.clientY - box.top]);
+  }, { passive: false });
+  viewer.addEventListener('pointerdown', (event) => {
+    if (picture.fit || !(event.button === 1 || (event.button === 0 && picture.space))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    picture.pan = { x: event.clientX, y: event.clientY, cx: picture.cx, cy: picture.cy };
+    picture.panned = true;
+    viewer.classList.add('panning');
+    viewer.setPointerCapture(event.pointerId);
+  }, { capture: true });
+  viewer.addEventListener('pointermove', (event) => {
+    if (!picture.pan) return;
+    const scale = pictureRect().scale;
+    picture.cx = picture.pan.cx - (event.clientX - picture.pan.x) / scale;
+    picture.cy = picture.pan.cy - (event.clientY - picture.pan.y) / scale;
+    showPicture();
+  });
+  const endPan = () => {
+    if (!picture.pan) return;
+    picture.pan = null;
+    viewer.classList.remove('panning');
+    address();
+  };
+  viewer.addEventListener('pointerup', endPan);
+  viewer.addEventListener('pointercancel', endPan);
+  viewer.addEventListener('mousedown', (event) => {
+    if (event.button === 1) event.preventDefault();
+  });
+  new ResizeObserver(() => showPicture()).observe(viewer);
+  video.addEventListener('loadedmetadata', () => showPicture());
+
   function trackList() {
     const select = $('track');
     const tracks = tl.tracks();
@@ -295,6 +399,7 @@ async function openPage() {
     const button = event.target.closest('button');
     if (!button) return;
     if (button.dataset.do) actions[button.dataset.do]();
+    else if (button.dataset.picture) pictureActions[button.dataset.picture]();
     else if (button.dataset.speed) setSpeed(Number(button.dataset.speed));
     else if (button.id === 'loop') setLoop(!state.loop);
     else if (button.id === 'mute') {
@@ -444,6 +549,7 @@ ${item.strength !== undefined ? `<p>Found with a strength of ${item.strength} (0
         hash.set('x', view.start);
       }
       if (app.classList.contains('panel-closed')) hash.set('inspector', 'off');
+      if (!picture.fit) hash.set('picture', [Number(picture.zoom.toFixed(4)), Number(picture.cx.toFixed(1)), Number(picture.cy.toFixed(1))].join(','));
       const words = `#${hash.toString().replace(/%2C/g, ',')}`;
       if (words !== location.hash) history.replaceState(null, '', words);
     }, ADDRESS_AFTER_MS);
@@ -458,6 +564,10 @@ ${item.strength !== undefined ? `<p>Found with a strength of ${item.strength} (0
       app.classList.add('panel-closed');
       app.querySelector('#panelToggle')?.setAttribute('aria-expanded', false);
     }
+    const zoomed = (hash.get('picture') ?? '').split(',').map(Number);
+    if (zoomed.length === 3 && zoomed.every(Number.isFinite) && zoomed[0] > 0) Object.assign(picture, { fit: false, zoom: Math.max(ZOOM_LEAST, Math.min(ZOOM_MOST, zoomed[0])), cx: zoomed[1], cy: zoomed[2] });
+    else picture.fit = true;
+    showPicture();
     state.asked = frame;
     seek(frame);
   }
@@ -499,6 +609,13 @@ ${item.strength !== undefined ? `<p>Found with a strength of ${item.strength} (0
     split.addEventListener('pointerup', () => split.removeEventListener('pointermove', move), { once: true });
   });
 
+  addEventListener('keyup', (event) => {
+    if (event.key !== ' ' || !picture.space) return;
+    picture.space = false;
+    if (!picture.panned && !event.target.closest?.('input,textarea,select,dialog')) actions.play();
+    picture.panned = false;
+  });
+
   addEventListener('keydown', (event) => {
     if (event.target.closest?.('input,textarea,select,dialog')) {
       if (event.key === 'Escape') event.target.blur?.();
@@ -512,7 +629,9 @@ ${item.strength !== undefined ? `<p>Found with a strength of ${item.strength} (0
     else if (ctrl && lower === 'c') tl.copy();
     else if (ctrl && lower === 'v') tl.paste();
     else if (ctrl) return;
-    else if (key === ' ') actions.play();
+    else if (key === ' ') {
+      if (!event.repeat) Object.assign(picture, { space: true, panned: false });
+    } else if (key === '0' || key === ')') fitPicture(!(event.shiftKey || key === ')'));
     else if (key === 'ArrowLeft') seek(state.frame - (event.shiftKey ? BIG_STEP : 1));
     else if (key === 'ArrowRight') seek(state.frame + (event.shiftKey ? BIG_STEP : 1));
     else if (key === 'ArrowUp') edge(-1);
