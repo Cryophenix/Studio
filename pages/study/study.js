@@ -211,9 +211,8 @@ async function openPage() {
 
   function showPicture() {
     const box = pictureRect();
-    viewer.classList.toggle('zoomed', !picture.fit);
-    if (picture.fit) for (const key of ['left', 'top', 'width', 'height']) video.style[key] = '';
-    else Object.assign(video.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    viewer.classList.add('placed');
+    Object.assign(video.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
     $('fit').setAttribute('aria-pressed', picture.fit);
     $('zoomShown').textContent = `${Math.round((box.scale / screenScale()) * 100)}%`;
     for (const watcher of picture.watchers) watcher(box);
