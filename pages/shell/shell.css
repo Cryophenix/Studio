@@ -12,7 +12,21 @@ a{color:var(--blue)}
 
 body.shell{display:grid;grid-template-columns:200px minmax(0,1fr);height:100vh;overflow:hidden}
 #nav{overflow-y:auto;display:flex;flex-direction:column;gap:1px;padding:16px 10px;background:var(--rail);border-right:1px solid var(--line);font:500 13px/1.45 var(--ui)}
+#nav .head{display:flex;align-items:center;justify-content:space-between;gap:6px}
 #nav .brand{display:flex;align-items:center;gap:9px;padding:0 8px;font:600 16px/1 var(--head);color:var(--ink);text-decoration:none}
+#nav button[data-fold]{flex:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border:1px solid transparent;border-radius:6px;background:none;color:var(--soft);cursor:pointer}
+#nav button[data-fold]:hover{background:#1A1E25;border-color:var(--edge);color:#fff}
+#nav button[data-fold] svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body.shell.folded{grid-template-columns:52px minmax(0,1fr)}
+.folded #nav{padding:16px 6px;align-items:stretch}
+.folded #nav .head{flex-direction:column;gap:10px;padding-bottom:8px}
+.folded #nav .brand{padding:0}
+.folded #nav .brand span,.folded #nav .where,.folded #nav a.item span,.folded #nav a.item em,.folded #nav a.item button,.folded #nav h2 small{display:none}
+.folded #nav button[data-fold] svg{rotate:180deg}
+.folded #nav h2{height:0;margin:6px 8px;padding:0;border-top:1px solid var(--line);font-size:0}
+.folded #nav h2.labs{margin-top:6px;padding-top:0;border-top:1px dashed #3A4150}
+.folded #nav a.item{position:relative;justify-content:center;padding:0}
+.folded #nav a.item i{position:absolute;right:7px;top:6px}
 #nav .where{padding:6px 8px 10px;font:400 11px/1.4 var(--mono);color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #nav h2{display:flex;justify-content:space-between;align-items:baseline;margin:0;padding:12px 10px 4px;font:600 10.5px/1.2 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
 #nav h2 small{font:400 10.5px/1.2 var(--ui);letter-spacing:0;text-transform:none;color:var(--dim)}

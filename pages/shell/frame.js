@@ -42,6 +42,9 @@ const addressOf = (href) => {
 const studio = (path) => addressOf(new URL(path, STUDIO));
 const START = studio('pages/start/');
 const state = { labs: [], shown: null, lab: null, starting: null };
+const FOLDED = 'studio.sidebar.folded';
+const CHEVRON = 'M15 6l-6 6 6 6';
+const isFolded = () => localStorage.getItem(FOLDED) === '1';
 
 const own = (page) => ({ label: page.title, at: addressOf(projectUrl(page.link ?? `${page.folder}/`)), icon: ICONS[page.icon] ? page.icon : page.lab ? 'flask' : 'out', lab: Boolean(page.lab) });
 const labState = (lab) => (state.starting?.name === lab.name ? STARTING : lab.state);
@@ -77,12 +80,14 @@ function tailHtml(item) {
   return `<i class="${item.state}" title="${STATE_WORDS[item.state]}"></i>${stop}`;
 }
 
-const itemHtml = (item) => `<a class="item${item.lab ? ' lab' : ''}" href="#${esc(item.at)}"${item.note ? ` title="${esc(item.note)}"` : ''}${isCurrent(item) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[item.icon]}"/></svg><span>${esc(item.label)}</span>${tailHtml(item)}</a>`;
+const itemHtml = (item) => `<a class="item${item.lab ? ' lab' : ''}" href="#${esc(item.at)}" title="${esc(item.note ?? item.label)}"${isCurrent(item) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[item.icon]}"/></svg><span>${esc(item.label)}</span>${tailHtml(item)}</a>`;
 
 function drawNav() {
   const where = [shell.project, shell.branch, shell.commit].filter(Boolean).join(' · ');
   const drawn = groups().map((group) => `${group.name ? `<h2${group.labs ? ' class="labs"' : ''}>${esc(group.name)}${group.note ? `<small>${esc(group.note)}</small>` : ''}</h2>` : ''}${group.items.map(itemHtml).join('')}`).join('');
-  nav.innerHTML = `<a class="brand" href="#${esc(START)}">${LOGO}Studio</a><div class="where" title="${esc(where)}">${esc(where)}</div>${drawn}`;
+  const folded = isFolded(), fold = folded ? 'Unfold the sidebar' : 'Fold the sidebar';
+  document.body.classList.toggle('folded', folded);
+  nav.innerHTML = `<div class="head"><a class="brand" href="#${esc(START)}" title="Overview">${LOGO}<span>Studio</span></a><button type="button" data-fold title="${fold}" aria-label="${fold}" aria-expanded="${!folded}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${CHEVRON}"/></svg></button></div><div class="where" title="${esc(where)}">${esc(where)}</div>${drawn}`;
 }
 
 function cover({ title, detail = '', bad = false, again = '' } = {}) {
@@ -220,6 +225,11 @@ frame.addEventListener('load', () => {
   }
 });
 nav.addEventListener('click', async (event) => {
+  if (event.target.closest('button[data-fold]')) {
+    localStorage.setItem(FOLDED, isFolded() ? '0' : '1');
+    drawNav();
+    return;
+  }
   const stop = event.target.closest('button[data-stop]');
   if (!stop) return;
   event.preventDefault();
