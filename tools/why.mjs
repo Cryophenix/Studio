@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { Scene } from 'three';
 import { PROJECT } from '../config.mjs';
 import { gltfLoader } from '../engine/shared/gltf.js';
-import { blamePose, measurePose } from '../labs/rig-bench/measure.js';
-import { motionSource } from '../labs/rig-bench/follow.js';
-import { MOVES, pose, stand } from '../labs/rig-bench/stand.js';
+import { blamePose, measurePose } from '../engine/figure/measure.js';
+import { motionSource } from '../engine/figure/follow.js';
+import { MOVES, pose, stand } from '../engine/figure/stand.js';
 
 export const LAB = PROJECT.benchFolder;
 export const NO_LAB = 'the project config names no bench { folder }: the rig bench has no entries here';

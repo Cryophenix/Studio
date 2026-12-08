@@ -1,10 +1,10 @@
 import { Euler, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Plane, Quaternion, Raycaster, SphereGeometry, Vector2, Vector3, WebGLRenderer } from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { gltfLoader, skeletonNodes } from '../../engine/shared/gltf.js';
-import { defaultEntry, entries, targetFor } from '../../labs/rig-bench/load.js';
-import { motionSource } from '../../labs/rig-bench/follow.js';
-import { MARGIN, SIDES, dress, frameOn, placeReady, stage } from '../../labs/rig-bench/stage.js';
-import { stand } from '../../labs/rig-bench/stand.js';
+import { defaultEntry, entries, targetFor } from '../../engine/figure/load.js';
+import { motionSource } from '../../engine/figure/follow.js';
+import { MARGIN, SIDES, dress, frameOn, placeReady, stage } from '../../engine/figure/stage.js';
+import { stand } from '../../engine/figure/stand.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
 import { PLACES, projectUrl } from '../../engine/shared/project.js';
 import BODY_FILES from 'virtual:studio-urls/{content}/kit/motions/body-female.glb';

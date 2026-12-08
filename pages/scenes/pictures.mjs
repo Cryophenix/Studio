@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { writeJsonAtomic } from '../../tools/atomic.mjs';
 import { allCameras, cameraTree, camerasOf, nodesOf, sceneOf } from '../../engine/shared/cameras.js';
 import { scenesOnDisk, viewsOnDisk } from '../../engine/scene/disk.mjs';
+import { isNodeId } from '../../engine/scene/nodes.js';
 
-const PART = /^[a-z0-9][a-z0-9-]*$/;
 const FOLDER = 'places';
 
 const scenesOf = (paths) => join(paths.content, 'scenes');
@@ -13,7 +13,7 @@ const viewsOf = (paths) => join(paths.content, 'views');
 const folderOf = (paths) => join(paths.pictures, FOLDER);
 
 export const placesManifest = (paths) => join(folderOf(paths), 'places.json');
-export const placePictureFile = (paths, path) => (path.split('/').every((part) => PART.test(part)) ? join(folderOf(paths), `${path.split('/').join('.')}.png`) : null);
+export const placePictureFile = (paths, path) => (typeof path === 'string' && path.split('/').every(isNodeId) ? join(folderOf(paths), `${path.split('/').map(encodeURIComponent).join('.')}.png`) : null);
 
 function readManifest(paths) {
   try {
@@ -65,9 +65,16 @@ export function placesListing(paths) {
 export function savePlacePictures(paths, pictures) {
   mkdirSync(folderOf(paths), { recursive: true });
   const made = readManifest(paths);
+  const unnamed = [];
   for (const { path, png, key } of pictures) {
-    writeFileSync(placePictureFile(paths, path), png);
+    const file = placePictureFile(paths, path);
+    if (!file) {
+      unnamed.push(`${path} (no picture file can be named after this path)`);
+      continue;
+    }
+    writeFileSync(file, png);
     made[path] = key;
   }
   writeJsonAtomic(placesManifest(paths), Object.fromEntries(Object.entries(made).sort(([a], [b]) => a.localeCompare(b))));
+  return unnamed;
 }

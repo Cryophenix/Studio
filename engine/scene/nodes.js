@@ -35,6 +35,7 @@ function pathProblems(paths) {
 
 export const scaleOf =(written) => (Array.isArray(written.scale) ? written.scale : [0, 1, 2].map(() => written.scale ?? 1));
 
+export const isNodeId = (id) => typeof id === 'string' && Boolean(id) && !id.includes('/');
 export const pathOf = (parent, id) => (parent ? `${parent}/${id}` : id);
 export const parentPathOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : null);
 export const sceneIdOf = (path) => path.split('/')[0];
@@ -80,7 +81,7 @@ function entryOf(scene, written, parent, file) {
 
 function fieldProblems(written) {
   const said = [];
-  if (typeof written.id !== 'string' || !written.id || written.id.includes('/')) said.push(`id ${JSON.stringify(written.id)} is not a word without /`);
+  if (!isNodeId(written.id)) said.push(`id ${JSON.stringify(written.id)} is not a word without /`);
   if (typeof written.kind !== 'string' || !written.kind) said.push('has no kind');
   if (written.box !== undefined && !isBox(written.box)) said.push('box is not [x0, y0, x1, y1] with x0 < x1 and y0 < y1');
   if (written.level !== undefined && !isNumber(written.level)) said.push('level is not a number');

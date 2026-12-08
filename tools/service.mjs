@@ -18,7 +18,7 @@ import { staticFolders } from './staticFiles.mjs';
 import { runPageJob } from './pageJob.mjs';
 import { propsApi } from './propsApi.mjs';
 import { labDesk } from '../labs/lab/server.js';
-import { modelLabDesk } from '../labs/model-lab/server.js';
+import { modelsDesk } from '../pages/models/server.js';
 import { motionGraphDesk } from '../labs/motion-graph/server.js';
 import { PAGE_TIMEOUT_MS, checkPageRequest, checkRequest, sheetFile, shootSheet } from './shoot.mjs';
 
@@ -138,7 +138,7 @@ async function startService() {
     logLevel: 'warn',
     clearScreen: false,
     optimizeDeps: { noDiscovery: true, include: [] },
-    plugins: [staticFolders((within) => join(MAIN, within)), oneThree(),oneStudioCopy(), propsApi(MAIN, (file) => pathsOf(rootOfFile(file))), modelLabDesk(), motionGraphDesk(), labDesk(), projectModules(rootOfFile)],
+    plugins: [staticFolders((within) => join(MAIN, within)), oneThree(),oneStudioCopy(), propsApi(MAIN, (file) => pathsOf(rootOfFile(file))), modelsDesk(), motionGraphDesk(), labDesk(), projectModules(rootOfFile)],
     server: { host: HOST, port: vitePort, strictPort: true, hmr: false, watch: null, fs: { strict: true, allow: [MAIN] }, headers: { 'Document-Policy': 'js-profiling' } },
   });
   await vite.listen();

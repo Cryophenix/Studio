@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Models · Studio</title>
+<link rel="stylesheet" href="../shell/shell.css">
+<style>
+.stage>.bar{right:344px}
+.app.panel-closed .stage>.bar{right:12px}
+.bar select{min-height:32px;padding:0 8px;background:var(--float);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:8px;font:500 12.5px/1 var(--ui);color:#C9CFD8;cursor:pointer}
+.bar select:hover{color:#fff;border-color:#566070}
+#facts{left:12px;bottom:12px;max-width:min(360px,calc(100% - 24px));max-height:60%;overflow:auto;padding:6px 10px}
+#facts summary{cursor:pointer;font:500 12px/1.6 var(--mono);color:var(--ink)}
+#facts details[open]>summary{margin-bottom:4px}
+#facts .picked{margin-top:6px;color:var(--accent);font:400 12px/1.4 var(--mono)}
+aside details{margin-bottom:10px}
+aside summary{cursor:pointer;margin-bottom:6px;color:var(--soft);font:600 10.5px/1.6 var(--ui);letter-spacing:.08em;text-transform:uppercase}
+aside summary small{float:right;font:400 11px/1.6 var(--mono);letter-spacing:0;text-transform:none}
+#nodes li{padding-left:calc(8px + var(--depth,0) * 12px)}
+#nodes li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nodes li.hidden span{opacity:.45;text-decoration:line-through}
+#nodes li button{padding:0 6px;font-size:11px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage">
+    <div class="view" id="view">
+      <div class="labels" id="labels"></div>
+      <div id="facts" class="card" hidden></div>
+    </div>
+    <div class="bar">
+      <span id="name" class="title"></span>
+      <button id="frame" type="button" title="Frame the whole model (F)">Frame</button>
+      <button id="turntable" type="button" aria-pressed="false" title="Turn around the model (T)">Turntable</button>
+      <button id="grid" type="button" aria-pressed="false" title="A floor grid of one metre squares (G)">Grid</button>
+      <button id="axes" type="button" aria-pressed="false" title="The axes at the origin: x red, y green (up), z blue">Axes</button>
+      <select id="draw" title="How the model is drawn: shaded, its wireframe, its normals, or one texture channel at a time (where a material has no texture, its factor)"></select>
+      <select id="light" title="The light: the stage's sun and sky, a room's soft reflections, or flat"></select>
+      <select id="background" title="The background"></select>
+    </div>
+    <div id="clipBar">
+      <canvas class="timeline" id="timeline" title="The clip's marks: blows (wind-up, strike, contact, chain, recovery), feet and hands planted, holds, the true end; click or drag to scrub"></canvas>
+      <div class="transport">
+        <button id="play" title="Play or pause (space)">Pause</button>
+        <input type="range" id="scrub" min="0" max="1" step="0.001" value="0" title="Scrub">
+        <span id="clock">0.00 s</span>
+        <select id="speed" title="Speed"><option>0.1</option><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option></select>
+        <button id="loop" aria-pressed="true" title="Loop">Loop</button>
+      </div>
+    </div>
+  </div>
+  <aside>
+    <details open>
+      <summary title="Any .glb of the content folder; or drop a .glb anywhere on the page">Model</summary>
+      <label><span>Find</span><input type="search" id="find" placeholder="part of a file name"></label>
+      <ul class="list" id="models"></ul>
+    </details>
+    <details id="partsBox" open>
+      <summary title="The model's nodes: click one to pick it (or click it on the model), Hide to leave it out">Parts <small id="partCount"></small></summary>
+      <ul class="list" id="nodes"></ul>
+    </details>
+    <details id="rigBox" open hidden>
+      <summary title="Whether the model stands on the Studio skeleton: its bones, extra bones, sockets and helper nodes, or the faults and the rig intake that converts it">Rig check</summary>
+      <div id="check" class="say"></div>
+      <div class="row">
+        <button id="showSkeleton" aria-pressed="true" title="Bones over the mesh: body bones blue, extra bones orange, sockets green, helper nodes purple">Skeleton</button>
+        <button id="showNames" aria-pressed="false" title="Every bone's name beside it">Names</button>
+        <button id="showMesh" aria-pressed="true">Mesh</button>
+        <button id="inPlace" aria-pressed="true" title="The hips' travel over the floor taken out, as the Studio loads a clip">In place</button>
+      </div>
+    </details>
+    <details id="clipsBox" open hidden>
+      <summary title="The file's clips with their length, whether they loop, and the main blow's contact">Clips</summary>
+      <ul class="list" id="clips"></ul>
+    </details>
+    <details id="secondBox" hidden>
+      <summary title="A second clip played after the first through a blend, or side by side, with how far the last pose is from the first">Second clip</summary>
+      <label><span>Clip</span><select id="second"><option value="">none</option></select></label>
+      <label><span>How</span><select id="mode"><option value="after">after the first, through a blend</option><option value="side">side by side</option></select></label>
+      <label><span>Blend</span><input type="number" id="blend" min="0" max="2" step="0.05" value="0.25"><span>s</span></label>
+      <div id="distance" class="say"></div>
+    </details>
+    <details id="partBox" hidden>
+      <summary title="Another .glb hung on a socket or bone, playing the clips it shares with the body">Part on a socket</summary>
+      <label><span>Part</span><select id="part"><option value="">none</option></select></label>
+      <label><span>Hung on</span><select id="socket"></select></label>
+      <div id="partSay" class="say"></div>
+    </details>
+  </aside>
+</div>
+<script type="module" src="../shell/shell.js"></script>
+<script type="module" src="./models.js"></script>
+</body>
+</html>

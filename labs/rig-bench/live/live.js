@@ -2,9 +2,9 @@ import { PerspectiveCamera, WebGLRenderer } from 'three';
 import { countDrawnFrame, drawnAfter } from '../../../engine/shared/shot.js';
 import MODEL_FILES from 'virtual:studio-files/{bench}/models.json';
 import RESULTS from 'virtual:studio-files/{bench}/results/*.json';
-import { NO_BENCH, entries, motionsFor, ownClip, targetFor } from '../load.js';
-import { FOV, MARGIN, SIDES, dress, frameOn, stage } from '../stage.js';
-import { MOVES, stand } from '../stand.js';
+import { NO_BENCH, entries, motionsFor, ownClip, targetFor } from '../../../engine/figure/load.js';
+import { FOV, MARGIN, SIDES, dress, frameOn, stage } from '../../../engine/figure/stage.js';
+import { MOVES, stand } from '../../../engine/figure/stand.js';
 
 const MODELS = Object.values(MODEL_FILES)[0] ?? [];
 if (!MODELS.length) {

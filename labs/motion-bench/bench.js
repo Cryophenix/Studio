@@ -1,10 +1,10 @@
 import { DirectionalLight, GridHelper, Group, Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Vector3, WebGLRenderer } from 'three';
 import { gltfLoader, skeletonNodes } from '../../engine/shared/gltf.js';
 import { countDrawnFrame, drawnAfter } from '../../engine/shared/shot.js';
-import { defaultEntry, entries, targetFor } from '../rig-bench/load.js';
-import { motionSource } from '../rig-bench/follow.js';
-import { FOV, MARGIN, SIDES, dress, frameOn, stage } from '../rig-bench/stage.js';
-import { stand } from '../rig-bench/stand.js';
+import { defaultEntry, entries, targetFor } from '../../engine/figure/load.js';
+import { motionSource } from '../../engine/figure/follow.js';
+import { FOV, MARGIN, SIDES, dress, frameOn, stage } from '../../engine/figure/stage.js';
+import { stand } from '../../engine/figure/stand.js';
 import { PLACES, outUrl } from '../../engine/shared/project.js';
 import KIT_CLIPS from 'virtual:studio-urls/{content}/kit/motions/*.glb';
 import BENCH_CLIPS from 'virtual:studio-urls/{clips}';

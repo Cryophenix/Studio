@@ -72,9 +72,9 @@ export async function scenePictures(options, log = console.log) {
     const own = cameras.filter((camera) => sceneOf(camera) === scene);
     for (let at = 0; at < own.length; at += PER_SHEET) {
       const result = await shootSplitting(scene, own.slice(at, at + PER_SHEET), size, keyOf, at / PER_SHEET + 1);
-      savePlacePictures(PROJECT, result.pictures);
-      made += result.pictures.length;
-      missed.push(...result.missed);
+      const unnamed = savePlacePictures(PROJECT, result.pictures);
+      made += result.pictures.length - unnamed.length;
+      missed.push(...result.missed, ...unnamed);
       log(`  ${made} of ${cameras.length} made`);
     }
   }

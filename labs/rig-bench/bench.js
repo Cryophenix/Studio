@@ -1,9 +1,9 @@
 import { PerspectiveCamera, WebGLRenderer } from 'three';
 import { countDrawnFrame, drawnAfter } from '../../engine/shared/shot.js';
-import { NO_BENCH, defaultEntry, entries, motionsFor, ownClip, stem, targetFor } from './load.js';
-import { measurePose } from './measure.js';
-import { FOV, MARGIN, SIDES, dress, frameOn, placeReady, stage } from './stage.js';
-import { MOVES, pose, stand } from './stand.js';
+import { NO_BENCH, defaultEntry, entries, motionsFor, ownClip, stem, targetFor } from '../../engine/figure/load.js';
+import { measurePose } from '../../engine/figure/measure.js';
+import { FOV, MARGIN, SIDES, dress, frameOn, placeReady, stage } from '../../engine/figure/stage.js';
+import { MOVES, pose, stand } from '../../engine/figure/stand.js';
 import VIDEOS from 'virtual:studio-urls/{bench}/video/*.mp4';
 
 const asked = new URLSearchParams(location.search);

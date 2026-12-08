@@ -196,9 +196,10 @@ class Board:
                 columns, rows = self.table(section)
                 if rows:
                     tables.append({'title': section['title'], 'corner': section['corner'], 'columns': columns, 'rows': [{'name': n, 'marks': m} for n, m in rows]})
+        later = {n for n, _ in self.chosen(self.layout['later'])} if 'later' in self.layout else set()
         return {
             'sections': sections, 'notes': notes, 'tables': tables,
-            'open': sum(1 for c in self.cards.values() if c.get('status') not in self.finished),
+            'open': sum(1 for n, c in self.cards.items() if c.get('status') not in self.finished and n not in later),
             'total': len(self.cards), 'next': self.next_number(), 'problems': self.problems,
         }
 

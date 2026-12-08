@@ -50,28 +50,19 @@ function groups() {
   const listed = pages.filter((page) => !isolated.has(page.folder)), mine = listed.filter((page) => !page.lab);
   const inGroup = (name) => mine.filter((page) => (page.group ?? 'Project') === name).map(own);
   const built = [
-    { name: 'Library', items: [{ label: 'Props', at: studio('pages/catalogue/'), also: studio('pages/props/'), icon: 'cube', count: shell.counts.props }, { label: 'Scenes', at: studio('pages/scenes/'), also: studio('pages/scene/'), icon: 'map', count: shell.counts.scenes }] },
-    { name: 'Motion', items: [{ label: 'Posing', at: studio('pages/posing/'), icon: 'pose' }, ...(shell.counts.timed ? [{ label: 'Timed effects', at: studio('pages/timed/'), icon: 'spark', count: shell.counts.timed }] : [])] },
+    { name: 'Library', items: [{ label: 'Props', at: studio('pages/catalogue/'), also: studio('pages/props/'), icon: 'cube', count: shell.counts.props }, { label: 'Scenes', at: studio('pages/scenes/'), also: studio('pages/scene/'), icon: 'map', count: shell.counts.scenes }, { label: 'Models', at: studio('pages/models/'), icon: 'figure' }] },
+    { name: 'Motion', items: [{ label: 'Posing', at: studio('pages/posing/'), icon: 'pose' }, ...(shell.counts.timed ? [{ label: 'Timed effects', at: studio('pages/timed/'), icon: 'spark', count: shell.counts.timed }] : []), ...(shell.counts.graphs ? [{ label: 'Motion graph', at: studio('labs/motion-graph/'), icon: 'graph', count: shell.counts.graphs }] : [])] },
   ];
   const builtNames = new Set(built.map((group) => group.name));
+  const labItems = [
+    ...listed.filter((page) => page.lab).map(own),
+    ...state.labs.map((lab) => ({ label: lab.title, at: `${LAB}${lab.name}`, icon: 'box', lab: true, state: labState(lab), name: lab.name, note: lab.note })),
+  ];
   return [
     { items: [{ label: 'Overview', at: START, icon: 'home' }] },
     ...built.map((group) => ({ ...group, items: [...inGroup(group.name), ...group.items] })),
     ...[...new Set(mine.map((page) => page.group ?? 'Project'))].filter((name) => !builtNames.has(name)).map((name) => ({ name, items: inGroup(name) })),
-    {
-      name: 'Labs',
-      labs: true,
-      note: 'temporary',
-      items: [
-        { label: 'Look lab', at: studio('labs/lab/'), icon: 'sliders', lab: true },
-        { label: 'Model lab', at: studio('labs/model-lab/'), icon: 'figure', lab: true },
-        { label: 'Rig bench', at: studio('labs/rig-bench/'), icon: 'gauge', lab: true },
-        { label: 'Motion bench', at: studio('labs/motion-bench/'), icon: 'tiles', lab: true },
-        ...(shell.counts.graphs ? [{ label: 'Motion graph', at: studio('labs/motion-graph/'), icon: 'graph', lab: true, count: shell.counts.graphs }] : []),
-        ...listed.filter((page) => page.lab).map(own),
-        ...state.labs.map((lab) => ({ label: lab.title, at: `${LAB}${lab.name}`, icon: 'box', lab: true, state: labState(lab), name: lab.name, note: lab.note })),
-      ],
-    },
+    ...(labItems.length ? [{ name: 'Labs', labs: true, note: 'temporary', items: labItems }] : []),
   ];
 }
 

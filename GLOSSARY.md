@@ -88,7 +88,9 @@ The words the studio is described in. One word per thing: if the code or a docum
 
 | Term | Meaning | In the code today |
 |---|---|---|
-| **Lab** | An isolated folder where one agent works on one look, alone, and hands back effects. | `<content>/labs/<name>/` |
+| **Page** | A Studio page: something any 3D project could use, listed in the sidebar. | `pages/<name>/` |
+| **Lab** | A throwaway that answers one question, deleted once the answer is kept; an isolated one is a folder where one agent works on one look, alone, and hands back effects. | `<content>/labs/<name>/`, `lab.json` |
+| **Counts** | What a model costs: triangles, vertices, draws, materials, textures with their pixel sizes, its box in metres, its file's size. | `pages/models/counts.js`, `rig report` |
 | **Brief** | What a lab's agent is asked for and must hand back. | `BRIEF.md` of a lab |
 | **Parameter set** | Chosen values of an effect's parameters, kept by name. | `sets/<effect>.json` of a lab |
 

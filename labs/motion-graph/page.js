@@ -9,8 +9,8 @@ import { retractablePanel } from '../../engine/shared/panel.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
 import { inPlace, player } from '../../engine/shared/player.js';
 import { drawTimeline, marksOnTimeline, timeAt } from '../../engine/shared/timeline.js';
-import { dress, placeView, stage } from '../../labs/rig-bench/stage.js';
-import { reportFor } from '../../labs/model-lab/ask.js';
+import { dress, placeView, stage } from '../../engine/figure/stage.js';
+import { reportFor } from '../../pages/models/ask.js';
 import { GRAPH_FORMAT, caseOf, graphProblems, isSignal, layersAt, pathSteps, placedSteps, startOf, transitionOf } from '../../pipeline/motion/graph.js';
 
 const API = '/api/motion-graph';

@@ -1,6 +1,6 @@
 import { ACESFilmicToneMapping, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, PCFShadowMap, Scene, SRGBColorSpace } from 'three';
-import { CAMERA, NODE } from '../../engine/scene/address.js';
-import { drawnAfter } from '../../engine/shared/shot.js';
+import { CAMERA, NODE } from '../scene/address.js';
+import { drawnAfter } from '../shared/shot.js';
 
 export const SIDES = { front: 0, side: 90, back: 180, three: 35 };
 export const FOV = 26;
@@ -16,7 +16,7 @@ export function dress(renderer) {
 }
 
 const ADDRESS = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
-const placed = ADDRESS && (ADDRESS.has(NODE) || ADDRESS.has(CAMERA)) ? import('../../engine/scene/addressed.js').then((module) => module.placeStage(ADDRESS)) : null;
+const placed = ADDRESS && (ADDRESS.has(NODE) || ADDRESS.has(CAMERA)) ? import('../scene/addressed.js').then((module) => module.placeStage(ADDRESS)) : null;
 if (placed) drawnAfter(placed);
 const viewers = [];
 let placedView = null;

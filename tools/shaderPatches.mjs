@@ -11,6 +11,7 @@ import { waterMaterial } from '../engine/scene/water.js';
 import { scenesOnDisk } from '../engine/scene/disk.mjs';
 import { placesOf } from '../engine/scene/nodes.js';
 import { dataOnDisk } from '../engine/scene/places.mjs';
+import { channelPatch } from '../pages/models/draw.js';
 
 const FACTS = [{}, { layer: 'glass' }, { layer: 'windows' }, { region: 'gilt' }, { model: true }, { model: true, look: 'stone' }, { place: true }, { show: true }, { slot: 'slot', set: 'set', relief: true }, { slot: 'slot', set: 'set', relief: true, show: true, blocks: true }, { layer: 'floor', slabSeed: true }];
 const WATERS = [{}, { foam: true, clear: true }, { bed: true }];
@@ -72,7 +73,8 @@ async function effectCases() {
 export async function shaderPatchStep() {
   const effects = await effectCases();
   const slots = LAYS.map(([chosen, maps]) => [`slot ${JSON.stringify({ ...chosen, ...maps })}`, (shader) => layPatch(setLike(maps), chosen, 0).patch(shader)]);
-  const cases = [...(await regionCases()), ...WATERS.map((options) => [`water ${JSON.stringify(options)}`, (shader) => waterMaterial(options).onBeforeCompile(shader, null)]), ...slots, ...effects.cases];
+  const channels = [['g', true], [null, true]].map(([pick, data]) => [`models channel ${pick ?? 'raw'}`, (shader) => channelPatch(pick, data)({ ...shader, fragmentShader: ShaderLib.basic.fragmentShader })]);
+  const cases = [...(await regionCases()), ...channels,...WATERS.map((options) => [`water ${JSON.stringify(options)}`, (shader) => waterMaterial(options).onBeforeCompile(shader, null)]), ...slots, ...effects.cases];
   const results = cases.map(([name, patch]) => tried(name, patch)), problems = results.filter((result) => result.problem);
   const browser = [...effects.unread, ...new Set(results.filter((result) => result.browser).map((result) => result.name.split(' ').slice(0, 2).join(' ')))];
   const checked = results.length - results.filter((result) => result.browser).length;

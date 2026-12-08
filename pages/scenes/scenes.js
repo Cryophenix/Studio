@@ -17,7 +17,7 @@ const browseHref = (path) => `${location.pathname}${path ? `?${PLACE}=${encodeUR
 
 function pictureHtml(path) {
   const picture = path && state.pictures[path];
-  return picture ? `<img src="${esc(deskUrl(`place-picture/${path}?k=${picture.key}`))}" alt="" loading="lazy"${picture.current ? '' : ' class="stale" title="Out of date: the scene changed since"'}>` : '<span class="none">no picture</span>';
+  return picture ? `<img src="${esc(deskUrl(`place-picture/${path.split('/').map(encodeURIComponent).join('/')}?k=${picture.key}`))}" alt="" loading="lazy"${picture.current ? '' : ' class="stale" title="Out of date: the scene changed since"'}>` : '<span class="none">no picture</span>';
 }
 
 const factsOf = (found) => [found.kind, found.props && plural(found.props, 'prop'), found.children.length && plural(found.children.length, 'place'), found.cameras.length && plural(found.cameras.length, 'camera')].filter(Boolean).join(' · ');

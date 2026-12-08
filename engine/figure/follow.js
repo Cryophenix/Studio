@@ -1,5 +1,5 @@
 import { AnimationMixer, Vector3 } from 'three';
-import { skeletonNodes } from '../../engine/shared/gltf.js';
+import { skeletonNodes } from '../shared/gltf.js';
 
 const NOT_ON_SKELETON = 'has no node named Hips: it is not on the Studio skeleton (convert it once with studio rig intake)';
 const LOW_JOINTS = ['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase', 'LeftLeg', 'RightLeg'];

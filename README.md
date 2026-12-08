@@ -51,6 +51,7 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 ### Project pages (`pages`)
 
 - `name: '<folder>'`, or `name: { folder, group?, title?, note?, lab?, icon?, interface?, notes?, mounted?, ready?, failed?, query?, views?, size?, hooks? }`, or `name: { link, group, title, note }` for a sidebar entry that opens an address. A page with a title is listed in the Studio's sidebar, under its `group`: `Library` or `Motion` puts it first in the Studio's own group of that name (the project's motion studio is `group: 'Motion'`), `lab: true` lists it under Labs, `icon` names one of `ICONS` in `pages/shell/frame.js`.
+- The sidebar's Labs group lists only the isolated labs and the pages marked `lab: true`, and is not drawn when it has none. A Studio page is one any 3D project could use; a lab answers one question and is then deleted.
 - A lab is a throwaway experiment that answers one question: a folder of `<content>/labs/` with its own files, deleted once the answer is kept. A folder holding `lab.json` (`{ title, note?, start }`) is an isolated lab: `dev` starts it as its own process when its sidebar entry is opened (on a free port given as `PORT`, in the lab's folder), shows it in the frame once its first page answers, and stops it from the sidebar, after 15 minutes unseen, or when `dev` ends; the frame says Starting with a clock until then, and shows the reason and the end of `<out>/labs/<name>.log` when it does not start or stops by itself. `start` is the lab's own command, or `"studio"` for `lab serve`: a server of its own with the Studio code, the project's modules and desks, and the lab's `server.js`.
 - A project page is at `/<name>/` in `dev` and at its real path everywhere; `look page:<name>/` and `page:<folder>/` both work.
 - `interface`: a selector, or a list, hidden in `look` pictures; `true` keeps the whole interface, as `look --interface` does for one picture. A page with no entry has the Studio's panels hidden; an entry without `interface` hides nothing.
@@ -72,6 +73,7 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - `engine/scene/`: the drawing engine every page shares. `nodes.js` is the one reader of scene files, `places.js` of the places module, `loader.js` builds a place on a page, `fx/` holds the Studio's effects.
 - `engine/render/`: the feature notes (`features/`), profiles (`profiles/`), drawing switches (`switches.js`), the registry (`features.js`, `registry.js`), the frame as timed steps (`frame.js`), every page's frame loop (`pace.js`), the frame and memory guard (`guard.js`).
 - `engine/timed/`: timed effects. `host.js` plays them on a clock it is given, `base/` is the code they share (third-party, see `ATTRIBUTION.md`), `stage/` the neutral stage of `pages/timed/`, `timeline.js` freezes, shakes, flashes and dims, `settings.js` settings by path.
+- `engine/figure/`: a rigged figure on a plain stage, as the posing page, `why` and the rig and motion benches share it: the bench entries loaded (`load.js`), the stage (`stage.js`), the Studio skeleton's clips followed (`follow.js`), stood and posed (`stand.js`, `sway.js`), measured (`measure.js`).
 - `engine/models/`: a catalogue model loaded, dressed in its look and drawn at its level of detail. `kit.js`: a fighter assembled from the content's `kit/` parts.
 - `engine/catalogue/`: the one reader of records (`asset.js`) and of the prop source. `made/composed/`, `made/plants/`, `made/pieces/`, `made/crystals/`, `made/banners/`: props made in code.
 - `pipeline/bake/`: levels of detail, compressed textures and node GLBs. `pipeline/bake/made/`: the Studio's makers (lamps, banners).
@@ -80,9 +82,9 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - `pipeline/rig/`: the Studio skeleton, the maps of outside rigs, the rig tools' code. `pipeline/motion/`: marks, clips, the audit and the motion graph's format and check.
 - `pipeline/intake/`: the model intake, materials (`pbr/`), sounds (`audio/`), the paid services (`services.mjs`).
 - `engine/shared/`: what every page and tool uses: cameras, shot helpers, the side panel, `project.js` (project addresses), `gltf.js` (a body's skeleton by name).
-- `pages/`: `start/` (the overview), `catalogue/` (every record by family), `props/` (the viewer of one prop), `scenes/` (the tree of places, with a picture of each place and camera), `scene/` (the scene page), `posing/`. `pages/feedback/`: the note tool every page loads, and the inbox.
+- `pages/`: `start/` (the overview), `catalogue/` (every record by family), `props/` (the viewer of one prop), `scenes/` (the tree of places, with a picture of each place and camera), `scene/` (the scene page), `models/` (any GLB: its view, checks and counts, and for a rigged one its rig check and clips; `counts.js` is what `rig report` prints too), `posing/`. `pages/feedback/`: the note tool every page loads, and the inbox.
 - `pages/shell/`: the page `dev` opens: the sidebar and a frame that holds one page, so a sidebar click changes only the frame; its address is `pages/shell/#<the framed page's address>` or `#lab:<name>`. Also the one stylesheet (colours, fonts, the floating bar and cards, the tree and cards of the two browsers) and `shell.js`, which every Studio page loads: a page opened on its own moves into the frame, except with `?alone` or when a tool opened it.
-- `labs/`: `lab/` (the look lab and the kit that scaffolds one), `rig-bench/`, `motion-bench/`, `model-lab/`, `motion-graph/` (listed when the project has `graphs/`).
+- `labs/`: `lab/` (the look lab and the kit that scaffolds one), `rig-bench/`, `motion-bench/`, `motion-graph/` (listed under Motion when the project has `graphs/`). None is in the sidebar; the verbs that drive them (`lab`, `bench`, `motion graph`) reach them by address. Only their desks are imported from outside `labs/`, and the `lab` verb imports the look lab's own scaffold.
 - `claude/`: the Claude layer. `vscode/`: the board and wiki panels. `sample/`: the sample content. `board/` and `BOARD.md`: the Studio's own board. `GLOSSARY.md`: the agreed words. `ATTRIBUTION.md`: the third-party code in the Studio and its licences.
 
 ## Page addresses
@@ -95,12 +97,13 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - `labs/lab/?lab=<name>`, hash `fx=<id>`, `b=<id or set>`, `split`, `paused`.
 - `labs/rig-bench/?entry=<technique>/<model>`, hash `move=<move>&side=front|side|back|three&at=<s>`. `labs/rig-bench/live/` shows every entry of a model: shoot it with `paused&at=`, since a playing page never settles.
 - `labs/motion-bench/?key=<path>&try=<path>`: a clip inside a glb is `<path>%23<clip>`; `study/` paths read the folder linked at `<out>/shots/motion-study`.
-- `labs/model-lab/?file=<path>`, hash `clip`, `second`, `mode=after|side`, `blend`, `part`, `on=<socket>`, `paused&at=<s>`.
+- `pages/models/?file=<path>`, hash `clip`, `second`, `mode=after|side`, `blend`, `part`, `on=<socket>`, `paused&at=<s>`, `draw=wire|normals|base|normal|roughness|metalness|occlusion|emissive`, `light=room|flat`, `bg=dark|light`, `grid`, `axes`, `turn`, `hide=<n>.<n>`, `pick=<n>` (`n` counts the Parts list from 0), `skeleton=off`, `names`, `mesh=off`, `travel=on`. Keys: Space, F frames, T turntable, G grid.
+- A texture channel draws a material's factor where it has no texture; roughness, metalness and occlusion are the green, blue and red of their texture, drawn as stored.
 - `pages/timed/?effect=<id>&view=battle|close&ground=dark|bright&t=<s>&seed=<n>&set=<path>=<value>`, with `paused`, `speed=<n>`, `loop=off`, `bloom=off`, `soft=off`, `numbers`, and `bare` (the picture alone, as `timed` shoots it). The address follows what is on screen. `window.studioTimed` (`show(t)`, `set(path, value)`, `sheet()`, `trace()`) is what `timed` drives.
 - Its keys: Space plays or pauses, Left and Right step one frame, Home goes to the start, 1 and 2 the cameras, G the ground, L loop, B bloom, S soft particles, N the numbers. Dragging the picture turns the camera, the wheel zooms, a double click puts it back.
 - `pages/posing/?move=<name>`, hash `mark=<k>&joint=<Bone>&pose=off`.
 - `labs/motion-graph/?graph=<name>&case=<case>`, hash `paused&at=<s>`.
-- The shot service serves no desk: the model lab reads the report `rig report --save` wrote, the posing page is read only, and saving from the lab and motion graph pages needs `dev`.
+- The shot service serves no desk: the Models page reads the report `rig report --save` wrote in `<out>/models/`, the posing page is read only, and saving from the lab and motion graph pages needs `dev`.
 
 ## The contracts of a project's files
 
@@ -218,6 +221,7 @@ A game imports no Studio code; it reads files, or owns copies.
 ### Board and wiki
 
 - The board's cards, statuses and `layout.json` are in `claude/board.md`. A cards folder without a `layout.json` gets `claude/board.layout.json` on the first `board` or `card` run.
+- The open count of the VS Code status bar and panel is the cards on the board: not finished, and not filed as later by the layout's `later`.
 - The wiki's optional `<wiki>/wiki.json` keys are read at the end of `tools/wiki.py` (`command`, `catalogue`, `icons`, `people`, `tiers`, `index`, `make`, `decisions`, `directionQuestions`). `panel` is read by the VS Code panel only (`vscode/media/wiki.js`).
 - A decision record in the wiki's `decisions` folder is `<four digits>-<slug>.md` with `by` (`user` or `claude`), `date` and optional `supersedes`. A record is never edited: a new one supersedes it.
 

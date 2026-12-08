@@ -10,3 +10,4 @@ Two faults of the VS Code board panel, seen in Placeholder on 2026-12-05 and ask
 
 ## Log
 - 2026-12-05: written from a Placeholder session, with the user's yes
+- 2026-12-08: The count moves to card 48 on the user's yes; this card keeps only the reply that cannot be taken back.
