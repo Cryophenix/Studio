@@ -48,6 +48,7 @@ export function timeline(host, options = {}) {
     readOnly: Boolean(options.readOnly),
     zoom: 0,
     start: 0,
+    fitted: true,
     frame: 0,
     selected: new Set(),
     current: options.tracks?.[0]?.id ?? null,
@@ -720,6 +721,7 @@ export function timeline(host, options = {}) {
     if (zoom !== undefined) state.zoom = Math.max(Math.min(fitZoom(), mostZoom()), Math.min(mostZoom(), zoom));
     if (start !== undefined) state.start = start;
     clampStart();
+    state.fitted = view().fit;
     draw();
   }
 
@@ -730,12 +732,14 @@ export function timeline(host, options = {}) {
     state.zoom = zoom;
     state.start = seconds - at / zoom;
     clampStart();
+    state.fitted = view().fit;
     draw();
   }
 
   function fit() {
     state.zoom = fitZoom();
     state.start = 0;
+    state.fitted = true;
     draw();
   }
 
@@ -940,6 +944,7 @@ export function timeline(host, options = {}) {
       event.preventDefault();
       state.start += (event.deltaX || event.deltaY) / state.zoom;
       clampStart();
+      state.fitted = view().fit;
       draw();
     }
   };
@@ -950,6 +955,7 @@ export function timeline(host, options = {}) {
     if (Math.abs(start - state.start) * state.zoom < 1) return;
     state.start = start;
     clampStart();
+    state.fitted = view().fit;
     draw();
   });
 
@@ -971,11 +977,11 @@ export function timeline(host, options = {}) {
     }
   });
 
-  let lastWidth = 0;
   new ResizeObserver(() => {
-    const w = width();
-    if (!state.zoom || Math.abs(state.zoom - lastWidth / Math.max(state.length, 1e-6)) < 0.01) state.zoom = fitZoom();
-    lastWidth = w;
+    if (!state.zoom || state.fitted) {
+      state.zoom = fitZoom();
+      state.start = 0;
+    }
     clampStart();
     drawNow();
   }).observe(lanesBox);
@@ -1005,6 +1011,7 @@ export function timeline(host, options = {}) {
       if (!trackById(state.current)) state.current = state.tracks[0]?.id ?? null;
       state.zoom = 0;
       state.start = 0;
+      state.fitted = true;
       refresh();
     },
     replaceItems(why, change) {
