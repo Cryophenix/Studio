@@ -1,5 +1,9 @@
 {
  "take": "synthetic.mp4",
  "facts": {"width":320,"height":180,"fps":60,"frames":360,"seconds":6,"sound":true},
- "items": []
+ "items": [
+  {"id":"p1","track":"shots","from":0,"to":2,"label":"shot 1","frame":0,"strength":0},
+  {"id":"p2","track":"shots","from":2,"to":4.5,"kind":"cut","label":"shot 2","frame":120,"strength":0.36},
+  {"id":"p3","track":"shots","from":4.5,"to":6,"kind":"cut","label":"shot 3","frame":270,"strength":0.35}
+ ]
 }

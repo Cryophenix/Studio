@@ -1,4 +1,5 @@
 {
  "title": "A made-up take",
- "note": "Six seconds made with ffmpeg, whose truth is known: drawn every 2 frames of 60; cuts at f120 and f270; the picture held from f180 to f212; a white flash f240 to f246; beeps at 1.0 s and 4.0 s."
+ "note": "Six seconds made with ffmpeg, whose truth is known: drawn every 2 frames of 60; cuts at f120 and f270; the picture held from f180 to f212; a white flash f240 to f246; beeps at 1.0 s and 4.0 s. Its camera keys are points projected from a known camera, not clicked on the picture: the camera at -4.6, 1.3, 4.2 looking at 1.4, 1.0, 0 with a 30 degree lens, A at the origin, B 3 m along x (in pair terms: distance 7.41 m, height 1.30 m, around 145.5 degrees, looks at 1.00 m high, 0.47 of the way from A to B). f30: both heads leaning; f60: B crouched to 0.8; f90: the camera still, A moved to 1.2, 0.3; f150: A alone with the horizon; f250: B alone.",
+ "figures": [{ "id": "A", "height": 1.834 }, { "id": "B", "height": 1.834 }]
 }

@@ -96,7 +96,10 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Shot** | The frames between two cuts: a span of the Shots track, or the take whole when it has none. | `shotsOf` in `pages/study/keys.js` |
 | **Figure** | One person of a study, by a letter (A, B), drawn from a bench entry at its standing height. | `figures` of `study.json` |
 | **Stage** | The 3D ground and the figures as ghosts, drawn over a take through the camera of the frame. | the Stage switch; `pages/study/stage.js` |
-| **Camera key** | The camera at one frame, fitted from points clicked on the picture or placed by hand; between two keys of a shot the camera follows a path. | `cameras` of `stage/<take>.json`; `engine/figure/cameraFit.js` |
+| **Camera key** | The camera at one frame, fitted from points clicked on the picture (feet, heads, joints, the horizon, fixed ground points) or placed by hand in pair terms; between two keys of a shot the camera follows a path. | `cameras` of `stage/<take>.json`; `engine/figure/cameraFit.js` |
+| **Measured**, **held** | A camera key the points decide, given what was set; one that agrees only because a number was held. | `fit.status`, `fit.how` of a camera key |
+| **Tie** | A camera key's word that something has not moved since the key before: the camera, the camera's place (it turns in place), a figure. Tied keys share one world. | `still` of a camera key |
+| **Stance** | A standing figure's height at one key, as a share of its standing height: 0.8 for a crouch. | `stance` of a camera key |
 | **Lens** | A shot's lens angle, top to bottom: found, set by hand, carried from another shot, or assumed. | `lens` of a camera key |
 | **Pose key** | A figure's pose at one frame, with its handles' state (pins, directions, hand shapes) and where it stands. | `poses` of `stage/<take>.json`; `engine/figure/pose.js`, `handles.js` |
 | **Handle** | A point of a figure dragged to pose it: hips, chest, head, hands, feet, elbows and knees. | `engine/figure/handles.js` |

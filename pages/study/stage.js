@@ -4,8 +4,8 @@ import { defaultEntry, entries, motionsFor, targetFor } from '../../engine/figur
 import { stand } from '../../engine/figure/stand.js';
 import { blend, compact, derived, joints, mirror, readPose, restPose, skeletonOf, writePose } from '../../engine/figure/pose.js';
 import { HAND_SHAPES, handlesOf, move } from '../../engine/figure/handles.js';
-import { fit, relativeTo, fromRelative, turnOf } from '../../engine/figure/cameraFit.js';
-import { CAMERA_TRACK, LENS, PARTS, cameraAt, cameraRounded, figurePlaces, fitInput, fitSummary, isStageTrack, lensOf, lensWords, lockOf, oneSentence, placesOfFit, poseTrack, shotAt, shotsOf } from './keys.js';
+import { relativeTo, fromRelative, turnOf, horizonOf } from '../../engine/figure/cameraFit.js';
+import { CAMERA_TRACK, LENS, PARTS, cameraRounded, figurePlaces, fitShot, handTerms, howWords, isStageTrack, keyPlaces, lensOf, lensWords, oneSentence, pairOfKey, pointError, poseTrack, sceneAt, shotAt, shotsOf, usable } from './keys.js';
 import { frameOf, timeOf } from './format.js';
 
 const GHOST = 0.5;
@@ -22,10 +22,12 @@ const MARKED = ['Head', 'LeftHand', 'RightHand', 'LeftForeArm', 'RightForeArm', 
 const HANDLE_NAMES = { hips: 'Hips', chest: 'Chest', head: 'Head', LeftHand: 'Left hand', RightHand: 'Right hand', LeftFoot: 'Left foot', RightFoot: 'Right foot', LeftElbow: 'Left elbow', RightElbow: 'Right elbow', LeftKnee: 'Left knee', RightKnee: 'Right knee' };
 const COLOURS = { point: '#ffd678', worst: '#ff7a6b', handle: '#ffffff', chosen: '#ffd678', pinned: '#6cb6ff', pole: '#b9a6ff', joint: '#7fe0c4', ring: ['#ff7a6b', '#7fe08a', '#6cb6ff'] };
 
+const pointName = (point) => (point.part === 'horizon' ? 'Horizon' : point.part === 'mark' ? `Ground ${point.name}` : `${point.part === 'feet' ? 'Feet' : point.part === 'head' ? 'Head' : point.part} ${point.figure}`);
 const esc = (text) => String(text ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const v3 = (a) => new Vector3().fromArray(a);
 const yawTurn = (degrees) => new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), degrees * DEG);
 const round = (value, digits = 5) => Number(value.toFixed(digits));
+const bare = ({ id, frame, kind, ...key }) => key;
 const rounded = (value) => (Array.isArray(value) ? value.map(rounded) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rounded(v)])) : typeof value === 'number' ? round(value) : value);
 
 export function createStage({ host, viewer, video, tl, facts, study, live, api, name, take, say, seek, frameNow, onInspect, onAddress, readOnly, pictureRect }) {
@@ -33,7 +35,7 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
   const fps = facts.fps;
   const total = Math.max(1, facts.frames);
   const figures = (study.figures?.length ? study.figures : [{ id: 'A' }, { id: 'B' }]).map((figure) => ({ ...figure, entry: figure.entry ?? defaultEntry('entry') }));
-  const state = { on: false, armed: null, chosen: null, drag: null, live: null, outlines: true, second: false, above: true, box: null, boxing: false, loose: {}, copied: null, problem: null, ready: false };
+  const state = { on: false, armed: null, chosen: null, drag: null, live: null, outlines: true, second: false, above: true, box: null, boxing: false, copied: null, problem: null, ready: false };
 
   const glass = document.createElement('div');
   glass.className = 'glass';
@@ -138,15 +140,24 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
     return shot ? lensOf(all.shots, cameras, shot) : { fov: LENS, how: 'assumed', from: null };
   }
 
-  function cameraNow(all, frame) {
-    if (state.live?.camera && state.live.frame === frame) return state.live.camera;
+  const heightsNow = () => Object.fromEntries(figures.map((figure) => [figure.id, figure.height ?? 1.7]));
+
+  function sceneNow(all, frame) {
+    if (state.live?.camera && state.live.frame === frame) return { camera: state.live.camera, places: keyPlaces(state.live.key, figures), mode: 'live' };
     const chosen = selectedKey(all);
-    if (chosen?.kind === 'camera' && chosen.frame === frame && chosen.camera) return chosen.camera;
-    return cameraAt(all.shots, all.cameras, frame);
+    if (chosen?.kind === 'camera' && chosen.frame === frame) {
+      if (usable(chosen)) return { camera: chosen.camera, places: keyPlaces(chosen, figures), mode: 'key', world: chosen.world ?? chosen.id };
+      if (chosen.fit || chosen.points?.length) return { camera: null, places: keyPlaces(chosen, figures), mode: null, loose: chosen };
+    }
+    return sceneAt(all.shots, all.cameras, figures, heightsNow(), frame);
+  }
+
+  function cameraNow(all, frame) {
+    return sceneNow(all, frame)?.camera ?? null;
   }
 
   function placesNow(all, frame) {
-    return figurePlaces(all.stage, figures, frame, all.shots);
+    return figurePlaces(all.stage, figures, frame, all.shots, sceneNow(all, frame));
   }
 
   function posed(figure, pose, place) {
@@ -218,7 +229,8 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
     const box = rect();
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
     renderer.setSize(box.width, box.height, false);
-    const cam = cameraNow(all, frame);
+    const now = sceneNow(all, frame);
+    const cam = now?.camera ?? null;
     const places = placesNow(all, frame);
     const chosenKey = selectedKey(all);
     if (state.ready) for (const figure of figures) {
@@ -237,7 +249,8 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
       renderer.setScissor(left, box.height - bottom, Math.max(0, right - left), Math.max(0, bottom - top));
       renderer.render(scene, camera);
     } else ghostCanvas.hidden = true;
-    const words = state.problem ?? (!state.ready ? 'loading the figures...' : !cam ? `No camera at this frame yet. Select a camera key, or make one: ${live && !readOnly ? 'Camera key here, then Feet and Head of each figure, clicked on the picture' : 'run studio dev to make one'}.` : '');
+    const looseWords = now?.loose && `Camera key ${now.loose.id} here is not decided, so no ghosts are drawn: they would not be a check. ${oneSentence(now.loose)}`;
+    const words = state.problem ?? (!state.ready ? 'loading the figures...' : looseWords ? looseWords : !cam ? `No camera at this frame yet. Select a camera key, or make one: ${live && !readOnly ? 'Camera key here, then Feet and Head of each figure, clicked on the picture' : 'run studio dev to make one'}.` : '');
     sayBox.hidden = !words;
     sayBox.textContent = words;
     drawMarks(all, frame, cam, places, chosenKey);
@@ -398,9 +411,17 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
     }
     if (chosenKey?.kind === 'camera' && chosenKey.frame === frame) {
       const key = state.live?.id === chosenKey.id ? state.live.key : chosenKey;
-      const errors = key.fit?.errors ?? [];
-      const used = fitInput({ points: key.points ?? [], standing: key.standing ?? {} }, figures, {}, {}).points.map((each) => `${figures[each.figure].id}.${each.part}`);
       const worst = key.fit?.worst;
+      const line = cam && (key.points ?? []).some((point) => point.part === 'horizon') && horizonOf(cam, size);
+      if (line) {
+        g.strokeStyle = 'rgba(154,208,255,.9)';
+        g.setLineDash([8, 5]);
+        g.beginPath();
+        g.moveTo(...takeToCss(line[0]));
+        g.lineTo(...takeToCss(line[1]));
+        g.stroke();
+        g.setLineDash([]);
+      }
       if (cam && state.ready) for (const figure of figures) {
         if (key.standing?.[figure.id] !== false) continue;
         const pose = poseAt(figure.id, frame, all);
@@ -411,12 +432,12 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
           if (p) dot(g, p, 3.5, COLOURS.joint);
         }
       }
-      for (const point of key.points ?? []) {
+      for (const [k, point] of (key.points ?? []).entries()) {
         const p = takeToCss(point.px);
-        const n = used.indexOf(`${point.figure}.${point.part}`);
-        const error = n >= 0 ? errors[n] : null;
-        const bad = error !== null && error !== undefined && worst && error === worst && !key.fit?.cameraDecided;
-        dot(g, p, 6, n < 0 ? '#5C6573' : bad ? COLOURS.worst : COLOURS.point);
+        const error = pointError(key, figures, k);
+        const unused = error === undefined;
+        const bad = typeof error === 'number' && worst >= 1 && error === worst && !usable(key);
+        dot(g, p, 6, unused ? '#5C6573' : bad ? COLOURS.worst : COLOURS.point);
         g.strokeStyle = '#0D0F12';
         g.beginPath();
         g.moveTo(p[0] - 10, p[1]);
@@ -424,7 +445,7 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
         g.moveTo(p[0], p[1] - 10);
         g.lineTo(p[0], p[1] + 10);
         g.stroke();
-        label(g, p, `${point.part === 'feet' ? 'Feet' : point.part === 'head' ? 'Head' : point.part} ${point.figure}${error !== null && error !== undefined ? `  ${error.toFixed(1)} px` : n < 0 ? '  not used' : ''}`, bad ? COLOURS.worst : '#ffffff');
+        label(g, p, `${pointName(point)}${typeof error === 'number' ? `  ${error.toFixed(1)} px` : unused ? '  not used' : ''}`, bad ? COLOURS.worst : '#ffffff');
       }
     }
     if (cam) drawPoseMarks(g, views.main, all, frame);
@@ -457,7 +478,7 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
 
   const above = document.createElement('canvas');
   above.className = 'above';
-  above.title = 'The stage from above: the figures as discs with their facing, the camera as a wedge of its lens angle, its path over the shot with a dot per key. Drag the camera or a figure to move it.';
+  above.title = 'The stage from above: the figures as discs with their facing, the camera as a wedge of its lens angle, its path over the shot with a dot per key: solid in the shot\'s world (keys tied together), dashed relative to the pair (keys not tied, each solved around the pair). Drag the camera or a figure to move it.';
   let aboveView = null;
 
   function drawAbove(all, frame, cam, places) {
@@ -469,12 +490,25 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
     g.fillStyle = '#0F1216';
     g.fillRect(0, 0, width, height);
     const shot = shotAt(all.shots, frame);
-    const pathPoints = [];
+    const now = sceneNow(all, frame);
+    const heights = heightsNow();
+    const pairNow = figures.length > 1 ? figures.slice(0, 2).map((figure) => ({ at: places[figure.id].at, height: heights[figure.id] })) : null;
+    const runs = [];
+    const placed = (other) => {
+      if (!other?.camera) return null;
+      if (now?.world && other.world === now.world) return { at: other.camera.at, solid: true };
+      if (!pairNow || !other.paired) return null;
+      const pair = figures.slice(0, 2).map((figure) => ({ at: other.places[figure.id].at, height: heights[figure.id] }));
+      return { at: fromRelative(relativeTo(other.camera, ...pair), ...pairNow).at, solid: false };
+    };
     if (shot) for (let f = shot.from; f < shot.to; f++) {
-      const c = cameraAt(all.shots, all.cameras, f);
-      if (c) pathPoints.push(c.at);
+      const spot = placed(sceneAt(all.shots, all.cameras, figures, heights, f));
+      if (!spot) continue;
+      if (!runs.length || runs.at(-1).solid !== spot.solid) runs.push({ solid: spot.solid, points: [] });
+      runs.at(-1).points.push(spot.at);
     }
-    const keysInShot = shot ? all.cameras.filter((key) => key.frame >= shot.from && key.frame < shot.to && key.camera) : [];
+    const pathPoints = runs.flatMap((run) => run.points);
+    const keysInShot = shot ? all.cameras.filter((key) => key.frame >= shot.from && key.frame < shot.to && usable(key)).map((key) => placed({ camera: key.camera, places: keyPlaces(key, figures), world: key.world ?? key.id, paired: Boolean(pairOfKey(key, figures, heights)) })).filter(Boolean) : [];
     const spots = [...Object.values(places).map((place) => [place.at[0], 0, place.at[1]]), ...pathPoints, ...(cam ? [cam.at] : [])];
     const xs = spots.map((p) => p[0]), zs = spots.map((p) => p[2]);
     const span = Math.max(4, Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) * 1.25;
@@ -498,14 +532,17 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
       g.lineTo(width, y);
       g.stroke();
     }
-    if (pathPoints.length > 1) {
+    for (const run of runs) {
+      if (run.points.length < 2) continue;
       g.strokeStyle = 'rgba(154,208,255,.8)';
       g.lineWidth = 1.5;
+      g.setLineDash(run.solid ? [] : [5, 4]);
       g.beginPath();
-      pathPoints.forEach((p, k) => (k ? g.lineTo(...toPx(p[0], p[2])) : g.moveTo(...toPx(p[0], p[2]))));
+      run.points.forEach((p, k) => (k ? g.lineTo(...toPx(p[0], p[2])) : g.moveTo(...toPx(p[0], p[2]))));
       g.stroke();
+      g.setLineDash([]);
     }
-    for (const key of keysInShot) dot(g, toPx(key.camera.at[0], key.camera.at[2]), 3.5, '#9ad0ff');
+    for (const key of keysInShot) dot(g, toPx(key.at[0], key.at[2]), 3.5, '#9ad0ff');
     figures.forEach((figure) => {
       const place = places[figure.id];
       const [x, y] = toPx(place.at[0], place.at[1]);
@@ -541,7 +578,7 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
     }
     g.fillStyle = '#8B95A3';
     g.font = '11px Inter, system-ui, sans-serif';
-    g.fillText(cam ? `camera ${cam.at[1].toFixed(2)} m high, lens ${cam.fov.toFixed(1)} deg` : 'no camera at this frame', 8, height - 8);
+    g.fillText(cam ? `camera ${cam.at[1].toFixed(2)} m high, lens ${cam.fov.toFixed(1)} deg${runs.some((run) => !run.solid) ? '; dashed: relative to the pair' : ''}` : 'no camera at this frame', 8, height - 8);
   }
 
   function hitPoint(key, x, y) {
@@ -594,54 +631,85 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
     if (words) say(words);
   }
 
-  function runFit(key, all, frame, id) {
-    const heights = Object.fromEntries(figures.map((figure) => [figure.id, figure.height]));
-    const lens = key.lens && ['found', 'set'].includes(key.lens.how) ? key.lens : lensFor(all, frame, id);
-    const jointsOf = {};
-    for (const figure of figures) if (key.standing?.[figure.id] === false) jointsOf[figure.id] = Object.fromEntries(Object.entries(joints(skeleton, poseAt(figure.id, frame, all))).map(([joint, p]) => [joint, p.map((v) => v * scaleOf(figure))]));
-    const next = { ...key, lens: { fov: lens.fov, how: lens.how } };
-    const input = fitInput(next, figures, heights, jointsOf);
-    if (!input.points.length) return { ...next, fit: null };
-    const result = fit({ size, ...input, lock: lockOf(next) });
-    const free = fit({ size, ...input, lock: lockOf(next, { freeLens: true }) });
-    state.loose[id] = free.cameraDecided ? { fov: free.camera.fov } : null;
-    if (!result.camera) return { ...next, fit: fitSummary({ ...result, errors: [], worst: Infinity }) };
-    const out = { ...next, fit: fitSummary(result), figures: placesOfFit(result, figures), ...(Object.keys(jointsOf).length ? { joints: jointsOf } : {}) };
-    if (!key.hand) out.camera = cameraRounded(result.camera);
-    return out;
+  function jointsOf(all) {
+    return (figureId, frame) => {
+      const figure = figures.find((each) => each.id === figureId);
+      return Object.fromEntries(Object.entries(joints(skeleton, poseAt(figureId, frame, all))).map(([joint, p]) => [joint, p.map((v) => v * scaleOf(figure))]));
+    };
   }
 
-  function refitAll(items) {
-    const all = { ...data(), items };
-    const stageNow = { cameras: [], poses: [] };
-    for (const item of items) if (item.key?.kind === 'camera') stageNow.cameras.push({ id: item.id, frame: frameOf(item.from, fps), ...item.key });
+  function cameraKeysIn(items) {
+    return items.filter((item) => item.key?.kind === 'camera').map((item) => ({ ...item.key, id: item.id, frame: frameOf(item.from, fps) }));
+  }
+
+  function fittedItems(items, shot, { findLens = false } = {}) {
     const shots = shotsOf(items, fps, total);
-    return items.map((item) => {
-      if (item.key?.kind !== 'camera' || item.key.hand || !item.key.points?.length) return item;
-      const frame = frameOf(item.from, fps);
-      const shot = shotAt(shots, frame);
-      if (['found', 'set'].includes(item.key.lens?.how)) {
-        const own = stageNow.cameras.find((key) => key.frame >= shot.from && key.frame < shot.to && ['found', 'set'].includes(key.lens?.how));
-        if (own && own.lens.fov === item.key.lens.fov) return item;
-      }
-      const lens = lensOf(shots, stageNow.cameras.filter((key) => key.id !== item.id), shot);
-      if (item.key.lens && item.key.lens.fov === lens.fov && item.key.lens.how === lens.how) return item;
-      return { ...item, key: rounded(runFit({ ...item.key, lens: { fov: lens.fov, how: lens.how } }, { ...all, shots }, frame, item.id)) };
-    });
+    const cameras = cameraKeysIn(items);
+    const keys = cameras.filter((key) => key.frame >= shot.from && key.frame < shot.to);
+    const all = { ...data(), items, shots };
+    const answer = fitShot({ keys, figures, heights: heightsNow(), jointsOf: jointsOf(all), size, lens: lensOf(shots, cameras, shot), findLens });
+    const byId = new Map(answer.keys.map(({ id, frame, kind, ...key }) => [id, key]));
+    return { answer, items: items.map((item) => (byId.has(item.id) ? { ...item, key: rounded({ kind: 'camera', ...byId.get(item.id) }) } : item)) };
+  }
+
+  function refitTake(items, first, options) {
+    const shots = shotsOf(items, fps, total);
+    let answer = null;
+    let next = items;
+    if (first) ({ answer, items: next } = fittedItems(next, first, options));
+    for (const shot of shots) {
+      if (first && shot.from === first.from) continue;
+      const cameras = cameraKeysIn(next);
+      const lens = lensOf(shots, cameras, shot);
+      if (cameras.some((key) => key.frame >= shot.from && key.frame < shot.to && !key.hand && key.points?.length && (key.lens?.fov !== lens.fov || key.lens?.how !== lens.how || !key.fit?.status))) next = fittedItems(next, shot).items;
+    }
+    return { answer, items: next };
+  }
+
+  function changeCamera(id, change, words) {
+    const all = data();
+    const item = keyItem(id);
+    if (!item) return;
+    const shot = shotAt(all.shots, frameOf(item.from, fps));
+    tl.replaceItems('camera', (items) => refitTake(items.map((each) => (each.id === id ? { ...each, key: rounded({ kind: 'camera', ...change(each.key ?? {}) }) } : each)), shot).items);
+    const key = data().cameras.find((each) => each.id === id);
+    say(words ? `${words}. ${oneSentence(key)}` : oneSentence(key));
   }
 
   function setShotLens(fov, how) {
     const all = data();
-    const frame = frameNow();
-    const shot = shotAt(all.shots, frame);
-    tl.replaceItems('lens', (items) => refitAll(items.map((item) => {
-      if (item.key?.kind !== 'camera') return item;
+    const shot = shotAt(all.shots, frameNow());
+    tl.replaceItems('lens', (items) => refitTake(items.map((item) => {
+      if (item.key?.kind !== 'camera' || item.key.hand) return item;
       const f = frameOf(item.from, fps);
       if (f < shot.from || f >= shot.to) return item;
-      const key = { ...item.key, lens: { fov: round(fov, 3), how } };
-      return { ...item, key: rounded(item.key.hand ? { ...key, camera: { ...item.key.camera, fov: round(fov, 3) } } : runFit(key, all, f, item.id)) };
-    })));
-    say(`the lens of shot ${shot.n} is ${fov.toFixed(1)} degrees, ${how === 'found' ? 'found from this frame' : 'set by hand'}; every key of the shot is fitted again`);
+      return { ...item, key: { ...item.key, lens: { fov: round(fov, 3), how } } };
+    }), shot).items);
+    say(`the lens of shot ${shot.n} is ${fov.toFixed(1)} degrees, set by hand; every key of the shot is fitted again`);
+  }
+
+  function findShotLens() {
+    const all = data();
+    const shot = shotAt(all.shots, frameNow());
+    let found = null;
+    tl.replaceItems('lens', (items) => {
+      const { answer, items: next } = refitTake(items, shot, { findLens: true });
+      found = answer?.lens;
+      return next;
+    });
+    if (!found) return say(`shot ${shot.n} has no key with points to find the lens from`, true);
+    say(found.how === 'found' ? `the lens of shot ${shot.n} is found over its keys: ${found.fov.toFixed(1)} degrees, to ${found.spread} degrees` : `the lens of shot ${shot.n} is not found (best ${found.fov.toFixed(1)} degrees, ${found.why}); the shot's lens is kept`, found.how !== 'found');
+  }
+
+  function handCamera(all, key) {
+    const heights = heightsNow();
+    const near = all.cameras.filter((each) => usable(each) && pairOfKey(each, figures, heights)).sort((a, b) => Math.abs(a.frame - key.frame) - Math.abs(b.frame - key.frame))[0];
+    const pair = near ? pairOfKey(near, figures, heights) : [{ at: [0, 0], height: heights[figures[0].id] }, { at: [3, 0], height: heights[figures[1]?.id] ?? 1.7 }];
+    const rel = near ? relativeTo(near.camera, ...pair) : { around: 150, distance: 8, height: 1.3, look: { height: 1, toward: 0.5, side: 0 }, fov: lensFor(all, key.frame, key.id).fov, roll: 0 };
+    const gap = Math.hypot(pair[1].at[0] - pair[0].at[0], pair[1].at[1] - pair[0].at[1]);
+    const placesOf = { [figures[0].id]: { at: [0, 0] }, ...(figures[1] ? { [figures[1].id]: { at: [round(gap, 4), 0] } } : {}) };
+    const ends = [{ at: [0, 0], height: pair[0].height }, { at: [gap, 0], height: pair[1].height }];
+    return { ...key, hand: rounded({ around: rel.around, distance: rel.distance, height: rel.height, look: rel.look, fov: rel.fov, roll: rel.roll ?? 0 }), figures: placesOf, camera: cameraRounded(fromRelative(rel, ...ends)), lens: { fov: round(rel.fov, 3), how: 'hand' } };
   }
 
   function ensureCameraKey(frame) {
@@ -795,11 +863,9 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
     if (!drag) return;
     if (drag.kind === 'point' || drag.kind === 'joint' || drag.kind === 'new') {
       if (!state.live) return;
-      const { id, key, frame } = state.live;
+      const { id, key } = state.live;
       state.live = null;
-      const all = data();
-      const fitted = runFit(key, all, frame, id);
-      commit(id, fitted, oneSentence(fitted.fit));
+      changeCamera(id, () => bare(key));
       onInspect();
       return;
     }
@@ -832,8 +898,15 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
     if (state.armed) {
       const id = ownKey?.id ?? ensureCameraKey(frame);
       const base = data().cameras.find((each) => each.id === id);
+      const px = cssToTake(x, y).map((v) => round(v, 1));
+      if (state.armed.part === 'horizon') {
+        state.live = { id, frame, key: { ...base, points: [...(base.points ?? []), { part: 'horizon', px }] } };
+        state.drag = { kind: 'new' };
+        state.armed = state.armed.left > 1 ? { part: 'horizon', left: state.armed.left - 1 } : null;
+        return true;
+      }
       const points = (base.points ?? []).filter((point) => !(point.figure === state.armed.figure && point.part === state.armed.part));
-      points.push({ figure: state.armed.figure, part: state.armed.part, px: cssToTake(x, y).map((v) => round(v, 1)) });
+      points.push({ figure: state.armed.figure, part: state.armed.part, px });
       state.live = { id, frame, key: { ...base, points } };
       state.drag = { kind: 'new' };
       const order = figures.flatMap((figure) => PARTS.map((part) => ({ figure: figure.id, part })));
@@ -846,7 +919,7 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
     if (n >= 0) {
       if (event.altKey) {
         const points = ownKey.points.filter((_, k) => k !== n);
-        commit(ownKey.id, runFit({ ...ownKey, points }, all, frame, ownKey.id), 'point removed');
+        changeCamera(ownKey.id, () => ({ ...bare(ownKey), points }), 'point removed');
         return true;
       }
       state.drag = { kind: 'point', n };
@@ -998,47 +1071,63 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
     const shot = shotAt(all.shots, key.frame);
     const lens = key.lens && ['found', 'set'].includes(key.lens.how) ? key.lens : lensFor(all, key.frame, key.id);
     const there = key.frame === frame;
-    const used = fitInput({ points: key.points ?? [], standing: key.standing ?? {} }, figures, {}, {}).points;
-    const loose = state.loose[key.id];
+    const status = key.hand ? 'hand' : key.fit?.status;
+    const pills = { hand: 'by hand', measured: 'measured', held: 'held', loose: 'not decided' };
+    const previous = all.cameras.filter((each) => each.frame < key.frame && each.frame >= (shot?.from ?? 0)).at(-1);
     const rows = [];
-    rows.push(`<h2>Camera key ${esc(key.id)} <span class="pill">f${key.frame}</span>${key.hand ? ' <span class="pill" title="Placed with the hand controls, not the fit">by hand</span>' : ''}</h2>`);
+    rows.push(`<h2>Camera key ${esc(key.id)} <span class="pill">f${key.frame}</span>${pills[status] ? ` <span class="pill" title="${esc(howWords(key, figures))}">${pills[status]}</span>` : ''}</h2>`);
     if (!there) rows.push(`<div class="row"><button type="button" class="ghost" data-stage="goto">Go to its frame (f${key.frame})</button></div>`);
-    rows.push(key.hand ? `<p class="good">Placed by hand${key.fit ? `; the points alone say: ${esc(oneSentence(key.fit))}` : '.'}</p>` : `<p class="${key.fit?.cameraDecided ? 'good' : 'bad'}">${esc(oneSentence(key.fit))}</p>`);
+    rows.push(`<p class="${status === 'measured' || status === 'hand' ? 'good' : status === 'held' ? 'soft' : 'bad'}">${esc(oneSentence(key))}</p>`);
+    if (key.fit?.how && !key.hand) rows.push(`<p class="soft">${esc(howWords(key, figures))}.</p>`);
+    if (!key.hand) fitRows(rows, all, key, shot, lens, previous, off);
+    if (key.camera && figures.length > 1) {
+      const rel = relOf(key);
+      const fixed = (value, field) => (Math.abs(value) < 0.005 ? 0 : value).toFixed(['around', 'fov', 'roll'].includes(field) ? 1 : 2);
+      rows.push('<h2>By hand</h2>');
+      rows.push(`<p class="soft">For frames the fit cannot decide: around the pair, as a fight camera is written. Judge it by the ghosts over the picture.</p>`);
+      for (const [field, words, min, max, step, value, unit, title] of [['around', 'Orbit', -180, 180, 0.5, rel.around, '&deg;', 'Around the pair: 180 behind A on the line A-B, 90 square on, 0 behind B'], ['distance', 'Distance', 0.3, 30, 0.05, rel.distance, 'm', "From the pair's middle"], ['height', 'Height', 0.05, 15, 0.05, rel.height, 'm', "The camera's height over the ground"], ['look', 'Tilt', -2, 4, 0.02, rel.look.height, 'm', 'How high the camera looks, in metres at the pair'], ['toward', 'Looks at', -0.5, 1.5, 0.01, rel.look.toward, '', 'Where on the line A-B it looks: 0 at A, 1 at B'], ['fov', 'Lens', 5, 90, 0.1, rel.fov, '&deg;', "This key's lens angle"], ['roll', 'Roll', -45, 45, 0.5, rel.roll, '&deg;', 'The tilt of the horizon']]) {
+        rows.push(`<div class="field"><span>${words}</span><div class="lens"><input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-stage="hand" data-field="${field}" title="${title}"${off}><b>${fixed(Number(value), field)}${unit}</b></div></div>`);
+      }
+      if (key.hand && !readOnly && key.points?.length) rows.push('<div class="row"><button type="button" class="ghost" data-stage="backToFit" title="Drop the hand placement and use the fit of the points">Back to the fit</button></div>');
+    } else if (!key.camera && figures.length > 1 && !readOnly) rows.push('<div class="row"><button type="button" class="ghost" data-stage="placeHand" title="A camera placed by hand, started from the nearest placed key: for a close-up, a cut-in or a leap the points cannot decide">Place by hand</button></div>');
+    if (!readOnly) rows.push('<div class="row"><button type="button" class="ghost" data-stage="remove" title="Delete this camera key (Delete)">Delete key</button></div>');
+    return rows.join('');
+  }
+
+  function fitRows(rows, all, key, shot, lens, previous, off) {
     rows.push(`<div class="parts">${figures.map((figure) => {
       const standing = key.standing?.[figure.id] !== false;
       const buttons = PARTS.filter((part) => part === 'feet' || standing).map((part) => {
         const armed = state.armed?.figure === figure.id && state.armed?.part === part;
         const has = (key.points ?? []).some((point) => point.figure === figure.id && point.part === part);
-        return `<button type="button" class="ghost${has ? ' has' : ''}" data-stage="arm" data-figure="${figure.id}" data-part="${part}" aria-pressed="${armed}" title="${armed ? 'Armed: click the picture' : `Then click ${part === 'feet' ? `the middle of ${figure.id}'s feet, on the ground` : `the top of ${figure.id}'s head`}`}"${off}>${part === 'feet' ? 'Feet' : 'Head'} ${figure.id}</button>`;
+        return `<button type="button" class="ghost${has ? ' has' : ''}" data-stage="arm" data-figure="${figure.id}" data-part="${part}" aria-pressed="${armed}" title="${armed ? 'Armed: click the picture' : `Then click ${part === 'feet' ? `the middle of ${figure.id}'s feet, on the ground` : `the top of ${figure.id}'s head; a head a little off the vertical is fine`}`}"${off}>${part === 'feet' ? 'Feet' : 'Head'} ${figure.id}</button>`;
       }).join('');
-      return `<div class="part-row">${buttons}<label title="Crouched, in the air, lying: its head point is not used; drag the green joint dots of its pose onto the picture instead"><input type="checkbox" data-stage="standing" data-figure="${figure.id}"${standing ? '' : ' checked'}${off}> ${figure.id} not standing</label></div>`;
+      const tall = standing ? `<label title="${figure.id}'s height at this frame, as a share of its standing height: 0.8 for a crouch, so a low stance does not push it away">height <input type="number" class="tall" step="0.05" min="0.3" max="1.2" value="${key.stance?.[figure.id] ?? 1}" data-stage="stance" data-figure="${figure.id}"${off}></label>` : '';
+      return `<div class="part-row">${buttons}${tall}<label title="In the air, lying, bent double: its head point is not used; drag the green joint dots of its pose onto the picture instead"><input type="checkbox" data-stage="standing" data-figure="${figure.id}"${standing ? '' : ' checked'}${off}> not standing</label></div>`;
     }).join('')}</div>`);
+    const horizons = (key.points ?? []).filter((point) => point.part === 'horizon').length;
+    rows.push(`<div class="row"><button type="button" class="ghost${horizons ? ' has' : ''}" data-stage="armHorizon" aria-pressed="${state.armed?.part === 'horizon'}" title="Then click two points on the horizon, where flat ground meets the sky far away: they give the camera's height and roll"${off}>Horizon${horizons ? ` (${horizons})` : ''}</button></div>`);
     if (key.points?.length) rows.push(`<table class="errors">${key.points.map((point, k) => {
-      const n = used.findIndex((each) => figures[each.figure].id === point.figure && each.part === point.part);
-      const error = n >= 0 ? key.fit?.errors?.[n] : null;
-      const worst = error !== null && error !== undefined && error === key.fit?.worst;
-      return `<tr class="${worst ? 'worst' : ''}"><td>${esc(point.figure)} ${esc(point.part)}</td><td>${point.px.map((v) => v.toFixed(0)).join(', ')}</td><td>${error === null || error === undefined ? 'not used' : `${error.toFixed(1)} px`}</td><td><button type="button" class="icon" data-stage="dropPoint" data-n="${k}" title="Remove this point"${off}>x</button></td></tr>`;
+      const error = pointError(key, figures, k);
+      const worst = typeof error === 'number' && error >= 1 && error === key.fit?.worst && !usable(key);
+      return `<tr class="${worst ? 'worst' : ''}"><td>${esc(pointName(point))}</td><td>${point.px.map((v) => v.toFixed(0)).join(', ')}</td><td>${error === undefined ? 'not used' : typeof error === 'number' ? `${error.toFixed(1)} px` : '-'}</td><td><button type="button" class="icon" data-stage="dropPoint" data-n="${k}" title="Remove this point"${off}>x</button></td></tr>`;
     }).join('')}</table>`);
+    if (previous && !key.hand) {
+      const still = key.still ?? [];
+      const box = (word, words, title) => `<label title="${title}"><input type="checkbox" data-stage="still" data-word="${word}"${still.includes(word) ? ' checked' : ''}${off}> ${words}</label>`;
+      rows.push(`<div class="field"><span>Since f${previous.frame}</span><div class="row">${box('camera', 'camera still', `The camera has not moved since key ${previous.id}: the two keys are fitted together in one world, with one lens`)}${box('pan', 'turns in place', `The camera only turned since key ${previous.id}; tie a figure too`)}${figures.map((figure) => box(figure.id, `${figure.id} still`, `${figure.id} has not moved since key ${previous.id}`)).join('')}</div></div>`);
+    }
     rows.push(`<div class="field"><span>Lens</span><div class="lens"><input type="range" min="10" max="90" step="0.1" value="${lens.fov}" data-stage="lens" title="The lens angle of the whole shot, top to bottom; the ghosts move as it changes"${off}><b>${lens.fov.toFixed(1)}&deg;</b></div></div>`);
     rows.push(`<p class="soft">Lens of shot ${shot?.n}: ${esc(lensWords(lens))}.</p>`);
-    if (loose && !readOnly) rows.push(`<div class="row"><button type="button" class="ghost" data-stage="findLens" data-fov="${loose.fov}" title="With the lens left free the points decide it here: make it the lens of the whole shot">Find the lens from this frame (${loose.fov.toFixed(1)}&deg;)</button></div>`);
-    rows.push(`<div class="field hold"><span>Height</span><div class="row"><label title="Hold the camera's height over the ground, when the fit asks to lock the height"><input type="checkbox" data-stage="hold"${key.hold?.height ? ' checked' : ''}${off}> hold the camera at</label><input type="number" step="0.05" min="0.05" value="${key.hold?.height ?? key.camera?.at?.[1]?.toFixed(2) ?? 1.6}" data-stage="holdHeight" title="Metres over the ground"${off}><small>m</small></div></div>`);
-    if (key.camera && figures.length) {
-      const rel = relOf(key);
-      rows.push('<h2>By hand</h2>');
-      rows.push(`<p class="soft">For frames the fit cannot decide: around the pair, as a fight camera is written.</p>`);
-      for (const [field, words, min, max, step, value, unit] of [['around', 'Orbit', -180, 180, 0.5, rel.around, '&deg;'], ['distance', 'Distance', 0.5, 30, 0.05, rel.distance, 'm'], ['height', 'Height', 0.05, 15, 0.05, rel.height, 'm'], ['look', 'Tilt', -2, 4, 0.02, rel.look.height, 'm'], ['fov', 'Lens', 10, 90, 0.1, rel.fov, '&deg;']]) {
-        rows.push(`<div class="field"><span>${words}</span><div class="lens"><input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-stage="hand" data-field="${field}" title="${words === 'Tilt' ? 'How high the camera looks, in metres at the pair' : words}"${off}><b>${Number(value).toFixed(field === 'around' || field === 'fov' ? 1 : 2)}${unit}</b></div></div>`);
-      }
-      if (key.hand && !readOnly) rows.push('<div class="row"><button type="button" class="ghost" data-stage="backToFit" title="Drop the hand placement and use the fit of the points">Back to the fit</button></div>');
-    }
-    if (!readOnly) rows.push('<div class="row"><button type="button" class="ghost" data-stage="remove" title="Delete this camera key (Delete)">Delete key</button></div>');
-    return rows.join('');
+    if (!readOnly && !key.hand && key.points?.length) rows.push(`<div class="row"><button type="button" class="ghost" data-stage="findLens" title="Frees the lens over every key of the shot fitted together. Upright figures under a level camera never decide it; a camera that turns in place past two fixed points, or a figure's joints from its pose, can">Find the lens over the shot</button></div>`);
+    rows.push(`<div class="field hold"><span>Height</span><div class="row"><label title="Hold the camera's height over the ground: the key then says it is held, not measured"><input type="checkbox" data-stage="hold"${key.hold?.height ? ' checked' : ''}${off}> hold the camera at</label><input type="number" step="0.05" min="0.05" value="${key.hold?.height ?? key.camera?.at?.[1]?.toFixed(2) ?? 1.6}" data-stage="holdHeight" title="Metres over the ground"${off}><small>m</small></div></div>`);
   }
 
   function relOf(key) {
     const [a, b] = pairOf(key);
-    return relativeTo(key.camera, a, b, size);
+    const read = relativeTo(key.camera, a, b, size);
+    const given = handTerms(key);
+    return given ? { ...read, ...given, look: { ...read.look, ...given.look } } : read;
   }
 
   function pairOf(key) {
@@ -1090,14 +1179,20 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
       const wanted = { figure: button.dataset.figure, part: button.dataset.part };
       state.armed = state.armed?.figure === wanted.figure && state.armed?.part === wanted.part ? null : wanted;
       if (state.armed) say(`click ${wanted.part === 'feet' ? `the middle of ${wanted.figure}'s feet, on the ground` : `the top of ${wanted.figure}'s head`}`);
+    } else if (what === 'armHorizon' && key) {
+      if (key.frame !== frame) seek(key.frame);
+      state.armed = state.armed?.part === 'horizon' ? null : { part: 'horizon', left: 2 };
+      if (state.armed) say('click two points on the horizon, where flat ground meets the sky far away');
     } else if (what === 'dropPoint' && key) {
       const points = key.points.filter((_, k) => k !== Number(button.dataset.n));
-      commit(key.id, runFit({ ...key, points }, all, key.frame, key.id), 'point removed');
-    } else if (what === 'findLens') setShotLens(Number(button.dataset.fov), 'found');
+      changeCamera(key.id, () => ({ ...bare(key), points }), 'point removed');
+    } else if (what === 'findLens') findShotLens();
+    else if (what === 'placeHand' && key) changeCamera(key.id, () => bare(handCamera(all, key)), 'placed by hand from the nearest key: move the sliders until the ghosts stand on the figures');
     else if (what === 'backToFit' && key) {
-      const rest = { ...key };
+      const rest = bare(key);
       delete rest.hand;
-      commit(key.id, runFit({ ...rest, kind: 'camera', camera: null }, all, key.frame, key.id), 'back to the fit');
+      delete rest.camera;
+      changeCamera(key.id, () => ({ ...rest, lens: null }), 'back to the fit');
     } else if (what === 'remove') tl.remove([key.id]);
     else if (what === 'fromBefore' && key) changePose(key.id, (k) => {
       const pose = poseAt(key.figure, key.frame, { ...all, poses: all.poses.filter((each) => each.id !== key.id) });
@@ -1150,21 +1245,23 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
       const fov = Number(field.value);
       field.nextElementSibling.innerHTML = `${fov.toFixed(1)}&deg;`;
       if (final) return setShotLens(fov, 'set');
-      const fitted = runFit({ ...key, lens: { fov, how: 'set' } }, all, key.frame, key.id);
-      state.live = { id: key.id, frame: key.frame, key: fitted, camera: fitted.camera };
-      render();
+      if (key.camera) {
+        state.live = { id: key.id, frame: key.frame, key, camera: { ...key.camera, fov } };
+        render();
+      }
     } else if (what === 'hand') {
       const rel = relOf(key);
       const value = Number(field.value);
       const next = { ...rel, look: { ...rel.look } };
       if (field.dataset.field === 'look') next.look.height = value;
+      else if (field.dataset.field === 'toward') next.look.toward = value;
       else next[field.dataset.field] = value;
       const [a, b] = pairOf(key);
-      const placed = { ...key, hand: true, camera: cameraRounded(fromRelative(next, a, b)) };
-      field.nextElementSibling.textContent = value.toFixed(field.dataset.field === 'around' || field.dataset.field === 'fov' ? 1 : 2);
+      const placed = { ...key, hand: rounded({ around: next.around, distance: next.distance, height: next.height, look: next.look, fov: next.fov, roll: next.roll }), figures: { [figures[0].id]: { at: a.at }, [figures[1].id]: { at: b.at } }, camera: cameraRounded(fromRelative(next, a, b)), lens: { fov: round(next.fov, 3), how: 'hand' } };
+      field.nextElementSibling.textContent = value.toFixed(['around', 'fov', 'roll'].includes(field.dataset.field) ? 1 : 2);
       if (final) {
         state.live = null;
-        commit(key.id, placed, 'the camera placed by hand');
+        changeCamera(key.id, () => bare(placed), 'the camera placed by hand');
         onInspect();
       } else {
         state.live = { id: key.id, frame: key.frame, key: placed, camera: placed.camera };
@@ -1172,14 +1269,31 @@ export function createStage({ host, viewer, video, tl, facts, study, live, api, 
       }
     } else if (final && what === 'standing') {
       const standing = { ...(key.standing ?? {}), [field.dataset.figure]: !field.checked };
-      commit(key.id, runFit({ ...key, standing }, all, key.frame, key.id), field.checked ? `${field.dataset.figure} not standing: drag the green dots of its joints onto the picture` : `${field.dataset.figure} standing`);
+      changeCamera(key.id, () => ({ ...bare(key), standing }), field.checked ? `${field.dataset.figure} not standing: drag the green dots of its joints onto the picture` : `${field.dataset.figure} standing`);
+      onInspect();
+    } else if (final && what === 'stance') {
+      const share = Number(field.value);
+      const stance = { ...(key.stance ?? {}) };
+      if (!(share > 0) || Math.abs(share - 1) < 1e-6) delete stance[field.dataset.figure];
+      else stance[field.dataset.figure] = round(share, 3);
+      const rest = bare(key);
+      delete rest.stance;
+      changeCamera(key.id, () => ({ ...rest, ...(Object.keys(stance).length ? { stance } : {}) }), `${field.dataset.figure} is ${stance[field.dataset.figure] ?? 1} of its standing height here`);
+      onInspect();
+    } else if (final && what === 'still') {
+      const words = new Set(key.still ?? []);
+      if (field.checked) words.add(field.dataset.word);
+      else words.delete(field.dataset.word);
+      const rest = bare(key);
+      delete rest.still;
+      changeCamera(key.id, () => ({ ...rest, ...(words.size ? { still: [...words] } : {}) }), words.size ? `still since the key before: ${[...words].join(', ')}` : 'not tied to the key before');
       onInspect();
     } else if (final && (what === 'hold' || what === 'holdHeight')) {
       const box = field.closest('.field');
       const on = box.querySelector('[data-stage="hold"]').checked, height = Number(box.querySelector('[data-stage="holdHeight"]').value);
-      const rest = { ...key };
+      const rest = bare(key);
       delete rest.hold;
-      commit(key.id, runFit(on && height > 0 ? { ...rest, hold: { height } } : rest, all, key.frame, key.id), on ? `the camera held ${height} m high` : 'the camera height is free');
+      changeCamera(key.id, () => (on && height > 0 ? { ...rest, hold: { height } } : rest), on ? `the camera held ${height} m high` : 'the camera height is free');
       onInspect();
     } else if (what === 'choose') {
       state.chosen = field.value || null;
