@@ -7,171 +7,85 @@
 <link rel="stylesheet" href="../shell/shell.css">
 <link rel="stylesheet" href="../../engine/shared/bench.css">
 <link rel="stylesheet" href="../../engine/shared/panel.css">
-<style>
-.app{grid-template-columns:260px minmax(0,1fr) 320px}
-.app>*{grid-row:1}
-.app>#picker{grid-column:1}
-.app>.stage{grid-column:2}
-.app>#inspector{grid-column:3}
-.app.picker-closed{grid-template-columns:0 minmax(0,1fr) 320px}
-.app.panel-closed{grid-template-columns:260px minmax(0,1fr) 0}
-.app.picker-closed.panel-closed{grid-template-columns:0 minmax(0,1fr) 0}
-.stage>.bar{right:30px}
-.bar label{display:flex;align-items:center;gap:6px;min-height:32px;padding:0 4px 0 10px;background:var(--float);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:8px;font:500 12px/1 var(--ui);color:var(--soft)}
-.bar select{field-sizing:content;min-height:26px;padding:0 4px;background:none;border:0;font:500 12.5px/1 var(--ui);color:#E2E6EC;cursor:pointer}
-.bar select option{background:var(--panel)}
-.bar #name{font:600 13px/1 var(--mono);color:#fff;max-width:340px}
-.bar #name span{overflow:hidden;text-overflow:ellipsis}
-.bar #name svg,.caret svg{flex:none;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.bar .dropped{display:flex;align-items:center;min-height:32px;padding:0 10px;border:1px dashed var(--accent);border-radius:8px;background:var(--float);color:var(--accent);font:500 12px/1 var(--ui)}
-.bar .bad{display:flex;align-items:center;min-height:32px;padding:0 10px;border-radius:8px;background:var(--float)}
-.stage{position:relative}
-.stage.dragging::after{content:'';position:absolute;inset:8px;z-index:6;border:2px dashed var(--accent);border-radius:12px;background:rgb(242 163 58/.08);pointer-events:none}
-#picker{display:flex;flex-direction:column;gap:8px;min-height:0;height:100vh;padding:12px 10px 0;background:var(--panel);border-right:1px solid var(--line);overflow:hidden}
-.picker-closed #picker{display:none}
-.app.peek #picker{display:flex;position:absolute;z-index:8;left:0;top:0;bottom:0;width:300px;box-shadow:8px 0 30px #0009}
-#picker .head{display:flex;gap:6px}
-#picker input{flex:1;min-height:30px;padding:0 9px;border:1px solid var(--edge);border-radius:7px;background:#0F1216;color:var(--ink);font:12.5px/1 var(--ui)}
-#picker input:focus{outline:none;border-color:var(--accent)}
-#picker .head button{display:grid;place-items:center;width:30px;padding:0}
-#picker .head svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#kinds{display:flex;gap:2px;padding:2px;border:1px solid var(--edge);border-radius:7px;background:#0F1216}
-#kinds button{flex:1;display:flex;justify-content:center;align-items:baseline;gap:4px;min-height:24px;padding:0 4px;border:0;border-radius:5px;background:none;color:var(--soft);font:500 12px/1 var(--ui)}
-#kinds button small{font:400 10.5px/1 var(--mono);color:var(--dim)}
-#kinds button[aria-pressed=true]{background:#2A2114;color:#fff}
-#files{flex:1;min-height:0;overflow-y:auto;margin:0 -10px;padding:0 4px 16px}
-#files .head{display:flex;align-items:center;gap:6px;width:100%;min-height:26px;margin-top:6px;padding:0 6px;border:0;background:none;color:var(--soft);font:600 10.5px/1.2 var(--ui);letter-spacing:.06em;text-transform:uppercase;text-align:left}
-#files .head span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#files .head small{font:400 11px/1 var(--mono);letter-spacing:0;text-transform:none;color:var(--dim)}
-#files .head i{flex:none;width:10px;height:10px;display:grid;place-items:center}
-#files .head i::before{content:'';border:4px solid transparent;border-left-color:currentColor;translate:2px 0}
-#files .head[aria-expanded=true] i::before{rotate:90deg;translate:0 2px}
-#files .head.recent{cursor:default;color:var(--accent)}
-#files .list,#inspector .list,.chooser .list{max-height:none;border:0;background:none}
-#files li{align-items:baseline;padding:3px 8px 3px 22px;border-radius:5px}
-#files li:hover,.chooser li:hover,#nodes li:hover{background:#1A1E25}
-#files li span,.chooser li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#files li small,.chooser li small{flex:none;font-size:11px}
-#files li.rigged span{color:#fff}
-#files li.rigged small{color:var(--blue)}
-#files .say{padding:8px}
-#inspector summary span.good{color:var(--good)}
-#inspector summary span.bad{color:var(--warn)}
-.bar #name.bad{color:var(--warn)}
-#inspector{justify-self:stretch;align-self:stretch;display:flex;flex-direction:column;gap:2px;width:auto;max-height:none;height:100vh;margin:0;padding:12px 12px 20px;border:0;border-left:1px solid var(--line);border-radius:0;background:var(--panel);backdrop-filter:none;overflow-y:auto}
-#inspector header{display:flex;flex-direction:column;gap:4px;padding:0 2px 10px;border-bottom:1px solid var(--line)}
-#inspector header b{font:600 15px/1.25 var(--head);overflow-wrap:anywhere}
-#inspector header span{font:400 11.5px/1.4 var(--mono);color:var(--soft);overflow-wrap:anywhere}
-#inspector header .row{gap:4px}
-#inspector details{border-bottom:1px solid var(--line)}
-#inspector details>summary{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;align-items:baseline;padding:9px 2px;cursor:pointer;list-style:none}
-#inspector details>summary::-webkit-details-marker{display:none}
-#inspector details>summary::before{content:'';grid-row:1/3;align-self:center;border:4px solid transparent;border-left-color:var(--dim);translate:2px 0}
-#inspector details[open]>summary::before{rotate:90deg;translate:0 2px}
-#inspector summary b{font:600 10.5px/1.3 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
-#inspector summary span{grid-column:2;font:400 12px/1.4 var(--mono);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#inspector details>div,#inspector details>ul{margin:0 0 10px}
-#inspector dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0}
-#inspector dt{color:var(--soft)}
-#inspector dd{margin:0;font:400 12px/1.5 var(--mono)}
-#inspector h3{margin:10px 0 4px;font:600 10.5px/1.2 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
-#inspector .picked{margin-top:8px;color:var(--accent);font:400 12px/1.4 var(--mono)}
-#inspector label{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:6px;margin:4px 0}
-#inspector label>span{color:var(--soft);font-size:12px}
-#inspector label>button,#inspector select{min-height:28px;text-align:left}
-#check .fact{margin:2px 0;font:400 12px/1.45 var(--mono);color:var(--ink)}
-#check .fact em{font-style:normal;color:var(--soft)}
-#check details{border:0;margin:2px 0}
-#check details>summary{display:block;padding:3px 0;font:400 12px/1.45 var(--mono);color:var(--ink);white-space:normal}
-#check details>summary::before{display:inline-block;margin-right:6px}
-#check details ul{margin:2px 0 6px;padding-left:16px;font:400 11.5px/1.5 var(--mono);color:var(--soft)}
-#check .single{padding:3px 0 3px 14px;font:400 12px/1.45 var(--mono)}
-#check table{margin:6px 0;font-size:11px}
-#check th,#check td{padding:2px 2px;white-space:nowrap}
-#check td:not(:first-child),#check th:not(:first-child){text-align:right}
-#check tr.chosen td{color:var(--good)}
-#check .command{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding:8px;border:1px solid var(--edge);border-radius:7px;background:#0F1216}
-#check .command code{padding:0;border:0;background:none;white-space:pre-wrap;word-break:break-all}
-#check .command button{align-self:flex-end}
-#nodes li{padding-left:calc(8px + var(--depth,0) * 12px);border-radius:5px}
-#nodes li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#nodes li.hidden span{opacity:.45;text-decoration:line-through}
-#nodes li button{padding:0 6px;font-size:11px}
-#nodes{max-height:50vh!important;overflow-y:auto}
-#time{display:flex;flex-direction:column;background:var(--rail);border-top:1px solid var(--line)}
-#time .transport{gap:8px;padding:6px 10px;border:0;font:500 12px/1 var(--ui)}
-#time .transport+.transport{border-top:1px solid #20242C}
-#time .set{display:flex;align-items:center;gap:4px}
-#time .set>span{color:var(--soft);margin-right:2px}
-#time button{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 9px;white-space:nowrap}
-#time button small{font:400 11px/1 var(--mono);color:var(--soft)}
-#time button[aria-pressed=true] small{color:var(--on-accent)}
-#time .icon{width:30px;justify-content:center;padding:0}
-#time .icon svg{width:15px;height:15px;fill:currentColor;stroke:none}
-#time select,#time input[type=number]{min-height:28px;padding:0 6px;background:#0F1216;border:1px solid var(--edge);border-radius:6px;font:400 12px/1 var(--mono)}
-#time input[type=number]{width:64px}
-#time .group{display:flex;gap:2px;padding:2px;border:1px solid var(--edge);border-radius:7px;background:#0F1216}
-#time .group button{min-height:24px;border:0;background:none}
-#time .group button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
-#clip{max-width:320px;font:500 12.5px/1 var(--mono)}
-#clip span,#second span,#with span,#withClip span{overflow:hidden;text-overflow:ellipsis}
-#second,#with,#withClip{max-width:240px;font:400 12px/1 var(--mono)}
-#distance{margin:0 6px;color:var(--soft);font:400 11.5px/1.3 var(--mono)}
-#distance.good{color:var(--good)}
-#clock{margin-left:auto;display:flex;align-items:baseline;gap:8px;font:500 16px/1 var(--mono);color:#fff;white-space:nowrap}
-#clock small{font:400 12px/1 var(--mono);color:var(--soft)}
-#time .timeline{height:64px;border-top:1px solid #20242C}
-.chooser{position:fixed;z-index:20;display:flex;flex-direction:column;gap:6px;width:340px;padding:8px;background:var(--panel);border:1px solid var(--edge);border-radius:9px;box-shadow:0 12px 40px #000a}
-.chooser .find{min-height:30px;padding:0 9px;border:1px solid var(--edge);border-radius:7px;background:#0F1216;color:var(--ink);font:12.5px/1 var(--ui)}
-.chooser .find:focus{outline:none;border-color:var(--accent)}
-.chooser .list{flex:1;min-height:0;overflow-y:auto}
-.chooser li{align-items:baseline;border-radius:5px}
-</style>
+<link rel="stylesheet" href="./models.css">
 </head>
 <body>
 <div class="app">
-  <nav id="picker">
+  <nav id="picker" aria-label="The project's models">
     <div class="head">
-      <input type="search" id="find" placeholder="Find a file (/)" autocomplete="off">
-      <button id="closePicker" type="button" title="Hide the list (the file name opens it)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2>Open a model</h2>
+      <button id="pinPicker" type="button" aria-pressed="false" title="Keep the list open beside the picture"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM10 5v14"/></svg></button>
+      <button id="closePicker" type="button" title="Close the list (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
+    <div class="finder"><input type="search" id="find" placeholder="Find a file" autocomplete="off"><kbd>/</kbd></div>
     <div id="kinds"></div>
     <div id="files"></div>
+    <div class="pictures"><button id="makePictures" type="button" hidden></button><span id="picturesSay"></span></div>
   </nav>
   <div class="stage">
     <div class="view" id="view">
       <div class="labels" id="labels"></div>
     </div>
     <div class="bar">
-      <button id="name" type="button" title="Open a file (/)"><span></span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button id="name" type="button" title="Open a model (/)"><span></span><small></small><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
       <span id="dropped" class="dropped" hidden>Dropped file: not in the project</span>
-      <button id="frame" type="button" title="Frame the whole view (F)">Frame</button>
-      <button id="turntable" type="button" aria-pressed="false" title="Turn around the model (T)">Turntable</button>
-      <div class="group">
-        <button id="grid" type="button" aria-pressed="false" title="A floor grid of one metre squares (G)">Grid</button>
+      <div id="facts" class="facts"></div>
+      <button id="frame" type="button" title="Frame the whole model (F)">Frame</button>
+      <button id="viewMenu" type="button" aria-haspopup="true" aria-expanded="false" title="How the model is drawn">View</button>
+      <button id="keysButton" type="button" aria-haspopup="true" aria-expanded="false" title="Keys and mouse (?)"><kbd>?</kbd></button>
+    </div>
+    <div id="viewBox" class="pop" hidden>
+      <div class="switches">
+        <button id="turntable" type="button" aria-pressed="false" title="Turn around the model">Turntable<kbd>T</kbd></button>
+        <button id="grid" type="button" aria-pressed="false" title="A floor grid of one metre squares">Grid<kbd>G</kbd></button>
         <button id="axes" type="button" aria-pressed="false" title="The axes at the origin: x red, y green (up), z blue">Axes</button>
-        <button id="showSkeleton" type="button" class="rig" aria-pressed="true" title="Bones over the mesh: body bones blue, extra bones orange, sockets green, helper nodes purple">Skeleton</button>
-        <button id="showNames" type="button" class="rig" aria-pressed="false" title="Every bone's name beside it">Names</button>
         <button id="showMesh" type="button" class="rig" aria-pressed="true" title="The mesh">Mesh</button>
+        <button id="showSkeleton" type="button" class="rig" aria-pressed="true" title="Bones over the mesh: body bones blue, extra bones orange, sockets green, helper nodes purple">Skeleton</button>
+        <button id="showNames" type="button" class="rig" aria-pressed="false" title="Every bone's name beside it">Bone names</button>
       </div>
-      <label title="How the model is drawn: shaded, its wireframe, its normals, or one texture channel at a time (where a material has no texture, its factor)"><span>Draw</span><select id="draw"></select></label>
+      <label title="Shaded, its wireframe, its normals, or one texture channel at a time (where a material has no texture, its factor)"><span>Draw</span><select id="draw"></select></label>
       <label title="The stage's sun and sky, a room's soft reflections, or flat"><span>Light</span><select id="light"></select></label>
       <label><span>Background</span><select id="background"></select></label>
+      <button id="usualView" type="button">Back to the usual view</button>
+    </div>
+    <div id="keys" class="pop" hidden>
+      <h3>Keys</h3>
+      <dl>
+        <dt><kbd>Space</kbd></dt><dd>Play or pause</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>One frame back or on</dd>
+        <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>The clip before or after</dd>
+        <dt><kbd>/</kbd></dt><dd>Open the list of models</dd>
+        <dt><kbd>F</kbd></dt><dd>Frame the whole model</dd>
+        <dt><kbd>T</kbd></dt><dd>Turntable</dd>
+        <dt><kbd>G</kbd></dt><dd>Floor grid</dd>
+        <dt><kbd>?</kbd></dt><dd>This sheet</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Close a list or a menu</dd>
+      </dl>
+      <h3>Mouse</h3>
+      <dl>
+        <dt>Drag</dt><dd>Turn around the model</dd>
+        <dt>Right drag</dt><dd>Slide the view</dd>
+        <dt>Wheel</dt><dd>Come closer or step back</dd>
+        <dt>Click</dt><dd>Pick a part</dd>
+        <dt>Time bar</dt><dd>Click or drag to move through the clip</dd>
+        <dt>Drop a file</dt><dd>Open a .glb, .vrm or .fbx from anywhere</dd>
+      </dl>
     </div>
     <button id="panelToggle" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div id="time" hidden>
       <div class="transport">
-        <button id="clip" type="button" title="The clip (Up and Down arrows: the one before, the one after)"><span></span><small></small><span class="caret"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></button>
         <div class="set">
           <button id="back" class="icon" type="button" title="One frame back (Left arrow)"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg></button>
           <button id="play" class="icon" type="button" title="Play or pause (Space)"><svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></svg></button>
           <button id="next" class="icon" type="button" title="One frame on (Right arrow)"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg></button>
         </div>
-        <label class="set"><span>Speed</span><select id="speed"><option>0.1</option><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option></select></label>
-        <button id="loop" type="button" aria-pressed="true">Loop</button>
+        <button id="clip" type="button" title="Choose a clip (Up and Down arrows: the one before, the one after)"><span></span><span class="caret"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></button>
+        <span id="clock"></span>
+        <span class="spring"></span>
+        <select id="speed" title="Speed"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+        <button id="loop" type="button" aria-pressed="true" title="Start again at the end">Loop</button>
         <button id="inPlace" type="button" aria-pressed="true" title="The hips' travel over the floor taken out, as the Studio loads a clip">In place</button>
         <button id="compare" type="button" aria-pressed="false" title="A second clip after this one or beside it, or another model beside">Compare</button>
-        <span id="clock"></span>
       </div>
       <div class="transport" id="compareRow" hidden>
         <div class="set">
@@ -188,34 +102,38 @@
           <button id="same" type="button" aria-pressed="false" hidden title="The model beside plays this model's clip">Same move</button>
         </div>
       </div>
-      <canvas class="timeline" id="timeline" title="The clip's marks: blows (wind-up, strike, contact, chain, recovery), feet and hands planted, holds, the true end; click or drag to scrub"></canvas>
+      <canvas class="timeline" id="timeline" title="Click or drag to move through the clip"></canvas>
     </div>
   </div>
   <aside id="inspector">
-    <header>
-      <b id="fileName"></b>
-      <span id="filePath"></span>
-    </header>
-    <details id="rigBox" hidden>
-      <summary><b>Rig check</b><span id="verdict"></span></summary>
-      <div id="check"></div>
-    </details>
-    <details id="countsBox" hidden>
-      <summary><b>Counts</b><span id="countsLine"></span></summary>
-      <div id="counts"></div>
-    </details>
-    <details id="partsBox" hidden>
-      <summary><b>Parts</b><span id="partsLine"></span></summary>
-      <ul class="list" id="nodes"></ul>
-    </details>
-    <details id="partBox" hidden>
-      <summary><b>Part on a socket</b><span id="partLine"></span></summary>
-      <div>
-        <label><span>Part</span><button id="part" type="button"><span>none</span></button></label>
-        <label><span>Hung on</span><select id="socket"></select></label>
-        <div id="partSay" class="say"></div>
-      </div>
-    </details>
+    <section id="clipsBox" hidden>
+      <h2>Clips <small id="clipCount"></small><span title="Up and Down arrows: the clip before, the clip after"><kbd>↑</kbd><kbd>↓</kbd></span></h2>
+      <div class="finder"><input type="search" id="findClip" placeholder="Find a clip" autocomplete="off"></div>
+      <div id="clips"></div>
+    </section>
+    <section id="about">
+      <p id="filePath"></p>
+      <details id="rigBox" hidden>
+        <summary><b>Rig check</b><span id="verdict"></span></summary>
+        <div id="check"></div>
+      </details>
+      <details id="countsBox" hidden>
+        <summary><b>Counts</b><span id="countsLine"></span></summary>
+        <div id="counts"></div>
+      </details>
+      <details id="partsBox" hidden>
+        <summary><b>Parts</b><span id="partsLine"></span></summary>
+        <ul class="list" id="nodes"></ul>
+      </details>
+      <details id="partBox" hidden>
+        <summary><b>Hang a part</b><span id="partLine"></span></summary>
+        <div>
+          <label><span>Part</span><button id="part" type="button"><span>none</span></button></label>
+          <label><span>Hung on</span><select id="socket"></select></label>
+          <div id="partSay" class="say"></div>
+        </div>
+      </details>
+    </section>
   </aside>
 </div>
 <script type="module" src="../shell/shell.js"></script>
