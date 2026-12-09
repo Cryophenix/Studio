@@ -47,6 +47,7 @@ const VERBS = [
   { verb: 'scene-pictures', tool: node('tools/scenePictures.mjs'), help: "the scenes page's small pictures: each place from its first camera, each saved camera" },
   { verb: 'scene', tool: node('tools/scene.mjs'), help: 'convert | check | load | at: scene/1 files to scene/2 once, the check of every scene and its cameras, what the node loader builds for a path, what stands at a point or under a pixel' },
   { verb: 'study', tool: node('tools/study.mjs'), help: 'list | new | detect | show | add | set | drop | accept | sheet | shot | camera | pose: studies of recorded takes, their timelines as text, the edits the Study page makes, contact sheets of exact frames, the look command, the camera found from key points or set by hand (camera, camera fit, refit, set, drop), the pose keys and their files for the motion tools' },
+  { verb: 'model-pictures', tool: node('tools/modelPictures.mjs'), help: "the Models page's small pictures: every .glb of the content folder, a character standing" },
   { verb: 'showroom', tool: node('tools/showroom.mjs'), help: 'rewrites the showroom scene, every modelled prop by family' },
   { verb: 'inbox', tool: node('tools/inbox.mjs'), help: 'the notes the user sent from the browser; done <id>... removes them' },
   { verb: 'take-download', tool: node('tools/takeDownload.mjs'), help: 'takes a downloaded file out of Downloads for the intake' },
