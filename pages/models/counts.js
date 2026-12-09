@@ -84,6 +84,8 @@ export function hasSkeleton(json) {
   return Boolean(json.skins?.length) || (json.nodes ?? []).some((node) => node.name === 'Hips' && node.mesh === undefined);
 }
 
+export const kindWords = (kind) => (!kind ? '' : kind.clips ? `${kind.rigged ? '' : 'static, '}${kind.clips} clip${kind.clips === 1 ? '' : 's'}` : kind.rigged ? 'rigged' : '');
+
 export function countsOf({ json, bin }, fileBytes) {
   const counts = { bytes: fileBytes, triangles: 0, vertices: 0, draws: 0, materials: 0, textures: [], box: null, nodes: (json.nodes ?? []).length, meshes: (json.meshes ?? []).length, skins: (json.skins ?? []).length, clips: (json.animations ?? []).length };
   const box = new Box3(), corner = new Vector3(), materials = new Set();

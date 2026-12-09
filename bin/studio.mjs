@@ -77,7 +77,7 @@ const VERBS = [
   { verb: 'rig check', tool: node('tools/rigCheck.mjs'), help: 'passes only when each glb is on the Studio skeleton; one line per fault' },
   { verb: 'rig intake', tool: node('tools/rigIntake.mjs'), help: 'a rig of a known family into a character on the Studio skeleton' },
   { verb: 'rig clips', tool: node('tools/rigClips.mjs'), help: "a source rig's clips, once, into clips on the Studio skeleton for one character" },
-  { verb: 'rig report', tool: node('tools/rigReport.mjs'), help: "what the Models page shows of a file: its counts, and for a rigged one the rig check, each clip's marks and distances, or the family map that fits and the intake command" },
+  { verb: 'rig report', tool: node('tools/rigReport.mjs'), help: "what the Models page shows of a file: its counts, and for a rigged one the rig check, each clip's marks and distances, or the family map that fits and the intake command; --clip one clip's marks, --list the page's file list" },
   { verb: 'rig attach', tool: node('tools/rigAttach.mjs'), help: 'a still model hung on a socket of a character, following it in every clip, in one GLB' },
   { verb: 'export unit', tool: node('tools/exportUnit.mjs'), help: 'a skinned character with chosen clips packed for a game: keys resampled and quantised, meshopt, textures capped, a size report' },
   { verb: 'rig chains', tool: node('tools/rigChains.mjs'), help: 'tail, hair, coat and sleeve chains added to a character from a short JSON' },
