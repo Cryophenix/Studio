@@ -391,6 +391,10 @@
       if (before) cards().forEach((c) => { const old = cardsOf(before).find((o) => o.number === c.number); if (old && old.images.join('\n') !== c.images.join('\n')) pictures.delete(c.number); });
       tracks();
     }
+    if (message.card !== undefined && findCard(message.card)) {
+      state.selected = message.card;
+      shownCard = null;
+    }
     render();
   });
 

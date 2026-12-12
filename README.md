@@ -18,6 +18,7 @@ This is the Studio's one README: how to run it, the contracts a project's files 
 - `take-download` reads `--from`, else `DOWNLOADS`, else `~/Downloads`. Under WSL with a Windows browser, set `DOWNLOADS` to the Windows downloads folder as WSL sees it.
 - The board and wiki panels for VS Code: in `vscode/`, `pnpm dlx @vscode/vsce package --no-dependencies --allow-missing-repository --skip-license`, then `code --install-extension <the .vsix> --force`, then reload the window.
 - The panels read `board` and `wiki` from `studio.config.mjs` once, when the window opens.
+- The panels answer links: `vscode://local.studio-board-wiki/wiki?page=<page>` opens the wiki on a page (its path inside the wiki folder, `.md` or not, such as `places/the-ford-rift`), and `vscode://local.studio-board-wiki/board?card=<number>` opens the board on a card. The link goes to the VS Code window used last.
 
 ### Windows and WSL
 

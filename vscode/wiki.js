@@ -93,6 +93,12 @@ class Wiki {
       vscode.window.showWarningMessage('Wiki: no wiki folder found (the "wiki" key of ' + CONFIG + ', or the setting studio.wiki).');
       return;
     }
+    if (page) {
+      const file = page.replace(/^\/+/, '').replace(/\.md$/, '') + '.md';
+      const known = this.pages.some((each) => each.file === file);
+      if (!known) vscode.window.showWarningMessage('Wiki: no page ' + page);
+      page = known ? file : undefined;
+    }
     if (this.panel) {
       this.panel.reveal();
       if (page) this.post(page);

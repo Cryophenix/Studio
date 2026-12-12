@@ -111,8 +111,8 @@ class Board {
     this.post();
   }
 
-  post() {
-    if (this.panel) this.panel.webview.postMessage({ type: 'board', data: this.data, error: this.error });
+  post(card) {
+    if (this.panel) this.panel.webview.postMessage({ type: 'board', data: this.data, error: this.error, card });
   }
 
   card(number) {
@@ -148,20 +148,25 @@ class Board {
     if (full && fs.existsSync(full)) vscode.commands.executeCommand('vscode.open', vscode.Uri.file(full), { viewColumn: vscode.ViewColumn.Beside, preview: true });
   }
 
-  open() {
+  open(card) {
     if (!this.project) {
       vscode.window.showWarningMessage('Board: no workspace folder holds the Studio with a board (the "board" key of ' + CONFIG + ', or the setting studio.board).');
       return;
     }
+    if (card !== undefined && !this.card(card)) {
+      vscode.window.showWarningMessage('Board: no card ' + card);
+      card = undefined;
+    }
     if (this.panel) {
       this.panel.reveal();
+      if (card !== undefined) this.post(card);
       return;
     }
     const media = vscode.Uri.file(path.join(this.context.extensionPath, 'media'));
     this.panel = vscode.window.createWebviewPanel('board', 'Board', vscode.ViewColumn.One, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media] });
     this.panel.webview.html = this.html(this.panel.webview, media);
     this.panel.webview.onDidReceiveMessage((message) => {
-      if (message.type === 'ready') this.post();
+      if (message.type === 'ready') this.post(card);
       if (message.type === 'refresh') this.refresh();
       if (message.type === 'pictures') this.pictures(message.number);
       if (message.type === 'reply') this.reply(message.number, message.text);
@@ -210,6 +215,14 @@ async function activate(context) {
     vscode.commands.registerCommand('wiki.open', () => wiki.open()),
     vscode.commands.registerCommand('wiki.refresh', () => wiki.refresh()),
     vscode.commands.registerCommand('wiki.new', () => wiki.newPage('')),
+    vscode.window.registerUriHandler({
+      handleUri(uri) {
+        const asked = new URLSearchParams(uri.query);
+        if (uri.path === '/wiki') wiki.open(asked.get('page') || undefined);
+        else if (uri.path === '/board') board.open(asked.has('card') ? Number(asked.get('card')) : undefined);
+        else vscode.window.showWarningMessage('Studio: a link opens /wiki?page=<page> or /board?card=<number>, not ' + uri.path);
+      },
+    }),
   );
 }
 
