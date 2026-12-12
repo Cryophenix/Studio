@@ -13,15 +13,22 @@ import { countRows, countsOf, glbParts, hasSkeleton, kindWords, textureRows } fr
 import { BACKGROUNDS, DRAWS, LIGHTS, drawer, lighting } from './draw.js';
 import { faultGroups } from './faults.js';
 import { chooser } from './choose.js';
-import { foldable, keep, kept } from './keep.js';
-import { picker } from './picker.js';
+import { clipFacts, clipList, standingClip } from './clips.js';
+import { keep, kept } from './keep.js';
+import { modelName, picker } from './picker.js';
 import { fadeWeight, inPlace, player } from '../../engine/shared/player.js';
-import { drawTimeline, marksOnTimeline, scrubbing } from '../../engine/shared/timeline.js';
+import { LANE_GUTTER, drawLanes, lanesKept, marksOnTimeline, scrubbing } from '../../engine/shared/timeline.js';
 import { dress, placeView, stage } from '../../engine/figure/stage.js';
 
 const KIND_COLOURS = { body: '#5b8fe0', extra: '#e0802c', socket: '#3fbf73', helper: '#a46ee0' };
 const PICKED = '#f2a33a';
 const FOV = 30;
+const ASKED = new URLSearchParams(location.search);
+const PICTURE = ASKED.get('shot') === '1' && ASKED.get('picture') === '1';
+const FIT = PICTURE ? 1.2 : 1.5;
+const USUAL_VIEW = { draw: 'shaded', light: 'stage', background: 'grey', grid: false, axes: false, turntable: false, skeleton: true, names: false, mesh: true };
+const FOLDS = ['rigBox', 'countsBox', 'partsBox', 'partBox'];
+const OPEN_WHEN_STILL = ['countsBox', 'partsBox'];
 const SIDE_GAP = 1.15;
 const BODY_GAP = 0.4;
 const LEG_LIMIT = 5;
@@ -89,12 +96,13 @@ function wordsOf(hash) {
 }
 
 const state = {
-  file: new URLSearchParams(location.search).get('file') ?? '', dropped: null, gltf: null, root: null, twin: null, beside: null, report: null, counts: null, rigged: false, clips: new Map(), fps: new Map(),
-  part: null, players: [], overlays: [], ready: false, ...wordsOf(new URLSearchParams(location.hash.slice(1))),
-  nodes: [], drawer: null, helpers: { grid: null, axes: null, box: null }, compare: kept('compare', false), peek: false, opening: 0, besideOpening: 0, shown: '',
+  file: ASKED.get('file') ?? '', dropped: null, gltf: null, root: null, twin: null, beside: null, report: null, checked: null, checking: false, counts: null, rigged: false, clips: new Map(), fps: new Map(),
+  part: null, players: [], overlays: [], ready: false, ...wordsOf(new URLSearchParams(location.hash.slice(1))), ...(PICTURE && { skeleton: false, playing: false, time: 0 }),
+  nodes: [], drawer: null, helpers: { grid: null, axes: null, box: null }, compare: kept('compare', false), opening: 0, pictured: 0, besideOpening: 0, shown: '', tall: 0, lanes: lanesKept([]),
 };
 
 function keepAddress() {
+  if (PICTURE) return;
   const words = new URLSearchParams();
   if (state.first) words.set('clip', state.first);
   if (state.second) words.set('second', state.second);
@@ -269,13 +277,17 @@ function drawStrip() {
   const spans = !state.first ? [] : state.second && state.mode === 'after'
     ? [{ from: 0, to: lengthOf(state.first), label: state.first, colour: '#3b4a63' }, { from: sequenceStart(), to: sequenceStart() + lengthOf(state.second), label: state.second, colour: '#4f6a46' }]
     : [{ from: 0, to: lengthOf(state.first), label: state.first, colour: '#3b4a63' }];
-  drawTimeline(timeline, { length, now: state.time, spans, ...marksTicks() });
+  const tall = drawLanes(timeline, { length, now: state.time, spans, ...marksTicks(), kept: state.lanes });
+  if (tall !== state.tall) {
+    state.tall = tall;
+    timeline.style.height = `${tall}px`;
+  }
   const fps = fpsOf(state.first);
-  const shown = `${state.time.toFixed(2)} s|frame ${Math.round(state.time * fps)} / ${Math.round(length * fps)} · ${fps} fps|${state.playing}`;
+  const shown = `${state.time.toFixed(2)}| / ${length.toFixed(2)} s · frame ${Math.round(state.time * fps)} / ${Math.round(length * fps)} · ${fps} fps|${state.playing}`;
   if (shown === state.shown) return;
   state.shown = shown;
-  const [seconds, frames] = shown.split('|');
-  $('clock').replaceChildren(element('small', { textContent: frames }), seconds);
+  const [seconds, rest] = shown.split('|');
+  $('clock').replaceChildren(seconds, element('small', { textContent: rest }));
   $('play').querySelector('path').setAttribute('d', state.playing ? ICONS.pause : ICONS.play);
 }
 
@@ -292,8 +304,9 @@ function frame() {
   if (!state.root || placeView(camera, controls)) return;
   const box = wholeBox();
   const size = box.getSize(new Vector3()), centre = box.getCenter(new Vector3());
-  const height = Math.max(0.1, size.y), across = bodies().length > 1 ? Math.max(height, Math.max(size.x, size.z) / camera.aspect) : Math.max(size.x, size.z, height) / Math.min(1, camera.aspect);
-  const reach = (across * 1.5) / 2 / Math.tan((FOV * Math.PI) / 360);
+  const height = Math.max(0.1, size.y), wide = PICTURE ? Math.hypot(size.x, size.z) : Math.max(size.x, size.z);
+  const across = bodies().length > 1 ? Math.max(height, wide / camera.aspect) : Math.max(wide, height) / Math.min(1, camera.aspect);
+  const reach = (across * FIT) / 2 / Math.tan((FOV * Math.PI) / 360);
   camera.position.set(centre.x + reach * 0.35, centre.y + height * 0.1, centre.z + reach);
   camera.near = Math.max(0.005, reach / 200);
   camera.far = Math.max(200, reach * 20);
@@ -337,6 +350,7 @@ function showView() {
   $('light').value = state.light;
   $('background').value = state.background;
   $('speed').value = String(state.speed);
+  $('viewMenu').classList.toggle('changed', Object.entries(USUAL_VIEW).some(([key, usual]) => state[key] !== usual));
 }
 
 function removeBeside() {
@@ -354,8 +368,9 @@ function clearModel() {
   state.part?.scene.removeFromParent();
   state.helpers.box?.removeFromParent();
   state.drawer?.dispose();
-  Object.assign(state, { root: null, twin: null, part: null, players: [], overlays: [], gltf: null, report: null, counts: null, rigged: false, clips: new Map(), fps: new Map(), nodes: [], drawer: null });
+  Object.assign(state, { root: null, twin: null, part: null, players: [], overlays: [], gltf: null, report: null, checked: null, checking: false, counts: null, rigged: false, clips: new Map(), fps: new Map(), nodes: [], drawer: null });
   state.helpers.box = null;
+  showFacts();
 }
 
 const clipsIn = (animations) => new Map(animations.map((clip) => [clip.name, state.still ? inPlace(clip) : clip]));
@@ -388,7 +403,7 @@ function placeBodies() {
   const width = box.max.x - box.min.x;
   if (state.second && state.mode === 'side') {
     state.twin = cloneRigged(state.root);
-    state.twin.traverse((node) => { if (node.isCSS2DObject) node.removeFromParent(); });
+    for (const label of state.twin.getObjectsByProperty('isCSS2DObject', true)) label.removeFromParent();
     state.twin.position.x = width * SIDE_GAP + BODY_GAP;
     scene.add(state.twin);
     state.players[1] = player(state.twin, [...state.clips.values()]);
@@ -413,14 +428,14 @@ function showCheck(report) {
   }
   if (report.ok) {
     const { facts } = report;
-    say(verdict, `On the Studio skeleton · ${facts.height} m`);
+    say(verdict, 'On the Studio skeleton');
     verdict.className = 'good';
     fact('height', `${facts.height} m, ${facts.bones} body bones, ${facts.clips} clips`);
     fact(`extra bones (${facts.extras.length})`, listed(facts.extras));
     fact(`sockets (${facts.sockets.length})`, listed(facts.sockets));
     fact(`helper nodes (${facts.helpers.length})`, listed(facts.helpers));
   } else {
-    say(verdict, `Not on the Studio skeleton · ${report.faults.length} fault${report.faults.length === 1 ? '' : 's'}`, true);
+    say(verdict, `${report.faults.length} fault${report.faults.length === 1 ? '' : 's'}: not on the Studio skeleton`, true);
     for (const group of faultGroups(report.faults)) {
       if (!group.items.length) box.append(element('div', { className: 'single', textContent: group.head }));
       else box.append(element('details', {}, element('summary', { textContent: `${group.head}: ${group.items.slice(0, FACT_NAMES).join(', ')}${group.items.length > FACT_NAMES ? ', ...' : ''}` }), element('ul', {}, ...group.items.map((item) => element('li', { textContent: item })))));
@@ -449,6 +464,35 @@ function showCheck(report) {
     }
   }
   if (report.parts?.length) fact('parts written beside it', listed(report.parts));
+}
+
+function unfold(id) {
+  showInspector(true);
+  $(id).open = true;
+  $(id).scrollIntoView({ block: 'nearest' });
+}
+
+function showFacts() {
+  const chips = [];
+  const chip = (box, className, title, ...children) => {
+    const made = element('button', { type: 'button', className, title }, ...children);
+    made.addEventListener('click', () => unfold(box));
+    chips.push(made);
+  };
+  const report = state.checked;
+  if (state.checking) chip('rigBox', '', 'The rig check is running', 'checking the rig...');
+  else if (state.rigged && report?.ok) chip('rigBox', 'good', 'The rig check passes: open it', 'Studio skeleton');
+  else if (state.rigged && report?.faults) chip('rigBox', 'bad', 'Not on the Studio skeleton: open the rig check', `${report.faults.length} rig fault${report.faults.length === 1 ? '' : 's'}`);
+  else if (state.rigged) chip('rigBox', 'bad', report?.error ?? 'No rig check', 'no rig check');
+  if (state.counts) {
+    const rows = Object.fromEntries(countRows(state.counts));
+    const height = report?.facts?.height ?? state.counts.box?.size[1];
+    const [amount, unit] = rows.file.split(' ');
+    if (height) chip('countsBox', '', 'Its height: open the counts', element('b', { textContent: Number(height).toFixed(2) }), ' m tall');
+    chip('countsBox', '', 'Open the counts', element('b', { textContent: rows.triangles }), ' triangles');
+    chip('countsBox', '', "The file's size: open the counts", element('b', { textContent: amount }), ` ${unit}`);
+  }
+  $('facts').replaceChildren(...chips);
 }
 
 function trianglesUnder(node) {
@@ -484,7 +528,7 @@ function showCounts() {
   if (!state.counts) return;
   const counted = countRows(state.counts);
   const value = (name) => counted.find(([word]) => word === name)[1];
-  $('countsLine').textContent = `${value('triangles')} triangles · ${value('draws')} draws · ${value('file')}`;
+  $('countsLine').textContent = `${value('draws')} draws · ${value('materials')} materials`;
   const rows = element('dl');
   for (const [name, said] of counted) rows.append(element('dt', { textContent: name }), element('dd', { textContent: said }));
   const parts = [rows];
@@ -559,7 +603,7 @@ const clipNote = (name, length = lengthOf(name)) => {
 
 function showClips() {
   $('clip').querySelector('span').textContent = state.first || 'no clip';
-  $('clip').querySelector('small').textContent = state.first ? clipNote(state.first) : '';
+  clips.show({ names: [...state.clips.keys()], current: state.first, marksOf, factsOf: (name) => clipFacts(lengthOf(name), marksOf(name)) });
   $('second').querySelector('span').textContent = state.second || 'none';
   for (const button of $('mode').children) button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode));
   $('blendBox').hidden = !state.second || state.mode !== 'after';
@@ -643,14 +687,19 @@ async function openBeside() {
   changed();
 }
 
+const foldKey = (id) => `${id}:${state.clips.size ? 'clips' : 'still'}`;
+
 function showSections() {
-  const clips = state.clips.size > 0;
+  const moving = state.clips.size > 0;
   $('rigBox').hidden = !state.rigged;
   $('partBox').hidden = !state.rigged;
   $('countsBox').hidden = !state.counts;
   $('partsBox').hidden = !state.root;
-  $('time').hidden = !clips;
-  for (const button of document.querySelectorAll('.bar .rig')) button.hidden = !state.rigged;
+  $('time').hidden = !moving;
+  $('clipsBox').hidden = !moving;
+  for (const button of document.querySelectorAll('#viewBox .rig')) button.hidden = !state.rigged;
+  const folds = kept('folds', {});
+  for (const id of FOLDS) $(id).open = folds[foldKey(id)] ?? (id === 'rigBox' ? Boolean(state.checked && !state.checked.ok) : !moving && OPEN_WHEN_STILL.includes(id));
 }
 
 function changed() {
@@ -675,12 +724,13 @@ function labelChannels() {
 const folderOf = (url) => url.slice(0, url.lastIndexOf('/') + 1);
 
 function showFile(name, path, words, bad = false) {
-  $('name').querySelector('span').textContent = name;
+  $('name').querySelector('span').textContent = modelName(name);
+  $('name').querySelector('small').textContent = path.split('/').at(-2) ?? '';
+  $('name').title = `${words}: open a model (/)`;
   $('name').classList.toggle('bad', bad);
   $('dropped').hidden = !state.dropped;
-  $('fileName').textContent = name;
   $('filePath').textContent = words;
-  $('fileName').classList.toggle('bad', bad);
+  $('filePath').classList.toggle('bad', bad);
   document.title = `${name} · Models · Studio`;
   files.show(path);
 }
@@ -725,11 +775,13 @@ async function open(path, dropped = null) {
   }
   if (asked !== state.opening) return;
   const { gltf, counts, rigged, glb } = made;
-  Object.assign(state, { gltf, root: gltf.scene, counts, rigged });
-  const report = rigged && glb ? await reportFor(path, dropped).catch((error) => ({ error: error.message })) : rigged ? { error: 'the rig check reads a .glb or a .vrm' } : null;
+  Object.assign(state, { gltf, root: gltf.scene, counts, rigged, checking: rigged && !PICTURE });
+  showFacts();
+  const report = PICTURE ? null : rigged && glb ? await reportFor(path, dropped).catch((error) => ({ error: error.message })) : rigged ? { error: 'the rig check reads a .glb or a .vrm' } : null;
   if (asked !== state.opening) return;
-  state.report = report && !report.error ? report : null;
+  Object.assign(state, { report: report && !report.error ? report : null, checked: report, checking: false, lanes: lanesKept(report?.clips ?? []) });
   if (report) showCheck(report);
+  showFacts();
   const kind = kindWords({ rigged, clips: gltf.animations.length });
   if (kind) $('filePath').textContent += ` · ${kind}`;
   state.root.traverse((node) => {
@@ -740,7 +792,7 @@ async function open(path, dropped = null) {
   scene.add(state.root);
   state.drawer = drawer(state.root);
   bindClips();
-  if (!state.clips.has(state.first)) state.first = state.clips.keys().next().value ?? '';
+  if (PICTURE || !state.clips.has(state.first)) state.first = standingClip([...state.clips.keys()]);
   if (!state.clips.has(state.second)) state.second = '';
   const box = boxOf(state.root);
   state.overlays = state.rigged ? [overlayOf(state.root, kindsOf(state.root, state.report), Math.max(0.1, box.max.y - box.min.y))] : [];
@@ -759,18 +811,20 @@ async function open(path, dropped = null) {
   state.ready = true;
 }
 
-function peek(open) {
-  state.peek = open && app.classList.contains('picker-closed');
-  app.classList.toggle('peek', state.peek);
-  $('name').setAttribute('aria-expanded', String(state.peek || !app.classList.contains('picker-closed')));
-  $('closePicker').title = state.peek ? 'Keep the list open' : 'Hide the list (the file name opens it)';
-  $('closePicker').querySelector('path').setAttribute('d', state.peek ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7');
+const pinned = () => app.classList.contains('pinned');
+
+function showPicker(open) {
+  app.classList.toggle('picker-open', open && !pinned());
+  $('name').setAttribute('aria-expanded', String(open || pinned()));
+  if (open) files.focus();
 }
 
-function pinPicker(pinned) {
-  app.classList.toggle('picker-closed', !pinned);
-  keep('picker', pinned);
-  peek(false);
+function pinPicker(pin) {
+  app.classList.toggle('pinned', pin);
+  $('pinPicker').setAttribute('aria-pressed', String(pin));
+  $('pinPicker').title = pin ? 'Let the list close after a choice' : 'Keep the list open beside the picture';
+  keep('pinned', pin);
+  showPicker(false);
 }
 
 const files = picker({
@@ -779,23 +833,46 @@ const files = picker({
   onOpen(path) {
     state.hidden.clear();
     state.picked = null;
-    peek(false);
+    if (!pinned()) files.forget();
+    showPicker(false);
     open(path);
   },
-  onPeek: peek,
+  onClose: () => showPicker(false),
 });
-app.classList.toggle('picker-closed', !kept('picker', true));
-peek(false);
-$('name').addEventListener('click', () => {
-  if (state.peek) return peek(false);
-  if (app.classList.contains('picker-closed')) {
-    peek(true);
-    return files.focus();
+const clips = clipList({
+  box: $('clips'), find: $('findClip'), count: $('clipCount'),
+  onPick(name) {
+    state.first = name;
+    state.time = 0;
+    state.playing = true;
+    changed();
+  },
+});
+pinPicker(kept('pinned', false));
+$('name').addEventListener('click', () => showPicker(!app.classList.contains('picker-open')));
+$('pinPicker').addEventListener('click', () => pinPicker(!pinned()));
+$('closePicker').addEventListener('click', () => (pinned() ? pinPicker(false) : showPicker(false)));
+
+const POPS = [['viewMenu', 'viewBox'], ['keysButton', 'keys']];
+function showPop(shown) {
+  for (const [button, box] of POPS) {
+    $(box).hidden = box !== shown;
+    $(button).setAttribute('aria-expanded', String(box === shown));
   }
-  pinPicker(false);
+}
+for (const [button, box] of POPS) $(button).addEventListener('click', () => showPop($(box).hidden ? box : ''));
+addEventListener('pointerdown', (event) => {
+  if (!event.target.closest('.pop,#viewMenu,#keysButton')) showPop('');
+  if (!event.target.closest('#picker,#name')) showPicker(false);
 });
-$('closePicker').addEventListener('click', () => pinPicker(state.peek));
-$('view').addEventListener('pointerdown', () => peek(false));
+$('usualView').addEventListener('click', () => {
+  Object.assign(state, USUAL_VIEW);
+  showView();
+  showParts();
+  pose();
+  keepAddress();
+});
+for (const id of FOLDS) $(id).querySelector('summary').addEventListener('click', () => setTimeout(() => keep('folds', { ...kept('folds', {}), [foldKey(id)]: $(id).open })));
 
 function toggle(id, key, after = () => {}) {
   $(id).addEventListener('click', () => {
@@ -854,6 +931,7 @@ function nextClip(by) {
   if (!names.length) return;
   state.first = names[(names.indexOf(state.first) + by + names.length) % names.length];
   state.time = 0;
+  state.playing = true;
   changed();
 }
 
@@ -865,7 +943,7 @@ scrubbing(timeline, totalLength, (time) => {
   state.time = time;
   pose();
   keepAddress();
-});
+}, LANE_GUTTER);
 $('speed').addEventListener('change', (event) => {
   state.speed = Number(event.target.value);
   keepAddress();
@@ -876,6 +954,7 @@ chooser($('clip'), {
   onPick(name) {
     state.first = name;
     state.time = 0;
+    state.playing = true;
     changed();
   },
 });
@@ -926,8 +1005,6 @@ $('socket').addEventListener('change', (event) => {
   state.socket = event.target.value;
   changed();
 });
-for (const [id, open] of [['rigBox', true], ['countsBox', false], ['partsBox', false], ['partBox', false]]) foldable($(id), id, open);
-
 const KEYS = {
   Space: playOrPause,
   KeyF: frame,
@@ -943,13 +1020,15 @@ const KEYS = {
   ArrowRight: () => step(1),
   ArrowUp: () => nextClip(-1),
   ArrowDown: () => nextClip(1),
-  Slash: () => {
-    if (app.classList.contains('picker-closed')) peek(true);
-    files.focus();
-  },
+  Slash: () => showPicker(true),
+  Question: () => showPop($('keys').hidden ? 'keys' : ''),
 };
 addEventListener('keydown', (event) => {
-  const key = event.key === '/' ? 'Slash' : event.code;
+  if (event.key === 'Escape') {
+    showPop('');
+    showPicker(false);
+  }
+  const key = event.key === '?' ? 'Question' : event.key === '/' ? 'Slash' : event.code === 'Slash' ? '' : event.code;
   if (event.target.closest?.('input,select,textarea,.chooser') || !KEYS[key] || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   KEYS[key]();
@@ -1023,7 +1102,14 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
   labels.render(scene, camera);
   if (state.ready) countDrawnFrame();
+  if (PICTURE && state.ready && state.pictured !== state.opening) {
+    state.pictured = state.opening;
+    window.modelsFacts = { file: state.file, ...(!state.root && { error: $('filePath').textContent }) };
+    window.modelsReady = (window.modelsReady ?? 0) + 1;
+  }
 });
+
+const pictured = () => new URLSearchParams(location.hash.slice(1)).get('open') ?? '';
 
 function firstCharacter() {
   const people = Object.entries(CATALOGUE).filter(([, asset]) => asset.status === 'model' && /^(people|nature\/animal)(\/|$)/.test(asset.family ?? '')).map(([path]) => `${PLACES.content}/assets/${fileName(path).replace(/\.json$/, '.glb')}`);
@@ -1031,6 +1117,7 @@ function firstCharacter() {
 }
 
 addEventListener('hashchange', () => {
+  if (PICTURE) return open(pictured());
   const { still, withFile } = state;
   Object.assign(state, wordsOf(new URLSearchParams(location.hash.slice(1))));
   showView();
@@ -1046,7 +1133,10 @@ addEventListener('hashchange', () => {
 });
 
 showView();
-if (!MODELS[state.file]) state.file = kept('recent', []).find((path) => MODELS[path]) ?? firstCharacter();
+if (PICTURE) {
+  document.body.classList.add('picture');
+  state.file = pictured();
+} else if (!MODELS[state.file]) state.file = kept('recent', []).find((path) => MODELS[path]) ?? firstCharacter();
 if (state.file) open(state.file);
 else {
   showSections();

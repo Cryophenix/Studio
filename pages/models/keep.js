@@ -19,10 +19,3 @@ export function keep(name, value) {
     localStorage.removeItem(PREFIX + name);
   }
 }
-
-export function foldable(details, name, open) {
-  const folds = kept('folds', {});
-  details.open = folds[name] ?? open;
-  details.addEventListener('toggle', () => keep('folds', { ...kept('folds', {}), [name]: details.open }));
-  return details;
-}

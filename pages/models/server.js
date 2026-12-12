@@ -1,12 +1,31 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { PROJECT, inProject, studioCommand } from '../../config.mjs';
+import { PROJECT, STUDIO as STUDIO_FOLDER, inProject, studioCommand } from '../../config.mjs';
 import { bytesOf, desk, inside, reply } from '../../engine/shared/desk.mjs';
+import { modelFiles, modelPictureFile, modelPicturesListing } from './pictures.mjs';
 import { modelReport } from './report.mjs';
 
 const ROUTE = '/api/models';
 const STUDIO = studioCommand('').trim();
+const PICTURES_TOOL = 'modelPictures';
+
+let makingPictures = null;
+
+function picturesNow() {
+  const pictures = modelPicturesListing(PROJECT);
+  return { pictures, missing: modelFiles(PROJECT).filter((path) => !pictures[path]?.current).length, busy: Boolean(makingPictures) };
+}
+
+function makePictures(res) {
+  if (makingPictures) return reply(res, 200, { started: 'Pictures are already being made.' });
+  mkdirSync(PROJECT.shots, { recursive: true });
+  const logFile = join(PROJECT.shots, `${PICTURES_TOOL}.log`), log = openSync(logFile, 'w');
+  makingPictures = spawn(process.execPath, [join(STUDIO_FOLDER, 'tools', `${PICTURES_TOOL}.mjs`)], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, stdio: ['ignore', log, log] });
+  makingPictures.on('exit', () => { makingPictures = null; });
+  reply(res, 200, { started: `Making the missing pictures; they appear as they are done (log: ${logFile}).` });
+}
 
 async function handle(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/report') {
@@ -25,7 +44,17 @@ async function handle(req, res, url) {
       rmSync(folder, { recursive: true, force: true });
     }
   }
-  reply(res, 404, { error: `GET ${ROUTE}/report?path=<file from the project root>, POST ${ROUTE}/drop?name=<file.glb|.vrm> with the bytes` });
+  if (req.method === 'GET' && url.pathname === '/pictures') return reply(res, 200, picturesNow());
+  if (req.method === 'POST' && url.pathname === '/pictures/make') return makePictures(res);
+  if (req.method === 'GET' && url.pathname === '/picture') {
+    const file = modelPictureFile(PROJECT, url.searchParams.get('path') ?? '');
+    if (!existsSync(file)) return reply(res, 404, { error: 'no picture of this file: studio model-pictures makes them' });
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', url.searchParams.has('k') ? 'max-age=31536000, immutable' : 'no-store');
+    return res.end(readFileSync(file));
+  }
+  reply(res, 404, { error: `GET ${ROUTE}/report?path=<file from the project root>, POST ${ROUTE}/drop?name=<file.glb|.vrm> with the bytes, GET ${ROUTE}/pictures, GET ${ROUTE}/picture?path=<file>, POST ${ROUTE}/pictures/make` });
 }
 
 export const modelsDesk = desk('studio-models', ROUTE, handle);
