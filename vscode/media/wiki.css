@@ -185,6 +185,9 @@ a.current {
   font-weight: 600;
   color: var(--vscode-foreground);
 }
+#side a.aside {
+  opacity: 0.5;
+}
 a.missing {
   color: var(--vscode-errorForeground);
   text-decoration: underline dotted;
@@ -329,6 +332,10 @@ button.chip:hover {
 .chip.in-maybe {
   color: var(--quiet);
   border-style: dashed;
+}
+.chip.in-aside {
+  color: var(--quiet);
+  border-style: dotted;
 }
 .chip.in-dropped {
   color: var(--quiet);
@@ -1078,6 +1085,13 @@ button.more:hover {
   color: var(--ink);
   border-bottom-color: var(--wick);
   text-shadow: 0 0 10px rgba(125, 232, 213, 0.5);
+}
+#page .tree-chip.set-aside {
+  margin-left: auto;
+  color: var(--ink-muted);
+}
+#page .tree-chip.set-aside:hover, #page .tree-chip.set-aside.on {
+  color: var(--ink);
 }
 .tree-chip .emblem {
   width: 38px;

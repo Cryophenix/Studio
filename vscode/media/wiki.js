@@ -375,8 +375,17 @@
     return out;
   }
 
-  const IN_NAMES = { slice: 'in the slice', game: 'full game', maybe: 'proposed', dropped: 'dropped' };
-  const IN_ORDER = ['slice', 'game', 'maybe', 'dropped'];
+  const IN_NAMES = { slice: 'in the slice', game: 'full game', maybe: 'proposed', aside: 'set aside', dropped: 'dropped' };
+  const IN_ORDER = ['slice', 'game', 'maybe', 'aside', 'dropped'];
+  const OUT_RANK = { aside: 1, dropped: 2 };
+
+  function outRank(inf) {
+    return OUT_RANK[inf.meta.in] || 0;
+  }
+
+  function isAside(inf) {
+    return inf.meta.in === 'aside';
+  }
 
   function statusChip(status) {
     return el('span', 'chip in-' + status, IN_NAMES[status] || status);
@@ -763,8 +772,7 @@
 
   function galleryItems(folder) {
     const items = folderPages(folder).map((page) => ({ page, inf: info(page) }));
-    const rank = (item) => (item.inf.meta.in === 'dropped' ? 1 : 0);
-    return items.sort((a, b) => rank(a) - rank(b) || a.page.title.localeCompare(b.page.title));
+    return items.sort((a, b) => outRank(a.inf) - outRank(b.inf) || a.page.title.localeCompare(b.page.title));
   }
 
   function describe(inf) {
@@ -809,7 +817,7 @@
       const { page: target, inf } = item;
       if (chosen.in !== 'all' && inf.meta.in !== chosen.in) continue;
       if (chosen.content !== 'all' && contentOf(item) !== chosen.content) continue;
-      const card = el('a', 'card' + (inf.meta.in === 'dropped' ? ' dim' : '') + (statusOf(target) === 'test' ? ' test' : ''));
+      const card = el('a', 'card' + (outRank(inf) ? ' dim' : '') + (statusOf(target) === 'test' ? ' test' : ''));
       card.href = '#';
       card.dataset.file = target.file;
       card.append(thumbnail(inf), el('h3', '', target.title));
@@ -1002,7 +1010,7 @@
       marks.append(mark);
     });
     text.append(marks);
-    const from = (inf.meta.from || '').split(',').map((n) => n.trim()).filter(Boolean);
+    const from = (inf.meta.from || '').split(',').map((n) => n.trim()).filter((n) => byName.has(n));
     const into = intoOf.get(stemOf(target.file)) || [];
     if (from.length) {
       const line = el('div', 'kin-line');
@@ -1024,11 +1032,14 @@
   function classBoard(page) {
     loadFonts();
     const folder = folderOf(page.file);
-    const items = galleryItems(folder);
-    const chosen = Object.assign({ people: 'all' }, state.filters[folder]);
+    const everything = galleryItems(folder);
+    const chosen = Object.assign({ people: 'all', aside: false }, state.filters[folder]);
+    const asideCount = everything.filter((item) => isAside(item.inf)).length;
+    const items = chosen.aside ? everything : everything.filter((item) => !isAside(item.inf));
     const pick = (change) => { state.filters[folder] = Object.assign({}, chosen, change); save(); render(); };
     const peopleOf = (item) => item.inf.meta.people || '';
     const peoples = [...new Set(items.map(peopleOf))].sort((a, b) => (a ? 1 : 0) - (b ? 1 : 0) || a.localeCompare(b));
+    if (!peoples.includes(chosen.people)) chosen.people = 'all';
     const inView = (item) => chosen.people === 'all' || peopleOf(item) === '' || peopleOf(item) === chosen.people;
     const allByName = new Map(items.map((item) => [stemOf(item.page.file), item]));
     const intoOf = new Map();
@@ -1046,6 +1057,12 @@
       chip.append(el('span', '', value === 'all' ? 'All peoples' : value === '' ? 'Shared' : peopleTitle(value)));
       if (value && value !== 'all') chip.title = 'The shared classes and the ' + peopleTitle(value) + "'s own";
       chip.addEventListener('click', () => pick({ people: value, selected: chosen.selected }));
+      bar.append(chip);
+    }
+    if (asideCount) {
+      const chip = el('button', 'tree-chip set-aside' + (chosen.aside ? ' on' : ''), 'Set aside ' + asideCount);
+      chip.title = chosen.aside ? 'Hide the classes set aside' : 'Show the classes set aside, dimmed';
+      chip.addEventListener('click', () => pick({ aside: !chosen.aside }));
       bar.append(chip);
     }
     box.append(bar);
@@ -1086,7 +1103,7 @@
         const inCell = shown.filter((item) => (item.inf.meta.tier || '') === tier && familyOf(item.inf) === key).sort((a, b) => peoples.indexOf(peopleOf(a)) - peoples.indexOf(peopleOf(b)) || a.page.title.localeCompare(b.page.title));
         for (const item of inCell) {
           const stem = stemOf(item.page.file);
-          const tile = tinted(el('button', 'class-tile' + (item.inf.meta.in === 'dropped' ? ' dim' : '')), key);
+          const tile = tinted(el('button', 'class-tile' + (outRank(item.inf) ? ' dim' : '')), key);
           tile.title = item.page.title + (item.inf.meta.people ? ' · ' + peopleTitle(item.inf.meta.people) : '');
           tile.append(bustOf(item));
           if (item.inf.meta.people) {
@@ -1436,7 +1453,7 @@
   }
 
   function pageLink(page) {
-    const node = el('a', page.file === state.page ? 'current' : '', page.title);
+    const node = el('a', [page.file === state.page ? 'current' : '', isAside(info(page)) ? 'aside' : ''].filter(Boolean).join(' '), page.title);
     const open = openTotal(page);
     if (open) {
       const badge = el('span', 'badge', String(open));
