@@ -3,7 +3,6 @@ import { keep, kept } from './keep.js';
 import { collectionsOf } from '../../engine/shared/collections.js';
 
 const API = '/api/models';
-const RECENT = 6;
 const OPEN_UP_TO = 24;
 const READERS = 4;
 const MAGIC = 0x46546c67;
@@ -56,7 +55,7 @@ export async function picker({ urls, content, onOpen }) {
   const make = box.querySelector('#makePictures'), said = box.querySelector('#picturesSay');
   const paths = Object.keys(urls);
   const kinds = new Map(Object.entries(kept('kinds', {})).filter(([path]) => urls[path]).map(([path, [rigged, clips]]) => [path, { rigged: Boolean(rigged), clips }]));
-  const state = { current: '', filter: FILTERS[kept('filter', 'all')] ? kept('filter', 'all') : 'all', folders: kept('folders', {}), recent: kept('recent', []).filter((path) => urls[path]), drawing: false, pictures: {}, desk: false, busy: false, missing: 0 };
+  const state = { current: '', filter: FILTERS[kept('filter', 'all')] ? kept('filter', 'all') : 'all', folders: kept('folders', {}),drawing: false, pictures: {}, desk: false, busy: false, missing: 0 };
   const folderOf = (path) => {
     const folder = path.slice(0, path.lastIndexOf('/'));
     return folder === content ? '' : folder.startsWith(`${content}/`) ? folder.slice(content.length + 1) : folder;
@@ -93,8 +92,6 @@ export async function picker({ urls, content, onOpen }) {
     const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
     const shown = (path) => collected(path) && FILTERS[state.filter](kinds.get(path)) && words.every((word) => path.toLowerCase().includes(word));
     const groups = [];
-    const recent = state.recent.filter((path) => path !== state.current && shown(path));
-    if (recent.length && !words.length) groups.push(element('div', { className: 'folder' }, element('div', { className: 'head recent', textContent: 'Opened last' }), element('ul', { className: 'rows' }, ...recent.map((path) => row(path, true)))));
     for (const folder of folders) {
       const inside = paths.filter((path) => folderOf(path) === folder && shown(path)).sort((a, b) => a.localeCompare(b));
       if (!inside.length) continue;
@@ -209,10 +206,6 @@ export async function picker({ urls, content, onOpen }) {
     kindOf: (path) => kinds.get(path) ?? null,
     show(path) {
       state.current = path;
-      if (urls[path]) {
-        state.recent = [path, ...state.recent.filter((one) => one !== path)].slice(0, RECENT);
-        keep('recent', state.recent);
-      }
       draw();
     },
     focus() {

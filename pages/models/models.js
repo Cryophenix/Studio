@@ -726,7 +726,7 @@ const folderOf = (url) => url.slice(0, url.lastIndexOf('/') + 1);
 function showFile(name, path, words, bad = false) {
   $('name').querySelector('span').textContent = modelName(name);
   $('name').querySelector('small').textContent = path.split('/').at(-2) ?? '';
-  $('name').title = `${words}: open a model (/)`;
+  $('name').title = words;
   $('name').classList.toggle('bad', bad);
   $('dropped').hidden = !state.dropped;
   $('filePath').textContent = words;
@@ -829,7 +829,6 @@ const clips = clipList({
     changed();
   },
 });
-$('name').addEventListener('click', () => files.focus());
 
 const POPS = [['viewMenu', 'viewBox'], ['keysButton', 'keys']];
 function showPop(shown) {
@@ -1112,7 +1111,7 @@ showView();
 if (PICTURE) {
   document.body.classList.add('picture');
   state.file = pictured();
-} else if (!MODELS[state.file]) state.file = kept('recent', []).find((path) => MODELS[path]) ?? firstCharacter();
+} else if (!MODELS[state.file]) state.file = firstCharacter();
 if (state.file) open(state.file);
 else {
   showSections();
