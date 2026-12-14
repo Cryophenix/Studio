@@ -85,6 +85,7 @@ const VERBS = [
   { verb: 'marks', tool: node('tools/marks.mjs'), help: "each clip's blows, plants, travel, loop, holds and twos into <clip>.marks.json" },
   { verb: 'clips', tool: node('tools/clips.mjs'), help: 'list | merge | distance | teardown: an index of clips, clips into one file, which clip can follow which, the timing figures of one clip' },
   { verb: 'fx list', tool: node('tools/fx.mjs'), args: async (root, rest) => ['list', ...rest], help: "every feature, effect and profile, the Studio's and the project's, and the problems of their notes" },
+  { verb: 'collection', tool: node('tools/collection.mjs'), help: 'list | set | add | remove | drop: the collections of scenes, models, vfx and motions the pages filter by' },
   { verb: 'timed', tool: node('tools/timed.mjs'), help: 'timed effects on the neutral stage: list; strip (pictures over time with their numbers, a sweep of one setting, the replay proof, a video); budget (peaks against a kept file, a rise fails)' },
   { verb: 'lab serve', tool: node('tools/labServe.mjs'), help: "one lab of <content>/labs/ on a server of its own, on the port given as PORT; the Studio's page starts it when the lab is opened" },
   { verb: 'lab', tool: node('tools/lab.mjs'), help: 'new | list: an isolated look lab with its brief, the effects contract and its page; the labs and their kept sets' },

@@ -7,6 +7,7 @@ import { pictureFile, picturesListing } from './pictures.mjs';
 import { placePictureFile, placesListing } from '../scenes/pictures.mjs';
 import { WORDS } from '../../engine/models/regionWords.js';
 import { writeVariant } from '../../engine/catalogue/variant.mjs';
+import { changeCollection, readCollections } from '../../pipeline/collections.mjs';
 
 const TYPES = { '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2' };
 const LFS_TYPES = new Set(['.png', '.jpg', '.jpeg', '.webp', '.glb']);
@@ -14,7 +15,7 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const MOST = 64 * 1024;
 const BATCHES = join('props-pass', 'batches.json');
 export const PROPOSALS = 'proposals';
-const ROUTES = 'api/props/regions, variant, listing, picture/<id>, places, place-picture/<camera path>, baked/<file> or file/<path under the content folder>';
+const ROUTES = 'api/props/regions, variant, listing, collections, picture/<id>, places, place-picture/<camera path>, baked/<file> or file/<path under the content folder>';
 
 export function reply(res, status, body) {
   res.statusCode = status;
@@ -134,11 +135,25 @@ function variant(req, res, paths, readOnly) {
   });
 }
 
+function collections(req, res, paths, readOnly) {
+  if (req.method === 'GET') return reply(res, 200, readCollections(paths));
+  if (req.method !== 'POST') return reply(res, 405, { error: 'GET or POST' });
+  if (readOnly) return reply(res, 403, { error: 'collections are changed from the dev server or with the collection verb' });
+  bodyOf(req, (body) => {
+    try {
+      reply(res, 200, changeCollection(paths, JSON.parse(body)));
+    } catch (error) {
+      reply(res, 400, { error: error.message });
+    }
+  });
+}
+
 export function answerProps(req, res, rest, { paths, readOnly = false, more = {}, listed = () => ({}) }) {
   const url = new URL(rest, 'http://localhost');
   try {
     if (url.pathname === '/variant') return variant(req, res, paths, readOnly);
     if (url.pathname === '/regions') return regions(req, res, paths, url.searchParams.get('id') ?? '', readOnly);
+    if (url.pathname === '/collections') return collections(req, res, paths, readOnly);
     if (url.pathname === '/listing') return reply(res, 200, { ...listing(paths), ...listed() });
     if (url.pathname.startsWith('/file/')) return serveFile(res, paths, url.pathname.slice('/file/'.length));
     if (url.pathname.startsWith('/baked/')) return serveBaked(res, paths, url.pathname.slice('/baked/'.length));

@@ -1,6 +1,7 @@
 import { deskUrl, readListing } from '../../engine/catalogue/listing.js';
 import { REVIEWS, reviewWords } from '../../engine/catalogue/review.js';
 import { ancestorsOf, familyTree } from '../props/tree.js';
+import { collectionsOf } from '../../engine/shared/collections.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -9,7 +10,8 @@ const state = { assets: [], pictures: {}, folder: query.get('family') ?? '', rev
 
 const inFolder = (asset) => !state.folder || ancestorsOf(asset.family).includes(state.folder);
 const words = () => state.search.toLowerCase().split(/\s+/).filter(Boolean);
-const matches = (asset) => (!state.review || asset.review === state.review) && words().every((word) => `${asset.label} ${asset.id} ${asset.family ?? ''} ${asset.status}`.toLowerCase().includes(word));
+const collections = await collectionsOf('models', { every: 'Every collection' });
+const matches = (asset) => collections.shows(asset.id) && (!state.review || asset.review === state.review) && words().every((word) => `${asset.label} ${asset.id} ${asset.family ?? ''} ${asset.status}`.toLowerCase().includes(word));
 
 function folderHtml(folder, depth) {
   return folder.folders.map((inner) => {
@@ -22,7 +24,7 @@ function cardHtml(asset) {
   const picture = state.pictures[asset.id];
   const shown = picture ? `<img src="${esc(deskUrl(`picture/${encodeURIComponent(asset.id)}?k=${picture.key}`))}" alt="" loading="lazy"${picture.current ? '' : ' class="stale" title="Out of date: the asset changed since"'}>` : '<span class="none">no picture</span>';
   const triangles = asset.model.triangles ? `${asset.model.triangles.toLocaleString('en')} tris` : '';
-  return `<a href="../props/?id=${encodeURIComponent(asset.id)}" title="${esc(asset.label)}"><span class="picture">${shown}</span><span class="text"><b>${esc(asset.id)}</b><span class="facts"><i class="${asset.review}" title="${esc(reviewWords(asset.review))}"></i><span>${esc(asset.status)}</span><span>${triangles}</span></span></span></a>`;
+  return `<a href="../props/?id=${encodeURIComponent(asset.id)}" title="${esc(asset.label)}"><span class="picture">${shown}</span><span class="text"><b>${esc(asset.id)}</b><span class="facts"><i class="${asset.review}" title="${esc(reviewWords(asset.review))}"></i><span>${esc(asset.status)}</span><span>${triangles}</span></span>${collections.buttonHtml(asset.id)}</span></a>`;
 }
 
 function writeUrl() {
@@ -30,6 +32,7 @@ function writeUrl() {
   if (state.folder) p.set('family', state.folder);
   if (state.review) p.set('review', state.review);
   if (state.search) p.set('q', state.search);
+  if (collections.picked) p.set('collection', collections.picked);
   history.replaceState(null, '', `${location.pathname}${p.size ? `?${p}` : ''}`);
 }
 
@@ -52,6 +55,8 @@ $('tree').addEventListener('click', (event) => {
   state.folder = path;
   render();
 });
+collections.fill($('collection'));
+collections.onChange(render);
 $('search').value = state.search;
 $('search').addEventListener('input', () => { state.search = $('search').value; render(); });
 $('review').innerHTML = `<option value="">Every review state</option>${REVIEWS.map((review) => `<option value="${review}"${review === state.review ? ' selected' : ''}>${esc(reviewWords(review))}</option>`).join('')}`;

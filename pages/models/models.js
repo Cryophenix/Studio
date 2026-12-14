@@ -827,7 +827,7 @@ function pinPicker(pin) {
   showPicker(false);
 }
 
-const files = picker({
+const files = await picker({
   urls: MODELS,
   content: PLACES.content,
   onOpen(path) {

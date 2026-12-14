@@ -1,0 +1,8 @@
+.collect{position:fixed;z-index:20;display:flex;flex-direction:column;gap:6px;min-width:190px;max-width:320px;max-height:70vh;overflow:auto;padding:10px;border:1px solid var(--edge,#303641);border-radius:10px;background:var(--panel,#14171C);color:var(--ink,#E9ECF1);font:400 12.5px/1.4 var(--ui,system-ui,sans-serif);box-shadow:0 12px 32px rgb(0 0 0/.45)}
+.collect b{font:500 11px/1.3 var(--mono,ui-monospace,monospace);color:var(--soft,#A3ACBA);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.collect label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.collect .said{color:var(--accent,#E8A33D);font-size:11.5px}
+.collect .said:empty{display:none}
+.collect-button{flex:none;width:20px;height:20px;padding:0;border:1px solid var(--edge,#303641);border-radius:5px;background:var(--chip,#1B1F26);color:var(--soft,#A3ACBA);font:500 13px/1 var(--ui,system-ui,sans-serif);cursor:pointer}
+.collect-button:hover{color:var(--ink,#E9ECF1);border-color:var(--accent,#E8A33D)}
+.collect input[type=text]{padding:5px 8px;border:1px solid var(--edge,#303641);border-radius:6px;background:var(--chip,#1B1F26);color:inherit;font:inherit}

@@ -115,3 +115,10 @@ button.ghost[aria-pressed=true],button.go{background:var(--accent);border-color:
 .box .line{display:flex;align-items:center;gap:12px;padding:7px 14px;border-top:1px solid #20242C;color:inherit;text-decoration:none}
 .box a.line:hover{background:#1A1E25}
 .soft{color:var(--soft)}
+.cards>*{position:relative}
+.cards .collect-button{position:absolute;top:6px;right:6px;opacity:0}
+.cards>*:hover .collect-button,.cards .collect-button:focus{opacity:1}
+#picker #collection{margin:0 12px 8px;width:calc(100% - 24px)}
+#picker li{position:relative}
+#picker li .collect-button{position:absolute;top:4px;right:4px;opacity:0}
+#picker li:hover .collect-button,#picker li .collect-button:focus{opacity:1}

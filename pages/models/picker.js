@@ -1,5 +1,6 @@
 import { hasSkeleton, kindWords } from './counts.js';
 import { keep, kept } from './keep.js';
+import { collectionsOf } from '../../engine/shared/collections.js';
 
 const API = '/api/models';
 const RECENT = 6;
@@ -47,7 +48,9 @@ async function headOf(url) {
   return { rigged: hasSkeleton(json), clips: json.animations?.length ?? 0 };
 }
 
-export function picker({ urls, content, onOpen, onClose }) {
+export async function picker({ urls, content, onOpen, onClose }) {
+  const collections = await collectionsOf('models', { every: 'Every collection' });
+  const collected = (path) => collections.shows(path) || collections.shows(modelName(path));
   const box = document.getElementById('picker');
   const find = box.querySelector('#find'), files = box.querySelector('#files'), filters = box.querySelector('#kinds');
   const make = box.querySelector('#makePictures'), said = box.querySelector('#picturesSay');
@@ -73,6 +76,7 @@ export function picker({ urls, content, onOpen, onClose }) {
     item.title = path;
     item.classList.toggle('on', path === state.current);
     item.addEventListener('click', () => onOpen(path));
+    item.append(collections.mark(element('button', { type: 'button', className: 'collect-button', title: 'The collections this model belongs to', textContent: '+' }), path));
     return item;
   }
 
@@ -87,7 +91,7 @@ export function picker({ urls, content, onOpen, onClose }) {
   function draw() {
     state.drawing = false;
     const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const shown = (path) => FILTERS[state.filter](kinds.get(path)) && words.every((word) => path.toLowerCase().includes(word));
+    const shown = (path) => collected(path) && FILTERS[state.filter](kinds.get(path)) && words.every((word) => path.toLowerCase().includes(word));
     const groups = [];
     const recent = state.recent.filter((path) => path !== state.current && shown(path));
     if (recent.length && !words.length) groups.push(element('div', { className: 'folder' }, element('div', { className: 'head recent', textContent: 'Opened last' }), element('ul', { className: 'rows' }, ...recent.map((path) => row(path, true)))));
@@ -95,7 +99,7 @@ export function picker({ urls, content, onOpen, onClose }) {
       const inside = paths.filter((path) => folderOf(path) === folder && shown(path)).sort((a, b) => a.localeCompare(b));
       if (!inside.length) continue;
       const total = paths.filter((path) => folderOf(path) === folder).length;
-      const open = words.length > 0 || (state.folders[folder] ?? total <= OPEN_UP_TO);
+      const open = words.length > 0 || (state.folders[folder] ?? (collections.picked ? inside.length : total) <= OPEN_UP_TO);
       const characters = inside.filter((path) => kinds.get(path)?.rigged || kinds.get(path)?.clips), props = inside.filter((path) => !characters.includes(path));
       const head = element('button', { type: 'button', className: 'head' }, element('i'), element('span', { textContent: folder || content }), element('small', { textContent: String(inside.length) }));
       head.setAttribute('aria-expanded', String(open));
@@ -138,6 +142,8 @@ export function picker({ urls, content, onOpen, onClose }) {
     });
     filters.append(button);
   }
+  collections.fill(box.querySelector('#collection'));
+  collections.onChange(draw);
   find.addEventListener('input', draw);
   find.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') files.querySelector('li')?.click();

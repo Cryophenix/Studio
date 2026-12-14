@@ -183,6 +183,14 @@ A maker builds a `made` asset at bake time, in Node, into a GLB with levels of d
 - A project's own drawing gives its materials slots with `dressSlots(object, '*')` of `engine/models/slots.js`.
 - A material: `<name>.png` (colour, sRGB), `<name>_normal.png` (OpenGL, green up), `<name>_orm.png` (red occlusion, green roughness, blue 0), `<name>.json` (`tile` in metres, `normal`, `orm`, `metal`, `source`: how to make the maps again; optional `relief`: a height map in the red channel).
 
+### Collections
+
+- A collection is a named list of items of one kind: `scenes`, `models`, `vfx` (the timed effects) or `motions`. An item may be in several collections or in none.
+- `<content>/collections/<kind>.json`: `{ "<id>": { title, note?, items?, match? } }`. `items` are item names; `match` is patterns (`*` is any run of characters) of items that belong without being listed.
+- An item is what its page lists: a scene or place path on Scenes, a prop id on the Catalogue, a file path on Models (a file also belongs by its name without `.glb`, so a prop id covers its model), an effect id on the timed effects page. `motions` is for a project's own motion page.
+- Every page with a list has a collection select and a "+" on each item that opens its collections; `engine/shared/collections.js` (`collectionsOf(kind)`) is that select and menu, for a project page too. The pick is kept in the browser and read from `?collection=<id>`.
+- `studio collection list|set|add|remove|drop` is the same on the command line. Pages change collections through `api/props/collections`, which the shot service serves read only.
+
 ### Timed effects
 
 - The contract is the last section of `labs/lab/contract.md`. `timed list` lists a project's; `verify` plays each twice without a picture and fails when the two runs differ.

@@ -1,4 +1,5 @@
 import { deskUrl } from '../../engine/catalogue/listing.js';
+import { collectionsOf } from '../../engine/shared/collections.js';
 
 const PLACE = 'place';
 const $ = (id) => document.getElementById(id);
@@ -13,7 +14,9 @@ const sceneOf = (path) => path.split('/')[0];
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const cameraHref = (camera) => `../scene/?node=${encodeURIComponent(sceneOf(camera.path))}&camera=${encodeURIComponent(camera.path)}`;
 const placeHref = (found) => (found.cameras.length ? cameraHref(found.cameras[0]) : `../scene/?node=${encodeURIComponent(found.path)}`);
-const browseHref = (path) => `${location.pathname}${path ? `?${PLACE}=${encodeURIComponent(path)}` : ''}`;
+const collections = await collectionsOf('scenes', { every: 'Every collection' });
+const kept = (found) => !collections.picked || ancestorsOf(found.path).some(collections.shows) || below(found).some((each) => collections.shows(each.path));
+const browseHref = (path) => `${location.pathname}${[path && `${PLACE}=${encodeURIComponent(path)}`, collections.word()].filter(Boolean).map((word, n) => `${n ? '&' : '?'}${word}`).join('')}`;
 
 function pictureHtml(path) {
   const picture = path && state.pictures[path];
@@ -23,13 +26,13 @@ function pictureHtml(path) {
 const factsOf = (found) => [found.kind, found.props && plural(found.props, 'prop'), found.children.length && plural(found.children.length, 'place'), found.cameras.length && plural(found.cameras.length, 'camera')].filter(Boolean).join(' · ');
 
 function treeHtml(found, depth) {
-  return found.children.map((child) => {
+  return found.children.filter(kept).map((child) => {
     const open = state.open.has(child.path), leaf = !child.children.length, cameras = [child, ...below(child)].reduce((sum, each) => sum + each.cameras.length, 0);
     return `<li><button type="button" class="${leaf ? 'leaf' : ''}" data-place="${esc(child.path)}" aria-expanded="${open}" aria-current="${child.path === state.at}" style="--depth:${depth}"><span class="caret"></span><span class="name">${esc(child.name)}</span><em>${cameras || ''}</em></button>${open && !leaf ? `<ul>${treeHtml(child, depth + 1)}</ul>` : ''}</li>`;
   }).join('');
 }
 
-const placeCard = (found) => `<article><a class="picture" href="${esc(browseHref(found.path))}" data-place="${esc(found.path)}" title="Look inside ${esc(found.name)}">${pictureHtml(found.picture)}</a><span class="text"><b>${esc(found.name)}</b><span class="facts"><span>${esc(factsOf(found))}</span><a href="${esc(placeHref(found))}">Open</a></span></span></article>`;
+const placeCard = (found) => `<article><a class="picture" href="${esc(browseHref(found.path))}" data-place="${esc(found.path)}" title="Look inside ${esc(found.name)}">${pictureHtml(found.picture)}</a><span class="text"><b>${esc(found.name)}</b><span class="facts"><span>${esc(factsOf(found))}</span><a href="${esc(placeHref(found))}">Open</a></span></span>${collections.buttonHtml(found.path)}</article>`;
 const cameraCard = (camera) => `<a href="${esc(cameraHref(camera))}" title="Open the scene from this camera"><span class="picture">${pictureHtml(camera.path)}</span><span class="text"><b>${esc(camera.name)}</b>${camera.note ? `<small>${esc(camera.note)}</small>` : ''}</span></a>`;
 
 function render() {
@@ -45,7 +48,7 @@ function render() {
   $('here').innerHTML = found.path ? `<span class="picture">${pictureHtml(found.picture)}</span><div><h1>${esc(found.name)}</h1><p>${esc(factsOf(found))}</p><a class="go" href="${esc(placeHref(found))}">Open in the scene page</a></div>` : '';
   $('placesTitle').hidden = !found.children.length;
   $('placesTitle').textContent = found.path ? 'Places inside' : 'Scenes';
-  $('places').innerHTML = found.children.map(placeCard).join('');
+  $('places').innerHTML = found.children.filter(kept).map(placeCard).join('');
   $('camerasTitle').hidden = !found.cameras.length;
   $('cameras').innerHTML = found.cameras.map(cameraCard).join('');
 }
@@ -83,6 +86,11 @@ $('pictures').addEventListener('click', async () => {
   render();
   const reply = await fetch(deskUrl('place-pictures/make'), { method: 'POST' });
   if (!reply.ok) $('said').textContent = (await reply.json().catch(() => ({}))).error ?? `HTTP ${reply.status}`;
+});
+collections.fill($('collection'));
+collections.onChange(() => {
+  history.replaceState(null, '', browseHref(state.at));
+  render();
 });
 window.addEventListener('popstate', () => {
   state.at = asked();

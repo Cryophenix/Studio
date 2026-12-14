@@ -1,4 +1,5 @@
 import '../../engine/shared/bench.css';
+import { collectionsOf } from '../../engine/shared/collections.js';
 import cast from 'virtual:studio-timed';
 import modules from 'virtual:studio-modules/{timed}/*.js';
 import { paceFrames } from '../../engine/render/pace.js';
@@ -181,7 +182,8 @@ async function main() {
     $('find').hidden = sheet.settings.length <= SETTINGS_BEFORE_A_FINDER;
     $('find').value = '';
     $('about').textContent = `${sheet.label}\n${sheet.length.toFixed(2)} s${sheet.clip ? `, clip ${sheet.clip}` : ''}${sheet.react ? `, the target plays ${sheet.react.clip}` : ''}`;
-    $('effect').value = sheet.id;
+    listEffects();
+    collections.mark($('collect'), sheet.id);
     beats();
   }
 
@@ -226,7 +228,14 @@ async function main() {
     count: () => look(() => { state.count = !state.count; }),
   };
 
-  $('effect').append(...ids.map((id) => made('option', { value: id, textContent: id })));
+  const collections = await collectionsOf('vfx', { every: 'Every collection' });
+  function listEffects() {
+    $('effect').replaceChildren(...ids.filter((id) => collections.shows(id) || id === sheet?.id).map((id) => made('option', { value: id, textContent: id })));
+    if (sheet) $('effect').value = sheet.id;
+  }
+  listEffects();
+  collections.fill($('collection'));
+  collections.onChange(listEffects);
   $('effect').addEventListener('change', () => open($('effect').value).catch(report));
   $('defaults').addEventListener('click', () => open(sheet.id).catch(report));
   $('find').addEventListener('input', find);
