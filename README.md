@@ -185,9 +185,9 @@ A maker builds a `made` asset at bake time, in Node, into a GLB with levels of d
 
 ### Collections
 
-- A collection is a named list of items of one kind: `scenes`, `models`, `vfx` or `motions`. An item may be in several collections or in none.
+- A collection is a named list of items of one kind: `scenes`, `models`, `vfx`, `motions` or `ui`. An item may be in several collections or in none.
 - `<content>/collections/<kind>.json`: `{ "<id>": { title, note?, items?, match? } }`. `items` are item names; `match` is patterns (`*` is any run of characters) of items that belong without being listed.
-- An item is what its page lists: a scene or place path on Scenes, a prop id on the Catalogue, a file path on Models (a file also belongs by its name without `.glb`, so a prop id covers its model), an effect id on the VFX page. `motions` is for a project's own motion page.
+- An item is what its page lists: a scene or place path on Scenes, a prop id on the Catalogue, a file path on Models (a file also belongs by its name without `.glb`, so a prop id covers its model), an effect id on the VFX page. `motions` and `ui` are for a project's own motion page and interface cases.
 - Every page with a list has a collection select and a "+" on each item that opens its collections; `engine/shared/collections.js` (`collectionsOf(kind)`) is that select and menu, for a project page too. The pick is kept in the browser and read from `?collection=<id>`.
 - `studio collection list|set|add|remove|drop` is the same on the command line. Pages change collections through `api/props/collections`, which the shot service serves read only.
 

@@ -1,4 +1,4 @@
-export const KINDS = ['scenes', 'models', 'vfx', 'motions'];
+export const KINDS = ['scenes', 'models', 'vfx', 'motions', 'ui'];
 export const COLLECTION_ID = /^[a-z0-9][a-z0-9-]*$/;
 
 const SPECIAL = /[.+?^${}()|[\]\\]/g;
