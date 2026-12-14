@@ -189,8 +189,9 @@ export async function assemble(recipe, files) {
     const holder = bones.get(bone ?? HANGS_ON[slot]);
     if (!holder) throw new Error(`kit part "${name}" hangs on a bone the body lacks: ${bone ?? HANGS_ON[slot]}`);
     for (const region of hiddenBy(scene)) hidden.add(region);
-    if (!skinnedIn(scene).length) hang(scene, holder);
-    else bindTo(scene, root, bones, name, extras);
+    if (skinnedIn(scene).length) bindTo(scene, root, bones, name, extras);
+    else if (slot === 'head' || name.startsWith('stand-in:')) hang(scene, holder);
+    else holder.add(scene);
     if (slot !== 'head') hands[slot] = { bone: holder, object: scene };
   }
   for (const region of hidden) {
