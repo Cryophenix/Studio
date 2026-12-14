@@ -16,6 +16,7 @@ import { chooser } from './choose.js';
 import { clipFacts, clipList, standingClip } from './clips.js';
 import { keep, kept } from './keep.js';
 import { modelName, picker } from './picker.js';
+import { retractableList } from '../../engine/shared/sidebar.js';
 import { fadeWeight, inPlace, player } from '../../engine/shared/player.js';
 import { LANE_GUTTER, drawLanes, lanesKept, marksOnTimeline, scrubbing } from '../../engine/shared/timeline.js';
 import { dress, placeView, stage } from '../../engine/figure/stage.js';
@@ -56,6 +57,7 @@ const element = (tag, props = {}, ...children) => {
   return made;
 };
 const fileName = (path) => path.split('/').pop();
+const PEOPLE = Object.entries(CATALOGUE).filter(([, asset]) => /^(people|nature\/animal)(\/|$)/.test(asset.family ?? '')).map(([path]) => fileName(path).replace(/\.json$/, ''));
 const thousands = (n) => n.toLocaleString('en-US');
 const listed = (names) => names.join(', ') || 'none';
 
@@ -811,9 +813,11 @@ async function open(path, dropped = null) {
   state.ready = true;
 }
 
+retractableList();
 const files = await picker({
   urls: MODELS,
   content: PLACES.content,
+  people: PEOPLE,
   onOpen(path) {
     state.hidden.clear();
     state.picked = null;
@@ -1087,8 +1091,7 @@ renderer.setAnimationLoop((now) => {
 const pictured = () => new URLSearchParams(location.hash.slice(1)).get('open') ?? '';
 
 function firstCharacter() {
-  const people = Object.entries(CATALOGUE).filter(([, asset]) => asset.status === 'model' && /^(people|nature\/animal)(\/|$)/.test(asset.family ?? '')).map(([path]) => `${PLACES.content}/assets/${fileName(path).replace(/\.json$/, '.glb')}`);
-  return people.find((path) => MODELS[path]) ?? Object.keys(MODELS)[0] ?? '';
+  return PEOPLE.map((id) => `${PLACES.content}/assets/${id}.glb`).find((path) => MODELS[path]) ?? Object.keys(MODELS)[0] ?? '';
 }
 
 addEventListener('hashchange', () => {

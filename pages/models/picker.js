@@ -8,12 +8,6 @@ const READERS = 4;
 const MAGIC = 0x46546c67;
 const HEAD = 20;
 const POLL_MS = 2000;
-const FILTERS = {
-  all: () => true,
-  rigged: (kind) => kind?.rigged,
-  static: (kind) => kind && !kind.rigged,
-};
-const FILTER_WORDS = [['all', 'All', 'Every file'], ['rigged', 'Characters', 'Files with a skeleton'], ['static', 'Props', 'Files without a skeleton']];
 
 const element = (tag, props = {}, ...children) => {
   const made = Object.assign(document.createElement(tag), props);
@@ -47,15 +41,17 @@ async function headOf(url) {
   return { rigged: hasSkeleton(json), clips: json.animations?.length ?? 0 };
 }
 
-export async function picker({ urls, content, onOpen }) {
+export async function picker({ urls, content, people, onOpen }) {
   const collections = await collectionsOf('models', { every: 'Every collection' });
   const collected = (path) => collections.shows(path) || collections.shows(modelName(path));
   const part = (id) => document.getElementById(id);
-  const find = part('find'), files = part('files'), filters = part('kinds');
+  const find = part('find'), files = part('files');
+  const ofPeople = (name) => people.some((id) => name === id || name.startsWith(`${id}_`));
+  const character = (path) => !path.startsWith(`${content}/assets/`) || ofPeople(modelName(path)) || Boolean(kinds.get(path)?.rigged || kinds.get(path)?.clips);
   const make = part('makePictures'), said = part('picturesSay');
   const paths = Object.keys(urls);
   const kinds = new Map(Object.entries(kept('kinds', {})).filter(([path]) => urls[path]).map(([path, [rigged, clips]]) => [path, { rigged: Boolean(rigged), clips }]));
-  const state = { current: '', filter: FILTERS[kept('filter', 'all')] ? kept('filter', 'all') : 'all', folders: kept('folders', {}),drawing: false, pictures: {}, desk: false, busy: false, missing: 0 };
+  const state = { current: '', folders: kept('folders', {}), drawing: false, pictures: {}, desk: false, busy: false, missing: 0 };
   const folderOf = (path) => {
     const folder = path.slice(0, path.lastIndexOf('/'));
     return folder === content ? '' : folder.startsWith(`${content}/`) ? folder.slice(content.length + 1) : folder;
@@ -90,7 +86,7 @@ export async function picker({ urls, content, onOpen }) {
   function draw() {
     state.drawing = false;
     const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const shown = (path) => collected(path) && FILTERS[state.filter](kinds.get(path)) && words.every((word) => path.toLowerCase().includes(word));
+    const shown = (path) => collected(path) && character(path) && words.every((word) => path.toLowerCase().includes(word));
     const groups = [];
     for (const folder of folders) {
       const inside = paths.filter((path) => folderOf(path) === folder && shown(path)).sort((a, b) => a.localeCompare(b));
@@ -114,10 +110,6 @@ export async function picker({ urls, content, onOpen }) {
     const scrolled = files.scrollTop;
     files.replaceChildren(...groups);
     files.scrollTop = scrolled;
-    for (const button of filters.querySelectorAll('button')) {
-      button.setAttribute('aria-pressed', String(button.dataset.kind === state.filter));
-      button.querySelector('small').textContent = String(paths.filter((path) => FILTERS[button.dataset.kind](kinds.get(path))).length);
-    }
     make.hidden = !state.desk || (!state.missing && !state.busy);
     make.disabled = state.busy;
     make.textContent = state.busy ? 'Making the pictures…' : `Make ${state.missing} missing picture${state.missing === 1 ? '' : 's'}`;
@@ -129,16 +121,6 @@ export async function picker({ urls, content, onOpen }) {
     requestAnimationFrame(draw);
   };
 
-  for (const [kind, label, title] of FILTER_WORDS) {
-    const button = element('button', { type: 'button', title }, label, element('small'));
-    button.dataset.kind = kind;
-    button.addEventListener('click', () => {
-      state.filter = kind;
-      keep('filter', kind);
-      draw();
-    });
-    filters.append(button);
-  }
   collections.fill(part('collection'));
   collections.onChange(draw);
   find.addEventListener('input', draw);

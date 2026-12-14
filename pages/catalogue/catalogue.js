@@ -2,7 +2,9 @@ import { deskUrl, readListing } from '../../engine/catalogue/listing.js';
 import { REVIEWS, reviewWords } from '../../engine/catalogue/review.js';
 import { ancestorsOf, familyTree } from '../props/tree.js';
 import { collectionsOf } from '../../engine/shared/collections.js';
+import { retractableList } from '../../engine/shared/sidebar.js';
 
+retractableList();
 const $ = (id) => document.getElementById(id);
 const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const query = new URLSearchParams(location.search);

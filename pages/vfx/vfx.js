@@ -4,6 +4,7 @@ import cast from 'virtual:studio-vfx';
 import modules from 'virtual:studio-modules/{vfx}/*.js';
 import { paceFrames } from '../../engine/render/pace.js';
 import { retractablePanel } from '../../engine/shared/panel.js';
+import { retractableList } from '../../engine/shared/sidebar.js';
 import { projectUrl } from '../../engine/shared/project.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
 import { SEED } from '../../engine/vfx/host.js';
@@ -47,7 +48,10 @@ function report(error) {
 async function main() {
   if (!ids.length) throw new Error('this project names no VFX: vfx.effects in studio.config.mjs is the folder of its <id>.js files');
   if (ask.has('bare')) document.body.classList.add('bare');
-  else retractablePanel();
+  else {
+    retractablePanel();
+    retractableList();
+  }
   const canvas = $('picture');
   const stage = await createStage({
     canvas,

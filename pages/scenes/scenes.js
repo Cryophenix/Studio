@@ -1,6 +1,8 @@
 import { deskUrl } from '../../engine/catalogue/listing.js';
 import { collectionsOf } from '../../engine/shared/collections.js';
+import { retractableList } from '../../engine/shared/sidebar.js';
 
+retractableList();
 const PLACE = 'place';
 const $ = (id) => document.getElementById(id);
 const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
