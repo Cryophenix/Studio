@@ -157,7 +157,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
 
   async function open(id, entry, written = {}) {
     const problems = entryProblems(entry);
-    if (problems.length) throw new Error(`the timed effect ${id}: ${problems.join('; ')}`);
+    if (problems.length) throw new Error(`the VFX ${id}: ${problems.join('; ')}`);
     const settings = entry.settings ?? {};
     if (!defaults.has(entry)) defaults.set(entry, copyOf(settings));
     restore(settings, defaults.get(entry));

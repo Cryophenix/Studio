@@ -46,7 +46,7 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - `forbid`: extended regular expressions (`git grep -E`) that must never match a tracked file or one git would add; `verify` fails on a match. The Studio's own config forbids machine paths.
 - `tripo`: `{ pbr, maxCredits, floor }`, the limits the `tripo-operator` agent obeys.
 - `bench`: `{ entry, springed, folder, clips }`: the entries the rig bench, the Study page's figures and the motion bench open by default, the rig bench folder (`entries/`, `rigged/`, `results/`, `video/`, `models.json`), and globs of extra clips for the motion bench.
-- `timed`: `{ effects, caster, target, clips, stance, picture }`: the folder of the project's timed effects; the stage's two figures (GLBs on the Studio skeleton; without them the points stand still); the clip files or folders (default: the caster's own clips); the clip both stand in; `picture: { tone: 'aces' | 'neutral' | 'none', exposure, bloom: { strength, radius, threshold }, soft }`, the game's own tone and bloom; `soft: false` when the game has no depth pass for particles to fade against.
+- `vfx`: `{ effects, caster, target, clips, stance, picture }`: the folder of the project's VFX; the stage's two figures (GLBs on the Studio skeleton; without them the points stand still); the clip files or folders (default: the caster's own clips); the clip both stand in; `picture: { tone: 'aces' | 'neutral' | 'none', exposure, bloom: { strength, radius, threshold }, soft }`, the game's own tone and bloom; `soft: false` when the game has no depth pass for particles to fade against.
 - `study`: `{ folder, sam, python, lock, threads, tools }`: the studies folder of the Study page and the `study` verb; SAM 3D Body's folder, its Python and the heavy lock file, for a pose key lifted from a frame; the motion tools folder, for `study pose save`. A study is `<folder>/<name>/`: `study.json` (title, note, `figures`: `[{ id, entry, height?, anchor? }]`, A and B on the bench's default entry when left out), its videos in `takes/`, and what the tools write: `tracks.json`, `timeline/<take>.json`, `proposals/<take>.json`, `stage/<take>.json` (camera and pose keys, the figures' measured heights), `lifts/`, `frames/`, `motion/<figure>/`.
 
 ### Project pages (`pages`)
@@ -73,7 +73,7 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - Five folders group the code by role: `engine/` (what every page and tool draws and loads with), `made/` (props made in code), `pipeline/` (what transforms or checks content), `pages/` (the standard pages), `labs/` (temporary pages, each with an interface of its own).
 - `engine/scene/`: the drawing engine every page shares. `nodes.js` is the one reader of scene files, `places.js` of the places module, `loader.js` builds a place on a page, `fx/` holds the Studio's effects.
 - `engine/render/`: the feature notes (`features/`), profiles (`profiles/`), drawing switches (`switches.js`), the registry (`features.js`, `registry.js`), the frame as timed steps (`frame.js`), every page's frame loop (`pace.js`), the frame and memory guard (`guard.js`).
-- `engine/timed/`: timed effects. `host.js` plays them on a clock it is given, `base/` is the code they share (third-party, see `ATTRIBUTION.md`), `stage/` the neutral stage of `pages/timed/`, `timeline.js` freezes, shakes, flashes and dims, `settings.js` settings by path.
+- `engine/vfx/`: VFX. `host.js` plays them on a clock it is given, `base/` is the code they share (third-party, see `ATTRIBUTION.md`), `stage/` the neutral stage of `pages/vfx/`, `timeline.js` freezes, shakes, flashes and dims, `settings.js` settings by path.
 - `engine/timeline/`: a timeline any page can show, DOM and canvas only: a ruler in seconds and frames, tracks in groups, spans and marks drawn, moved and undone, rows the page draws itself. `timeline(element, { length, fps, tracks, items, rows, readOnly, onSeek, onSelect, onChange })`.
 - `engine/figure/`: a rigged figure on a plain stage, as the Study page's stage, `why` and the rig and motion benches share it: the bench entries loaded (`load.js`), the stage (`stage.js`), the Studio skeleton's clips followed (`follow.js`), stood and posed (`stand.js`, `sway.js`), measured (`measure.js`). Pure maths, usable from node: a pose as data (`pose.js`), a figure posed by handles (`handles.js`), the camera from key points (`cameraFit.js`).
 - `engine/models/`: a catalogue model loaded, dressed in its look and drawn at its level of detail. `kit.js`: a fighter assembled from the content's `kit/` parts.
@@ -104,7 +104,7 @@ At the project's root, read only by `config.mjs` (`projectPaths()` gives every a
 - The Models page's time bar is `drawLanes` of `engine/shared/timeline.js`: a named row for blows, each foot, each hand and holds, kept for every clip of a model so the bar does not jump. The motion graph lab keeps the compact `drawTimeline`.
 - The Models page keeps its display words, the folded panels, whether the file list is pinned, the list's filter and folders and the files opened last in the browser's local storage; a word in the address wins, and a shot (a driven browser) reads none of it. A dropped `.glb`, `.vrm` (read as plain glTF) or `.fbx` (counted from its scene, no rig check) opens in the page only; its rig check reads it from a temporary folder, deleted after.
 - A texture channel draws a material's factor where it has no texture; roughness, metalness and occlusion are the green, blue and red of their texture, drawn as stored.
-- `pages/timed/?effect=<id>&view=battle|close&ground=dark|bright&t=<s>&seed=<n>&set=<path>=<value>`, with `paused`, `speed=<n>`, `loop=off`, `bloom=off`, `soft=off`, `numbers`, and `bare` (the picture alone, as `timed` shoots it). The address follows what is on screen. `window.studioTimed` (`show(t)`, `set(path, value)`, `sheet()`, `trace()`) is what `timed` drives.
+- `pages/vfx/?effect=<id>&view=battle|close&ground=dark|bright&t=<s>&seed=<n>&set=<path>=<value>`, with `paused`, `speed=<n>`, `loop=off`, `bloom=off`, `soft=off`, `numbers`, and `bare` (the picture alone, as `vfx` shoots it). The address follows what is on screen. `window.studioVfx` (`show(t)`, `set(path, value)`, `sheet()`, `trace()`) is what `vfx` drives.
 - Its keys: Space plays or pauses, Left and Right step one frame, Home goes to the start, 1 and 2 the cameras, G the ground, L loop, B bloom, S soft particles, N the numbers. Dragging the picture turns the camera, the wheel zooms, a double click puts it back.
 - `pages/study/?study=<name>&take=<file>`, hash `f=<frame>&sel=<id,...>&zoom=<pixels a second>&x=<seconds at the left>&inspector=off&picture=<zoom>,<x>,<y>&stage=on&handle=<name>&second=on&above=off`; without `?study=` the list of studies. Its keys are behind its "?" button.
 - `labs/motion-graph/?graph=<name>&case=<case>`, hash `paused&at=<s>`.
@@ -185,18 +185,18 @@ A maker builds a `made` asset at bake time, in Node, into a GLB with levels of d
 
 ### Collections
 
-- A collection is a named list of items of one kind: `scenes`, `models`, `vfx` (the timed effects) or `motions`. An item may be in several collections or in none.
+- A collection is a named list of items of one kind: `scenes`, `models`, `vfx` or `motions`. An item may be in several collections or in none.
 - `<content>/collections/<kind>.json`: `{ "<id>": { title, note?, items?, match? } }`. `items` are item names; `match` is patterns (`*` is any run of characters) of items that belong without being listed.
-- An item is what its page lists: a scene or place path on Scenes, a prop id on the Catalogue, a file path on Models (a file also belongs by its name without `.glb`, so a prop id covers its model), an effect id on the timed effects page. `motions` is for a project's own motion page.
+- An item is what its page lists: a scene or place path on Scenes, a prop id on the Catalogue, a file path on Models (a file also belongs by its name without `.glb`, so a prop id covers its model), an effect id on the VFX page. `motions` is for a project's own motion page.
 - Every page with a list has a collection select and a "+" on each item that opens its collections; `engine/shared/collections.js` (`collectionsOf(kind)`) is that select and menu, for a project page too. The pick is kept in the browser and read from `?collection=<id>`.
 - `studio collection list|set|add|remove|drop` is the same on the command line. Pages change collections through `api/props/collections`, which the shot service serves read only.
 
-### Timed effects
+### VFX
 
-- The contract is the last section of `labs/lab/contract.md`. `timed list` lists a project's; `verify` plays each twice without a picture and fails when the two runs differ.
-- `timed strip <effect>` shoots it over time with the numbers of each picture; `--sweep <path>=<from>..<to> --at <s>` steps one setting; `--twice` is the replay proof; `--video <file>` needs ffmpeg; `--gpu --repeat <n>` gives frame times that mean something; `--soft off` draws without the depth pass.
-- `timed check [<effect>]` opens the page as a person has it and uses its controls (play, pause, the time bar, a frame step, a slider, camera, ground, numbers); any page error fails it. It is not part of `verify`.
-- `timed budget` keeps each effect's peaks in `<effects folder>/budget.json` (`--write`) and fails on any rise: draw calls, triangles, live particles, pool use, anything a second run still allocates, the cues.
+- The contract is the last section of `labs/lab/contract.md`. `vfx list` lists a project's; `verify` plays each twice without a picture and fails when the two runs differ.
+- `vfx strip <effect>` shoots it over time with the numbers of each picture; `--sweep <path>=<from>..<to> --at <s>` steps one setting; `--twice` is the replay proof; `--video <file>` needs ffmpeg; `--gpu --repeat <n>` gives frame times that mean something; `--soft off` draws without the depth pass.
+- `vfx check [<effect>]` opens the page as a person has it and uses its controls (play, pause, the time bar, a frame step, a slider, camera, ground, numbers); any page error fails it. It is not part of `verify`.
+- `vfx budget` keeps each effect's peaks in `<effects folder>/budget.json` (`--write`) and fails on any rise: draw calls, triangles, live particles, pool use, anything a second run still allocates, the cues.
 - A picture at a time is made by playing from zero in steps of 1/120 s with the same seed, so it is the same on every run; going back replays from zero.
 
 ### Characters and clips
@@ -345,7 +345,7 @@ A game imports no Studio code; it reads files, or owns copies.
 - Everything else in `sample/` was written for this repo, CC0.
 - Sizes are the box of every vertex in the rest pose, written x, z, y in metres. The crate, bucket, wall and tree have no real front: `+Z` is the axis they face in the file.
 - The character is the Studio's end-to-end proof of `rig intake`: it must pass `rig check`.
-- `sample/timed/example.js` is the sample timed effect: a ring under the target and dots off the blade, with a freeze, a shake, a flash, a dim and the target's reaction at its one beat.
+- `sample/vfx/example.js` is the sample VFX: a ring under the target and dots off the blade, with a freeze, a shake, a flash, a dim and the target's reaction at its one beat.
 
 ## The Claude layer
 

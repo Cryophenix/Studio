@@ -9,13 +9,13 @@ import { compare } from './same.mjs';
 import { shoot } from './shoot.mjs';
 import { failureOf, signalsOf } from './signals.mjs';
 import { checkSteps } from './steps.mjs';
-import { budgetFile, loadEntry, timedIds } from './timedEffects.mjs';
-import { entryProblems } from '../engine/timed/entry.js';
-import { leaves } from '../engine/timed/settings.js';
+import { budgetFile, loadEntry, vfxIds } from './vfxProject.mjs';
+import { entryProblems } from '../engine/vfx/entry.js';
+import { leaves } from '../engine/vfx/settings.js';
 
 const VIEWS = ['battle', 'close'];
 const GROUNDS = ['dark', 'bright'];
-const PAGE = 'pages/timed/';
+const PAGE = 'pages/vfx/';
 const PAGE_SIZE = [1280, 800];
 const VIDEO_FRAMES_A_SECOND = 30;
 const BEAT_WITHIN_SECONDS = 1 / 120;
@@ -37,13 +37,13 @@ const sweepOf = (text) => {
   return { path, from: ends[0], to: ends[1] };
 };
 
-const TIMED = {
-  name: 'timed',
-  usage: `usage: studio timed list [--json]
-       studio timed strip <effect> [flags]
-       studio timed budget [<effect>...] [--write]
-       studio timed check [<effect>]
-  the timed effects of the project (timed.effects in studio.config.mjs), played on the neutral stage of the page pages/timed/
+const VFX = {
+  name: 'vfx',
+  usage: `usage: studio vfx list [--json]
+       studio vfx strip <effect> [flags]
+       studio vfx budget [<effect>...] [--write]
+       studio vfx check [<effect>]
+  the VFX of the project (vfx.effects in studio.config.mjs), played on the neutral stage of the page pages/vfx/
   list    every effect with its length, clip, beats and settings
   strip   pictures of one effect over its time on one sheet, and the numbers of each picture (draw calls, triangles, live particles, pool use, CPU and GPU time)
   budget  the peaks of each effect over its whole length against <effects folder>/budget.json; a rise fails
@@ -62,12 +62,12 @@ const TIMED = {
     flag('--sweep <path=from..to>', 'one numeric setting stepped across the strip, at the time of --at', { as: sweepOf }),
     flag('--seed <n>', 'the seed of the random numbers (default 1)', { as: numberAs('takes a whole number', Number.isInteger) }),
     flag('--bloom <off>', 'draws without the bloom pass', { as: oneOf('off') }),
-    flag('--soft <on|off>', "with or without the depth pass that fades particles where they meet the scene (default: the project's timed.picture.soft, else on)", { as: oneOf('on', 'off') }),
+    flag('--soft <on|off>', "with or without the depth pass that fades particles where they meet the scene (default: the project's vfx.picture.soft, else on)", { as: oneOf('on', 'off') }),
     flag('--repeat <n>', 'draws each picture n times and reports the median, lowest and highest CPU and GPU time', { as: numberAs('takes a whole number', (n) => Number.isInteger(n) && n > 0) }),
     flag('--twice', 'the replay proof: the strip in order, then in reverse order, then on a freshly loaded page; fails unless every picture is the same pixel for pixel'),
     flag('--video <file>', `a video of the strip's span at ${VIDEO_FRAMES_A_SECOND} frames a second, joined by ffmpeg`),
     flag('--gpu', "draws on the machine's graphics card: frame times mean something, pictures differ from machine to machine"),
-    flag('--out <folder>', 'where the sheets and numbers go (default <out>/shots/timed/<effect>)'),
+    flag('--out <folder>', 'where the sheets and numbers go (default <out>/shots/vfx/<effect>)'),
     flag('--name <name>', 'the sheet name in front of -<view>-<ground>.png (default strip, or sweep-<path>)'),
     flag('--write', 'budget: writes the measured peaks as the new budget'),
     flag('--json', 'list and budget: as JSON'),
@@ -83,20 +83,20 @@ const TIMED = {
   },
 };
 
-const options = readCommand(TIMED);
+const options = readCommand(VFX);
 const shown = (file) => (relative(process.cwd(), file).startsWith('..') ? file : relative(process.cwd(), file));
 const pagePath = `${studioUrl(PROJECT)}${PAGE}`.replace(/^\/+/, '');
-const known = timedIds();
+const known = vfxIds();
 
 function fail(words) {
-  console.error(`timed: ${words}`);
+  console.error(`vfx: ${words}`);
   process.exit(1);
 }
 
 function knownIds(ids) {
-  if (!PROJECT.timed) fail('this project names no timed effects: timed.effects in studio.config.mjs is the folder of its <id>.js files');
+  if (!PROJECT.vfx) fail('this project names no VFX: vfx.effects in studio.config.mjs is the folder of its <id>.js files');
   const unknown = ids.filter((id) => !known.includes(id));
-  if (unknown.length) fail(`no timed effect ${unknown.join(', ')}; there are: ${known.join(', ') || 'none'} (${inProject(PROJECT, PROJECT.timed)}/<id>.js)`);
+  if (unknown.length) fail(`no VFX ${unknown.join(', ')}; there are: ${known.join(', ') || 'none'} (${inProject(PROJECT, PROJECT.vfx)}/<id>.js)`);
   return ids.length ? ids : known;
 }
 
@@ -119,15 +119,15 @@ async function pageJob({ id, views, steps, out, tile = [640, 400], seconds = JOB
     fragment: '',
     views,
     size: { width, height, dpr: 1 },
-    ready: signalsOf('window.timedReady'),
-    failed: failureOf({ when: 'window.timedFailed', why: '#error' }),
+    ready: signalsOf('window.vfxReady'),
+    failed: failureOf({ when: 'window.vfxFailed', why: '#error' }),
     hide: '',
     hooks: {},
     steps: checkSteps(steps),
     frameHook: null,
     clock: null,
     out,
-    sheet: fileName(`timed ${id}`, 'timed'),
+    sheet: fileName(`vfx ${id}`, 'vfx'),
     tolerant: false,
     browser: { gpu: Boolean(options.gpu), headed: false, unpaced: false },
     timeoutMs: seconds * 1000,
@@ -140,7 +140,7 @@ async function pageJob({ id, views, steps, out, tile = [640, 400], seconds = JOB
 const STILL = { paused: '', bare: '' };
 const viewsOf = (id) => (options.view ?? [VIEWS[0]]).flatMap((view) => (options.ground ?? [GROUNDS[0]]).map((ground) => ({ name: `${view}-${ground}`, query: queryOf(id, { ...STILL, view, ground }) })));
 const cropped = (image) => (options.crop ? crop(image, ...options.crop) : image);
-const call = (words) => `window.studioTimed.${words}`;
+const call = (words) => `window.studioVfx.${words}`;
 const tag = (n) => String(n).padStart(3, '0');
 const ms = (value) => (value === null ? '-' : typeof value === 'number' ? value.toFixed(2) : `${value.median.toFixed(2)} (${value.low.toFixed(2)}..${value.high.toFixed(2)})`);
 
@@ -180,7 +180,7 @@ async function strip(id) {
   const problems = entryProblems(entry);
   if (problems.length) fail(`${id}: ${problems.join('; ')}`);
   const calls = frameCalls(entry);
-  const out = options.out ? resolve(options.out) : join(PROJECT.shots, 'timed', id);
+  const out = options.out ? resolve(options.out) : join(PROJECT.shots, 'vfx', id);
   const name = fileName(options.name ?? (options.sweep ? `sweep ${options.sweep.path}` : options.video ? 'video' : 'strip'), 'strip');
   const frames = join(out, `${name}-frames`);
   rmSync(frames, { recursive: true, force: true });
@@ -244,7 +244,7 @@ async function list() {
   const rows = [];
   for (const id of knownIds([])) {
     const entry = await loadEntry(id);
-    rows.push({ id, label: entry.label ?? id, file: `${inProject(PROJECT, PROJECT.timed)}/${id}.js`, stage: entry.stage ?? {}, beats: entry.settings?.beats ?? {}, settings: leaves(entry.settings ?? {}), problems: entryProblems(entry) });
+    rows.push({ id, label: entry.label ?? id, file: `${inProject(PROJECT, PROJECT.vfx)}/${id}.js`, stage: entry.stage ?? {}, beats: entry.settings?.beats ?? {}, settings: leaves(entry.settings ?? {}), problems: entryProblems(entry) });
   }
   if (options.json) console.log(JSON.stringify(rows, null, 1));
   else {
@@ -274,7 +274,7 @@ function rises(id, kept, now) {
 async function budget(ids) {
   const file = budgetFile();
   const kept = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
-  const out = join(PROJECT.shots, 'timed', 'budget');
+  const out = join(PROJECT.shots, 'vfx', 'budget');
   const measured = {};
   for (const id of ids) {
     await pageJob({ id, views: [{ name: id, query: queryOf(id, STILL) }], steps: [{ eval: call('trace()'), save: `${id}.json` }, { shoot: id }], out });
@@ -295,41 +295,41 @@ async function budget(ids) {
     return;
   }
   for (const line of found) console.log(`  ${line}`);
-  console.log(found.length ? `timed budget: FAILED, ${found.length} rises against ${shown(file)} (--write to accept them)` : `timed budget: ok, nothing rose against ${shown(file)}`);
+  console.log(found.length ? `vfx budget: FAILED, ${found.length} rises against ${shown(file)} (--write to accept them)` : `vfx budget: ok, nothing rose against ${shown(file)}`);
   process.exitCode = found.length ? 1 : 0;
 }
 
-const ASSERT = `const sure = (holds, words) => { if (!holds) throw new Error(words); }; const rest = (ms) => new Promise((resume) => setTimeout(resume, ms)); const pressed = (id) => document.getElementById(id).getAttribute('aria-pressed') === 'true'; const timed = window.studioTimed;`;
-const acted = (body) => `(async () => { ${ASSERT} ${body} sure(!window.timedFailed, 'the page reported: ' + document.getElementById('error').textContent); return true; })()`;
+const ASSERT = `const sure = (holds, words) => { if (!holds) throw new Error(words); }; const rest = (ms) => new Promise((resume) => setTimeout(resume, ms)); const pressed = (id) => document.getElementById(id).getAttribute('aria-pressed') === 'true'; const vfx = window.studioVfx;`;
+const acted = (body) => `(async () => { ${ASSERT} ${body} sure(!window.vfxFailed, 'the page reported: ' + document.getElementById('error').textContent); return true; })()`;
 const CHECKS = [
-  ['plays', `const from = timed.time(); await rest(400); sure(timed.state.playing && timed.time() !== from, 'the page does not play: the time stays at ' + from);`],
-  ['pauses', `document.getElementById('play').click(); const at = timed.time(); await rest(300); sure(!timed.state.playing && timed.time() === at, 'Pause does not hold the time');`],
+  ['plays', `const from = vfx.time(); await rest(400); sure(vfx.state.playing && vfx.time() !== from, 'the page does not play: the time stays at ' + from);`],
+  ['pauses', `document.getElementById('play').click(); const at = vfx.time(); await rest(300); sure(!vfx.state.playing && vfx.time() === at, 'Pause does not hold the time');`],
   ['scrubs-back', `const bar = document.getElementById('bar'), box = bar.getBoundingClientRect(); const point = (share) => ({ bubbles: true, pointerId: 1, clientX: box.left + box.width * share, clientY: box.top + 20 });
-    bar.dispatchEvent(new PointerEvent('pointerdown', point(0.8))); const late = timed.time(); bar.dispatchEvent(new PointerEvent('pointerdown', point(0.3))); const early = timed.time();
-    sure(Math.abs(late - 0.8 * timed.sheet().length) < 0.02 && Math.abs(early - 0.3 * timed.sheet().length) < 0.02, 'the time bar went to ' + late + ' then ' + early + ' of ' + timed.sheet().length);`],
-  ['steps-a-frame', `const at = timed.time(); document.getElementById('on').click(); sure(Math.abs(timed.time() - at - 1 / 60) < 0.005, '+1 moved the time by ' + (timed.time() - at)); document.getElementById('back').click(); sure(Math.abs(timed.time() - at) < 0.005, '-1 did not come back');`],
+    bar.dispatchEvent(new PointerEvent('pointerdown', point(0.8))); const late = vfx.time(); bar.dispatchEvent(new PointerEvent('pointerdown', point(0.3))); const early = vfx.time();
+    sure(Math.abs(late - 0.8 * vfx.sheet().length) < 0.02 && Math.abs(early - 0.3 * vfx.sheet().length) < 0.02, 'the time bar went to ' + late + ' then ' + early + ' of ' + vfx.sheet().length);`],
+  ['steps-a-frame', `const at = vfx.time(); document.getElementById('on').click(); sure(Math.abs(vfx.time() - at - 1 / 60) < 0.005, '+1 moved the time by ' + (vfx.time() - at)); document.getElementById('back').click(); sure(Math.abs(vfx.time() - at) < 0.005, '-1 did not come back');`],
   ['moves-a-slider', `const slider = [...document.querySelectorAll('#settings .setting input[type=range]')].find((one) => !one.closest('.setting').dataset.path.startsWith('beats.')); sure(slider, 'the panel shows no slider');
-    const path = slider.closest('.setting').dataset.path, at = timed.time(), began = performance.now(); slider.value = slider.max; slider.dispatchEvent(new Event('input', { bubbles: true }));
+    const path = slider.closest('.setting').dataset.path, at = vfx.time(), began = performance.now(); slider.value = slider.max; slider.dispatchEvent(new Event('input', { bubbles: true }));
     for (let n = 0; n < 200 && !slider.closest('.setting').classList.contains('changed'); n++) await rest(25);
-    sure(timed.sheet().settings.find((one) => one.path === path).value === Number(slider.max), 'the slider of ' + path + ' did not change the setting'); sure(Math.abs(timed.time() - at) < 0.005, 'the slider moved the time');
-    window.timedSliderMs = Math.round(performance.now() - began);`],
-  ['close-camera', `document.querySelector('#views [data-view=close]').click(); sure(timed.sheet().view === 'close', 'Close did not switch the camera');`],
-  ['bright-ground', `document.querySelector('#grounds [data-ground=bright]').click(); sure(timed.sheet().ground === 'bright', 'Bright did not switch the ground');`],
+    sure(vfx.sheet().settings.find((one) => one.path === path).value === Number(slider.max), 'the slider of ' + path + ' did not change the setting'); sure(Math.abs(vfx.time() - at) < 0.005, 'the slider moved the time');
+    window.vfxSliderMs = Math.round(performance.now() - began);`],
+  ['close-camera', `document.querySelector('#views [data-view=close]').click(); sure(vfx.sheet().view === 'close', 'Close did not switch the camera');`],
+  ['bright-ground', `document.querySelector('#grounds [data-ground=bright]').click(); sure(vfx.sheet().ground === 'bright', 'Bright did not switch the ground');`],
   ['orbits', `const canvas = document.getElementById('picture'); canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 300, cancelable: true })); document.getElementById('count').click(); await rest(400); sure(!document.getElementById('numbers').hidden && document.getElementById('numbers').textContent.includes('draw calls'), 'Numbers shows no numbers');`],
-  ['plays-again', `document.getElementById('loop').click(); document.getElementById('play').click(); await rest(500); sure(timed.state.playing || timed.time() > 0, 'Play does not start again'); document.getElementById('play').click();`],
+  ['plays-again', `document.getElementById('loop').click(); document.getElementById('play').click(); await rest(500); sure(vfx.state.playing || vfx.time() > 0, 'Play does not start again'); document.getElementById('play').click();`],
 ];
 
 async function check(id) {
-  const out = join(PROJECT.shots, 'timed', id);
+  const out = join(PROJECT.shots, 'vfx', id);
   const frames = join(out, 'check-frames');
   rmSync(frames, { recursive: true, force: true });
-  const steps = [...CHECKS.flatMap(([name, body]) => [{ eval: acted(body) }, { shoot: name }]), { eval: 'window.timedSliderMs', save: 'slider.json' }];
+  const steps = [...CHECKS.flatMap(([name, body]) => [{ eval: acted(body) }, { shoot: name }]), { eval: 'window.vfxSliderMs', save: 'slider.json' }];
   const reply = await pageJob({ id, views: [{ name: 'check', query: queryOf(id) }], steps, out: frames, tile: PAGE_SIZE });
   const file = join(out, 'check.png');
   writePng(file, picturesSheet(reply.pictures.map((picture) => readPng(picture.file)), { columns: 3, labels: CHECKS.map(([name]) => name) }));
   const sliderMs = JSON.parse(readFileSync(join(frames, 'slider.json'), 'utf8'));
   rmSync(frames, { recursive: true, force: true });
-  console.log(`timed check: ok, ${id} ${CHECKS.map(([name]) => name).join(', ')}; a slider change took ${sliderMs} ms; no page error\n  sheet ${shown(file)}`);
+  console.log(`vfx check: ok, ${id} ${CHECKS.map(([name]) => name).join(', ')}; a slider change took ${sliderMs} ms; no page error\n  sheet ${shown(file)}`);
 }
 
 try {

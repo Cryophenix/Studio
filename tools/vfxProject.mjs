@@ -4,23 +4,23 @@ import { pathToFileURL } from 'node:url';
 import { PerspectiveCamera, Scene } from 'three';
 import { PROJECT } from '../config.mjs';
 import { importAsVite } from './asVite.mjs';
-import { entryProblems } from '../engine/timed/entry.js';
-import { SEED, STEP, createHost } from '../engine/timed/host.js';
-import { clipTime } from '../engine/timed/timeline.js';
-import { bakeAnchors } from '../engine/timed/stage/anchors.js';
-import { inputsOf } from '../engine/timed/stage/inputs.js';
+import { entryProblems } from '../engine/vfx/entry.js';
+import { SEED, STEP, createHost } from '../engine/vfx/host.js';
+import { clipTime } from '../engine/vfx/timeline.js';
+import { bakeAnchors } from '../engine/vfx/stage/anchors.js';
+import { inputsOf } from '../engine/vfx/stage/inputs.js';
 
 const RANGE = 1.4;
 const SECONDS = 2;
 const STEPS_BETWEEN_FACTS = 12;
 const BUDGET_FILE = 'budget.json';
 
-export const timedIds = () => (PROJECT.timed && existsSync(PROJECT.timed) ? globSync('*.js', { cwd: PROJECT.timed }).map((file) => basename(file, '.js')).sort() : []);
-export const budgetFile = () => join(PROJECT.timed, BUDGET_FILE);
+export const vfxIds = () => (PROJECT.vfx && existsSync(PROJECT.vfx) ? globSync('*.js', { cwd: PROJECT.vfx }).map((file) => basename(file, '.js')).sort() : []);
+export const budgetFile = () => join(PROJECT.vfx, BUDGET_FILE);
 
 export async function loadEntry(id) {
   importAsVite();
-  return (await import(pathToFileURL(join(PROJECT.timed, `${id}.js`)).href)).default;
+  return (await import(pathToFileURL(join(PROJECT.vfx, `${id}.js`)).href)).default;
 }
 
 function played(host, effect, inputs, steps) {
@@ -53,9 +53,9 @@ export function playTwice(id, entry) {
   }
 }
 
-export async function timedStep() {
-  const ids = timedIds();
-  if (!PROJECT.timed) return { ok: true, said: 'no timed effects named (timed.effects in studio.config.mjs)' };
+export async function vfxStep() {
+  const ids = vfxIds();
+  if (!PROJECT.vfx) return { ok: true, said: 'no VFX named (vfx.effects in studio.config.mjs)' };
   const problems = [];
   for (const id of ids) {
     try {
@@ -71,7 +71,7 @@ export async function timedStep() {
   }
   return {
     ok: !problems.length,
-    said: problems.length ? `${problems.length} problems in the timed effects` : `${ids.length} timed effects played twice from zero without a picture, the same counts both times`,
+    said: problems.length ? `${problems.length} problems in the VFX` : `${ids.length} VFX played twice from zero without a picture, the same counts both times`,
     detail: problems.map((line) => `    ${line}`).join('\n'),
   };
 }

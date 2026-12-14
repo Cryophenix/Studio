@@ -1,13 +1,13 @@
 import '../../engine/shared/bench.css';
 import { collectionsOf } from '../../engine/shared/collections.js';
-import cast from 'virtual:studio-timed';
-import modules from 'virtual:studio-modules/{timed}/*.js';
+import cast from 'virtual:studio-vfx';
+import modules from 'virtual:studio-modules/{vfx}/*.js';
 import { paceFrames } from '../../engine/render/pace.js';
 import { retractablePanel } from '../../engine/shared/panel.js';
 import { projectUrl } from '../../engine/shared/project.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
-import { SEED } from '../../engine/timed/host.js';
-import { createStage } from '../../engine/timed/stage/stage.js';
+import { SEED } from '../../engine/vfx/host.js';
+import { createStage } from '../../engine/vfx/stage/stage.js';
 
 const FRAME = 1 / 60;
 const TURN_PER_PIXEL = 0.006;
@@ -38,14 +38,14 @@ function writtenSettings() {
 }
 
 function report(error) {
-  window.timedFailed = true;
+  window.vfxFailed = true;
   $('error').hidden = false;
   $('error').textContent = error?.message ?? String(error);
   console.error(error?.stack ?? error);
 }
 
 async function main() {
-  if (!ids.length) throw new Error('this project names no timed effects: timed.effects in studio.config.mjs is the folder of its <id>.js files');
+  if (!ids.length) throw new Error('this project names no VFX: vfx.effects in studio.config.mjs is the folder of its <id>.js files');
   if (ask.has('bare')) document.body.classList.add('bare');
   else retractablePanel();
   const canvas = $('picture');
@@ -198,7 +198,7 @@ async function main() {
 
   async function open(id, written = {}) {
     const load = effects[id];
-    if (!load) throw new Error(`no timed effect ${id}; there are: ${ids.join(', ')}`);
+    if (!load) throw new Error(`no VFX ${id}; there are: ${ids.join(', ')}`);
     sheet = await stage.open(id, (await load()).default, written);
     panel();
     redraw();
@@ -303,7 +303,7 @@ async function main() {
     return true;
   });
 
-  window.studioTimed = {
+  window.studioVfx = {
     effects: ids,
     state,
     open,
@@ -318,7 +318,7 @@ async function main() {
     seed: (value) => stage.seed(value),
   };
   countDrawnFrame();
-  window.timedReady = true;
+  window.vfxReady = true;
 }
 
 addEventListener('error', (event) => report(event.error ?? new Error(event.message)));

@@ -4,7 +4,7 @@ Code in the Studio written by someone else, with its licence. Each file keeps it
 
 ## LinearAbiltyCastingThreeJS
 
-`engine/timed/base/`: `bursts.js`, `color.js`, `common.glsl.js`, `decals.js`, `frameUniforms.js`, `layers.js`, `math.js`, `noise.glsl.js`, `objectPool.js`, `particles.js`, `ribbonStrip.js`. Each file's notice names its upstream path and what was changed. In the Studio, `Math.random` became the seeded source of `engine/timed/base/random.js` in `bursts.js`, `decals.js`, `math.js` and `particles.js`.
+`engine/vfx/base/`: `bursts.js`, `color.js`, `common.glsl.js`, `decals.js`, `frameUniforms.js`, `layers.js`, `math.js`, `noise.glsl.js`, `objectPool.js`, `particles.js`, `ribbonStrip.js`. Each file's notice names its upstream path and what was changed. In the Studio, `Math.random` became the seeded source of `engine/vfx/base/random.js` in `bursts.js`, `decals.js`, `math.js` and `particles.js`.
 
 MIT License
 

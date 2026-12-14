@@ -3,7 +3,7 @@ import { Color, PointLight, Vector3 } from 'three';
 export function createFlashes(parent, count) {
   const lights = Array.from({ length: count }, () => {
     const light = new PointLight(0xffffff, 0, 1, 2);
-    light.name = 'timed flash';
+    light.name = 'vfx flash';
     parent.add(light);
     return light;
   });

@@ -30,7 +30,7 @@ function freed(group) {
 export function createHost({ scene, camera, renderer = null, ground = { y: 0, kind: '' }, flashLights = FLASH_LIGHTS }) {
   const { frame, random, seedRandom } = base;
   const root = new Group();
-  root.name = 'timed';
+  root.name = 'vfx';
   scene.add(root);
   const particles = new base.ParticleEngine(root);
   const pooled = { decals: new base.DecalSystem(root), bursts: new base.BurstSystem(root) };
@@ -91,14 +91,14 @@ export function createHost({ scene, camera, renderer = null, ground = { y: 0, ki
   function add(id, entry) {
     if (made.has(id)) throw new Error(`the effect ${id} is already made`);
     const group = new Group();
-    group.name = `timed:${id}`;
+    group.name = `vfx:${id}`;
     root.add(group);
     const own = { flashes: [] };
     const effect = entry.create(handed(group, own));
     const problems = effectProblems(effect);
     if (problems.length) {
       freed(group);
-      throw new Error(`the timed effect ${id}: ${problems.join('; ')}`);
+      throw new Error(`the VFX ${id}: ${problems.join('; ')}`);
     }
     made.set(id, { effect, group, own });
     return effect;

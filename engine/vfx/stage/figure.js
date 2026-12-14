@@ -66,7 +66,7 @@ export function clipFinder(urls) {
       found.set(name, { rig, action: rig.mixer.clipAction(clip), seconds: clip.duration });
       return found.get(name);
     }
-    throw new Error(`no clip ${name} in the files timed.clips names in studio.config.mjs`);
+    throw new Error(`no clip ${name} in the files vfx.clips names in studio.config.mjs`);
   };
 }
 
