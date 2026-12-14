@@ -181,8 +181,21 @@ function filesOf(paths, pattern) {
   }).sort();
 }
 
-function filesModule(paths, kind, pattern) {
+function servedModule(paths, kind, files, { root, watch }) {
+  const key = (file) => JSON.stringify(fromRoot(paths.root, file));
+  if (kind === 'urls') {
+    const address = (file) => (withinFolder(root, file) ? `/${posixPath(relative(root, file))}` : `/@fs${posixPath(file).replace(/^(?!\/)/, '/')}`);
+    return `export default {\n${files.map((file) => `  ${key(file)}: ${JSON.stringify(address(file))},`).join('\n')}\n};`;
+  }
+  const read = files.filter((file) => file.endsWith('.json')), imported = files.filter((file) => !file.endsWith('.json'));
+  read.forEach(watch);
+  const value = (file) => (imported.includes(file) ? `f${imported.indexOf(file)}` : JSON.stringify(JSON.parse(readFileSync(file, 'utf8'))));
+  return `${imported.map((file, n) => `import f${n} from ${JSON.stringify(posixPath(file))};`).join('\n')}\nexport default {\n${files.map((file) => `  ${key(file)}: ${value(file)},`).join('\n')}\n};`;
+}
+
+function filesModule(paths, kind, pattern, served = null) {
   const files = filesOf(paths, pattern);
+  if (served && (kind === 'urls' || kind === 'files')) return servedModule(paths, kind, files, served);
   const key = (file) => JSON.stringify(fromRoot(paths.root, file));
   const target = (file) => JSON.stringify(posixPath(file));
   if (kind === 'lazy') return `export default {\n${files.map((file) => `  ${key(file)}: () => import(${target(file)}).then((module) => module.default),`).join('\n')}\n};`;
@@ -233,7 +246,7 @@ function vfxCast(paths) {
   return { caster: caster ? at(caster) : null, target: target ? at(target) : null, clips: files.map(at), stance, picture };
 }
 
-async function virtualModule(name, root) {
+async function virtualModule(name, root, served = null) {
   const paths = await projectPaths(root);
   const { config } = paths;
   if (name === 'pages') return `export default ${JSON.stringify(Object.entries(config.pages).filter(([, page]) => page.title).map(([page, { folder, link, group, title, note, lab, icon }]) => ({ name: page, folder: folder && fromRoot(root, resolve(root, folder)), link, group, title, note, lab, icon })))};`;
@@ -246,7 +259,7 @@ async function virtualModule(name, root) {
   if (name === NO_PROPS) return 'export const kinds = () => [];\nexport const build = (kind) => { throw new Error(`no prop source builds ${kind}`); };';
   if (name === NO_PLACES) return 'export const placeGeometry = () => null;';
   const [kind, ...pattern] = name.split('/');
-  if (['files', 'urls', 'lazy', 'modules'].includes(kind)) return filesModule(paths, kind, pattern.join('/'));
+  if (['files', 'urls', 'lazy', 'modules'].includes(kind)) return filesModule(paths, kind, pattern.join('/'), served);
   throw new Error(`no module ${VIRTUAL}${name}`);
 }
 
@@ -277,8 +290,12 @@ export async function standaloneModule(spec, besideFile, root = PROJECT.root) {
 }
 
 export function projectModules(rootOf = () => PROJECT.root) {
+  let served = null;
   return {
     name: 'studio-project-modules',
+    configResolved(config) {
+      served = config.command === 'serve' ? config.root : null;
+    },
     async resolveId(id, importer) {
       if (!id.startsWith(VIRTUAL)) return null;
       const root = rootOf(importer?.split('?')[0]);
@@ -299,7 +316,7 @@ export function projectModules(rootOf = () => PROJECT.root) {
     load(id) {
       if (!id.startsWith(VIRTUAL_ID)) return null;
       const [name, root] = id.slice(VIRTUAL_ID.length).split(AT);
-      return virtualModule(name, root);
+      return virtualModule(name, root, served && { root: served, watch: (file) => this.addWatchFile(file) });
     },
     configureServer(server) {
       const forget = () => forgetProjectModules(server.moduleGraph);

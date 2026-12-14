@@ -155,7 +155,15 @@ export async function picker({ urls, content, onOpen, onClose }) {
   });
 
   async function readKinds() {
-    const queue = [...paths];
+    const listed = await fetch(`${API}/kinds`).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+    if (listed) {
+      kinds.clear();
+      for (const [path, [rigged, clips]] of Object.entries(listed)) if (urls[path]) kinds.set(path, { rigged: Boolean(rigged), clips });
+      keep('kinds', listed);
+      later();
+      return;
+    }
+    const queue = paths.filter((path) => !kinds.has(path));
     const reader = async () => {
       for (let path = queue.shift(); path; path = queue.shift()) {
         const kind = await headOf(urls[path]).catch(() => null);
