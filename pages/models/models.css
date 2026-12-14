@@ -60,6 +60,7 @@ kbd{display:inline-block;min-width:18px;padding:2px 5px;border:1px solid var(--e
 .top #picturesSay:empty{display:none}
 
 #inspector{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.app.panel-closed>#inspector{display:none}
 #inspector section{margin:0}
 #clipsBox{flex:1;min-height:140px;display:flex;flex-direction:column;gap:6px;padding:12px 0 0}
 #clipsBox h2{display:flex;align-items:center;gap:8px;margin:0;padding:0 12px}
