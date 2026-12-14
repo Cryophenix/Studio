@@ -42,4 +42,4 @@
 .tl-end{display:flex;align-items:center;padding:0 10px;border-top:1px solid #20242C}
 .tl-scroll{flex:none;margin-left:var(--tl-head);overflow-x:auto;overflow-y:hidden;height:14px}
 .tl-scroll div{height:1px}
-.tl.tl-read .tl-edit,.tl.tl-read .tl-grouphead button,.tl.tl-read .tl-end,.tl.tl-read .tl-found button,.tl.tl-read [data-t=up],.tl.tl-read [data-t=down],.tl.tl-read [data-t=remove]{display:none}
+.tl.tl-read .tl-edit,.tl.tl-read .tl-grouphead button,.tl.tl-read .tl-end,.tl.tl-read .tl-found button,.tl.tl-read [data-t=up],.tl.tl-read [data-t=down],.tl.tl-read [data-t=remove],.tl.tl-read [data-t=lock],.tl.tl-read .tl-track input[type=color]{display:none}

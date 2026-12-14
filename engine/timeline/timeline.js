@@ -10,6 +10,7 @@ const EDGE_PX = 5;
 const CLICK_PX = 3;
 const MARK_PX = 6;
 const MARK_LABEL_PX = 150;
+const MARK_LABEL_LEAST_PX = 20;
 const FRAME_MOST_PX = 48;
 const ZOOM_STEP = 1.6;
 const HISTORY = 400;
@@ -584,7 +585,10 @@ export function timeline(host, options = {}) {
       }
       const mine = state.items.filter((item) => item.track === track.id && (item.to ?? item.from) >= state.start - 1 / state.fps && item.from <= end);
       mine.sort((a, b) => Number(!isMark(b)) - Number(!isMark(a)) || a.from - b.from);
-      for (const item of mine) drawItem(g, item, itemBox(item, row), track, w);
+      mine.forEach((item, index) => {
+        const next = mine[index + 1];
+        drawItem(g, item, itemBox(item, row), track, w, isMark(item) && next ? xOf(next.from) - xOf(item.from) - MARK_PX * 2 - 6 : Infinity);
+      });
       if (state.pending?.track === track.id) {
         const x = Math.round(xOf(state.pending.frame / state.fps)) + 0.5;
         g.strokeStyle = track.colour;
@@ -607,9 +611,10 @@ export function timeline(host, options = {}) {
     drawPlayhead(g, height, false);
   }
 
-  function drawItem(g, item, box, track, w) {
+  function drawItem(g, item, box, track, w, gap = Infinity) {
     const selected = state.selected.has(item.id);
     const words = [item.kind, item.label].filter(Boolean).join(' · ');
+    const colour = item.colour ?? track.colour;
     g.save();
     if (box.mark) {
       const x = (box.x0 + box.x1) / 2, y = (box.y0 + box.y1) / 2;
@@ -621,11 +626,11 @@ export function timeline(host, options = {}) {
       g.closePath();
       if (item.proposed) {
         g.setLineDash([2, 2]);
-        g.strokeStyle = track.colour;
+        g.strokeStyle = colour;
         g.lineWidth = 1.5;
         g.stroke();
       } else {
-        g.fillStyle = track.colour;
+        g.fillStyle = colour;
         g.fill();
       }
       if (selected) {
@@ -634,15 +639,15 @@ export function timeline(host, options = {}) {
         g.lineWidth = 2;
         g.stroke();
       }
-      if (words && x + 10 < w) {
+      if (words && x + 10 < w && gap >= MARK_LABEL_LEAST_PX) {
         g.setLineDash([]);
-        const shown = Math.min(MARK_LABEL_PX, g.measureText(words).width);
+        const shown = Math.min(MARK_LABEL_PX, g.measureText(words).width, gap);
         g.fillStyle = 'rgba(13,15,18,.82)';
         g.fillRect(x + 8, y - 8, shown + 6, 16);
         g.beginPath();
         g.rect(x + 8, y - 8, shown + 6, 16);
         g.clip();
-        g.fillStyle = item.proposed ? track.colour : INK;
+        g.fillStyle = item.proposed ? colour : INK;
         g.fillText(words, x + 11, y);
       }
       g.restore();
@@ -653,12 +658,12 @@ export function timeline(host, options = {}) {
       g.fillStyle = 'rgba(255,255,255,.04)';
       g.fillRect(x0, box.y0, x1 - x0, h);
       g.setLineDash([4, 3]);
-      g.strokeStyle = track.colour;
+      g.strokeStyle = colour;
       g.lineWidth = 1.5;
       g.strokeRect(x0 + 0.75, box.y0 + 0.75, Math.max(1, x1 - x0 - 1.5), h - 1.5);
     } else {
       g.globalAlpha = track.locked ? 0.55 : 0.9;
-      g.fillStyle = track.colour;
+      g.fillStyle = colour;
       g.fillRect(x0, box.y0, Math.max(1, x1 - x0), h);
       g.globalAlpha = 1;
     }
@@ -673,7 +678,7 @@ export function timeline(host, options = {}) {
       g.beginPath();
       g.rect(left, box.y0, room + 4, h);
       g.clip();
-      g.fillStyle = item.proposed ? track.colour : '#0D0F12';
+      g.fillStyle = item.proposed ? colour : '#0D0F12';
       g.fillText(words, left + 5, box.y0 + h / 2);
     }
     g.restore();
@@ -1034,6 +1039,10 @@ export function timeline(host, options = {}) {
     drawNow,
     playhead,
     seek: seekTo,
+    step: (count) => {
+      playhead(state.frame + count, { follow: true });
+      options.onSeek?.(state.frame);
+    },
     select,
     add,
     change,
