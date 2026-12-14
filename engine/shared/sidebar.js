@@ -2,7 +2,7 @@ const STORED = 'studio:list';
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 
 export function retractableList(bar = document.querySelector('.top')) {
-  const toggle = document.createElement('button');
+  const toggle = bar.querySelector('#listToggle') ?? document.createElement('button');
   toggle.id = 'listToggle';
   toggle.type = 'button';
   toggle.innerHTML = ICON;
@@ -17,6 +17,6 @@ export function retractableList(bar = document.querySelector('.top')) {
     localStorage.setItem(STORED, open ? 'open' : 'closed');
     show(open);
   });
-  bar.prepend(toggle);
+  if (!toggle.isConnected) bar.prepend(toggle);
   show(localStorage.getItem(STORED) !== 'closed');
 }

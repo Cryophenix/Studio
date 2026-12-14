@@ -41,12 +41,12 @@ const addressOf = (href) => {
 };
 const studio = (path) => addressOf(new URL(path, STUDIO));
 const START = studio('pages/start/');
-const state = { labs: [], shown: null, lab: null, starting: null };
+const state = { labs: [], shown: null, lab: null, starting: null, asks: 0, drawn: '' };
 const FOLDED = 'studio.sidebar.folded';
 const CHEVRON = 'M15 6l-6 6 6 6';
 const isFolded = () => localStorage.getItem(FOLDED) === '1';
 
-const own = (page) => ({ label: page.title, at: addressOf(projectUrl(page.link ?? `${page.folder}/`)), icon: ICONS[page.icon] ? page.icon : page.lab ? 'flask' : 'out', lab: Boolean(page.lab) });
+const own = (page) => ({ label: page.title, at: addressOf(projectUrl(page.link ?? `${page.folder}/`)), also: page.folder ? `/${page.name}/` : null, icon: ICONS[page.icon] ? page.icon : page.lab ? 'flask' : 'out', lab: Boolean(page.lab) });
 const labState = (lab) => (state.starting?.name === lab.name ? STARTING : lab.state);
 
 function groups() {
@@ -80,14 +80,24 @@ function tailHtml(item) {
   return `<i class="${item.state}" title="${STATE_WORDS[item.state]}"></i>${stop}`;
 }
 
-const itemHtml = (item) => `<a class="item${item.lab ? ' lab' : ''}" href="#${esc(item.at)}" title="${esc(item.note ?? item.label)}"${isCurrent(item) ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[item.icon]}"/></svg><span>${esc(item.label)}</span>${tailHtml(item)}</a>`;
+const itemHtml = (item) => `<a class="item${item.lab ? ' lab' : ''}" href="#${esc(item.at)}"${item.also ? ` data-also="${esc(item.also)}"` : ''} title="${esc(item.note ?? item.label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[item.icon]}"/></svg><span>${esc(item.label)}</span>${tailHtml(item)}</a>`;
 
 function drawNav() {
   const where = [shell.project, shell.branch, shell.commit].filter(Boolean).join(' · ');
   const drawn = groups().map((group) => `${group.name ? `<h2${group.labs ? ' class="labs"' : ''}>${esc(group.name)}${group.note ? `<small>${esc(group.note)}</small>` : ''}</h2>` : ''}${group.items.map(itemHtml).join('')}`).join('');
   const folded = isFolded(), fold = folded ? 'Unfold the sidebar' : 'Fold the sidebar';
   document.body.classList.toggle('folded', folded);
-  nav.innerHTML = `<div class="head"><a class="brand" href="#${esc(START)}" title="Overview">${LOGO}<span>Studio</span></a><button type="button" data-fold title="${fold}" aria-label="${fold}" aria-expanded="${!folded}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${CHEVRON}"/></svg></button></div><div class="where" title="${esc(where)}">${esc(where)}</div>${drawn}`;
+  const html = `<div class="head"><a class="brand" href="#${esc(START)}" title="Overview">${LOGO}<span>Studio</span></a><button type="button" data-fold title="${fold}" aria-label="${fold}" aria-expanded="${!folded}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${CHEVRON}"/></svg></button></div><div class="where" title="${esc(where)}">${esc(where)}</div>${drawn}`;
+  if (html !== state.drawn) {
+    nav.innerHTML = html;
+    state.drawn = html;
+  }
+  for (const link of nav.querySelectorAll('a.item')) {
+    const current = isCurrent({ at: link.getAttribute('href').slice(1), also: link.dataset.also });
+    if (current === link.hasAttribute('aria-current')) continue;
+    if (current) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
 }
 
 function cover({ title, detail = '', bad = false, again = '' } = {}) {
@@ -169,14 +179,14 @@ async function show(at) {
   state.lab = null;
   state.starting = null;
   if (url.origin !== location.origin) return cover({ title: 'Not a page of this server', detail: at, bad: true });
-  const address = addressOf(url);
+  const address = addressOf(url), mine = ++state.asks;
   state.shown = address;
   drawNav();
   cover();
   if (url.hash && framedDocument() === `${url.pathname}${url.search}`) return frame.contentWindow.location.replace(url.href);
   loading(true);
   const answer = await fetch(`${url.pathname}${url.search}`, { cache: 'no-store' }).catch(() => null);
-  if (state.shown !== address || state.lab) return;
+  if (mine !== state.asks || state.lab) return;
   if (!answer?.ok) {
     loading(false);
     return cover({ title: answer ? `No page at ${url.pathname}` : 'The Studio does not answer', detail: answer ? `The server answered HTTP ${answer.status}.` : 'Is studio dev still running?', bad: true, again: 'Try again' });
