@@ -11,7 +11,7 @@ import { ASPECT, ASSET_VIEW, hiddenUi } from './views.mjs';
 
 const WORKTREE = PROJECT.worktree;
 export const LIVE = `${studioUrl(PROJECT)}pages/scene/`;
-export const LIVE_HIDDEN_UI = '.bar,.note,#map,#status,#fx,#guard{display:none!important}';
+export const LIVE_HIDDEN_UI = '.top,.note,#map,#status,#fx,#guard{display:none!important}';
 const READY = 'drawnFrames';
 const PROPS_READY = 'propsReady';
 const SHEET_WIDTH = 1600;

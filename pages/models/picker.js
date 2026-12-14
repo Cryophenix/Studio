@@ -50,9 +50,9 @@ async function headOf(url) {
 export async function picker({ urls, content, onOpen }) {
   const collections = await collectionsOf('models', { every: 'Every collection' });
   const collected = (path) => collections.shows(path) || collections.shows(modelName(path));
-  const box = document.getElementById('picker');
-  const find = box.querySelector('#find'), files = box.querySelector('#files'), filters = box.querySelector('#kinds');
-  const make = box.querySelector('#makePictures'), said = box.querySelector('#picturesSay');
+  const part = (id) => document.getElementById(id);
+  const find = part('find'), files = part('files'), filters = part('kinds');
+  const make = part('makePictures'), said = part('picturesSay');
   const paths = Object.keys(urls);
   const kinds = new Map(Object.entries(kept('kinds', {})).filter(([path]) => urls[path]).map(([path, [rigged, clips]]) => [path, { rigged: Boolean(rigged), clips }]));
   const state = { current: '', filter: FILTERS[kept('filter', 'all')] ? kept('filter', 'all') : 'all', folders: kept('folders', {}),drawing: false, pictures: {}, desk: false, busy: false, missing: 0 };
@@ -139,7 +139,7 @@ export async function picker({ urls, content, onOpen }) {
     });
     filters.append(button);
   }
-  collections.fill(box.querySelector('#collection'));
+  collections.fill(part('collection'));
   collections.onChange(draw);
   find.addEventListener('input', draw);
   find.addEventListener('keydown', (event) => {

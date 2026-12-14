@@ -9,7 +9,7 @@ import { SCENES, VIEWS, sceneIds, scenesOnDisk, viewsOnDisk } from '../engine/sc
 import { cleanPath, sceneIdOf } from '../engine/scene/nodes.js';
 
 export const PAGE_VIEW = 'page:';
-const PAGE_HIDDEN_UI = '.app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}.app>aside,#panelToggle,.bar,.tools,.note,.stage .lab,#status,#view .tags{display:none!important}.stage{height:100vh!important}';
+const PAGE_HIDDEN_UI = '.app>aside,.app>#tree,.top,#panelToggle,.bar,.tools,.note,.stage .lab,#status,#view .tags{display:none!important}.stage{height:100vh!important}';
 export const hiddenUi = (shown) => (shown === true ? '' : typeof shown === 'string' || Array.isArray(shown) ? `${[shown].flat().join(',')}{display:none!important}` : PAGE_HIDDEN_UI);
 export const ASSET_VIEW = 'asset:';
 export const ASPECT = 0.625;

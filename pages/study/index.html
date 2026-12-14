@@ -7,15 +7,14 @@
 <link rel="stylesheet" href="../shell/shell.css">
 <style>
 body{overflow:hidden}
-.app{display:grid;grid-template-columns:minmax(0,1fr) 330px;height:100vh}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto minmax(0,1fr);height:100vh}
 .app.panel-closed{grid-template-columns:minmax(0,1fr)}
-.stage{position:relative;display:grid;grid-template-rows:auto minmax(120px,1fr) auto 7px var(--timeline,50%);min-height:0;background:var(--view)}
-.heading{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:var(--rail);border-bottom:1px solid var(--line)}
-.heading a.back{display:flex;align-items:center;min-height:30px;padding:0 10px;border:1px solid var(--edge);border-radius:7px;background:var(--chip);color:#C9CFD8;text-decoration:none;font:500 12.5px/1 var(--ui)}
-.heading a.back:hover{color:#fff;border-color:#566070}
-.heading h1{margin:0 6px 0 2px;font:600 15px/1.2 var(--head)}
-.heading select{min-height:30px}
-.heading .spacer{flex:1}
+.stage{position:relative;display:grid;grid-template-rows:minmax(120px,1fr) auto 7px var(--timeline,50%);min-height:0;background:var(--view)}
+.app>.top{grid-area:1/1/2/3}
+.app>.stage{grid-area:2/1}
+.app>aside{grid-area:2/2}
+.top a{display:inline-flex;align-items:center;min-height:30px;color:var(--soft);font:500 12.5px/1 var(--ui);text-decoration:none}
+.top a:hover{color:#fff}
 #status{position:static;display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 10px;border:1px solid var(--edge);border-radius:999px;font:500 12px/1 var(--ui);color:var(--soft);max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #status i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--soft)}
 #status.saved i{background:var(--good)}
@@ -39,7 +38,6 @@ body{overflow:hidden}
 #clock{margin-left:auto;display:flex;align-items:baseline;gap:6px;font:500 18px/1 var(--mono);color:#fff;white-space:nowrap}
 #clock small{margin-right:8px;font:400 12px/1 var(--mono);color:var(--soft)}
 .stage #panelToggle{top:8px;translate:none;height:30px;border-radius:7px 0 0 7px}
-.heading{padding-right:30px}
 #split{cursor:row-resize;background:var(--line);border-top:2px solid var(--rail);border-bottom:2px solid var(--rail)}
 #split:hover{background:var(--accent)}
 #timeline{min-height:0}
@@ -97,9 +95,10 @@ aside .hint{padding:8px 10px;border:1px dashed var(--edge);border-radius:8px;col
 #stagePanel .pins{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 #stagePanel button.icon{min-width:24px;min-height:22px;padding:0 6px}
 #stageOn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#111)}
-#list{position:fixed;inset:0;overflow:auto;padding:22px 26px 30px;background:var(--bg)}
-#list h1{margin:0 0 4px;font:600 20px/1.2 var(--head)}
-#list>p{max-width:760px;margin:0 0 16px;color:var(--soft);line-height:1.55}
+#list{position:fixed;inset:0;overflow:auto;background:var(--bg)}
+#list .top{position:sticky;top:0;z-index:2}
+#list .inside{padding:14px 20px 28px}
+#list .inside>p{max-width:760px;margin:0 0 16px;color:var(--soft);line-height:1.55}
 #list code{font:12px/1.4 var(--mono);background:#0F1216;border:1px solid var(--edge);border-radius:4px;padding:1px 5px;color:var(--ink)}
 #list .cards{--card:260px;--shape:16/9;--fit:cover}
 #list .cards .picture{overflow:hidden}
@@ -119,16 +118,15 @@ dialog form{margin:12px 0 0;text-align:right}
 </head>
 <body>
 <div class="app" id="app" hidden>
-  <div class="stage">
-    <header class="heading">
-      <a class="back" href="./" title="Every study">Studies</a>
-      <h1 id="title"></h1>
-      <select id="take" class="input" title="Which take of the study" hidden></select>
-      <span class="spacer"></span>
+    <header class="top">
+      <a href="./" title="Every study">&lsaquo; Studies</a>
+      <span id="title" class="title"></span>
+      <select id="take" title="Which take of the study" hidden></select>
       <span id="status" title="Whether your changes are on disk"><i></i><span></span></span>
       <button id="detect" type="button" class="ghost" title="Look through the take for cuts, held pictures, flashes and loud sounds; what is found shows hollow on the Shots, Time, Effects and Sound tracks">Find cuts, holds, flashes and sounds</button>
       <button id="keysOpen" type="button" class="ghost" title="Every key of this page (?)">?</button>
     </header>
+  <div class="stage">
     <div class="viewer" id="viewer"><video playsinline preload="auto" muted data-own-time></video><div class="empty" id="empty" hidden></div></div>
     <div class="transport" id="transport">
       <div class="set">

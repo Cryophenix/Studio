@@ -67,8 +67,21 @@ body.shell.folded{grid-template-columns:52px minmax(0,1fr)}
 #tree span.name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #tree em{flex:none;font-style:normal;color:var(--dim)}
 #main{overflow:auto;padding:14px 20px 28px}
-.top{position:sticky;top:-14px;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-14px -20px 14px;padding:14px 20px 10px;background:var(--bg);border-bottom:1px solid var(--line)}
-.top #path{font:500 13px/1 var(--mono);color:#fff;margin-right:auto}
+.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 20px;background:var(--bg);border-bottom:1px solid var(--line)}
+#main>.top{position:sticky;top:-14px;z-index:2;margin:-14px -20px 14px;padding:14px 20px 10px}
+.top #path,.top .title{font:500 13px/1 var(--mono);color:#fff;margin-right:auto}
+.top .title{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap}
+.top .title span{overflow:hidden;text-overflow:ellipsis}
+.top .title small{font:400 11px/1 var(--mono);color:var(--soft)}
+.top button,.top select,.top input{min-height:30px;padding:0 9px;border:1px solid var(--edge);border-radius:7px;background:#0F1216;color:var(--ink);font:12.5px/1 var(--ui)}
+.top button{display:inline-flex;align-items:center;gap:6px;background:var(--chip);cursor:pointer;white-space:nowrap}
+.top button:hover{border-color:#566070}
+.top button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.top input:focus{outline:none;border-color:var(--accent)}
+.top input[type=search]{width:180px}
+.top .group{display:flex;gap:2px;padding:2px;border:1px solid var(--edge);border-radius:7px;background:#0F1216}
+.top .group button{min-height:24px;padding:0 8px;border:0;border-radius:5px;background:none}
+.top .group button[aria-pressed=true]{background:var(--accent)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--card,168px),1fr));gap:12px}
 .cards>*{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);text-decoration:none;overflow:hidden}
 .cards>*:hover{border-color:#566070}
@@ -82,17 +95,6 @@ body.shell.folded{grid-template-columns:52px minmax(0,1fr)}
 .cards .facts>:last-child{margin-left:auto}
 #nav a.item em{flex:none;font:400 11px/1.6 var(--mono);font-style:normal;border-radius:999px;padding:0 7px;background:#232830;color:#C9CFD8}
 
-.stage>.bar{position:absolute;left:12px;right:12px;top:12px;z-index:3;display:flex;flex-wrap:wrap;gap:6px;align-items:center;pointer-events:none}
-.stage>.bar>*{pointer-events:auto}
-.bar a,.bar button,.bar .group{display:flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;background:var(--float);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:8px;font:500 12.5px/1 var(--ui);color:#C9CFD8;text-decoration:none;white-space:nowrap}
-.bar a,.bar button{cursor:pointer}
-.bar a:hover,.bar button:hover{color:#fff;border-color:#566070}
-.bar button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.bar .group{gap:2px;padding:2px}
-.bar .group button{min-height:26px;padding:0 9px;border:0;border-radius:6px;background:none;backdrop-filter:none}
-.bar .group button[aria-pressed=true]{background:var(--accent)}
-.bar .title{display:flex;align-items:center;min-height:32px;padding:0 10px;background:var(--float);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:8px;font:600 13px/1 var(--mono);color:#fff;white-space:nowrap}
-.bar .title:empty{display:none}
 .card{position:absolute;z-index:2;background:var(--float);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;font-size:12.5px}
 .card h2,.card h3{margin:8px 0 4px;font:600 10.5px/1.2 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
 .card dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0}
@@ -118,7 +120,6 @@ button.ghost[aria-pressed=true],button.go{background:var(--accent);border-color:
 .cards>*{position:relative}
 .cards .collect-button{position:absolute;top:6px;right:6px;opacity:0}
 .cards>*:hover .collect-button,.cards .collect-button:focus{opacity:1}
-#picker #collection{margin:0 12px 8px;width:calc(100% - 24px)}
-#picker li{position:relative}
-#picker li .collect-button{position:absolute;top:4px;right:4px;opacity:0}
-#picker li:hover .collect-button,#picker li .collect-button:focus{opacity:1}
+#tree li{position:relative}
+#tree li .collect-button{position:absolute;top:3px;right:4px;display:block;width:20px;min-height:20px;padding:0;border:1px solid var(--edge);background:var(--chip);font:500 13px/1 var(--ui);text-align:center;opacity:0}
+#tree li:hover .collect-button,#tree li .collect-button:focus{opacity:1}

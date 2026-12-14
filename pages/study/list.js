@@ -13,7 +13,7 @@ export async function showList({ studies, live, api }) {
     ? `A study is a folder of <code>${esc(folder)}/</code> holding <code>study.json</code> and its videos in <code>takes/</code>. To add one: <code>studio study new &lt;name&gt; --take &lt;video&gt;</code>, or make the folder by hand and open it here.`
     : 'This project names no study folder: add <code>study: { folder: \'&lt;folder&gt;\' }</code> to studio.config.mjs.';
   const shown = live ? '' : ' This server has no desk, so the studies are read only here: run <code>studio dev</code> to change them.';
-  list.innerHTML = `<h1>Studies</h1><p>Each study is one recording to learn from: its takes, and a timeline of what happens in them, frame by frame. ${how}${shown}</p><div class="cards" id="cards"></div>`;
+  list.innerHTML = `<div class="top"><span class="title">Studies</span></div><div class="inside"><p>Each study is one recording to learn from: its takes, and a timeline of what happens in them, frame by frame. ${how}${shown}</p><div class="cards" id="cards"></div></div>`;
   const cards = list.querySelector('#cards');
   if (!studies.length) cards.outerHTML = '<p class="soft">No study yet. Make one with the command above, then come back here.</p>';
   const pictures = [];

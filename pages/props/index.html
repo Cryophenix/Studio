@@ -8,30 +8,33 @@
 <link rel="stylesheet" href="../shell/shell.css">
 <style>
 body{overflow:hidden}
-.app{display:grid;grid-template-columns:minmax(0,1fr);height:100vh}
-.app>*{grid-area:1/1}
-.stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#1D2430,var(--view) 85%)}
+.app{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);height:100vh}
+.app>.top{grid-area:1/1/2/3}
+.app>aside{grid-area:2/2}
+.stage{grid-area:2/1;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#1D2430,var(--view) 85%)}
+.app.panel-closed>aside{display:none}
+.top a{display:inline-flex;align-items:center;min-height:30px;color:var(--soft);font:500 12.5px/1 var(--ui);text-decoration:none}
+.top a:hover{color:#fff}
+.top .title{margin-right:auto}
 #view{position:absolute;inset:0}
 #view canvas{display:block;width:100%;height:100%;touch-action:none}
 #view .labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .label{font:500 11px/1.3 var(--mono);color:var(--ink);background:var(--float);border:1px solid var(--edge);border-radius:999px;padding:2px 8px;white-space:nowrap}
 .label.cell{color:var(--soft)}
 .label.cell.on{color:var(--on-accent);background:var(--accent);border-color:var(--accent)}
-.stage>.bar{right:356px}
-.app.panel-closed .stage>.bar{right:12px}
 #facts{left:12px;bottom:12px;width:min(360px,calc(100% - 24px));max-height:52%;overflow:auto}
 #facts summary{cursor:pointer;font-weight:600;color:var(--soft);list-style-position:inside}
 #facts details[open] summary{margin-bottom:6px}
 #facts .warn{color:var(--warn);margin:6px 0 0;font-weight:500}
 #facts .ok{color:var(--soft);margin:6px 0 0}
 #facts small{color:var(--soft)}
-#concept{left:12px;top:98px;margin:0;padding:6px;cursor:zoom-in}
+#concept{left:12px;top:12px;margin:0;padding:6px;cursor:zoom-in}
 #concept canvas{display:block;width:auto;height:auto;max-width:220px;max-height:260px;border-radius:6px}
 #concept.big{cursor:zoom-out}
 #concept.big canvas{max-width:min(560px,60vw);max-height:calc(100vh - 160px)}
 #concept figcaption{color:var(--soft);font-size:11px;margin-top:4px}
 #status{left:50%;bottom:14px;translate:-50% 0;max-width:40%;text-align:center}
-aside{justify-self:end;align-self:start;z-index:4;width:332px;max-height:calc(100vh - 24px);margin:12px;display:flex;flex-direction:column;gap:10px;overflow:hidden;padding:10px 12px;background:var(--float);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:10px}
+aside{width:300px;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:hidden;padding:12px;background:var(--panel);border-left:1px solid var(--line)}
 aside summary{cursor:pointer;color:var(--soft);font:600 10.5px/1.6 var(--ui);letter-spacing:.08em;text-transform:uppercase}
 aside summary small{float:right;font:400 11px/1.6 var(--mono);letter-spacing:0;text-transform:none}
 #browse{display:flex;flex-direction:column;min-height:0}
@@ -89,14 +92,12 @@ label.field,div.field{color:var(--soft);font-size:12px;display:flex;flex-directi
 #commentList li{border-left:2px solid var(--edge);padding-left:8px}
 #commentList li.done{opacity:.7}
 #commentList small{color:var(--soft);display:block}
-body.shot .bar,body.shot aside,body.shot .card,body.shot #status,body.shot #panelToggle,body.shot .labels{display:none!important}
+body.shot .top,body.shot aside,body.shot .card,body.shot #status,body.shot #panelToggle,body.shot .labels{display:none!important}
 </style>
 </head>
 <body>
 <div class="app">
-  <div class="stage">
-    <div id="view"></div>
-    <div class="bar">
+    <div class="top">
       <a href="../catalogue/" title="Back to the catalogue">&lsaquo; Props</a>
       <span id="name" class="title"></span>
       <div class="group" id="views">
@@ -116,6 +117,8 @@ body.shot .bar,body.shot aside,body.shot .card,body.shot #status,body.shot #pane
       <button id="proposal" type="button" aria-pressed="false" hidden title="The current asset and its proposal side by side; studio props proposals lists them, accept and drop settle one">Proposal</button>
       <button id="fullLook" type="button" aria-pressed="false" title="Draw it as the scene page does in the full profile, every effect on (reloads the page)">Full look</button>
     </div>
+  <div class="stage">
+    <div id="view"></div>
     <div id="facts" class="card"></div>
     <figure id="concept" class="card" hidden><canvas></canvas><figcaption></figcaption></figure>
     <div id="regionMenu" class="card" hidden></div>
