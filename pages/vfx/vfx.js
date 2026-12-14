@@ -183,7 +183,6 @@ async function main() {
     $('find').value = '';
     $('about').textContent = `${sheet.label}\n${sheet.length.toFixed(2)} s${sheet.clip ? `, clip ${sheet.clip}` : ''}${sheet.react ? `, the target plays ${sheet.react.clip}` : ''}`;
     listEffects();
-    collections.mark($('collect'), sheet.id);
     beats();
   }
 
@@ -230,13 +229,17 @@ async function main() {
 
   const collections = await collectionsOf('vfx', { every: 'Every collection' });
   function listEffects() {
-    $('effect').replaceChildren(...ids.filter((id) => collections.shows(id) || id === sheet?.id).map((id) => made('option', { value: id, textContent: id })));
-    if (sheet) $('effect').value = sheet.id;
+    $('effects').replaceChildren(...ids.filter((id) => collections.shows(id) || id === sheet?.id).map((id) => {
+      const row = made('button', { type: 'button', className: 'leaf', onclick: () => open(id).catch(report) }, made('span', { className: 'name', textContent: id }));
+      row.style.setProperty('--depth', 0);
+      row.setAttribute('aria-current', String(id === sheet?.id));
+      return made('li', {}, row, collections.mark(made('button', { type: 'button', className: 'collect-button', title: 'The collections this effect belongs to', textContent: '+' }), id));
+    }));
+    if (sheet) $('effect').textContent = sheet.id;
   }
   listEffects();
   collections.fill($('collection'));
   collections.onChange(listEffects);
-  $('effect').addEventListener('change', () => open($('effect').value).catch(report));
   $('defaults').addEventListener('click', () => open(sheet.id).catch(report));
   $('find').addEventListener('input', find);
   for (const [key, act] of Object.entries(press)) $(key).addEventListener('click', act);

@@ -811,33 +811,14 @@ async function open(path, dropped = null) {
   state.ready = true;
 }
 
-const pinned = () => app.classList.contains('pinned');
-
-function showPicker(open) {
-  app.classList.toggle('picker-open', open && !pinned());
-  $('name').setAttribute('aria-expanded', String(open || pinned()));
-  if (open) files.focus();
-}
-
-function pinPicker(pin) {
-  app.classList.toggle('pinned', pin);
-  $('pinPicker').setAttribute('aria-pressed', String(pin));
-  $('pinPicker').title = pin ? 'Let the list close after a choice' : 'Keep the list open beside the picture';
-  keep('pinned', pin);
-  showPicker(false);
-}
-
 const files = await picker({
   urls: MODELS,
   content: PLACES.content,
   onOpen(path) {
     state.hidden.clear();
     state.picked = null;
-    if (!pinned()) files.forget();
-    showPicker(false);
     open(path);
   },
-  onClose: () => showPicker(false),
 });
 const clips = clipList({
   box: $('clips'), find: $('findClip'), count: $('clipCount'),
@@ -848,10 +829,7 @@ const clips = clipList({
     changed();
   },
 });
-pinPicker(kept('pinned', false));
-$('name').addEventListener('click', () => showPicker(!app.classList.contains('picker-open')));
-$('pinPicker').addEventListener('click', () => pinPicker(!pinned()));
-$('closePicker').addEventListener('click', () => (pinned() ? pinPicker(false) : showPicker(false)));
+$('name').addEventListener('click', () => files.focus());
 
 const POPS = [['viewMenu', 'viewBox'], ['keysButton', 'keys']];
 function showPop(shown) {
@@ -863,7 +841,6 @@ function showPop(shown) {
 for (const [button, box] of POPS) $(button).addEventListener('click', () => showPop($(box).hidden ? box : ''));
 addEventListener('pointerdown', (event) => {
   if (!event.target.closest('.pop,#viewMenu,#keysButton')) showPop('');
-  if (!event.target.closest('#picker,#name')) showPicker(false);
 });
 $('usualView').addEventListener('click', () => {
   Object.assign(state, USUAL_VIEW);
@@ -1020,13 +997,12 @@ const KEYS = {
   ArrowRight: () => step(1),
   ArrowUp: () => nextClip(-1),
   ArrowDown: () => nextClip(1),
-  Slash: () => showPicker(true),
+  Slash: () => files.focus(),
   Question: () => showPop($('keys').hidden ? 'keys' : ''),
 };
 addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     showPop('');
-    showPicker(false);
   }
   const key = event.key === '?' ? 'Question' : event.key === '/' ? 'Slash' : event.code === 'Slash' ? '' : event.code;
   if (event.target.closest?.('input,select,textarea,.chooser') || !KEYS[key] || event.ctrlKey || event.metaKey || event.altKey) return;

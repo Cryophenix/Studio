@@ -1,13 +1,9 @@
-.app{position:relative;grid-template-columns:minmax(0,1fr) 300px}
+.app{position:relative;grid-template-columns:240px minmax(0,1fr) 300px}
 .app>*{grid-row:1}
-.app>.stage{grid-column:1}
-.app>#inspector{grid-column:2}
-.app.panel-closed{grid-template-columns:minmax(0,1fr) 0}
-.app.pinned{grid-template-columns:300px minmax(0,1fr) 300px}
-.app.pinned.panel-closed{grid-template-columns:300px minmax(0,1fr) 0}
-.app.pinned>#picker{grid-column:1}
-.app.pinned>.stage{grid-column:2}
-.app.pinned>#inspector{grid-column:3}
+.app>#picker{grid-column:1}
+.app>.stage{grid-column:2}
+.app>#inspector{grid-column:3}
+.app.panel-closed{grid-template-columns:240px minmax(0,1fr) 0}
 kbd{display:inline-block;min-width:18px;padding:2px 5px;border:1px solid var(--edge);border-bottom-width:2px;border-radius:4px;background:#0F1216;font:500 10.5px/1 var(--mono);color:var(--soft);text-align:center}
 .spring{flex:1}
 
@@ -42,13 +38,7 @@ kbd{display:inline-block;min-width:18px;padding:2px 5px;border:1px solid var(--e
 .pop dt{color:var(--soft);white-space:nowrap}
 .pop dd{margin:0}
 
-#picker{display:none;flex-direction:column;gap:8px;min-height:0;height:100vh;padding:12px 10px 0;background:var(--panel);border-right:1px solid var(--line);overflow:hidden}
-.app.pinned>#picker{display:flex}
-.app.picker-open>#picker{display:flex;position:absolute;z-index:8;left:0;top:0;bottom:0;width:340px;box-shadow:10px 0 40px #000b}
-#picker .head{display:flex;align-items:center;gap:6px}
-#picker h2{flex:1;margin:0;font:600 10.5px/1.2 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
-#picker .head button{display:grid;place-items:center;width:28px;height:28px;padding:0}
-#picker .head svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#picker{display:flex;flex-direction:column;gap:8px;min-height:0;height:100vh;padding:12px 10px 0;background:var(--panel);border-right:1px solid var(--line);overflow:hidden}
 #picker .finder,#inspector .finder{position:relative;display:flex}
 #picker .finder kbd,#inspector .finder kbd{position:absolute;right:7px;top:6px;pointer-events:none}
 #picker input,#findClip{flex:1;min-height:30px;padding:0 9px;border:1px solid var(--edge);border-radius:7px;background:#0F1216;color:var(--ink);font:12.5px/1 var(--ui)}

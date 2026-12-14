@@ -27,11 +27,23 @@ body:not(.bare) .app:not(.panel-closed) .view{margin-right:344px}
 .setting input[type=number]{width:64px}
 aside details{margin:2px 0}
 aside summary{cursor:pointer;color:var(--soft);font:500 12px/1.8 var(--ui)}
-.bare aside,.bare #panelToggle,.bare .bar,.bare .transport,.bare #numbers{display:none!important}
+body .app{grid-template-columns:240px minmax(0,1fr)}
+body .app>*{grid-area:1/2}
+body .app>#tree{grid-area:1/1}
+#tree select{width:100%;margin-bottom:8px}
+#tree li{position:relative}
+#tree .collect-button{position:absolute;right:4px;top:3px;width:20px;min-height:20px;padding:0;justify-content:center;opacity:0}
+#tree li:hover .collect-button{opacity:1}
+body.bare .app{grid-template-columns:0 minmax(0,1fr)}
+.bare #tree,.bare aside,.bare #panelToggle,.bare .bar,.bare .transport,.bare #numbers{display:none!important}
 </style>
 </head>
 <body>
 <div class="app">
+  <nav id="tree" aria-label="The project's VFX">
+    <select id="collection" aria-label="Collection"></select>
+    <ul id="effects"></ul>
+  </nav>
   <div class="stage">
     <div class="view"><canvas id="picture"></canvas><div class="card" id="numbers" hidden></div></div>
     <div class="bar">
@@ -54,9 +66,7 @@ aside summary{cursor:pointer;color:var(--soft);font:500 12px/1.8 var(--ui)}
   </div>
   <aside>
     <section>
-      <h2>Effect</h2>
-      <label><select id="collection" aria-label="Collection"></select></label>
-      <div class="row"><select id="effect"></select><button type="button" class="collect-button" id="collect" title="The collections this effect belongs to">+</button></div>
+      <h2 id="effect"></h2>
       <div id="about" class="say"></div>
     </section>
     <section>

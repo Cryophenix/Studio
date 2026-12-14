@@ -48,7 +48,7 @@ async function headOf(url) {
   return { rigged: hasSkeleton(json), clips: json.animations?.length ?? 0 };
 }
 
-export async function picker({ urls, content, onOpen, onClose }) {
+export async function picker({ urls, content, onOpen }) {
   const collections = await collectionsOf('models', { every: 'Every collection' });
   const collected = (path) => collections.shows(path) || collections.shows(modelName(path));
   const box = document.getElementById('picker');
@@ -150,7 +150,7 @@ export async function picker({ urls, content, onOpen, onClose }) {
     if (event.key === 'Escape') {
       find.value = '';
       draw();
-      onClose();
+      find.blur();
     }
   });
 
@@ -218,10 +218,6 @@ export async function picker({ urls, content, onOpen, onClose }) {
     focus() {
       find.focus();
       find.select();
-    },
-    forget() {
-      find.value = '';
-      draw();
     },
   };
 }
