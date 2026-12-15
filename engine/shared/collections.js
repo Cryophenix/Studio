@@ -1,10 +1,12 @@
 import './collections.css';
 import { deskUrl } from '../catalogue/listing.js';
-import { holds } from './collectionRules.js';
+import { childrenOf, holds, holdsUnder, treeOf, underOf } from './collectionRules.js';
 
 const KEPT = 'studio:collection:';
 const WORD = 'collection';
 const MENU_GAP = 4;
+const INDENT = '\u2003';
+const INDENT_PIXELS = 18;
 const driven = navigator.webdriver;
 
 const made = (tag, props = {}, children = []) => {
@@ -35,7 +37,7 @@ export async function collectionsOf(kind, { every = 'Everything' } = {}) {
   let menu = null;
 
   const options = (select) => {
-    select.replaceChildren(made('option', { value: '', textContent: every }), ...Object.entries(all).map(([id, { title }]) => made('option', { value: id, textContent: title })));
+    select.replaceChildren(made('option', { value: '', textContent: every }), ...treeOf(all).map(({ id, depth }) => made('option', { value: id, textContent: `${INDENT.repeat(depth)}${all[id].title}` })));
     select.value = picked;
     select.title = all[picked]?.note ?? 'A collection: a named list you fill from the pages or with the collection verb';
   };
@@ -67,11 +69,15 @@ export async function collectionsOf(kind, { every = 'Everything' } = {}) {
 
   function openMenu(anchor, item) {
     closeMenu();
-    const rows = Object.entries(all).map(([id, collection]) => {
+    const rows = treeOf(all).map(({ id, depth }) => {
+      const collection = all[id];
       const listed = (collection.items ?? []).includes(item), fits = !listed && holds(collection)(item);
       const box = made('input', { type: 'checkbox', checked: listed || fits, disabled: fits });
+      box.indeterminate = !listed && !fits && holdsUnder(all, id)(item);
       box.addEventListener('change', () => apply(box.checked ? { id, add: [item] } : { id, remove: [item] }));
-      return made('label', { title: fits ? 'Belongs by a pattern of the collection' : collection.note ?? '' }, [box, collection.title]);
+      const row = made('label', { title: fits ? 'Belongs by a pattern of the collection' : box.indeterminate ? 'Held through a collection in this one' : collection.note ?? '' }, [box, collection.title]);
+      row.style.paddingLeft = `${depth * INDENT_PIXELS}px`;
+      return row;
     });
     const name = made('input', { type: 'text', className: 'input', placeholder: 'New collection' });
     name.addEventListener('keydown', async (event) => {
@@ -107,7 +113,19 @@ export async function collectionsOf(kind, { every = 'Everything' } = {}) {
     get picked() { return picked; },
     get all() { return all; },
     word: () => (picked ? `${WORD}=${encodeURIComponent(picked)}` : ''),
-    shows: (item) => !picked || holds(all[picked])(item),
+    shows: (item) => !picked || holdsUnder(all, picked)(item),
+    under: (id) => underOf(all, id),
+    grouped(items) {
+      if (!picked || !childrenOf(all, picked).length) return null;
+      const walk = (id, depth) => {
+        const inside = childrenOf(all, id);
+        const deeper = inside.map((child) => holdsUnder(all, child));
+        const own = items.filter((item) => holds(all[id])(item) && !deeper.some((test) => test(item)));
+        const below = inside.flatMap((child) => walk(child, depth + 1));
+        return own.length || below.length ? [{ id, title: all[id].title, depth, items: own }, ...below] : [];
+      };
+      return walk(picked, 0);
+    },
     pick,
     onChange: (hear) => heard.add(hear),
     fill(select) {

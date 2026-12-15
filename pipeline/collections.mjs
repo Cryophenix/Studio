@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeJsonAtomic } from '../tools/atomic.mjs';
-import { KINDS, changed, collectionProblems } from '../engine/shared/collectionRules.js';
+import { KINDS, changed, childrenOf, collectionProblems, treeProblems } from '../engine/shared/collectionRules.js';
 
 const fileOf = (paths, kind) => join(paths.content, 'collections', `${kind}.json`);
 
@@ -13,10 +13,10 @@ function readKind(paths, kind) {
 export const readCollections = (paths) => Object.fromEntries(KINDS.map((kind) => [kind, readKind(paths, kind)]));
 
 function writeKind(paths, kind, collections) {
-  const file = fileOf(paths, kind), ids = Object.keys(collections).sort();
-  if (!ids.length) return rmSync(file, { force: true });
+  const file = fileOf(paths, kind);
+  if (!Object.keys(collections).length) return rmSync(file, { force: true });
   mkdirSync(join(paths.content, 'collections'), { recursive: true });
-  writeJsonAtomic(file, Object.fromEntries(ids.map((id) => [id, collections[id]])));
+  writeJsonAtomic(file, collections);
 }
 
 export function changeCollection(paths, { kind, id, drop = false, ...change }) {
@@ -24,12 +24,16 @@ export function changeCollection(paths, { kind, id, drop = false, ...change }) {
   const collections = readKind(paths, kind);
   if (drop) {
     if (!collections[id]) throw new Error(`no ${kind} collection "${id}"`);
+    const held = childrenOf(collections, id);
+    if (held.length) throw new Error(`${id} holds ${held.join(', ')}: drop them first, or move them out with collection set ${kind} <id> --in ""`);
     delete collections[id];
   } else {
     const next = changed(collections[id], change);
     const problems = collectionProblems(kind, id, next);
     if (problems.length) throw new Error(problems.join('; '));
     collections[id] = next;
+    const tangled = treeProblems(collections);
+    if (tangled.length) throw new Error(tangled.join('; '));
   }
   writeKind(paths, kind, collections);
   return readCollections(paths);
@@ -46,6 +50,7 @@ export function collectionsProblems(paths) {
       continue;
     }
     for (const [id, collection] of Object.entries(collections)) problems.push(...collectionProblems(kind, id, collection).map((problem) => `collections/${kind}.json, ${id}: ${problem}`));
+    problems.push(...treeProblems(collections).map((problem) => `collections/${kind}.json: ${problem}`));
   }
   return problems;
 }

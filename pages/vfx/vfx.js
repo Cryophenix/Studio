@@ -232,13 +232,25 @@ async function main() {
   };
 
   const collections = await collectionsOf('vfx', { every: 'Every collection' });
+  function effectRow(id, depth) {
+    const row = made('button', { type: 'button', className: 'leaf', onclick: () => open(id).catch(report) }, made('span', { className: 'name', textContent: id }));
+    row.style.setProperty('--depth', depth);
+    row.setAttribute('aria-current', String(id === sheet?.id));
+    return made('li', {}, row, collections.mark(made('button', { type: 'button', className: 'collect-button', title: 'The collections this effect belongs to', textContent: '+' }), id));
+  }
+
+  function headingRow(title, depth) {
+    const row = made('li', { className: 'heading', textContent: title });
+    row.style.setProperty('--depth', depth);
+    return row;
+  }
+
   function listEffects() {
-    $('effects').replaceChildren(...ids.filter((id) => collections.shows(id) || id === sheet?.id).map((id) => {
-      const row = made('button', { type: 'button', className: 'leaf', onclick: () => open(id).catch(report) }, made('span', { className: 'name', textContent: id }));
-      row.style.setProperty('--depth', 0);
-      row.setAttribute('aria-current', String(id === sheet?.id));
-      return made('li', {}, row, collections.mark(made('button', { type: 'button', className: 'collect-button', title: 'The collections this effect belongs to', textContent: '+' }), id));
-    }));
+    const shown = ids.filter((id) => collections.shows(id));
+    const groups = collections.grouped(shown);
+    const rows = groups ? groups.flatMap(({ title, depth, items }, n) => [...(n || depth ? [headingRow(title, depth - 1)] : []), ...items.map((id) => effectRow(id, Math.max(0, depth - 1)))]) : shown.map((id) => effectRow(id, 0));
+    if (sheet && !collections.shows(sheet.id)) rows.push(effectRow(sheet.id, 0));
+    $('effects').replaceChildren(...rows);
     if (sheet) $('effect').textContent = sheet.id;
   }
   listEffects();
