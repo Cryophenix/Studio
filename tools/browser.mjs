@@ -65,7 +65,7 @@ export async function ensureService() {
   if (WORKTREE && !PRIVATE_SERVICE) throw new Error(`no shot service on :${SERVICE_PORT}; a worktree never starts one: ask the orchestrator to run any look in the main checkout, which starts it`);
   mkdirSync(dirname(SERVICE_LOG), { recursive: true });
   const log = openSync(SERVICE_LOG, 'a');
-  spawn(process.execPath, [join(STUDIO, 'tools', 'service.mjs')], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, detached: true, windowsHide: true, stdio: ['ignore', log, log] }).unref();
+  spawn(process.execPath, [join(STUDIO, 'tools', 'keeper.mjs'), join(STUDIO, 'tools', 'service.mjs')], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, detached: true, windowsHide: true, stdio: ['ignore', log, log] }).unref();
   const began = Date.now();
   while (Date.now() - began < SERVICE_START_MS) {
     if (await listening(SERVICE_PORT)) return;

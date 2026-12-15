@@ -234,14 +234,14 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     return { yaw, pitch: pose.pitch, distance: round(fitDistance(radius) * (pose.reach || 1)), target: target.map((x) => round(x)) };
   }
 
-  function stage(objects, box, { sun = SUN_DIRECTION, floor = 0, grid: gridShown = true, ground: underfoot = null } = {}) {
+  function stage(objects, box, { sun = SUN_DIRECTION, floor = 0, grid: gridShown = true, ground: underfoot = null, ownShadows = false } = {}) {
     disposeOwned(content);
     content.clear();
     for (const object of objects) content.add(object);
     movers = [];
     content.traverse((node) => { if (typeof node.userData.update === 'function') movers.push(node.userData.update); });
     content.traverse((node) => {
-      if (!node.isMesh) return;
+      if (!node.isMesh || ownShadows) return;
       node.castShadow = node.userData.diorama !== 'water';
       node.receiveShadow = true;
     });
