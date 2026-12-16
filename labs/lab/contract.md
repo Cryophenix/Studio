@@ -93,7 +93,7 @@ The one contract of every effect: the Studio's in `engine/scene/fx/`, a project'
 
 ### Its own camera and motion: `stage.scene`
 
-`scene: { poses, bodies: { a, b }, shots }`, each part optional: the format of the game's keyed pieces, so that a spell moves into the game as written. `a` is the caster, `b` the target. It needs `stage.length`. Frames are 60 to a second, from 0 to `length * 60 - 1`.
+`scene: { poses, bodies: { a, b }, shots, sway }`, each part optional: the format of the game's keyed pieces, so that a spell moves into the game as written. `sway: true` lets the hair, tail and coat of the keyed bodies trail their motion, starting again at each shot; without it they stay as bound. `a` is the caster, `b` the target. It needs `stage.length`. Frames are 60 to a second, from 0 to `length * 60 - 1`.
 
 - Places are lab metres, those of a figure 1.78 m to the top of its head; the stage scales them to its figures. In the world `[x, y, z]`: x from caster to target, y up, z towards the close camera. In a pose: x to the figure's left, y up, z ahead.
 - `poses`: `{ <name>: { hips: { height, forward, side, pitch, yaw, roll }, spine: { pitch, yaw, roll }, head: { pitch, yaw, roll }, handL: { at, elbow, turn }, handR: { at, elbow, turn, grip }, footL: { at, knee, turn }, footR: { at, knee, turn }, blade: { aim } } }`. `elbow`: `down`, `back`, `out`, `up`. `knee`: `front`, `out`, `in`. `turn`: `[pitch, yaw, roll]` in degrees. `grip`: 0 to 1. What a pose leaves out is as standing.

@@ -71,7 +71,7 @@ function sceneShape(scene, frames) {
     keys: listOf(fields({ f: frame, eye: place, aim: place, lens: above, roll: number, ease }, ['f'])),
     shake: listOf(fields({ f: frame, frames: count, strength: number }, ['f', 'frames', 'strength'])),
   }, ['f'], SHOT_WHY_NOT);
-  return fields({ poses: mapOf(pose), bodies: fields({ a: body, b: body }), shots: listOf(shot) });
+  return fields({ poses: mapOf(pose), bodies: fields({ a: body, b: body }), shots: listOf(shot), sway: flag });
 }
 
 export function stageProblems(stage = {}) {

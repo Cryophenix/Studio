@@ -3,6 +3,7 @@ import { bodyPoints } from './anchors.js';
 import { createPerformers, measureBody, poseBones } from './bodies.js';
 import { FPS, WHO, frameOf, radians } from './keys.js';
 import { cameraAt, coverAt, readShots } from './shots.js';
+import { createSway } from './sway.js';
 
 const STAND_IN_HEIGHT = 1.2;
 const FEET_POINTS = { a: 'feet', b: 'targetFeet' };
@@ -23,6 +24,8 @@ export function createScene({ spec, figures, held, empty, groundY, length, range
   const shrunk = new Matrix4().makeScale(1 / scale, 1 / scale, 1 / scale);
   const holder = new Matrix4();
   const frameAt = (t) => Math.min(frameOf(t), frames - 1);
+  const cuts = (spec.shots ?? []).map((shot) => shot.f);
+  const sways = spec.sway ? Object.fromEntries(performers.keyed.map((who) => [who, createSway(figures[who], measured[who].grow / scale, cuts, (f) => performers.stateAt(who, f))])) : {};
   const bladeOf = (who) => (empty && who === 'a' ? null : held[who]?.ends());
 
   function pose(t) {
@@ -30,6 +33,7 @@ export function createScene({ spec, figures, held, empty, groundY, length, range
     for (const who of performers.keyed) {
       const figure = figures[who], hands = held[who], state = performers.stateAt(who, f);
       poseBones(figure, measured[who], state.solved);
+      sways[who]?.(f);
       holder.copy(toWorld).multiply(state.matrix).multiply(shrunk);
       holder.decompose(figure.stand.position, figure.stand.quaternion, figure.stand.scale);
       figure.stand.visible = !state.hidden;
