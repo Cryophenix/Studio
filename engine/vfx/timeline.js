@@ -17,8 +17,12 @@ export function ofCast(settings, last) {
 }
 
 export function clipTime(t, settings) {
-  let held = 0;
-  for (const freeze of settings.freezes ?? []) held += Math.min(Math.max(t - momentOf(settings, freeze.at), 0), freeze.seconds);
+  const freezes = (settings.freezes ?? []).map((freeze) => ({ from: momentOf(settings, freeze.at), seconds: freeze.seconds })).sort((one, next) => one.from - next.from);
+  let held = 0, until = -Infinity;
+  for (const { from, seconds } of freezes) {
+    held += Math.max(Math.min(t, from + seconds) - Math.max(from, until), 0);
+    until = Math.max(until, from + seconds);
+  }
   return t - held;
 }
 
