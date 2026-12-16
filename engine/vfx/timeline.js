@@ -2,12 +2,18 @@ const SHAKES_PER_SECOND_ACROSS = 27;
 const SHAKES_PER_SECOND_UP = 19;
 const TURN = 2 * Math.PI;
 const DIM_FADE_SECONDS = 0.1;
+const HAPPENINGS = ['freezes', 'shakes', 'flashes', 'dims'];
 
 export function momentOf(settings, at) {
   if (typeof at !== 'string') return at;
   const moment = settings.beats?.[at];
   if (!Number.isFinite(moment)) throw new Error(`no beat named ${at}; the beats are: ${Object.keys(settings.beats ?? {}).join(', ') || 'none'}`);
   return moment;
+}
+
+export function ofCast(settings, last) {
+  if (last || !HAPPENINGS.some((kind) => settings[kind]?.some((one) => one.last))) return settings;
+  return { ...settings, ...Object.fromEntries(HAPPENINGS.map((kind) => [kind, (settings[kind] ?? []).filter((one) => !one.last)])) };
 }
 
 export function clipTime(t, settings) {
@@ -54,6 +60,7 @@ export function timelineProblems(settings) {
   for (const [kind, needs] of [['freezes', ['seconds']], ['shakes', ['seconds', 'strength']], ['flashes', ['seconds', 'strength']], ['dims', ['seconds', 'amount']]]) {
     for (const [n, one] of (settings[kind] ?? []).entries()) {
       if (typeof one.at === 'string' ? !Number.isFinite(settings.beats?.[one.at]) : !Number.isFinite(one.at)) problems.push(`${kind}[${n}].at is a time in seconds or the name of a beat`);
+      if (one.last !== undefined && typeof one.last !== 'boolean') problems.push(`${kind}[${n}].last is true or false`);
       for (const key of needs) if (!(one[key] >= 0)) problems.push(`${kind}[${n}].${key} is a number`);
     }
   }

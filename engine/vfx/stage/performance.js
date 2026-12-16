@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { clipTime, momentOf } from '../timeline.js';
+import { clipTime, momentOf, ofCast } from '../timeline.js';
 import { blendInto, pose, snapshot } from './figure.js';
 import { clamp, lerp, smooth } from './keys.js';
 
@@ -75,9 +75,10 @@ export function createRepeat({ clip, caster, target, stance, react, repeat: { ev
   const mirrored = (cast) => alternating && cast % 2 === 1;
   const releases = zeros.map((zero) => zero + lead);
   const natural = release - thrown.drawn;
+  const isLast = (cast) => cast === zeros.length - 1;
   const throwSeconds = (gap) => Math.min(natural, THROW_SHARE_OF_A_REPEAT * gap);
 
-  const holds = zeros.flatMap((zero) => (settings.freezes ?? []).map((freeze) => ({ at: zero + momentOf(settings, freeze.at), seconds: freeze.seconds }))).filter(({ at, seconds }) => {
+  const holds = zeros.flatMap((zero, cast) => (ofCast(settings, isLast(cast)).freezes ?? []).map((freeze) => ({ at: zero + momentOf(settings, freeze.at), seconds: freeze.seconds }))).filter(({ at, seconds }) => {
     const next = releases.find((time) => time > at);
     return next === undefined || next - throwSeconds(every) >= at + seconds * (1 + CATCHES_UP_OVER_FREEZES);
   });
@@ -107,13 +108,19 @@ export function createRepeat({ clip, caster, target, stance, react, repeat: { ev
   }
 
   function reactingAt(t) {
-    const from = clipTime(momentOf(settings, react.at), settings);
-    const since = (cast) => clipTime(t - zeros[cast], settings) - from;
+    const since = (cast) => {
+      const own = ofCast(settings, isLast(cast));
+      return clipTime(t - zeros[cast], own) - clipTime(momentOf(own, react.at), own);
+    };
+    const reaction = (cast) => {
+      const { clip: hit, from } = isLast(cast) ? react.last ?? react : react;
+      return [hit, target, since(cast) + from];
+    };
     const cast = zeros.findLastIndex((_, n) => since(n) >= 0);
     if (cast < 0) return void (stance ? pose(stance, target, 0) : pose(react.clip, target, 0));
     const own = since(cast);
-    if (!cast || own >= NEXT_REACTION_BLENDS) return void pose(react.clip, target, own);
-    mixed(target, [react.clip, target, since(cast - 1)], [react.clip, target, own], own / NEXT_REACTION_BLENDS);
+    if (!cast || own >= NEXT_REACTION_BLENDS) return void pose(...reaction(cast));
+    mixed(target, reaction(cast - 1), reaction(cast), own / NEXT_REACTION_BLENDS);
   }
 
   return {

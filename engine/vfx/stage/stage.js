@@ -144,7 +144,8 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     }
     if (target && !show.scene?.has('b')) {
       const since = show.react ? held - clipTime(momentOf(show.settings, show.react.at), show.settings) : -1;
-      if (since >= 0) pose(show.react.clip, target, since);
+      const hit = show.react?.last ?? show.react;
+      if (since >= 0) pose(hit.clip, target, since + hit.from);
       else if (stance) pose(stance, target, 0);
       else if (show.react) pose(show.react.clip, target, 0);
     }
@@ -203,6 +204,8 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     return baked.get(entry).anchors;
   }
 
+  const reactionOf = async ({ clip, from = 0 }) => ({ clip: await findClip(clip), from });
+
   async function open(id, entry, written = {}) {
     const problems = entryProblems(entry);
     if (problems.length) throw new Error(`the VFX ${id}: ${problems.join('; ')}`);
@@ -214,7 +217,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     const repeat = sheet.repeat ?? null, empty = sheet.hands === 'empty';
     const clip = caster && sheet.clip ? await findClip(sheet.clip) : null;
     if (repeat && clip && repeat.release > clip.seconds) throw new Error(`the VFX ${id}: stage.repeat.release is ${repeat.release} s, past the end of the clip ${sheet.clip} (${clip.seconds.toFixed(2)} s)`);
-    const react = target && sheet.react ? { clip: await findClip(sheet.react.clip), at: sheet.react.at } : null;
+    const react = target && sheet.react ? { ...(await reactionOf(sheet.react)), at: sheet.react.at, last: sheet.react.last ? await reactionOf(sheet.react.last) : null } : null;
     const casts = repeat ? state.times : 1;
     const single = sheet.length ?? (repeat && clip ? clip.seconds - (repeat.release - repeat.lead) : clip?.seconds ?? SECONDS);
     const length = repeat ? single + (casts - 1) * repeat.every : single;
