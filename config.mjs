@@ -15,7 +15,7 @@ const PAGE_KEYS = ['folder', 'link', 'group', 'title', 'note', 'lab', 'icon', 'i
 export const PAGE_HOOKS = ['bench', 'state', 'spend', 'time', 'frame', 'uncap', 'moves'];
 const TRIPO_KEYS = ['pbr', 'maxCredits', 'floor'];
 const SHOTS_KEYS = ['gpu', 'chrome', 'adapter'];
-const VFX_KEYS = ['effects', 'caster', 'target', 'clips', 'stance', 'picture'];
+const VFX_KEYS = ['effects', 'caster', 'weapon', 'target', 'clips', 'stance', 'picture'];
 const VFX_PICTURE_KEYS = ['tone', 'exposure', 'bloom', 'soft'];
 const VERIFY_KEYS = ['run', 'inputs'];
 const VIRTUAL = 'virtual:studio-';
@@ -158,6 +158,7 @@ export async function configProblems(root = projectRoot()) {
     ['study.tools', written.study?.tools],
     ['vfx.effects', written.vfx?.effects],
     ['vfx.caster', written.vfx?.caster],
+    ['vfx.weapon', written.vfx?.weapon],
     ['vfx.target', written.vfx?.target],
     ...[written.vfx?.clips ?? []].flat().map((clips, n) => [`vfx.clips[${n}]`, clips]),
     ...Object.entries(written.pages ?? {}).filter(([, page]) => page.folder).map(([name, page]) => [`pages.${name}`, page.folder]),
@@ -237,13 +238,13 @@ function boardSummary(paths) {
 }
 
 function vfxCast(paths) {
-  const { caster, target, clips, stance = null, picture = {} } = paths.config.vfx;
+  const { caster, weapon, target, clips, stance = null, picture = {} } = paths.config.vfx;
   const at = (path) => fromRoot(paths.root, resolve(paths.root, path));
   const files = [clips ?? caster ?? []].flat().flatMap((path) => {
     const found = resolve(paths.root, path);
     return existsSync(found) && statSync(found).isDirectory() ? globSync('*.glb', { cwd: found }).sort().map((file) => join(found, file)) : [found];
   });
-  return { caster: caster ? at(caster) : null, target: target ? at(target) : null, clips: files.map(at), stance, picture };
+  return { caster: caster ? at(caster) : null, weapon: weapon ? at(weapon) : null, target: target ? at(target) : null, clips: files.map(at), stance, picture };
 }
 
 async function virtualModule(name, root, served = null) {

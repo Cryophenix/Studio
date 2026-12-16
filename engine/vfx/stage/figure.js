@@ -2,6 +2,7 @@ import { AnimationMixer, Group, Quaternion, Vector3 } from 'three';
 import { gltfLoader, skeletonNodes } from '../../shared/gltf.js';
 
 const ROOT = 'Hips';
+const WEAPON_HAND = 'RightHand';
 const FEET = ['LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot'];
 
 function skeleton(root) {
@@ -30,16 +31,19 @@ function skeleton(root) {
   return { root, bones, order, rest, place, hipsHeight: place[ROOT].y - floor };
 }
 
-export async function loadFigure(url) {
-  const file = await gltfLoader().loadAsync(url);
-  file.scene.traverse((node) => {
-    if (!node.isMesh) return;
-    node.castShadow = true;
-    node.frustumCulled = false;
-  });
+export async function loadFigure(url, weaponUrl = null) {
+  const [file, weapon] = await Promise.all([url, weaponUrl].map((one) => (one ? gltfLoader().loadAsync(one) : null)));
+  for (const { scene } of [file, weapon].filter(Boolean)) {
+    scene.traverse((node) => {
+      if (!node.isMesh) return;
+      node.castShadow = true;
+      node.frustumCulled = false;
+    });
+  }
   const stand = new Group();
   stand.add(file.scene);
   const body = skeleton(file.scene);
+  if (weapon) body.bones[WEAPON_HAND].add(weapon.scene);
   const hipsParent = body.bones[ROOT].parent;
   return {
     ...body,

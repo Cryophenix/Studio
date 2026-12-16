@@ -8,6 +8,9 @@ const TRUNK = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'];
 const DRIVEN = [...TRUNK, ...SIDES.flatMap((side) => ['Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot'].map((part) => side + part))];
 const MEASURED = [...DRIVEN, ...SIDES.flatMap((side) => [`${side}HandMiddle1`, `${side}ToeBase`])];
 const GRIP_BEND = [0, 1.08, 1.52, 0.94];
+const THUMB_ON_THE_FIST = [null, { ahead: 0.6, palm: 0.75, out: 0.2 }, { ahead: 0.45, palm: 0.35, out: -0.8 }, { ahead: -0.1, palm: 0, out: -1 }];
+const ALONG_X = new Vector3(1, 0, 0);
+const PALM = new Vector3(0, -1, 0);
 const CROWN_ABOVE_THE_HEAD_JOINT = 0.16;
 const STARTS = { a: { yaw: 0 }, b: { yaw: 180 } };
 const ONE = new Vector3(1, 1, 1);
@@ -20,11 +23,31 @@ export function measureBody(figure, who) {
   const grow = place.HeadTop_End.y / LAB_HEAD_TOP;
   const rest = { turn: figure.rest, place: Object.fromEntries(Object.entries(place).map(([name, at]) => [name, at.clone().divideScalar(grow)])) };
   const parents = Object.fromEntries(DRIVEN.map((name) => [name, figure.bones[name].parent?.name ?? '']));
-  const fingers = Object.entries(figure.bones).flatMap(([name, bone]) => {
+  const curled = Object.entries(figure.bones).flatMap(([name, bone]) => {
     const finger = /^RightHand(Index|Middle|Ring|Pinky)([123])$/.exec(name);
-    return finger ? [{ bone, open: figure.local[name], bend: GRIP_BEND[finger[2]] }] : [];
+    if (!finger) return [];
+    const open = figure.local[name];
+    return [{ bone, open, closed: open.clone().multiply(new Quaternion().setFromAxisAngle(ALONG_X, GRIP_BEND[finger[2]])) }];
   });
-  return { grow, rest, parents, fingers };
+  return { grow, rest, parents, fingers: [...curled, ...foldedThumb(figure)] };
+}
+
+function foldedThumb({ bones, local, rest, place }) {
+  const names = [1, 2, 3].map((n) => `RightHandThumb${n}`);
+  if (names.some((name) => !bones[name])) return [];
+  const ahead = place.RightHandMiddle1.clone().sub(place.RightHand).normalize();
+  const out = ahead.clone().cross(PALM).normalize();
+  let parent = rest.RightHand;
+  return names.map((name, n) => {
+    const from = Math.min(n, 1);
+    const lies = place[names[from + 1]].clone().sub(place[names[from]]).normalize();
+    const way = THUMB_ON_THE_FIST[n + 1];
+    const wanted = new Vector3().addScaledVector(ahead, way.ahead).addScaledVector(PALM, way.palm).addScaledVector(out, way.out).normalize();
+    const turned = new Quaternion().setFromUnitVectors(lies, wanted).multiply(rest[name]);
+    const closed = parent.clone().invert().multiply(turned);
+    parent = turned;
+    return { bone: bones[name], open: local[name], closed };
+  });
 }
 
 export function poseBones(figure, body, solved) {
@@ -36,10 +59,7 @@ export function poseBones(figure, body, solved) {
     if (parent) local.premultiply(parent.clone().invert());
     figure.bones[name].quaternion.copy(local);
   }
-  for (const { bone, open, bend } of body.fingers) {
-    bone.quaternion.copy(open);
-    if (solved.grip) bone.rotateX(bend * solved.grip);
-  }
+  for (const { bone, open, closed } of body.fingers) bone.quaternion.slerpQuaternions(open, closed, solved.grip ?? 0);
   figure.bones.Hips.position.copy(solved.joints.Hips).multiplyScalar(body.grow).applyMatrix4(figure.hipsParentInverse);
 }
 

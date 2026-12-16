@@ -36,7 +36,7 @@ At the project's root. Every key is optional; paths are from the project's root.
 - `shots`: `{ gpu, chrome, adapter }`: draw on the graphics card by default; which Chrome (`'windows'` for the Windows Chrome seen from WSL, or a path; `CHROME_PATH` wins); the card Mesa picks under WSL (such as `NVIDIA`).
 - `tripo`: `{ pbr, maxCredits, floor }`, the limits the `tripo-operator` agent obeys.
 - `bench`: the rig bench folder and the entries the benches and the Study page open by default. `study`: the studies folder, and the outside tools pose keys use (SAM 3D Body, the motion tools).
-- `vfx`: the project's VFX folder; the stage's two figures (GLBs on the Studio skeleton), their clips and stance; `picture: { tone: 'aces' | 'neutral' | 'none', exposure, bloom: { strength, radius, threshold }, soft }`, the game's own tone and bloom, `soft: false` when the game has no depth pass.
+- `vfx`: the project's VFX folder; the stage's two figures (`caster`, `target`: GLBs on the Studio skeleton), the `weapon` in the caster's right hand (a GLB in the frame of that bone, for a caster whose file holds none), their clips and stance; `picture: { tone: 'aces' | 'neutral' | 'none', exposure, bloom: { strength, radius, threshold }, soft }`, the game's own tone and bloom, `soft: false` when the game has no depth pass.
 
 ### Project pages (`pages`)
 

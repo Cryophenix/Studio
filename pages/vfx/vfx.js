@@ -57,7 +57,7 @@ async function main() {
   const canvas = $('picture');
   const stage = await createStage({
     canvas,
-    cast: { caster: urlOf(cast.caster), target: urlOf(cast.target), clips: Object.fromEntries(cast.clips.map((path) => [path, projectUrl(path)])), stance: cast.stance },
+    cast: { caster: urlOf(cast.caster), weapon: urlOf(cast.weapon), target: urlOf(cast.target), clips: Object.fromEntries(cast.clips.map((path) => [path, projectUrl(path)])), stance: cast.stance },
     picture: cast.picture,
     ground: ask.get('ground') ?? undefined,
     view: ask.get('view') ?? undefined,

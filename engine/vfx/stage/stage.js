@@ -42,10 +42,14 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
   const ground = createGround(scene);
   const host = createHost({ scene, camera: cameras.camera, renderer: picture.renderer, ground: ground.state, screens: picture.screens });
   const findClip = clipFinder(cast.clips ?? {});
-  const [caster, target] = await Promise.all([cast.caster, cast.target].map((url) => (url ? loadFigure(url) : null)));
+  const [caster, target] = await Promise.all([[cast.caster, cast.weapon], [cast.target]].map(([url, weapon]) => (url ? loadFigure(url, weapon) : null)));
   const figures = { a: caster, b: target };
   const held = { a: caster && heldBy(caster), b: target && heldBy(target) };
-  for (const figure of [caster, target]) if (figure) scene.add(figure.stand);
+  for (const [name, figure] of Object.entries({ caster, target })) {
+    if (!figure) continue;
+    figure.stand.name = name;
+    scene.add(figure.stand);
+  }
   const stance = (caster || target) && cast.stance ? await findClip(cast.stance) : null;
   const state = { ground: groundKind, view: asked ?? 'battle', asked, pick: 'battle', times, seed, steps: 0, started: false, stepMs: 0, owed: 0, made: 0, soft: false, last: null };
   const defaults = new Map(), baked = new Map();
