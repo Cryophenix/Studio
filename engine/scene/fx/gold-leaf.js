@@ -2,6 +2,7 @@ import { after, patched } from '../../render/kit.js';
 
 const ID = 'fx_gold_leaf_';
 const GILT_LAYERS = ['glass', 'clear', 'windows'];
+const TRIM_LAYER = 'gilt';
 
 const HEAD = `
 uniform float ${ID}leaf;
@@ -100,11 +101,12 @@ gl_FragColor = vec4(vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)) * 0.25), 1
 
 const UNGILDED_LOOKS = new Set(['bronze']);
 function maskOf(params, { layer, model, look, gilt, region }) {
+  if (layer === TRIM_LAYER) return 'trim';
   if (GILT_LAYERS.includes(layer)) return 'gilt';
   if (region) return region === 'gilt' ? 'region' : null;
   return model && params.models > 0 && gilt !== false && !UNGILDED_LOOKS.has(look) ? 'model' : null;
 }
-const MASKS = { gilt: ['1.0 - glassPane', '0.0'], region: ['1.0', '0.0'], model: [`${ID}goldness(diffuseColor.rgb)`, `${ID}keepPaint`] };
+const MASKS = { trim: ['1.0', '0.0'], gilt: ['1.0 - glassPane', '0.0'], region: ['1.0', '0.0'], model: [`${ID}goldness(diffuseColor.rgb)`, `${ID}keepPaint`] };
 
 export default {
   uses: ['world', 'worldNormal', 'valueNoise'],
@@ -125,7 +127,7 @@ export default {
     U[ID + 'warm'] = { value: params.warmReflection };
     U[ID + 'contrast'] = { value: params.contrast };
     U[ID + 'keepPaint'] = { value: params.keepPaint };
-    U[ID + 'vary'] = { value: kind === 'gilt' ? params.trimLeaves : params.modelLeaves };
+    U[ID + 'vary'] = { value: kind === 'gilt' || kind === 'trim' ? params.trimLeaves : params.modelLeaves };
     U[ID + 'fade'] = { value: params.fade };
     U[ID + 'gold'] = { value: { x: params.goldRed, y: params.goldGreen, z: params.goldBlue, isVector3: true } };
     shader.fragmentShader = patched(shader.fragmentShader,

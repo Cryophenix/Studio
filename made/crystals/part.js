@@ -8,14 +8,14 @@ import { pictureCopy, plugsFor } from '../../engine/render/frame.js';
 
 const UP = new Vector3(0, 1, 0);
 const materials = new Map();
-function materialOf(lookName, level) {
+export function materialOf(lookName, level) {
   const key = `${lookName}|${level}`;
   if (!materials.has(key)) materials.set(key, { surface: makeCrystalMaterial(looks.looks[lookName], { copy: level === 'full' && pictureCopy }), shadow: makeShadowMaterial(looks.looks[lookName]) });
   return materials.get(key);
 }
 
 const grownCache = new Map();
-function grownOf(name, seed, tintName) {
+export function grownOf(name, seed, tintName) {
   const key = `${name}|${seed}|${tintName ?? ''}`;
   if (grownCache.has(key)) return grownCache.get(key);
   const base = recipes[name];
