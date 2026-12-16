@@ -1,0 +1,11 @@
+{
+  "id": "ground",
+  "label": "Ground plane and grid",
+  "family": "scene",
+  "group": "picture",
+  "default": true,
+  "live": false,
+  "order": 0,
+  "plugs": { "scene": "pages/scene/live.js: the page's flat ground and its grid, under the place" },
+  "cost": ""
+}

@@ -17,7 +17,7 @@ const GROUND = { least: 16, most: 240, share: 3, reach: 40 };
 const MAJOR_EVERY = 10;
 const TURN_SPEED = 1.6;
 const RAD = Math.PI / 180;
-const WALK = { key: 'KeyV', near: 0.05, far: 2000, trianglesACell: 400, leastCell: 0.25, mostCell: 3, longestStepS: 0.05, orbitReach: 4, inset: 0.5 };
+const WALK = { key: 'KeyV', near: 0.05, far: 9000, trianglesACell: 400, leastCell: 0.25, mostCell: 3, longestStepS: 0.05, orbitReach: 4, inset: 0.5 };
 const TYPING = 'input, textarea, select';
 const round = (x, places = 2) => Math.round(x * 10 ** places) / 10 ** places;
 

@@ -7,7 +7,7 @@ import { VIEWS, openAddressedPlace } from '../../engine/scene/addressed.js';
 import { nameOf as placeName, placeAt } from '../../engine/scene/nodes.js';
 import { countDrawnFrame, drawnWaitsSettled, jumpedForShot, startDrawing } from '../../engine/shared/shot.js';
 import { addressPart, featuresReady, fromAddress as featuresFrom, onFeaturesChange, reloadWanted } from '../../engine/render/registry.js';
-import { profileInHash, reloadNeeded } from '../../engine/render/switches.js';
+import { drawn, profileInHash, reloadNeeded } from '../../engine/render/switches.js';
 import { jumped } from '../../engine/render/frame.js';
 import { createCameraMode } from './cameramode.js';
 import { createEffectsPanel } from './fxpanel.js';
@@ -96,7 +96,7 @@ if (diorama) loaded.root.add(diorama.group);
 const meshes = [loaded.root];
 const [gx0, gy0, gx1, gy1] = scene.root.written.box ?? loaded.place.box;
 if (diorama) studio.stage(meshes, diorama.box, { sun: diorama.sun.direction, floor: diorama.box.min.y, grid: false });
-else studio.stage(meshes, new Box3(new Vector3(gx0, 0, gy0), new Vector3(gx1, 1, gy1)), { ownShadows: true });
+else studio.stage(meshes, new Box3(new Vector3(gx0, 0, gy0), new Vector3(gx1, 1, gy1)), { ownShadows: true, grid: drawn('ground') });
 window.place = { path: nodePath, nodes: loaded.isolation.nodes.length, props: loaded.isolation.props.length, assets: loaded.isolation.assets, files: loaded.isolation.files, geometry: loaded.geometry };
 if (diorama) {
   showMapLayers(diorama, asked);
