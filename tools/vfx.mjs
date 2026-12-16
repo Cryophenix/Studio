@@ -21,6 +21,7 @@ const PAGE_SIZE = [1280, 800];
 const VIDEO_FRAMES_A_SECOND = 30;
 const BEAT_WITHIN_SECONDS = 1 / 120;
 const JOB_SECONDS = 220;
+const MEASURE_SECONDS = 590;
 const PEAKS = ['drawCalls', 'triangles', 'particles', 'decals', 'bursts'];
 const MEMORY = ['geometries', 'textures', 'programs'];
 
@@ -289,7 +290,7 @@ async function budget(ids) {
   const out = join(PROJECT.shots, 'vfx', 'budget');
   const measured = {};
   for (const id of ids) {
-    await pageJob({ id, views: [{ name: id, query: queryOf(id, STILL) }], steps: [{ eval: call('trace()'), save: `${id}.json` }, { shoot: id }], out });
+    await pageJob({ id, views: [{ name: id, query: queryOf(id, STILL) }], steps: [{ eval: call('trace()'), save: `${id}.json` }, { shoot: id }], out, seconds: MEASURE_SECONDS });
     measured[id] = JSON.parse(readFileSync(join(out, `${id}.json`), 'utf8'));
   }
   rmSync(out, { recursive: true, force: true });
