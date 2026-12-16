@@ -1,8 +1,9 @@
 import { rangeProblems } from './settings.js';
+import { stageProblems } from './stage/check.js';
 import { timelineProblems } from './timeline.js';
 
 const CALLS = ['start', 'step', 'clear'];
-const STAGE_KEYS = ['clip', 'length', 'range', 'react'];
+const STAGE_KEYS = ['clip', 'length', 'range', 'react', 'repeat', 'scene', 'hands'];
 const REACT_KEYS = ['clip', 'at'];
 
 export function entryProblems(entry) {
@@ -19,7 +20,7 @@ export function entryProblems(entry) {
     if (typeof react.at === 'string' ? !Number.isFinite(settings.beats?.[react.at]) : !Number.isFinite(react.at)) problems.push('stage.react.at is a time in seconds or the name of a beat');
   }
   for (const key of ['length', 'range']) if (entry.stage?.[key] !== undefined && !(entry.stage[key] > 0)) problems.push(`stage.${key} is a number above zero`);
-  return problems;
+  return [...problems, ...stageProblems(entry.stage)];
 }
 
 export function effectProblems(effect) {

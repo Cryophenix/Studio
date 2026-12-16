@@ -8,6 +8,7 @@ import { retractableList } from '../../engine/shared/sidebar.js';
 import { projectUrl } from '../../engine/shared/project.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
 import { SEED } from '../../engine/vfx/host.js';
+import { TIMES_AT_MOST } from '../../engine/vfx/stage/check.js';
 import { createStage } from '../../engine/vfx/stage/stage.js';
 
 const FRAME = 1 / 60;
@@ -17,6 +18,7 @@ const NUMBERS_EVERY_MS = 250;
 const SETTINGS_BEFORE_A_FINDER = 24;
 const GROUP_OPEN_UP_TO = 12;
 const KEYS = { Space: 'play', ArrowLeft: 'back', ArrowRight: 'on', KeyL: 'loop', KeyB: 'bloom', KeyS: 'soft', KeyN: 'count' };
+const VIEW_KEYS = { Digit1: 'battle', Digit2: 'close', Digit3: 'own' };
 
 const ask = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -59,6 +61,7 @@ async function main() {
     picture: cast.picture,
     ground: ask.get('ground') ?? undefined,
     view: ask.get('view') ?? undefined,
+    times: ask.has('times') ? Number(ask.get('times')) : undefined,
     seed: ask.has('seed') ? Number(ask.get('seed')) : SEED,
   });
   const state = { playing: !ask.has('paused'), speed: Number(ask.get('speed') ?? 1), loop: ask.get('loop') !== 'off', bloom: ask.get('bloom') !== 'off', soft: ask.has('soft') ? ask.get('soft') !== 'off' : cast.picture.soft !== false, count: ask.has('numbers') };
@@ -66,6 +69,7 @@ async function main() {
 
   function address() {
     const query = new URLSearchParams({ effect: sheet.id, view: sheet.view, ground: sheet.ground });
+    if (sheet.repeat?.times > 1) query.set('times', sheet.repeat.times);
     if (state.speed !== 1) query.set('speed', state.speed);
     for (const [key, on] of [['loop', state.loop], ['bloom', state.bloom], ['soft', state.soft]]) if (!on) query.set(key, 'off');
     for (const [path, value] of Object.entries(stage.written)) query.append('set', `${path}=${value}`);
@@ -93,7 +97,12 @@ async function main() {
     $('played').style.width = $('head').style.left = `${share * 100}%`;
     $('clock').textContent = `${stage.time.toFixed(3)} / ${sheet.length.toFixed(3)} s`;
     $('play').textContent = state.playing ? 'Pause' : 'Play';
-    for (const button of $('views').children) button.setAttribute('aria-pressed', button.dataset.view === sheet.view);
+    for (const button of $('views').children) {
+      button.setAttribute('aria-pressed', button.dataset.view === sheet.view);
+      button.disabled = !sheet.views.includes(button.dataset.view);
+    }
+    $('times').disabled = !sheet.repeat;
+    $('times').value = sheet.repeat?.times ?? 1;
     for (const button of $('grounds').children) button.setAttribute('aria-pressed', button.dataset.ground === sheet.ground);
     for (const button of $('speeds').children) button.setAttribute('aria-pressed', Number(button.dataset.speed) === state.speed);
     for (const key of ['loop', 'bloom', 'soft', 'count']) $(key).setAttribute('aria-pressed', state[key]);
@@ -108,7 +117,8 @@ async function main() {
 
   function beats() {
     for (const mark of [...$('bar').querySelectorAll('.beat')]) mark.remove();
-    for (const [name, at] of Object.entries(sheet.beats)) {
+    const laterReleases = sheet.releases.slice(1).map((at) => ['', at]);
+    for (const [name, at] of [...Object.entries(sheet.beats), ...laterReleases]) {
       const mark = made('span', { className: 'beat', textContent: name });
       mark.style.left = `${(at / sheet.length) * 100}%`;
       $('bar').append(mark);
@@ -185,9 +195,21 @@ async function main() {
     $('settings').replaceChildren(...[...groups].map(([name, settings]) => (name ? made('details', { open: settings.length <= GROUP_OPEN_UP_TO && sheet.settings.length <= SETTINGS_BEFORE_A_FINDER }, made('summary', { textContent: `${name} (${settings.length})` }), ...settings.map(rowOf)) : made('div', {}, ...settings.map(rowOf)))));
     $('find').hidden = sheet.settings.length <= SETTINGS_BEFORE_A_FINDER;
     $('find').value = '';
-    $('about').textContent = `${sheet.label}\n${sheet.length.toFixed(2)} s${sheet.clip ? `, clip ${sheet.clip}` : ''}${sheet.react ? `, the target plays ${sheet.react.clip}` : ''}`;
+    about();
     listEffects();
     beats();
+  }
+
+  function about() {
+    $('about').textContent = `${sheet.label}\n${sheet.length.toFixed(2)} s${sheet.clip ? `, clip ${sheet.clip}` : ''}${sheet.react ? `, the target plays ${sheet.react.clip}` : ''}${sheet.repeat ? `, released every ${sheet.repeat.every} s` : ''}`;
+  }
+
+  async function repeated(count) {
+    sheet = await stage.times(count);
+    about();
+    beats();
+    redraw();
+    address();
   }
 
   function find() {
@@ -260,6 +282,8 @@ async function main() {
   $('find').addEventListener('input', find);
   for (const [key, act] of Object.entries(press)) $(key).addEventListener('click', act);
   for (const button of $('views').children) button.addEventListener('click', () => look(() => stage.view(button.dataset.view)));
+  $('times').append(...Array.from({ length: TIMES_AT_MOST }, (_, n) => made('option', { value: n + 1, textContent: `times ${n + 1}` })));
+  $('times').addEventListener('change', () => repeated(Number($('times').value)).catch(report));
   for (const button of $('grounds').children) button.addEventListener('click', () => look(() => stage.ground(button.dataset.ground)));
   for (const button of $('speeds').children) button.addEventListener('click', () => look(() => { state.speed = Number(button.dataset.speed); }));
 
@@ -291,8 +315,10 @@ async function main() {
 
   addEventListener('keydown', (event) => {
     if (event.target.matches('input:not([type=range]), select, textarea') || event.ctrlKey || event.metaKey || event.altKey) return;
-    const view = { Digit1: 'battle', Digit2: 'close' }[event.code];
-    if (view) look(() => stage.view(view));
+    const view = VIEW_KEYS[event.code];
+    if (view) {
+      if (sheet.views.includes(view)) look(() => stage.view(view));
+    }
     else if (event.code === 'KeyG') look(() => stage.ground(sheet.ground === 'dark' ? 'bright' : 'dark'));
     else if (event.code === 'Home') goTo(0);
     else if (KEYS[event.code]) press[KEYS[event.code]]();
@@ -334,6 +360,7 @@ async function main() {
     trace: (options) => stage.trace(options),
     ground: (kind) => stage.ground(kind),
     view: (kind) => stage.view(kind),
+    times: repeated,
     seed: (value) => stage.seed(value),
   };
   countDrawnFrame();

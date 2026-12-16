@@ -7,7 +7,8 @@ const FAR = 400;
 const FROM_ABOVE = { least: 0.05, most: 1.7 };
 const ZOOM = { least: 0.15, most: 5 };
 
-export const VIEW_KINDS = ['battle', 'close'];
+export const VIEW_KINDS = ['battle', 'close', 'own'];
+const UPRIGHT = new Vector3(0, 1, 0);
 
 export function createCameras() {
   const camera = new PerspectiveCamera(BATTLE.fieldOfView, innerWidth / innerHeight, NEAR, FAR);
@@ -15,8 +16,11 @@ export function createCameras() {
   const right = new Vector3(), up = new Vector3(), ahead = new Vector3(), held = new Vector3();
   const round = new Spherical();
   const orbit = { around: 0, tilt: 0, zoom: 1 };
+  let filming = false;
 
   function aim() {
+    if (filming) return;
+    camera.up.copy(UPRIGHT);
     round.setFromVector3(offset.copy(home).sub(target));
     round.theta += orbit.around;
     round.phi = MathUtils.clamp(round.phi + orbit.tilt, FROM_ABOVE.least, FROM_ABOVE.most);
@@ -30,6 +34,8 @@ export function createCameras() {
   return {
     camera,
     place(view, range) {
+      filming = view === 'own';
+      if (filming) return;
       if (view === 'battle') {
         const down = MathUtils.degToRad(BATTLE.degreesDown);
         camera.fov = BATTLE.fieldOfView;
@@ -56,6 +62,17 @@ export function createCameras() {
     home() {
       Object.assign(orbit, { around: 0, tilt: 0, zoom: 1 });
       aim();
+    },
+    film({ eye, aim: at, lens, roll, shake }) {
+      ahead.copy(at).sub(eye).normalize();
+      camera.up.set(0, Math.abs(ahead.y) > 0.999 ? 0 : 1, Math.abs(ahead.y) > 0.999 ? -1 : 0).applyAxisAngle(ahead, MathUtils.degToRad(roll));
+      camera.position.copy(eye);
+      camera.lookAt(at);
+      camera.translateX(shake.x);
+      camera.translateY(shake.y);
+      camera.fov = lens;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);
     },
     shake({ x, y }) {
       held.copy(camera.position);

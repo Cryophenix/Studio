@@ -12,8 +12,9 @@ import { checkSteps } from './steps.mjs';
 import { budgetFile, loadEntry, vfxIds } from './vfxProject.mjs';
 import { entryProblems } from '../engine/vfx/entry.js';
 import { leaves } from '../engine/vfx/settings.js';
+import { TIMES_AT_MOST } from '../engine/vfx/stage/check.js';
 
-const VIEWS = ['battle', 'close'];
+const VIEWS = ['battle', 'close', 'own'];
 const GROUNDS = ['dark', 'bright'];
 const PAGE = 'pages/vfx/';
 const PAGE_SIZE = [1280, 800];
@@ -23,7 +24,8 @@ const JOB_SECONDS = 220;
 const PEAKS = ['drawCalls', 'triangles', 'particles', 'decals', 'bursts'];
 const MEMORY = ['geometries', 'textures', 'programs'];
 
-const among = (choices) => (text) => need(listOf(text), (list) => list.length && list.every((word) => choices.includes(word)), `takes ${choices.join(' or ')}, or both with a comma`);
+const among = (choices) => (text) => need(listOf(text), (list) => list.length && list.every((word) => choices.includes(word)), `takes ${choices.join(', ')}, several with commas`);
+const hasShots = (entry) => Boolean(entry.stage?.scene?.shots?.length);
 const numbers = (words, count) => (text) => need(text.split(/[x,]/).map(Number), (list) => list.length === count && list.every(Number.isFinite), words);
 const pair = (text) => {
   const cut = text.indexOf('=');
@@ -53,7 +55,8 @@ const VFX = {
     flag('--at <seconds,...>', 'pictures at these times instead of --frames spread evenly; the one time of a --sweep', { as: (text) => need(listOf(text).map(Number), (list) => list.length && list.every((n) => n >= 0), 'takes times in seconds') }),
     flag('--from <seconds>', 'the first time of the strip (default 0)', { as: numberAs('takes seconds', (n) => n >= 0) }),
     flag('--to <seconds>', "the last time of the strip (default the effect's length)", { as: numberAs('takes seconds', (n) => n > 0) }),
-    flag('--view <battle|close>', 'the camera: battle from above, close from the side; both with a comma (default battle)', { as: among(VIEWS) }),
+    flag('--view <battle|close|own>', "the camera: battle from above, close from the side, own the effect's shots; several with commas (default own for an effect with shots, else battle)", { as: among(VIEWS) }),
+    flag('--times <n>', `releases of an effect with stage.repeat, 1 to ${TIMES_AT_MOST} (default 1); the length grows with it`, { as: numberAs(`takes a whole number from 1 to ${TIMES_AT_MOST}`, (n) => Number.isInteger(n) && n >= 1 && n <= TIMES_AT_MOST) }),
     flag('--ground <dark|bright>', 'the ground and its light; both with a comma (default dark)', { as: among(GROUNDS) }),
     flag('--tile <WxH>', 'pixels of one picture (default 640x400)', { as: numbers('takes a size such as 640x400', 2) }),
     flag('--crop <x,y,w,h>', 'keeps this part of each picture, in its pixels', { as: numbers('takes x,y,w,h in pixels', 4) }),
@@ -105,6 +108,7 @@ function queryOf(id, more = {}) {
   if (options.seed !== undefined) query.set('seed', options.seed);
   if (options.bloom) query.set('bloom', options.bloom);
   if (options.soft) query.set('soft', options.soft);
+  if (options.times > 1) query.set('times', options.times);
   for (const [path, value] of options.set ?? []) query.append('set', `${path}=${value}`);
   return query.toString();
 }
@@ -138,7 +142,12 @@ async function pageJob({ id, views, steps, out, tile = [640, 400], seconds = JOB
 }
 
 const STILL = { paused: '', bare: '' };
-const viewsOf = (id) => (options.view ?? [VIEWS[0]]).flatMap((view) => (options.ground ?? [GROUNDS[0]]).map((ground) => ({ name: `${view}-${ground}`, query: queryOf(id, { ...STILL, view, ground }) })));
+const viewsOf = (id, entry) => (options.view ?? [hasShots(entry) ? 'own' : VIEWS[0]]).flatMap((view) => (options.ground ?? [GROUNDS[0]]).map((ground) => ({ name: `${view}-${ground}`, query: queryOf(id, { ...STILL, view, ground }) })));
+
+function playable(id, entry) {
+  if (options.times > 1 && !entry.stage?.repeat) fail(`${id} has no stage.repeat, so it plays once: drop --times`);
+  if (options.view?.includes('own') && !hasShots(entry)) fail(`${id} has no shots: --view own needs stage.scene.shots`);
+}
 const cropped = (image) => (options.crop ? crop(image, ...options.crop) : image);
 const call = (words) => `window.studioVfx.${words}`;
 const tag = (n) => String(n).padStart(3, '0');
@@ -159,7 +168,8 @@ function frameCalls(entry) {
   const count = options.video ? null : options.frames ?? 8;
   const span = [options.from ?? null, options.to ?? null];
   if (count === null) {
-    const length = (options.to ?? entry.stage?.length) - (options.from ?? 0);
+    const repeated = ((options.times ?? 1) - 1) * (entry.stage?.repeat?.every ?? 0);
+    const length = (options.to ?? entry.stage?.length + repeated) - (options.from ?? 0);
     if (!Number.isFinite(length)) throw new Error("--video needs the span: --to <seconds>, or a length in the effect's stage");
     const frames = Math.round(length * VIDEO_FRAMES_A_SECOND) + 1;
     return Array.from({ length: frames }, (_, n) => ({ show: call(`show(${(options.from ?? 0) + n / VIDEO_FRAMES_A_SECOND})`) }));
@@ -179,6 +189,7 @@ async function strip(id) {
   const entry = await loadEntry(id);
   const problems = entryProblems(entry);
   if (problems.length) fail(`${id}: ${problems.join('; ')}`);
+  playable(id, entry);
   const calls = frameCalls(entry);
   const out = options.out ? resolve(options.out) : join(PROJECT.shots, 'vfx', id);
   const name = fileName(options.name ?? (options.sweep ? `sweep ${options.sweep.path}` : options.video ? 'video' : 'strip'), 'strip');
@@ -187,7 +198,7 @@ async function strip(id) {
   const pass = (letter, list) => list.flatMap((one, n) => [{ eval: one.show, save: `${letter}${tag(n)}.json` }, { shoot: `${letter}${tag(n)}` }]);
   const backwards = calls.map((one, n) => ({ ...one, n })).reverse().flatMap((one) => [{ eval: one.show, save: `b${tag(one.n)}.json` }, { shoot: `b${tag(one.n)}` }]);
   const steps = [{ eval: call('sheet()'), save: 'sheet.json' }, ...pass('a', calls), ...(options.twice ? backwards : [])];
-  const views = viewsOf(id);
+  const views = viewsOf(id, entry);
   const reply = await pageJob({ id, views: options.twice ? views.flatMap((view) => [view, { name: `${view.name}-fresh`, query: `${view.query}&fresh` }]) : views, steps, out: frames });
   const read = (view, file) => JSON.parse(readFileSync(join(frames, views.length > 1 || options.twice ? `${view}-${file}` : file), 'utf8'));
   const picture = (view, letter, n) => join(frames, `${views.length > 1 || options.twice ? `${view}-` : ''}${letter}${tag(n)}.png`);
@@ -199,7 +210,7 @@ async function strip(id) {
     const images = calls.map((_, n) => cropped(readPng(picture(view.name, 'a', n))));
     const beatAt = (t) => Object.entries(sheet.beats).find(([, at]) => Math.abs(at - t) <= BEAT_WITHIN_SECONDS)?.[0];
     const labels = rows.map((row, n) => calls[n].label ?? `${row.t.toFixed(2)} s${beatAt(row.t) ? ` ${beatAt(row.t)}` : ''}`);
-    console.log(`${id} ${view.name}: ${sheet.label}, ${sheet.length.toFixed(3)} s${sheet.clip ? `, clip ${sheet.clip}` : ''}, seed ${sheet.seed}`);
+    console.log(`${id} ${view.name}: ${sheet.label}, ${sheet.length.toFixed(3)} s${sheet.clip ? `, clip ${sheet.clip}` : ''}${sheet.repeat ? `, released ${sheet.repeat.times} times, ${sheet.repeat.every} s apart` : ''}, seed ${sheet.seed}`);
     console.log(table(rows.map((row, n) => ({ ...row, label: calls[n].label }))));
     writeFileSync(join(out, `${name}-${view.name}.json`), `${JSON.stringify({ effect: id, view: view.name, sheet, frames: rows.map((row, n) => ({ ...(calls[n].label && { label: calls[n].label }), ...row })) }, null, 1)}\n`);
     if (!options.video) {
@@ -250,7 +261,8 @@ async function list() {
   else {
     for (const row of rows) {
       const beats = Object.entries(row.beats).map(([beat, at]) => `${beat} ${at}`).join(', ');
-      console.log(`${row.id.padEnd(16)} ${row.file}  ${row.label}\n    ${row.stage.length ? `${row.stage.length} s` : 'as long as its clip'}${row.stage.clip ? `, clip ${row.stage.clip}` : ''}${row.stage.range ? `, ${row.stage.range} m to the target` : ''}${beats ? `; beats: ${beats}` : ''}; ${row.settings.length} settings`);
+      const staged = [row.stage.repeat && `repeats every ${row.stage.repeat.every} s`, hasShots(row) && 'own camera', row.stage.scene?.bodies && 'own motion', row.stage.hands && `${row.stage.hands} hands`].filter(Boolean).join(', ');
+      console.log(`${row.id.padEnd(16)} ${row.file}  ${row.label}\n    ${row.stage.length ? `${row.stage.length} s` : 'as long as its clip'}${row.stage.clip ? `, clip ${row.stage.clip}` : ''}${row.stage.range ? `, ${row.stage.range} m to the target` : ''}${staged ? `; ${staged}` : ''}${beats ? `; beats: ${beats}` : ''}; ${row.settings.length} settings`);
       for (const problem of row.problems) console.log(`    problem: ${problem}`);
     }
   }

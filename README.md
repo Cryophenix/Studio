@@ -112,7 +112,7 @@ A maker builds a `made` asset at bake time, in Node, into a GLB with levels of d
 
 ### Collections
 
-- The contract is `collection --help`; a file is `{ "<id>": { title, note?, items?, match? } }`. A model file also belongs by its name without `.glb`, so a prop id covers its model.
+- The contract is `collection --help`; a file is `{ "<id>": { title, note?, items?, match?, in? } }`. `in` names the collection this one sits in: picking that one shows both. A model file also belongs by its name without `.glb`, so a prop id covers its model.
 - `collectionsOf(kind)` of `engine/shared/collections.js` is the pages' collection select and menu, for a project page too. Pages change collections through `api/props/collections`, which the shot service serves read only.
 
 ### Characters and clips

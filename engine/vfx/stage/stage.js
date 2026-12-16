@@ -2,36 +2,51 @@ import { Scene } from 'three';
 import { SEED, STEP, createHost } from '../host.js';
 import { entryProblems } from '../entry.js';
 import { copyOf, leaves, rangeOf, read, restore, write } from '../settings.js';
-import { clipTime, dimAt, flashAt, momentOf, shakeOffset } from '../timeline.js';
-import { bakeAnchors } from './anchors.js';
+import { clipTime, momentOf } from '../timeline.js';
+import { bakeAnchors, bakePerformance } from './anchors.js';
 import { VIEW_KINDS, createCameras } from './cameras.js';
+import { dimOver, flashOver, shakeOver } from './casts.js';
+import { TIMES_AT_MOST } from './check.js';
 import { clipFinder, loadFigure, pose } from './figure.js';
 import { GROUND_KINDS, createGround } from './grounds.js';
+import { heldBy } from './held.js';
 import { FACING, inputsOf } from './inputs.js';
 import { createMeter, spread } from './meter.js';
+import { createRepeat } from './performance.js';
 import { createPicture } from './picture.js';
+import { createScene } from './scene.js';
 
 const RANGE = 1.4;
 const SECONDS = 2;
 const STEPS_BETWEEN_TRACED_FRAMES = 4;
 const PEAKS = ['drawCalls', 'triangles', 'particles', 'decals', 'bursts'];
 const MEMORY = ['geometries', 'textures', 'programs'];
+const UNCOVERED = { colour: '#000000', amount: 0 };
 
 const nextFrame = () => new Promise((resume) => requestAnimationFrame(resume));
 const rounded = (ms) => Number(ms.toFixed(4));
+const onSteps = (seconds) => Math.round(seconds / STEP) * STEP;
+const checkedTimes = (count) => {
+  if (!Number.isInteger(count) || count < 1 || count > TIMES_AT_MOST) throw new Error(`times is a whole number from 1 to ${TIMES_AT_MOST}, not ${count}`);
+  return count;
+};
 
-export async function createStage({ canvas, cast = {}, picture: look = {}, ground: groundKind = GROUND_KINDS[0], view: viewKind = VIEW_KINDS[0], seed = SEED }) {
+export async function createStage({ canvas, cast = {}, picture: look = {}, ground: groundKind = GROUND_KINDS[0], view: asked = null, times = 1, seed = SEED }) {
+  if (asked && !VIEW_KINDS.includes(asked)) throw new Error(`no view ${asked}; there are: ${VIEW_KINDS.join(', ')}`);
+  checkedTimes(times);
   const scene = new Scene();
   const cameras = createCameras();
   const picture = createPicture(canvas, scene, cameras.camera, look);
   const meter = createMeter(picture.renderer);
   const ground = createGround(scene);
-  const host = createHost({ scene, camera: cameras.camera, renderer: picture.renderer, ground: ground.state });
+  const host = createHost({ scene, camera: cameras.camera, renderer: picture.renderer, ground: ground.state, screens: picture.screens });
   const findClip = clipFinder(cast.clips ?? {});
   const [caster, target] = await Promise.all([cast.caster, cast.target].map((url) => (url ? loadFigure(url) : null)));
+  const figures = { a: caster, b: target };
+  const held = { a: caster && heldBy(caster), b: target && heldBy(target) };
   for (const figure of [caster, target]) if (figure) scene.add(figure.stand);
   const stance = (caster || target) && cast.stance ? await findClip(cast.stance) : null;
-  const state = { ground: groundKind, view: viewKind, seed, steps: 0, started: false, stepMs: 0, owed: 0, made: 0, soft: false, last: null };
+  const state = { ground: groundKind, view: asked ?? 'battle', asked, pick: 'battle', times, seed, steps: 0, started: false, stepMs: 0, owed: 0, made: 0, soft: false, last: null };
   const defaults = new Map(), baked = new Map();
   let live = null, retired = null;
 
@@ -46,18 +61,24 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     host.depth(on ? picture.depths : null);
   }
 
-  function place(range) {
-    for (const [figure, x, turn] of [[caster, -range / 2, FACING.caster], [target, range / 2, FACING.target]]) {
+  function place(range, empty) {
+    for (const [who, x, turn] of [['a', -range / 2, FACING.caster], ['b', range / 2, FACING.target]]) {
+      const figure = figures[who];
       if (!figure) continue;
+      held[who].reset();
       figure.stand.position.set(x, ground.state.y, 0);
-      figure.stand.rotation.y = turn;
+      figure.stand.rotation.set(0, turn, 0);
+      figure.stand.scale.set(1, 1, 1);
+      figure.stand.visible = true;
       figure.stand.updateMatrixWorld(true);
     }
+    if (empty) held.a?.show(false);
     cameras.place(state.view, range);
   }
 
   function describe() {
-    const { id, entry, settings, sheet, length } = live;
+    const { id, entry, settings, sheet, length, filmed, zeros } = live;
+    const { repeat = null } = sheet;
     return {
       id,
       label: entry.label ?? id,
@@ -65,10 +86,14 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
       range: sheet.range,
       clip: sheet.clip ?? null,
       react: sheet.react ?? null,
+      repeat: repeat && { ...repeat, times: zeros.length },
+      releases: repeat ? zeros.map((zero) => zero + repeat.lead) : [],
+      hands: sheet.hands ?? null,
       beats: settings.beats ?? {},
       settings: leaves(settings).map(({ path, value }) => ({ path, value, initial: read(defaults.get(entry), path), ...rangeOf(entry.ranges, path, read(defaults.get(entry), path)) })),
       ground: state.ground,
       view: state.view,
+      views: filmed ? VIEW_KINDS : VIEW_KINDS.filter((kind) => kind !== 'own'),
       seed: state.seed,
       soft: state.soft,
       step: STEP,
@@ -78,11 +103,17 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     };
   }
 
+  function startCasts(step) {
+    live.starts.forEach((at, cast) => {
+      if (at === step) live.effect.start(live.inputs.casts[cast]);
+    });
+  }
+
   function begin() {
     host.reset(state.seed);
     state.steps = 0;
     live.inputs.follow(0);
-    live.effect.start(live.inputs);
+    startCasts(0);
     state.started = true;
   }
 
@@ -94,6 +125,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
       state.steps += 1;
       live.inputs.follow(state.steps * STEP);
       host.advance(STEP);
+      startCasts(state.steps);
     }
     if (wanted > from) state.stepMs = rounded((performance.now() - began) / (wanted - from));
     return state.steps * STEP;
@@ -103,24 +135,34 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     if (figure && stance) pose(stance, figure, 0);
   }
 
-  function posed(t) {
-    const held = clipTime(t, live.settings);
-    if (caster && live.clip) pose(live.clip, caster, held);
-    else standing(caster);
-    if (!target) return;
-    const since = live.react ? held - clipTime(momentOf(live.settings, live.react.at), live.settings) : -1;
-    if (since >= 0) pose(live.react.clip, target, since);
-    else if (stance) pose(stance, target, 0);
-    else if (live.react) pose(live.react.clip, target, 0);
+  function posed(show, t) {
+    if (show.repeat) return void show.repeat.pose(t);
+    const held = clipTime(t, show.settings);
+    if (!show.scene?.has('a')) {
+      if (caster && show.clip) pose(show.clip, caster, held);
+      else standing(caster);
+    }
+    if (target && !show.scene?.has('b')) {
+      const since = show.react ? held - clipTime(momentOf(show.settings, show.react.at), show.settings) : -1;
+      if (since >= 0) pose(show.react.clip, target, since);
+      else if (stance) pose(stance, target, 0);
+      else if (show.react) pose(show.react.clip, target, 0);
+    }
+    return show.scene?.pose(t);
   }
 
   function draw() {
     const t = state.steps * STEP;
+    const { settings, zeros } = live;
     meter.begin();
-    posed(t);
-    ground.dim(dimAt(t, live.settings));
-    picture.expose(1 + flashAt(t, live.settings));
-    cameras.shake(shakeOffset(t, live.settings));
+    posed(live, t);
+    ground.dim(dimOver(t, zeros, settings));
+    picture.expose(1 + flashOver(t, zeros, settings));
+    const filming = state.view === 'own';
+    if (filming) cameras.film(live.scene.shot(t));
+    const cover = filming ? live.scene.cover(t) : UNCOVERED;
+    picture.cover(cover.colour, cover.amount);
+    cameras.shake(shakeOver(t, zeros, settings));
     host.present();
     if (state.soft) picture.depth([host.root, ground.grid]);
     picture.render();
@@ -145,12 +187,18 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     return { ...drawn.counts, ms: { step: state.stepMs, cpu: spread(cpu), gpu: spread(gpu) } };
   }
 
-  function pointsOf(entry, sheet, clip, settings) {
-    const key = `${sheet.clip ?? ''} ${sheet.range}`;
+  function performed(shown, keyed, range, seconds, empty) {
+    standing(caster);
+    standing(target);
+    return bakePerformance({ caster, target, range, groundY: ground.state.y, seconds, held: empty ? null : held.a, targetMoves: keyed.includes('b'), perform: (t) => posed(shown, t) });
+  }
+
+  function pointsOf(entry, sheet, clip, settings, empty) {
+    const key = `${sheet.clip ?? ''} ${sheet.range} ${empty}`;
     if (baked.get(entry)?.key !== key) {
       standing(caster);
       standing(target);
-      baked.set(entry, { key, anchors: bakeAnchors({ caster, target, clip, range: sheet.range, groundY: ground.state.y, clipTimeAt: (t) => clipTime(t, settings) }) });
+      baked.set(entry, { key, anchors: bakeAnchors({ caster, target, clip, range: sheet.range, groundY: ground.state.y, clipTimeAt: (t) => clipTime(t, settings), held: empty ? null : held.a }) });
     }
     return baked.get(entry).anchors;
   }
@@ -163,17 +211,47 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     restore(settings, defaults.get(entry));
     for (const [path, value] of Object.entries(written)) write(settings, path, value);
     const sheet = { range: RANGE, ...entry.stage };
+    const repeat = sheet.repeat ?? null, empty = sheet.hands === 'empty';
     const clip = caster && sheet.clip ? await findClip(sheet.clip) : null;
+    if (repeat && clip && repeat.release > clip.seconds) throw new Error(`the VFX ${id}: stage.repeat.release is ${repeat.release} s, past the end of the clip ${sheet.clip} (${clip.seconds.toFixed(2)} s)`);
     const react = target && sheet.react ? { clip: await findClip(sheet.react.clip), at: sheet.react.at } : null;
-    const length = sheet.length ?? clip?.seconds ?? SECONDS;
-    place(sheet.range);
-    const anchors = pointsOf(entry, sheet, clip, settings);
+    const casts = repeat ? state.times : 1;
+    const single = sheet.length ?? (repeat && clip ? clip.seconds - (repeat.release - repeat.lead) : clip?.seconds ?? SECONDS);
+    const length = repeat ? single + (casts - 1) * repeat.every : single;
+    const zeros = Array.from({ length: casts }, (_, cast) => (repeat ? onSteps(cast * repeat.every) : 0));
+    const filmed = Boolean(sheet.scene?.shots?.length);
+    if (live?.entry !== entry) state.view = state.asked ?? (filmed ? 'own' : state.pick);
+    if (state.view === 'own' && !filmed) {
+      if (state.asked) throw new Error(`the VFX ${id} has no shots: the own view needs stage.scene.shots`);
+      state.view = state.pick;
+    }
+    state.asked = null;
+    place(sheet.range, empty);
+    const staged = sheet.scene ? createScene({ spec: sheet.scene, figures, held, empty, groundY: ground.state.y, length, range: sheet.range }) : null;
+    const repeating = repeat ? createRepeat({ clip, caster, target, stance, react, repeat, zeros, settings }) : null;
+    const shown = { settings, clip, react, repeat: repeating, scene: staged };
+    const keyed = staged?.keyed ?? [];
+    const anchors = repeating || keyed.length ? performed(shown, keyed, sheet.range, length, empty) : pointsOf(entry, sheet, clip, settings, empty);
     if (retired) host.remove(retired);
     retired = live?.name ?? null;
     if (retired) host.effect(retired).clear();
     state.made += 1;
     const name = `${id} ${state.made}`;
-    live = { id, name, entry, settings, written: { ...written }, sheet, clip, react, length, lastStep: Math.round(length / STEP), inputs: inputsOf(anchors, sheet.range, ground.state.y), effect: host.add(name, entry) };
+    live = {
+      ...shown,
+      id,
+      name,
+      entry,
+      written: { ...written },
+      sheet,
+      length,
+      filmed,
+      zeros,
+      starts: zeros.map((zero) => Math.round(zero / STEP)),
+      lastStep: Math.round(length / STEP),
+      inputs: inputsOf(anchors, sheet.range, ground.state.y, { casts: zeros.map((at, cast) => ({ at, hand: repeating?.handOf(cast) ?? 'rightHand' })), keyed }),
+      effect: host.add(name, entry),
+    };
     state.started = false;
     seek(0);
     await (draw().gpu);
@@ -255,6 +333,10 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
       seek(t);
       return sheet;
     },
+    async times(count) {
+      state.times = checkedTimes(count);
+      return live ? this.write(live.written) : null;
+    },
     tick(seconds, loop = true) {
       state.owed += seconds;
       const steps = Math.floor(state.owed / STEP);
@@ -270,7 +352,10 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     ground: light,
     soft: soften,
     view(kind) {
+      if (!VIEW_KINDS.includes(kind)) throw new Error(`no view ${kind}; there are: ${VIEW_KINDS.join(', ')}`);
+      if (kind === 'own' && !live?.filmed) throw new Error('this effect has no shots: the own view needs stage.scene.shots');
       state.view = kind;
+      if (kind !== 'own') state.pick = kind;
       cameras.home();
       cameras.place(kind, live?.sheet.range ?? RANGE);
     },

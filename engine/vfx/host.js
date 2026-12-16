@@ -17,6 +17,21 @@ function noDepth(reversed) {
   return texture;
 }
 
+const SCREEN_KEYS = ['uniforms', 'glsl'];
+const SCREEN_GIVEN = ['uPicture', 'uStrength', 'uTime', 'uResolution'];
+const SCREEN_FUNCTION = /vec4\s+screen\s*\(\s*(in\s+)?vec2\b/;
+
+function screenSpec(spec) {
+  const unknown = Object.keys(spec ?? {}).filter((key) => !SCREEN_KEYS.includes(key));
+  const taken = Object.keys(spec?.uniforms ?? {}).filter((name) => SCREEN_GIVEN.includes(name));
+  if (unknown.length) throw new Error(`host.screen takes ${SCREEN_KEYS.join(' and ')}, not ${unknown.join(', ')}`);
+  if (typeof spec?.glsl !== 'string' || !SCREEN_FUNCTION.test(spec.glsl)) throw new Error('host.screen takes { uniforms, glsl }: glsl defines vec4 screen(vec2 uv)');
+  if (taken.length) throw new Error(`host.screen already gives ${taken.join(', ')}: name your uniforms otherwise`);
+  return spec;
+}
+
+const noScreen = ({ uniforms = {} }) => ({ uniforms, set() {}, dispose() {} });
+
 const wordOf = (kind, key) => Object.keys(KINDS[kind]).find((word) => KINDS[kind][word] === key)?.toLowerCase() ?? String(key);
 
 function freed(group) {
@@ -27,7 +42,7 @@ function freed(group) {
   });
 }
 
-export function createHost({ scene, camera, renderer = null, ground = { y: 0, kind: '' }, flashLights = FLASH_LIGHTS }) {
+export function createHost({ scene, camera, renderer = null, ground = { y: 0, kind: '' }, flashLights = FLASH_LIGHTS, screens = null }) {
   const { frame, random, seedRandom } = base;
   const root = new Group();
   root.name = 'vfx';
@@ -85,6 +100,11 @@ export function createHost({ scene, camera, renderer = null, ground = { y: 0, ki
       cue(type, data = null) {
         cues.push({ time, type, data });
       },
+      screen(spec) {
+        const made = renderer && screens ? screens.add(screenSpec(spec), frame) : noScreen(screenSpec(spec));
+        own.screens.push(made);
+        return { uniforms: made.uniforms, set: (strength) => made.set(strength) };
+      },
     };
   }
 
@@ -93,10 +113,11 @@ export function createHost({ scene, camera, renderer = null, ground = { y: 0, ki
     const group = new Group();
     group.name = `vfx:${id}`;
     root.add(group);
-    const own = { flashes: [] };
+    const own = { flashes: [], screens: [] };
     const effect = entry.create(handed(group, own));
     const problems = effectProblems(effect);
     if (problems.length) {
+      for (const screen of own.screens) screen.dispose();
       freed(group);
       throw new Error(`the VFX ${id}: ${problems.join('; ')}`);
     }
@@ -110,12 +131,16 @@ export function createHost({ scene, camera, renderer = null, ground = { y: 0, ki
     one.effect.clear();
     one.effect.dispose?.();
     for (const flash of one.own.flashes) flashes.drop(flash);
+    for (const screen of one.own.screens) screen.dispose();
     freed(one.group);
     made.delete(id);
   }
 
   function reset(seed = SEED) {
-    for (const { effect } of made.values()) effect.clear();
+    for (const { effect, own } of made.values()) {
+      effect.clear();
+      for (const screen of own.screens) screen.set(0);
+    }
     particles.reset();
     pooled.decals.clear();
     pooled.bursts.clear();

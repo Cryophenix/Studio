@@ -72,8 +72,11 @@ export function clipFinder(urls) {
 
 const turn = new Quaternion();
 const moved = new Vector3();
+const LEGS = /^(Hips|(Left|Right)(UpLeg|Leg|Foot|ToeBase|Toe_End))$/;
 
-export function pose(source, figure, seconds) {
+const acrossTheBody = (name) => name.replace(/^(Left|Right)/, (side) => (side === 'Left' ? 'Right' : 'Left'));
+
+export function pose(source, figure, seconds, mirrored = false) {
   const { rig, action } = source;
   if (rig.playing !== action) {
     rig.playing?.stop();
@@ -86,15 +89,26 @@ export function pose(source, figure, seconds) {
   const scale = figure.hipsHeight / rig.hipsHeight;
   const world = {};
   for (const name of figure.order) {
-    const from = rig.bones[name], to = figure.bones[name];
+    const swapped = mirrored && !LEGS.test(name), taken = swapped ? acrossTheBody(name) : name;
+    const from = rig.bones[taken], to = figure.bones[name];
     const parent = world[to.parent.name] ?? figure.hipsParentTurn;
     if (from) {
       from.getWorldQuaternion(turn);
-      world[name] = turn.clone().multiply(rig.rest[name].clone().invert()).multiply(figure.rest[name]);
+      const delta = turn.clone().multiply(rig.rest[taken].clone().invert());
+      if (swapped) delta.set(delta.x, -delta.y, -delta.z, delta.w);
+      world[name] = delta.multiply(figure.rest[name]);
     } else world[name] = parent.clone().multiply(figure.local[name]);
     to.quaternion.copy(parent.clone().invert().multiply(world[name]));
   }
   rig.bones[ROOT].getWorldPosition(moved).sub(rig.place[ROOT]).multiplyScalar(scale).add(figure.place[ROOT]);
   figure.bones[ROOT].position.copy(moved.applyMatrix4(figure.hipsParentInverse));
+  figure.root.updateMatrixWorld(true);
+}
+
+export const snapshot = (figure) => ({ turns: figure.order.map((name) => figure.bones[name].quaternion.clone()), hips: figure.bones[ROOT].position.clone() });
+
+export function blendInto(figure, from, to, amount) {
+  figure.order.forEach((name, n) => figure.bones[name].quaternion.copy(from.turns[n]).slerp(to.turns[n], amount));
+  figure.bones[ROOT].position.copy(from.hips).lerp(to.hips, amount);
   figure.root.updateMatrixWorld(true);
 }
