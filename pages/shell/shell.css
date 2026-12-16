@@ -82,6 +82,14 @@ body.shell.folded{grid-template-columns:52px minmax(0,1fr)}
 .top .group{display:flex;gap:2px;padding:2px;border:1px solid var(--edge);border-radius:7px;background:#0F1216}
 .top .group button{min-height:24px;padding:0 8px;border:0;border-radius:5px;background:none}
 .top .group button[aria-pressed=true]{background:var(--accent)}
+.top .picker{display:inline-flex;align-items:center;gap:2px;min-height:30px;padding-left:10px;border:1px solid var(--edge);border-radius:7px;background:#0F1216;color:var(--soft);font:500 12.5px/1 var(--ui);white-space:nowrap}
+.top .picker:hover{border-color:#566070}
+.top .picker:focus-within{border-color:var(--accent)}
+.top .picker select{min-height:28px;padding:0 6px;border:0;background:none;color:var(--ink);cursor:pointer}
+.top .picker select:focus{outline:none}
+.top .picker option{background:#0F1216}
+.view canvas,#view canvas{transition:opacity .3s}
+.arena-opening canvas{opacity:0}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--card,168px),1fr));gap:12px}
 .cards>*{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);text-decoration:none;overflow:hidden}
 .cards>*:hover{border-color:#566070}

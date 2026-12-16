@@ -79,6 +79,6 @@ export function lighting(renderer, scene) {
   return (light) => {
     for (const one of staged) one.visible = light === 'stage';
     flat.visible = light === 'flat';
-    scene.environment = light === 'room' ? room : null;
+    if (light in LIGHTS) scene.environment = light === 'room' ? room : null;
   };
 }

@@ -7,6 +7,7 @@ import { retractablePanel } from '../../engine/shared/panel.js';
 import { retractableList } from '../../engine/shared/sidebar.js';
 import { projectUrl } from '../../engine/shared/project.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
+import { arenaAsked, arenaIn, arenaSelect } from '../../engine/shared/arena.js';
 import { SEED } from '../../engine/vfx/host.js';
 import { TIMES_AT_MOST } from '../../engine/vfx/stage/check.js';
 import { createStage } from '../../engine/vfx/stage/stage.js';
@@ -18,6 +19,7 @@ const NUMBERS_EVERY_MS = 250;
 const SETTINGS_BEFORE_A_FINDER = 24;
 const GROUP_OPEN_UP_TO = 12;
 const KEYS = { Space: 'play', ArrowLeft: 'back', ArrowRight: 'on', KeyL: 'loop', KeyB: 'bloom', KeyS: 'soft', KeyN: 'count' };
+const FLOORS = [{ id: 'dark', name: 'Dark floor' }, { id: 'bright', name: 'Bright floor' }];
 const VIEW_KEYS = { Digit1: 'battle', Digit2: 'close', Digit3: 'own' };
 
 const ask = new URLSearchParams(location.search);
@@ -54,21 +56,23 @@ async function main() {
     retractablePanel();
     retractableList();
   }
-  const canvas = $('picture');
+  const canvas = $('picture'), first = arenaAsked(FLOORS);
   const stage = await createStage({
     canvas,
     cast: { caster: urlOf(cast.caster), weapon: urlOf(cast.weapon), target: urlOf(cast.target), clips: Object.fromEntries(cast.clips.map((path) => [path, projectUrl(path)])), stance: cast.stance },
     picture: cast.picture,
-    ground: ask.get('ground') ?? undefined,
+    arena: first,
+    arenaIn: (scene, renderer) => arenaIn(scene, renderer, canvas.parentElement),
     view: ask.get('view') ?? undefined,
     times: ask.has('times') ? Number(ask.get('times')) : undefined,
     seed: ask.has('seed') ? Number(ask.get('seed')) : SEED,
   });
   const state = { playing: !ask.has('paused'), speed: Number(ask.get('speed') ?? 1), loop: ask.get('loop') !== 'off', bloom: ask.get('bloom') !== 'off', soft: ask.has('soft') ? ask.get('soft') !== 'off' : cast.picture.soft !== false, count: ask.has('numbers') };
   let sheet = null, wanted = null, writing = false, countedAt = 0;
+  const arenaChoice = arenaSelect($('arena'), { own: FLOORS, value: first, onPick: (id) => showArena(id).catch(report) });
 
   function address() {
-    const query = new URLSearchParams({ effect: sheet.id, view: sheet.view, ground: sheet.ground });
+    const query = new URLSearchParams({ effect: sheet.id, view: sheet.view, arena: sheet.arena });
     if (sheet.repeat?.times > 1) query.set('times', sheet.repeat.times);
     if (state.speed !== 1) query.set('speed', state.speed);
     for (const [key, on] of [['loop', state.loop], ['bloom', state.bloom], ['soft', state.soft]]) if (!on) query.set(key, 'off');
@@ -103,7 +107,7 @@ async function main() {
     }
     $('times').disabled = !sheet.repeat;
     $('times').value = sheet.repeat?.times ?? 1;
-    for (const button of $('grounds').children) button.setAttribute('aria-pressed', button.dataset.ground === sheet.ground);
+    arenaChoice.value = sheet.arena;
     for (const button of $('speeds').children) button.setAttribute('aria-pressed', Number(button.dataset.speed) === state.speed);
     for (const key of ['loop', 'bloom', 'soft', 'count']) $(key).setAttribute('aria-pressed', state[key]);
     numbers(performance.now());
@@ -238,6 +242,13 @@ async function main() {
     address();
   }
 
+  async function showArena(id) {
+    const shown = stage.arena(id);
+    look(() => {});
+    await shown;
+    redraw();
+  }
+
   const press = {
     play() {
       if (!state.playing && stage.time > sheet.length - FRAME) stage.seek(0);
@@ -284,7 +295,6 @@ async function main() {
   for (const button of $('views').children) button.addEventListener('click', () => look(() => stage.view(button.dataset.view)));
   $('times').append(...Array.from({ length: TIMES_AT_MOST }, (_, n) => made('option', { value: n + 1, textContent: `times ${n + 1}` })));
   $('times').addEventListener('change', () => repeated(Number($('times').value)).catch(report));
-  for (const button of $('grounds').children) button.addEventListener('click', () => look(() => stage.ground(button.dataset.ground)));
   for (const button of $('speeds').children) button.addEventListener('click', () => look(() => { state.speed = Number(button.dataset.speed); }));
 
   const scrub = (event) => {
@@ -319,7 +329,10 @@ async function main() {
     if (view) {
       if (sheet.views.includes(view)) look(() => stage.view(view));
     }
-    else if (event.code === 'KeyG') look(() => stage.ground(sheet.ground === 'dark' ? 'bright' : 'dark'));
+    else if (event.code === 'KeyG') {
+      arenaChoice.selectedIndex = (arenaChoice.selectedIndex + 1) % arenaChoice.options.length;
+      arenaChoice.dispatchEvent(new Event('change'));
+    }
     else if (event.code === 'Home') goTo(0);
     else if (KEYS[event.code]) press[KEYS[event.code]]();
     else return;
@@ -358,7 +371,7 @@ async function main() {
     showShare: (share, from, to, options) => stage.show((from ?? 0) + share * ((to ?? stage.length) - (from ?? 0)), options),
     set: (path, value) => stage.set(path, value),
     trace: (options) => stage.trace(options),
-    ground: (kind) => stage.ground(kind),
+    arena: showArena,
     view: (kind) => stage.view(kind),
     times: repeated,
     seed: (value) => stage.seed(value),

@@ -10,6 +10,7 @@ import { familyTree, ancestorsOf, assetTags } from './tree.js';
 import { deskUrl, readListing } from '../../engine/catalogue/listing.js';
 import { Catalogue } from '../../engine/catalogue/asset.js';
 import { createStudio, VIEWS } from './studio.js';
+import { arenaAsked, arenaSelect } from '../../engine/shared/arena.js';
 import { retractablePanel } from '../../engine/shared/panel.js';
 import { loadModel, partNames } from '../../engine/models/load.js';
 import { switches } from '../../engine/render/switches.js';
@@ -76,6 +77,8 @@ const studio = createStudio($('view'), {
 });
 const frontTurn = (id = state.asset?.id) => (state.catalogue.get(id)?.model.front === '+Z' ? 90 : 0);
 const OWN = 'own';
+const WHITE_GRID = { id: 'grid', name: 'White grid', first: true };
+const ARENA_KEPT = 'studio.arena.props';
 function viewAt(name, box) {
   if (name !== OWN || !state.suggested) return studio.viewOf(name, box, frontTurn());
   const fitted = studio.viewOf('front', box, 0), { yaw, pitch, distance, target } = state.suggested;
@@ -872,6 +875,9 @@ function wire() {
   });
   $('concept').addEventListener('click', () => $('concept').classList.toggle('big'));
   studio.controls.addEventListener('end', writeUrl);
+  const first = arenaAsked([WHITE_GRID], { kept: ARENA_KEPT, usual: WHITE_GRID.id });
+  arenaSelect($('arena'), { own: [WHITE_GRID], value: first, onPick: studio.showArena, kept: ARENA_KEPT });
+  studio.showArena(first);
   let pressed = null;
   const canvas = studio.renderer.domElement;
   canvas.addEventListener('pointerdown', (e) => { pressed = [e.clientX, e.clientY]; });

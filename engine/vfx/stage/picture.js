@@ -80,6 +80,7 @@ export function createPicture(canvas, scene, camera, asked = {}) {
   const asDepth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
   const far = renderer.state.buffers.depth.getReversed() ? { colour: new Color(0, 0, 0), alpha: 0 } : { colour: new Color(1, 1, 1), alpha: 1 };
   const kept = new Color();
+  let exposure = look.exposure;
   const gl = renderer.getContext();
   const named = gl.getExtension('WEBGL_debug_renderer_info');
   return {
@@ -95,8 +96,11 @@ export function createPicture(canvas, scene, camera, asked = {}) {
     setBloom(on) {
       bloom.enabled = on;
     },
+    exposure(own) {
+      exposure = own ?? look.exposure;
+    },
     expose(times) {
-      renderer.toneMappingExposure = look.exposure * times;
+      renderer.toneMappingExposure = exposure * times;
     },
     depth(left) {
       const shown = left.map((object) => object.visible);

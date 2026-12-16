@@ -32,7 +32,7 @@ const checkedTimes = (count) => {
   return count;
 };
 
-export async function createStage({ canvas, cast = {}, picture: look = {}, ground: groundKind = GROUND_KINDS[0], view: asked = null, times = 1, seed = SEED }) {
+export async function createStage({ canvas, cast = {}, picture: look = {}, arena: first = GROUND_KINDS[0], arenaIn = () => null, view: asked = null, times = 1, seed = SEED }) {
   if (asked && !VIEW_KINDS.includes(asked)) throw new Error(`no view ${asked}; there are: ${VIEW_KINDS.join(', ')}`);
   checkedTimes(times);
   const scene = new Scene();
@@ -40,6 +40,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
   const picture = createPicture(canvas, scene, cameras.camera, look);
   const meter = createMeter(picture.renderer);
   const ground = createGround(scene);
+  const arena = arenaIn(scene, picture.renderer);
   const host = createHost({ scene, camera: cameras.camera, renderer: picture.renderer, ground: ground.state, screens: picture.screens });
   const findClip = clipFinder(cast.clips ?? {});
   const [caster, target] = await Promise.all([[cast.caster, cast.weapon], [cast.target]].map(([url, weapon]) => (url ? loadFigure(url, weapon) : null)));
@@ -51,14 +52,20 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     scene.add(figure.stand);
   }
   const stance = (caster || target) && cast.stance ? await findClip(cast.stance) : null;
-  const state = { ground: groundKind, view: asked ?? 'battle', asked, pick: 'battle', times, seed, steps: 0, started: false, stepMs: 0, owed: 0, made: 0, soft: false, last: null };
+  const state = { arena: first, view: asked ?? 'battle', asked, pick: 'battle', times, seed, steps: 0, started: false, stepMs: 0, owed: 0, made: 0, soft: false, last: null };
   const defaults = new Map(), baked = new Map();
   let live = null, retired = null;
 
-  function light(kind) {
-    ground.set(kind);
+  async function stand(kind) {
+    if (!GROUND_KINDS.includes(kind) && !arena?.has(kind)) throw new Error(`no arena ${kind}; the stage's own are: ${GROUND_KINDS.join(', ')}`);
+    state.arena = kind;
+    if (arena && !(await arena.show(kind))) return;
+    if (arena?.on) {
+      ground.leave(kind, arena.on.sun);
+      arena.on.standAt(ground.state.y, (live?.sheet.range ?? RANGE) / 2 + 1);
+    } else ground.set(kind);
+    picture.exposure(arena?.on?.exposure);
     host.sun(ground.toSun);
-    state.ground = kind;
   }
 
   function soften(on) {
@@ -77,6 +84,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
       figure.stand.visible = true;
       figure.stand.updateMatrixWorld(true);
     }
+    arena?.on?.standAt(ground.state.y, range / 2 + 1);
     if (empty) held.a?.show(false);
     cameras.place(state.view, range);
   }
@@ -96,7 +104,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
       hands: sheet.hands ?? null,
       beats: settings.beats ?? {},
       settings: leaves(settings).map(({ path, value }) => ({ path, value, initial: read(defaults.get(entry), path), ...rangeOf(entry.ranges, path, read(defaults.get(entry), path)) })),
-      ground: state.ground,
+      arena: state.arena,
       view: state.view,
       views: filmed ? VIEW_KINDS : VIEW_KINDS.filter((kind) => kind !== 'own'),
       seed: state.seed,
@@ -162,7 +170,9 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     const { settings, zeros } = live;
     meter.begin();
     posed(live, t);
-    ground.dim(dimOver(t, zeros, settings));
+    const dimmed = dimOver(t, zeros, settings);
+    if (arena?.on) arena.dim(1 - dimmed);
+    else ground.dim(dimmed);
     picture.expose(1 + flashOver(t, zeros, settings));
     const filming = state.view === 'own';
     if (filming) cameras.film(live.scene.shot(t));
@@ -170,7 +180,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     picture.cover(cover.colour, cover.amount);
     cameras.shake(shakeOver(t, zeros, settings));
     host.present();
-    if (state.soft) picture.depth([host.root, ground.grid]);
+    if (state.soft) picture.depth([host.root, ground.grid, ...(arena?.on?.dressing ?? [])]);
     picture.render();
     cameras.settle();
     const { cpu, gpu, ...counts } = meter.end();
@@ -306,7 +316,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
     };
   }
 
-  light(groundKind);
+  await stand(first);
   soften(picture.look.soft);
   picture.resize();
 
@@ -347,6 +357,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
       return live ? this.write(live.written) : null;
     },
     tick(seconds, loop = true) {
+      arena?.on?.tick(performance.now() / 1000);
       state.owed += seconds;
       const steps = Math.floor(state.owed / STEP);
       state.owed -= steps * STEP;
@@ -358,7 +369,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
       seek((next % (live.lastStep + 1)) * STEP);
       return true;
     },
-    ground: light,
+    arena: stand,
     soft: soften,
     view(kind) {
       if (!VIEW_KINDS.includes(kind)) throw new Error(`no view ${kind}; there are: ${VIEW_KINDS.join(', ')}`);

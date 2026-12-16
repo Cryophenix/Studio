@@ -15,7 +15,7 @@ import { leaves } from '../engine/vfx/settings.js';
 import { TIMES_AT_MOST } from '../engine/vfx/stage/check.js';
 
 const VIEWS = ['battle', 'close', 'own'];
-const GROUNDS = ['dark', 'bright'];
+const FLOOR = 'dark';
 const PAGE = 'pages/vfx/';
 const PAGE_SIZE = [1280, 800];
 const VIDEO_FRAMES_A_SECOND = 30;
@@ -50,7 +50,7 @@ const VFX = {
   list    every effect with its length, clip, beats and settings
   strip   pictures of one effect over its time on one sheet, and the numbers of each picture (draw calls, triangles, live particles, pool use, CPU and GPU time)
   budget  the peaks of each effect over its whole length against <effects folder>/budget.json; a rise fails
-  check   opens the page as a person has it and uses its controls: it plays, pauses, scrubs back, moves a slider, switches camera and ground; fails on any page error`,
+  check   opens the page as a person has it and uses its controls: it plays, pauses, scrubs back, moves a slider, switches camera and arena; fails on any page error`,
   flags: [
     flag('--frames <n>', 'pictures across the time (default 8), or settings values across a --sweep', { as: numberAs('takes a whole number of pictures', (n) => Number.isInteger(n) && n > 0) }),
     flag('--at <seconds,...>', 'pictures at these times instead of --frames spread evenly; the one time of a --sweep', { as: (text) => need(listOf(text).map(Number), (list) => list.length && list.every((n) => n >= 0), 'takes times in seconds') }),
@@ -58,7 +58,7 @@ const VFX = {
     flag('--to <seconds>', "the last time of the strip (default the effect's length)", { as: numberAs('takes seconds', (n) => n > 0) }),
     flag('--view <battle|close|own>', "the camera: battle from above, close from the side, own the effect's shots; several with commas (default own for an effect with shots, else battle)", { as: among(VIEWS) }),
     flag('--times <n>', `releases of an effect with stage.repeat, 1 to ${TIMES_AT_MOST} (default 1); the length grows with it`, { as: numberAs(`takes a whole number from 1 to ${TIMES_AT_MOST}`, (n) => Number.isInteger(n) && n >= 1 && n <= TIMES_AT_MOST) }),
-    flag('--ground <dark|bright>', 'the ground and its light; both with a comma (default dark)', { as: among(GROUNDS) }),
+    flag('--arena <id>', `the arena it is played in: dark or bright (plain floors), or one of the project's arenas; several with commas (default ${FLOOR})`, { as: listOf }),
     flag('--tile <WxH>', 'pixels of one picture (default 640x400)', { as: numbers('takes a size such as 640x400', 2) }),
     flag('--crop <x,y,w,h>', 'keeps this part of each picture, in its pixels', { as: numbers('takes x,y,w,h in pixels', 4) }),
     flag('--columns <n>', 'pictures per row (default 8)', { as: numberAs('takes a whole number', (n) => Number.isInteger(n) && n > 0) }),
@@ -72,7 +72,7 @@ const VFX = {
     flag('--video <file>', `a video of the strip's span at ${VIDEO_FRAMES_A_SECOND} frames a second, joined by ffmpeg`),
     flag('--gpu', "draws on the machine's graphics card: frame times mean something, pictures differ from machine to machine"),
     flag('--out <folder>', 'where the sheets and numbers go (default <out>/shots/vfx/<effect>)'),
-    flag('--name <name>', 'the sheet name in front of -<view>-<ground>.png (default strip, or sweep-<path>)'),
+    flag('--name <name>', 'the sheet name in front of -<view>-<arena>.png (default strip, or sweep-<path>)'),
     flag('--write', 'budget: writes the measured peaks as the new budget'),
     flag('--json', 'list and budget: as JSON'),
   ],
@@ -142,8 +142,8 @@ async function pageJob({ id, views, steps, out, tile = [640, 400], seconds = JOB
   return reply;
 }
 
-const STILL = { paused: '', bare: '' };
-const viewsOf = (id, entry) => (options.view ?? [hasShots(entry) ? 'own' : VIEWS[0]]).flatMap((view) => (options.ground ?? [GROUNDS[0]]).map((ground) => ({ name: `${view}-${ground}`, query: queryOf(id, { ...STILL, view, ground }) })));
+const STILL = { paused: '', bare: '', arena: FLOOR };
+const viewsOf = (id, entry) => (options.view ?? [hasShots(entry) ? 'own' : VIEWS[0]]).flatMap((view) => (options.arena ?? [FLOOR]).map((arena) => ({ name: `${view}-${arena}`, query: queryOf(id, { ...STILL, view, arena }) })));
 
 function playable(id, entry) {
   if (options.times > 1 && !entry.stage?.repeat) fail(`${id} has no stage.repeat, so it plays once: drop --times`);
@@ -240,7 +240,7 @@ async function strip(id) {
 }
 
 function video(view, picture, count, out, name) {
-  const file = options.view?.length > 1 || options.ground?.length > 1 ? resolve(options.video).replace(/(\.\w+)?$/, `-${view.name}$1`) : resolve(options.video);
+  const file = options.view?.length > 1 || options.arena?.length > 1 ? resolve(options.video).replace(/(\.\w+)?$/, `-${view.name}$1`) : resolve(options.video);
   const pattern = picture(view.name, 'a', 0).replace(/000\.png$/, '%03d.png');
   if (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0) {
     console.log(`  no ffmpeg on this machine: the ${count} frames are ${pattern}, ${VIDEO_FRAMES_A_SECOND} a second`);
@@ -327,7 +327,7 @@ const CHECKS = [
     sure(vfx.sheet().settings.find((one) => one.path === path).value === Number(slider.max), 'the slider of ' + path + ' did not change the setting'); sure(Math.abs(vfx.time() - at) < 0.005, 'the slider moved the time');
     window.vfxSliderMs = Math.round(performance.now() - began);`],
   ['close-camera', `document.querySelector('#views [data-view=close]').click(); sure(vfx.sheet().view === 'close', 'Close did not switch the camera');`],
-  ['bright-ground', `document.querySelector('#grounds [data-ground=bright]').click(); sure(vfx.sheet().ground === 'bright', 'Bright did not switch the ground');`],
+  ['bright-floor', `const arena = document.querySelector('#arena select'); arena.value = 'bright'; arena.dispatchEvent(new Event('change')); sure(vfx.sheet().arena === 'bright', 'the Arena list did not switch the arena');`],
   ['orbits', `const canvas = document.getElementById('picture'); canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 300, cancelable: true })); document.getElementById('count').click(); await rest(400); sure(!document.getElementById('numbers').hidden && document.getElementById('numbers').textContent.includes('draw calls'), 'Numbers shows no numbers');`],
   ['plays-again', `document.getElementById('loop').click(); document.getElementById('play').click(); await rest(500); sure(vfx.state.playing || vfx.time() > 0, 'Play does not start again'); document.getElementById('play').click();`],
 ];

@@ -7,11 +7,14 @@ import { BODY } from '../scene/body.js';
 import { createWalker } from '../scene/walker.js';
 import { creatingTerrain } from '../scene/terrain.js';
 import { EYE_LENS, onFoot, placeCamera, standingOf } from '../scene/onfoot.js';
+import { arenaIn } from '../../engine/shared/arena.js';
 import { drain, inSlices } from '../../engine/shared/slices.js';
 
 const FOV = 32;
 const SUN_DIRECTION = new THREE.Vector3(0.55, 0.85, 0.35).normalize();
 const FIT_MARGIN = 1.15;
+const SKY_REACH = 700;
+const CLEAR_GROUND = 4;
 const SMALLEST_RADIUS = 0.6;
 const GROUND = { least: 16, most: 240, share: 3, reach: 40 };
 const MAJOR_EVERY = 10;
@@ -97,7 +100,8 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
-  let grid = null, water = null;
+  const arena = arenaIn(scene, renderer, host);
+  let grid = null, water = null, staged = null;
 
   const content = new THREE.Group();
   scene.add(content);
@@ -192,10 +196,14 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
       renderer.shadowMap.needsUpdate = true;
       invalidate();
     }
+    if (arena.on) {
+      arena.on.tick(now / 1000);
+      invalidate();
+    }
     if (!view.stale()) return false;
     if (!walking) {
       const reach = camera.position.distanceTo(controls.target);
-      lens(FOV, Math.max(0.02, reach / 400), Math.max(200, reach * 40));
+      lens(FOV, Math.max(0.02, reach / 400), Math.max(arena.on ? SKY_REACH : 200, reach * 40));
     }
     frame.before?.(view.stale());
     const drew = view.draw();
@@ -234,6 +242,25 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     return { yaw, pitch: pose.pitch, distance: round(fitDistance(radius) * (pose.reach || 1)), target: target.map((x) => round(x)) };
   }
 
+  function dressGround() {
+    if (!staged) return;
+    const { centre, span, floor, gridShown, onWater } = staged;
+    for (const node of scene.children) if (node.isLight) node.visible = !arena.on;
+    ground.visible = gridShown && !onWater && !arena.on;
+    grid.visible = ground.visible;
+    if (water) water.visible = onWater && !arena.on;
+    if (arena.on) {
+      arena.on.standAt(floor, Math.min(CLEAR_GROUND, span / 2));
+      arena.on.set.position.x += centre.x;
+      arena.on.set.position.z += centre.z;
+    }
+    view.restate();
+  }
+
+  async function showArena(id) {
+    if (await arena.show(id)) dressGround();
+  }
+
   function stage(objects, box, { sun = SUN_DIRECTION, floor = 0, grid: gridShown = true, ground: underfoot = null } = {}) {
     disposeOwned(content);
     content.clear();
@@ -251,23 +278,21 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     const onWater = underfoot === 'water';
     ground.scale.set(side * GROUND.reach, side * GROUND.reach, 1);
     ground.position.set(Math.round(centre.x), floor, Math.round(centre.z));
-    ground.visible = gridShown && !onWater;
     if (onWater) water ??= waterSheet(scene);
     if (water) {
       water.scale.set(ground.scale.x, 1, ground.scale.y);
       water.position.set(Math.round(centre.x), floor, Math.round(centre.z));
-      water.visible = onWater;
     }
     if (grid) scene.remove(grid);
     grid = grids(side);
     grid.position.set(Math.round(centre.x), floor + 0.001, Math.round(centre.z));
-    grid.visible = gridShown && !onWater;
     scene.add(grid);
     walkable = { ...groundSquare(side, grid.position.x, grid.position.z), water: onWater };
     solids = null;
     const reach = Math.max(2, size.length() / 2 + 1);
     view.shine({ centre, direction: sun, distance: reach * 3, reach, near: 0.1, far: reach * 6, bias: -0.0004, normalBias: (reach / switches.shadow) * 1.5 });
-    view.restate();
+    staged = { centre, span, floor, gridShown, onWater };
+    dressGround();
   }
 
   function label(text, className, [x, y, z]) {
@@ -281,7 +306,7 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
 
   return {
     view, renderer, camera, controls, content,
-    invalidate, setCamera, getCamera, viewOf, stage, label, snapshot: view.snapshot,
+    invalidate, showArena, setCamera, getCamera, viewOf, stage, label, snapshot: view.snapshot,
     turntable(on) { if (on) orbitAgain(); turning = on; controls.autoRotate = on; invalidate(); },
     walkFrom, orbitAgain, toggleWalk,
     walking: () => walking,

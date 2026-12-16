@@ -20,6 +20,7 @@
     <select id="collection" aria-label="Collection"></select>
     <input type="search" id="find" placeholder="Search (/)" aria-label="Search" autocomplete="off">
     <button id="makePictures" type="button" hidden></button>
+    <label id="arena"></label>
     <button id="frame" type="button" title="Frame the whole model (F)">Frame</button>
     <button id="viewMenu" type="button" aria-haspopup="true" aria-expanded="false" title="How the model is drawn">View</button>
     <button id="keysButton" type="button" aria-haspopup="true" aria-expanded="false" title="Keys and mouse (?)"><kbd>?</kbd></button>
@@ -39,8 +40,8 @@
         <button id="showNames" type="button" class="rig" aria-pressed="false" title="Every bone's name beside it">Bone names</button>
       </div>
       <label title="Shaded, its wireframe, its normals, or one texture channel at a time (where a material has no texture, its factor)"><span>Draw</span><select id="draw"></select></label>
-      <label title="The stage's sun and sky, a room's soft reflections, or flat"><span>Light</span><select id="light"></select></label>
-      <label><span>Background</span><select id="background"></select></label>
+      <label class="plain" title="The stage's sun and sky, a room's soft reflections, or flat"><span>Light</span><select id="light"></select></label>
+      <label class="plain"><span>Background</span><select id="background"></select></label>
       <button id="usualView" type="button">Back to the usual view</button>
     </div>
     <div id="keys" class="pop" hidden>

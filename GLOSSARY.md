@@ -64,7 +64,8 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **VFX** | An effect that starts, plays and ends: a blow, a spell. Many may live at once. Not a feature: it is started, never switched on. | `<id>.js` in the project's `vfx.effects` folder; the last section of `labs/lab/contract.md` |
 | **Host** | What plays VFX: it owns the clock, the seeded random, the shared systems, and hands them to each effect. A game has its own copy. | `engine/vfx/host.js` |
 | **Base** | The code VFX share: particles, decals, bursts, ribbon strip, noise, pools, frame values, maths, colour. | `engine/vfx/base/` |
-| **Stage** | The neutral place the Studio plays a VFX on: two grounds, two cameras, a caster playing a clip in front of a target. | `engine/vfx/stage/`, `pages/vfx/` |
+| **Stage** | The place the Studio plays a VFX on: two plain floors or an arena, two cameras, a caster playing a clip in front of a target. | `engine/vfx/stage/`, `pages/vfx/` |
+| **Arena** | A landscape of the project that a page can put behind what it shows, picked in the same Arena list on every page. | `engine/shared/arena.js`, the project's `arena` module |
 | **Beat** | A named moment of a VFX, in seconds from its start. | `settings.beats` |
 | **Freeze**, **shake**, **flash**, **dim** | What an effect asks of its host at a time or a beat and never does itself: hold the clips, move the camera, brighten the picture, darken the scene behind a glow. | `settings.freezes`, `shakes`, `flashes`, `dims`; `engine/vfx/timeline.js` |
 | **Reaction** | The clip the target plays when the effect hits it. | `stage.react` |

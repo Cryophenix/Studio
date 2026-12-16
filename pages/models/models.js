@@ -9,6 +9,7 @@ import CATALOGUE from 'virtual:studio-files/{content}/catalogue/*.json';
 import shell from 'virtual:studio-shell';
 import { PLACES, projectUrl } from '../../engine/shared/project.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
+import { arenaAsked, arenaIn, arenaSelect } from '../../engine/shared/arena.js';
 import { reportFor } from './ask.js';
 import { countRows, countsOf, glbParts, hasSkeleton, kindWords, textureRows } from './counts.js';
 import { BACKGROUNDS, DRAWS, LIGHTS, drawer, lighting } from './draw.js';
@@ -23,6 +24,7 @@ import { retractableList } from '../../engine/shared/sidebar.js';
 import { fadeWeight, inPlace, player } from '../../engine/shared/player.js';
 import { LANE_GUTTER, drawLanes, lanesKept, marksOnTimeline, scrubbing } from '../../engine/shared/timeline.js';
 import { dress, placeView, stage } from '../../engine/figure/stage.js';
+import { CAMERA, NODE } from '../../engine/scene/address.js';
 
 const KIND_COLOURS = { body: '#5b8fe0', extra: '#e0802c', socket: '#3fbf73', helper: '#a46ee0' };
 const PICKED = '#f2a33a';
@@ -44,6 +46,8 @@ const FACT_NAMES = 3;
 const FROM_BODY = '\u0001';
 const CHANNEL_MAPS = { base: 'map', normal: 'normalMap', roughness: 'roughnessMap', metalness: 'metalnessMap', occlusion: 'aoMap', emissive: 'emissiveMap' };
 const VIEW_WORDS = ['draw', 'light', 'bg', 'grid', 'axes', 'skeleton', 'names', 'mesh', 'travel', 'speed', 'loop'];
+const PLAIN_STAGE = [{ id: 'plain', name: 'Plain stage' }];
+const ABOVE_THE_GROUND = 0.6;
 const OPENS = /\.(glb|vrm|fbx)$/i;
 const ICONS = { play: 'M7 5v14l12-7z', pause: 'M6 5h4v14H6zM14 5h4v14h-4z' };
 
@@ -72,6 +76,7 @@ const scene = stage();
 const sun = scene.children.find((node) => node.isDirectionalLight), floor = scene.children.find((node) => node.isMesh);
 const sunAt = sun.position.clone(), shadowBox = { ...sun.shadow.camera };
 const light = lighting(renderer, scene);
+const arena = arenaIn(scene, renderer, view);
 const camera = new PerspectiveCamera(FOV, 1, 0.02, 200);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.autoRotateSpeed = TURN_SPEED;
@@ -322,10 +327,16 @@ function frame() {
   controls.update();
 }
 
+async function showArena(id) {
+  if (await arena.show(id)) fitStage();
+}
+
 function fitStage() {
   const box = wholeBox();
+  if (box.isEmpty()) return showView();
   const size = box.getSize(new Vector3()), centre = box.getCenter(new Vector3());
   const reach = Math.max(1, Math.max(size.x, size.y, size.z) / 2);
+  arena.on?.standAt(state.rigged ? 0 : box.min.y - ABOVE_THE_GROUND);
   floor.scale.setScalar(reach);
   floor.position.x = centre.x;
   sun.position.copy(sunAt).multiplyScalar(reach);
@@ -345,8 +356,10 @@ function fitStage() {
 }
 
 function showView() {
-  scene.background = new Color(BACKGROUNDS[state.background]);
-  light(state.light);
+  if (!arena.on) scene.background = new Color(BACKGROUNDS[state.background]);
+  light(arena.on ? 'arena' : state.light);
+  floor.material.visible = !arena.on;
+  for (const row of document.querySelectorAll('#viewBox .plain')) row.hidden = Boolean(arena.on);
   state.drawer?.show(state.draw);
   state.beside?.drawer.show(state.draw);
   if (state.helpers.grid) state.helpers.grid.visible = state.grid;
@@ -1111,6 +1124,7 @@ renderer.setAnimationLoop((now) => {
     pose();
   }
   if (state.turntable) controls.update(seconds);
+  arena.on?.tick(now / 1000);
   drawStrip();
   renderer.render(scene, camera);
   labels.render(scene, camera);
@@ -1145,6 +1159,11 @@ addEventListener('hashchange', () => {
 });
 
 showView();
+if (!PICTURE) {
+  const first = [NODE, CAMERA].some((word) => ASKED.has(word)) ? PLAIN_STAGE[0].id : arenaAsked(PLAIN_STAGE);
+  arenaSelect($('arena'), { own: PLAIN_STAGE, value: first, onPick: showArena });
+  showArena(first);
+}
 if (PICTURE) {
   document.body.classList.add('picture');
   state.file = pictured();

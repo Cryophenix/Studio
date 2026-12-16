@@ -69,10 +69,16 @@ export function createGround(scene) {
   const toSun = new Vector3();
   const behind = new Color();
   const lit = { sky: 0, sun: 0 };
+  const parts = [floor, grid, sky, sun];
   return {
     state,
     toSun,
     grid,
+    leave(kind, light) {
+      for (const part of parts) part.visible = false;
+      state.kind = kind;
+      toSun.copy(light.position).sub(light.target.position).normalize();
+    },
     dim(level) {
       const left = 1 - level;
       scene.background.copy(behind).multiplyScalar(left);
@@ -82,6 +88,7 @@ export function createGround(scene) {
     set(kind) {
       const look = GROUNDS[kind];
       if (!look) throw new Error(`no ground ${kind}; there are: ${GROUND_KINDS.join(', ')}`);
+      for (const part of parts) part.visible = true;
       state.kind = kind;
       behind.set(look.behind);
       scene.background.copy(behind);

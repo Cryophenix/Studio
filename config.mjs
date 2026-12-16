@@ -7,7 +7,7 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
 const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, study: {}, shots: {}, vfx: {}, models: {} };
-const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'props', 'places', 'effects', 'features', 'profiles', 'makers'];
+const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'arena', 'props', 'places', 'effects', 'features', 'profiles', 'makers'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
 const STUDY_KEYS = ['folder', 'sam', 'python', 'lock', 'threads', 'tools'];
@@ -25,6 +25,7 @@ const AT = '@@';
 const NO_TERRAIN = 'none';
 const NO_PROPS = 'props-none';
 const NO_PLACES = 'place-geometry-none';
+const NO_ARENA = 'arena-none';
 const FS = '/@fs';
 const SUBMODULE = 'studio';
 const STUDIO_MARKS = [join('bin', 'studio.mjs'), join('tools', 'pageServer.mjs')];
@@ -91,6 +92,7 @@ export async function projectPaths(root = projectRoot()) {
     studies: config.study.folder ? at(config.study.folder) : null,
     motionTools: config.study.tools ? at(config.study.tools) : null,
     terrain: config.terrain ? at(config.terrain) : null,
+    arena: config.arena ? at(config.arena) : null,
     props: config.props ? at(config.props) : null,
     places: config.places ? at(config.places) : null,
     effects: config.effects ? at(config.effects) : null,
@@ -149,6 +151,7 @@ export async function configProblems(root = projectRoot()) {
     ['board', board.cards],
     ['wiki', written.wiki],
     ['terrain', written.terrain],
+    ['arena', written.arena],
     ['props', written.props],
     ['places', written.places],
     ['effects', written.effects],
@@ -262,12 +265,13 @@ async function virtualModule(name, root, served = null) {
   if (name === `terrain-${NO_TERRAIN}`) return `const none = () => { throw new Error('this project names no terrain module in ${FILE}'); };\nexport { none as loadDiorama, none as showMapLayers };`;
   if (name === NO_PROPS) return 'export const kinds = () => [];\nexport const build = (kind) => { throw new Error(`no prop source builds ${kind}`); };';
   if (name === NO_PLACES) return 'export const placeGeometry = () => null;';
+  if (name === NO_ARENA) return `export const ARENAS = [];\nexport const openArena = () => { throw new Error('this project names no arena module in ${FILE}'); };`;
   const [kind, ...pattern] = name.split('/');
   if (['files', 'urls', 'lazy', 'modules'].includes(kind)) return filesModule(paths, kind, pattern.join('/'), served);
   throw new Error(`no module ${VIRTUAL}${name}`);
 }
 
-const ownModules = { terrain: ['terrain', `terrain-${NO_TERRAIN}`], props: ['props', NO_PROPS], 'place-geometry': ['places', NO_PLACES] };
+const ownModules = { terrain: ['terrain', `terrain-${NO_TERRAIN}`], props: ['props', NO_PROPS], 'place-geometry': ['places', NO_PLACES], arena: ['arena', NO_ARENA] };
 
 export async function standaloneModule(spec, besideFile, root = PROJECT.root) {
   if (!spec.startsWith(VIRTUAL)) throw new Error(`${spec} is not a Studio virtual module`);
@@ -303,17 +307,10 @@ export function projectModules(rootOf = () => PROJECT.root) {
     async resolveId(id, importer) {
       if (!id.startsWith(VIRTUAL)) return null;
       const root = rootOf(importer?.split('?')[0]);
-      if (id === `${VIRTUAL}terrain`) {
-        const { terrain } = await projectPaths(root);
-        return terrain ?? `${VIRTUAL_ID}terrain-${NO_TERRAIN}${AT}${root}`;
-      }
-      if (id === `${VIRTUAL}props`) {
-        const { props } = await projectPaths(root);
-        return props ?? `${VIRTUAL_ID}${NO_PROPS}${AT}${root}`;
-      }
-      if (id === `${VIRTUAL}place-geometry`) {
-        const { places } = await projectPaths(root);
-        return places ?? `${VIRTUAL_ID}${NO_PLACES}${AT}${root}`;
+      const own = ownModules[id.slice(VIRTUAL.length)];
+      if (own) {
+        const [key, none] = own, paths = await projectPaths(root);
+        return paths[key] ?? `${VIRTUAL_ID}${none}${AT}${root}`;
       }
       return `\0${id}${AT}${root}`;
     },
