@@ -102,6 +102,7 @@ The one contract of every effect: the Studio's in `engine/scene/fx/`, a project'
 - `shots`: `[{ f, join, frames, colour, out: { frames, colour }, keys: [{ f, eye, aim, lens, roll, ease }], shake: [{ f, frames, strength }] }]`. `join` is `cut` or `fade` (from `colour`, over `frames`); `out` fades to a colour at the shot's end. `eye` and `aim` are `[x, y, z]` or `{ who, point, add }`, `point` one of `head`, `chest`, `hips`, `handL`, `handR`, `footL`, `footR`, `ground`, `bladeTip`, `bladeBase`. `lens` is the vertical field of view and `roll` a tilt, in degrees. The game's `mix` and `blur` are refused.
 - Shots are seen in the `own` view (Own on the page, key 3; `view=own`, `--view own`), the default of an effect that has them; `battle` and `close` still work. `settings.shakes` move all three.
 - Freezes hold neither keyed bodies nor shots: key the hold.
+- Bodies and camera are placed when a picture is drawn, not at each step. In `step`, take places from `inputs.points` and `inputs.track`, never from a bone, and project to the screen in a mesh's `onBeforeRender`: a bone or `host.camera` read in `step` is one picture late and fails `vfx strip --twice`.
 - With `repeat`, only `shots`: the repeat moves the bodies. Their frames may run past `length`, to the end of the eighth cast.
 
 ### The finished picture and the sky

@@ -1,4 +1,5 @@
 import { Scene } from 'three';
+import { stillWorking } from '../../shared/shot.js';
 import { SEED, STEP, createHost } from '../host.js';
 import { entryProblems } from '../entry.js';
 import { copyOf, leaves, rangeOf, read, restore, write } from '../settings.js';
@@ -279,6 +280,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, groun
         seek(step * STEP);
         const drawn = draw();
         await drawn.gpu;
+        await stillWorking();
         counts = drawn.counts;
         for (const key of PEAKS) peak[key] = Math.max(peak[key], counts[key] - (idle.counts[key] ?? 0));
         for (const [name, alive] of Object.entries(counts.systems)) systems[name] = Math.max(systems[name] ?? 0, alive);
