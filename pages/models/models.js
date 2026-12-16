@@ -6,7 +6,8 @@ import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 import MODELS from 'virtual:studio-urls/{content}/**/*.glb';
 import CATALOGUE from 'virtual:studio-files/{content}/catalogue/*.json';
-import { PLACES } from '../../engine/shared/project.js';
+import shell from 'virtual:studio-shell';
+import { PLACES, projectUrl } from '../../engine/shared/project.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
 import { reportFor } from './ask.js';
 import { countRows, countsOf, glbParts, hasSkeleton, kindWords, textureRows } from './counts.js';
@@ -16,6 +17,8 @@ import { chooser } from './choose.js';
 import { clipFacts, clipList, standingClip } from './clips.js';
 import { keep, kept } from './keep.js';
 import { modelName, picker } from './picker.js';
+import { plan, planList } from './planList.js';
+import { STATUS_TITLES } from './statuses.js';
 import { retractableList } from '../../engine/shared/sidebar.js';
 import { fadeWeight, inPlace, player } from '../../engine/shared/player.js';
 import { LANE_GUTTER, drawLanes, lanesKept, marksOnTimeline, scrubbing } from '../../engine/shared/timeline.js';
@@ -27,7 +30,7 @@ const FOV = 30;
 const ASKED = new URLSearchParams(location.search);
 const PICTURE = ASKED.get('shot') === '1' && ASKED.get('picture') === '1';
 const FIT = PICTURE ? 1.2 : 1.5;
-const USUAL_VIEW = { draw: 'shaded', light: 'stage', background: 'grey', grid: false, axes: false, turntable: false, skeleton: true, names: false, mesh: true };
+const USUAL_VIEW = { draw: 'shaded', light: 'stage', background: 'grey', grid: false, axes: false, turntable: false, skeleton: false, names: false, mesh: true };
 const FOLDS = ['rigBox', 'countsBox', 'partsBox', 'partBox'];
 const OPEN_WHEN_STILL = ['countsBox', 'partsBox'];
 const SIDE_GAP = 1.15;
@@ -89,7 +92,7 @@ function wordsOf(hash) {
   return {
     first: hash.get('clip') ?? '', second: hash.get('second') ?? '', mode: hash.get('mode') === 'side' ? 'side' : 'after', blend: Number(hash.get('blend') ?? 0.25),
     time: Number(hash.get('at') ?? 0), playing: !hash.has('paused'), speed: Number(hash.get('speed') ?? 1), loop: hash.get('loop') !== 'off',
-    skeleton: hash.get('skeleton') !== 'off', names: hash.has('names'), mesh: hash.get('mesh') !== 'off', still: hash.get('travel') !== 'on',
+    skeleton: hash.get('skeleton') === 'on', names: hash.has('names'), mesh: hash.get('mesh') !== 'off', still: hash.get('travel') !== 'on',
     partFile: hash.get('part') ?? '', socket: hash.get('on') ?? '',
     withFile: hash.get('with') ?? '', withClip: hash.get('withclip') ?? '', same: hash.has('same'),
     draw: DRAWS[hash.get('draw')] ? hash.get('draw') : 'shaded', light: LIGHTS[hash.get('light')] ? hash.get('light') : 'stage', background: BACKGROUNDS[hash.get('bg')] ? hash.get('bg') : 'grey',
@@ -98,8 +101,8 @@ function wordsOf(hash) {
 }
 
 const state = {
-  file: ASKED.get('file') ?? '', dropped: null, gltf: null, root: null, twin: null, beside: null, report: null, checked: null, checking: false, counts: null, rigged: false, clips: new Map(), fps: new Map(),
-  part: null, players: [], overlays: [], ready: false, ...wordsOf(new URLSearchParams(location.hash.slice(1))), ...(PICTURE && { skeleton: false, playing: false, time: 0 }),
+  file: ASKED.get('file') ?? '', item: null, dropped: null, gltf: null, root: null, twin: null, beside: null, report: null, checked: null, checking: false, counts: null, rigged: false, clips: new Map(), fps: new Map(),
+  part: null, players: [], overlays: [], ready: false, ...wordsOf(new URLSearchParams(location.hash.slice(1))), ...(PICTURE && { playing: false, time: 0 }),
   nodes: [], drawer: null, helpers: { grid: null, axes: null, box: null }, compare: kept('compare', false), opening: 0, pictured: 0, besideOpening: 0, shown: '', tall: 0, lanes: lanesKept([]),
 };
 
@@ -121,7 +124,7 @@ function keepAddress() {
   }
   if (state.speed !== 1) words.set('speed', String(state.speed));
   if (!state.loop) words.set('loop', 'off');
-  if (!state.skeleton) words.set('skeleton', 'off');
+  if (state.skeleton) words.set('skeleton', 'on');
   if (state.names) words.set('names', '');
   if (!state.mesh) words.set('mesh', 'off');
   if (!state.still) words.set('travel', 'on');
@@ -135,8 +138,10 @@ function keepAddress() {
   if (state.picked !== null) words.set('pick', String(state.picked));
   keep('view', Object.fromEntries(VIEW_WORDS.filter((word) => words.has(word)).map((word) => [word, words.get(word)])));
   const query = new URLSearchParams(location.search);
-  if (state.file && !state.dropped) query.set('file', state.file);
-  else query.delete('file');
+  query.delete('file');
+  query.delete('item');
+  if (state.item) query.set('item', state.item.id);
+  else if (state.file && !state.dropped) query.set('file', state.file);
   const search = query.size ? `?${query}` : '';
   history.replaceState(null, '', `${location.pathname}${search}#${words.toString().replace(/=(&|$)/g, '$1')}`);
 }
@@ -726,15 +731,16 @@ function labelChannels() {
 const folderOf = (url) => url.slice(0, url.lastIndexOf('/') + 1);
 
 function showFile(name, path, words, bad = false) {
-  $('name').querySelector('span').textContent = modelName(name);
-  $('name').querySelector('small').textContent = path.split('/').at(-2) ?? '';
+  const shownName = state.item?.title ?? modelName(name);
+  $('name').querySelector('span').textContent = shownName;
+  $('name').querySelector('small').textContent = state.item ? state.item.note ?? '' : path.split('/').at(-2) ?? '';
   $('name').title = words;
   $('name').classList.toggle('bad', bad);
   $('dropped').hidden = !state.dropped;
   $('filePath').textContent = words;
   $('filePath').classList.toggle('bad', bad);
-  document.title = `${name} · Models · Studio`;
-  files.show(path);
+  document.title = `${shownName} · ${shell.models} · Studio`;
+  files.show(state.item?.id ?? path);
 }
 
 async function loaded(bytes, name, url) {
@@ -746,7 +752,33 @@ async function loaded(bytes, name, url) {
   return { gltf: await gltfLoader().parseAsync(bytes.buffer, folderOf(url)), counts: countsOf(parts, bytes.byteLength), rigged: hasSkeleton(parts.json), glb: true };
 }
 
+function showPlaceholder(item) {
+  $('placeholder').hidden = !item;
+  app.classList.toggle('waiting', Boolean(item));
+  if (!item) return;
+  const picture = $('placeholder').querySelector('img');
+  picture.hidden = !item.picture;
+  for (const shape of $('placeholder').querySelectorAll('svg')) shape.style.display = !item.picture && shape.dataset.shape === (files.isFigure(item) ? 'figure' : 'thing') ? '' : 'none';
+  if (item.picture) picture.src = projectUrl(item.picture);
+  $('placeholder').querySelector('span').textContent = `${STATUS_TITLES[item.status]}: no model yet`;
+}
+
+function openPlanned(item) {
+  if (item.file) return open(item.file);
+  state.opening += 1;
+  clearModel();
+  removeBeside();
+  Object.assign(state, { item, file: '', dropped: null, ready: true });
+  showFile(item.title, '', [item.note, item.group].filter(Boolean).join(' · '));
+  showPlaceholder(item);
+  showFacts();
+  showSections();
+  keepAddress();
+}
+
 async function open(path, dropped = null) {
+  state.item = dropped ? null : plannedFor(path);
+  showPlaceholder(null);
   const asked = ++state.opening;
   clearModel();
   removeBeside();
@@ -768,6 +800,7 @@ async function open(path, dropped = null) {
   try {
     const bytes = new Uint8Array(dropped ? await dropped.arrayBuffer() : await (await fetch(url)).arrayBuffer());
     made = await loaded(bytes, name, url);
+    if (state.item?.clips) made.gltf.animations.push(...(await gltfLoader().loadAsync(projectUrl(state.item.clips))).animations);
   } catch (error) {
     if (asked !== state.opening) return;
     showFile(name, '', `${name} could not be read: ${error.message}`, true);
@@ -814,16 +847,17 @@ async function open(path, dropped = null) {
 }
 
 retractableList();
-const files = await picker({
-  urls: MODELS,
-  content: PLACES.content,
-  people: PEOPLE,
-  onOpen(path) {
-    state.hidden.clear();
-    state.picked = null;
-    open(path);
-  },
-});
+const planned = await plan();
+const plannedFor = (file) => planned?.kinds.flatMap((kind) => kind.items).find((item) => item.file === file) ?? null;
+document.title = `${shell.models} · Studio`;
+const opened = (show) => (chosen) => {
+  state.hidden.clear();
+  state.picked = null;
+  show(chosen);
+};
+const files = planned && !PICTURE
+  ? await planList({ planned, onOpen: opened(openPlanned), onFail: (error) => say($('filePath'), error.message, true) })
+  : await picker({ urls: MODELS, content: PLACES.content, people: PEOPLE, onOpen: opened((path) => open(path)) });
 const clips = clipList({
   box: $('clips'), find: $('findClip'), count: $('clipCount'),
   onPick(name) {
@@ -946,7 +980,7 @@ chooser($('second'), {
     changed();
   },
 });
-const modelItems = (current) => [{ value: '', label: 'none', on: !current }, ...Object.keys(MODELS).map((path) => ({ value: path, label: fileName(path), note: [path.slice(0, path.lastIndexOf('/')), kindWords(files.kindOf(path))].filter(Boolean).join(' · '), title: path, on: path === current }))];
+const modelItems = (current) => [{ value: '', label: 'none', on: !current }, ...(files.choices?.().map((choice) => ({ ...choice, on: choice.value === current })) ?? Object.keys(MODELS).map((path) => ({ value: path, label: fileName(path), note: [path.slice(0, path.lastIndexOf('/')), kindWords(files.kindOf(path))].filter(Boolean).join(' · '), title: path, on: path === current })))];
 chooser($('with'), {
   placeholder: 'find a file',
   items: () => modelItems(state.withFile),
@@ -1114,8 +1148,10 @@ showView();
 if (PICTURE) {
   document.body.classList.add('picture');
   state.file = pictured();
-} else if (!MODELS[state.file]) state.file = firstCharacter();
-if (state.file) open(state.file);
+} else if (!MODELS[state.file] && !planned) state.file = firstCharacter();
+const asked = planned && !PICTURE && (files.item(ASKED.get('item')) ?? (state.file ? null : files.first()));
+if (asked) openPlanned(asked);
+else if (state.file) open(state.file);
 else {
   showSections();
   showFile('No file', '', 'No glb in the content folder: drop one on the page.');

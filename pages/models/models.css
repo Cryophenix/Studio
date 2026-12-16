@@ -57,6 +57,27 @@ kbd{display:inline-block;min-width:18px;padding:2px 5px;border:1px solid var(--e
 #files .nopicture{display:grid;place-items:center;background:#1B1F26}
 #files .nopicture::before{content:'';width:34%;aspect-ratio:1;border:1.5px solid #3A4150;border-radius:3px;rotate:45deg}
 #files .say{padding:8px}
+#files.plan .kinds{position:sticky;top:-8px;z-index:1;display:flex;gap:4px;margin:-8px 0 0;padding:8px 4px;background:var(--panel)}
+#files.plan .kinds button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;min-height:30px;border:1px solid var(--edge);border-radius:7px;background:var(--chip);color:#C9CFD8;font:500 12px/1 var(--ui);cursor:pointer}
+#files.plan .kinds button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+#files.plan .kinds small{font:400 11px/1 var(--mono)}
+#files.plan h2{display:flex;justify-content:space-between;margin:0;padding:12px 8px 4px;font:600 10.5px/1.2 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+#files.plan h2 span{letter-spacing:0;font-family:var(--mono)}
+#files.plan h3{margin:0;padding:6px 8px 2px;font:400 11px/1.3 var(--ui);color:var(--dim)}
+#files.plan .file img{object-fit:contain}
+#files.plan .file small{color:var(--soft)}
+#files.plan .waiting b{font-weight:400;color:#C9CFD8}
+#files.plan .waiting:not(.on) img{opacity:.55}
+#files.plan .decide{display:flex;gap:6px;margin:4px 0 8px 62px}
+#files.plan .decide:hover{background:none}
+#files.plan .decide button{justify-content:center;min-height:26px;padding:0 10px;border:1px solid var(--edge);border-radius:6px;background:var(--chip);color:#E3E7EE;font:500 12px/1 var(--ui);cursor:pointer}
+#files.plan .decide button.accept{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+#files.plan .kinds button{justify-content:center}
+.app.waiting>#inspector,.app.waiting #panelToggle,.app.waiting :is(#frame,#viewMenu){display:none}
+#placeholder{position:absolute;inset:0;z-index:2;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;gap:12px;padding:56px 24px 20px;background:var(--view)}
+#placeholder img{width:100%;height:100%;object-fit:contain;opacity:.8}
+#placeholder svg{height:100%;max-height:420px;align-self:center;fill:#1B1F26;stroke:#3A4150;stroke-width:1}
+#placeholder span{font:500 12px/1 var(--ui);color:var(--soft)}
 .top #picturesSay:empty{display:none}
 
 #inspector{display:flex;flex-direction:column;padding:0;overflow:hidden}

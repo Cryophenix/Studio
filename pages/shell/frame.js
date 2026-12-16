@@ -54,7 +54,7 @@ function groups() {
   const listed = pages.filter((page) => !isolated.has(page.folder)), mine = listed.filter((page) => !page.lab);
   const inGroup = (name) => mine.filter((page) => (page.group ?? 'Project') === name).map(own);
   const built = [
-    { name: 'Library', items: [{ label: 'Props', at: studio('pages/catalogue/'), also: studio('pages/props/'), icon: 'cube', count: shell.counts.props }, { label: 'Scenes', at: studio('pages/scenes/'), also: studio('pages/scene/'), icon: 'map', count: shell.counts.scenes }, { label: 'Models', at: studio('pages/models/'), icon: 'figure' }] },
+    { name: 'Library', items: [{ label: 'Props', at: studio('pages/catalogue/'), also: studio('pages/props/'), icon: 'cube', count: shell.counts.props }, { label: 'Scenes', at: studio('pages/scenes/'), also: studio('pages/scene/'), icon: 'map', count: shell.counts.scenes }, { label: shell.models, at: studio('pages/models/'), icon: 'figure' }] },
     { name: 'Motion', items: [{ label: 'Study', at: studio('pages/study/'), icon: 'film' },...(shell.counts.vfx ? [{ label: 'VFX', at: studio('pages/vfx/'), icon: 'spark', count: shell.counts.vfx }] : []), ...(shell.counts.graphs ? [{ label: 'Motion graph', at: studio('labs/motion-graph/'), icon: 'graph', count: shell.counts.graphs }] : [])] },
   ];
   const builtNames = new Set(built.map((group) => group.name));

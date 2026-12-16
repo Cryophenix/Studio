@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, wri
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { PROJECT, STUDIO as STUDIO_FOLDER, inProject, studioCommand } from '../../config.mjs';
-import { bytesOf, desk, inside, reply } from '../../engine/shared/desk.mjs';
+import { bytesOf, desk, inside, jsonOf, reply } from '../../engine/shared/desk.mjs';
 import { modelFiles, modelPictureFile, modelPicturesListing } from './pictures.mjs';
 import { modelReport } from './report.mjs';
 import { modelKinds } from './kinds.mjs';
+import { readPlan, setPlanStatus } from './plan.mjs';
 
 const ROUTE = '/api/models';
 const STUDIO = studioCommand('').trim();
@@ -45,6 +46,8 @@ async function handle(req, res, url) {
       rmSync(folder, { recursive: true, force: true });
     }
   }
+  if (req.method === 'GET' && url.pathname === '/plan') return reply(res, 200, readPlan(PROJECT));
+  if (req.method === 'POST' && url.pathname === '/plan') return reply(res, 200, setPlanStatus(PROJECT, await jsonOf(req)));
   if (req.method === 'GET' && url.pathname === '/kinds') return reply(res, 200, modelKinds(PROJECT));
   if (req.method === 'GET' && url.pathname === '/pictures') return reply(res, 200, picturesNow());
   if (req.method === 'POST' && url.pathname === '/pictures/make') return makePictures(res);
@@ -56,7 +59,7 @@ async function handle(req, res, url) {
     res.setHeader('Cache-Control', url.searchParams.has('k') ? 'max-age=31536000, immutable' : 'no-store');
     return res.end(readFileSync(file));
   }
-  reply(res, 404, { error: `GET ${ROUTE}/report?path=<file from the project root>, POST ${ROUTE}/drop?name=<file.glb|.vrm> with the bytes, GET ${ROUTE}/kinds, GET ${ROUTE}/pictures, GET ${ROUTE}/picture?path=<file>, POST ${ROUTE}/pictures/make` });
+  reply(res, 404, { error: `GET ${ROUTE}/report?path=<file from the project root>, POST ${ROUTE}/drop?name=<file.glb|.vrm> with the bytes, GET ${ROUTE}/plan, POST ${ROUTE}/plan with { id, status }, GET ${ROUTE}/kinds, GET ${ROUTE}/pictures, GET ${ROUTE}/picture?path=<file>, POST ${ROUTE}/pictures/make` });
 }
 
 export const modelsDesk = desk('studio-models', ROUTE, handle);

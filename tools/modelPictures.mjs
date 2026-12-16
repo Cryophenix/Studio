@@ -3,7 +3,7 @@ import { PROJECT, studioUrl } from '../config.mjs';
 import { flag, numberAs, readCommand } from './cli.mjs';
 import { GAP, crop, encodePng, readPng } from './png.mjs';
 import { shoot } from './shoot.mjs';
-import { modelFiles, modelPictureKey, modelPicturesListing, saveModelPictures } from '../pages/models/pictures.mjs';
+import { everyModelFile, modelFiles, modelPictureKey, modelPicturesListing, saveModelPictures } from '../pages/models/pictures.mjs';
 
 const PAGE = `${studioUrl(PROJECT)}pages/models/`;
 const SIZE = 160;
@@ -14,7 +14,7 @@ const PER_VIEW_MS = 30000;
 const MODEL_PICTURES = {
   name: 'model-pictures',
   usage: `usage: studio model-pictures [<file.glb>...] [flags]
-  <file.glb>  only these files, as paths from the project's root (default: every .glb of the content folder that has no picture or has changed since)`,
+  <file.glb>  only these files, as paths from the project's root (default: every planned model, or every .glb of the content folder where no plan is named, that has no picture or has changed since)`,
   flags: [
     flag('--all', 'every file again, made or not'),
     flag('--size <pixels>', 'pixels per side', { default: String(SIZE), as: numberAs('takes whole pixels, at least 32', (n) => Number.isInteger(n) && n >= 32) }),
@@ -23,12 +23,13 @@ const MODEL_PICTURES = {
 };
 
 function wanted(options) {
-  const known = modelFiles(PROJECT);
   if (options.args.length) {
+    const known = everyModelFile(PROJECT);
     const unknown = options.args.filter((path) => !known.includes(path));
     if (unknown.length) throw new Error(`not a .glb of the content folder: ${unknown.join(', ')}`);
     return options.args;
   }
+  const known = modelFiles(PROJECT);
   if (options.all) return known;
   const made = modelPicturesListing(PROJECT);
   return known.filter((path) => !made[path]?.current);
