@@ -4,23 +4,26 @@ import { existsSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs
 import { createServer as createHttp, request as httpRequest } from 'node:http';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { format } from 'node:util';
 import { createServer as createVite } from 'vite';
 import { HOST, PRIVATE_SERVICE, SERVICE_DIR, SERVICE_PORT, SERVICE_VITE_PORT, freePort, launchBrowser, listening, openPage } from './browser.mjs';
 import { PROJECT, STUDIO, forgetProjectModules, isNever, oneStudioCopy, oneThree, projectModules, projectPaths, studioCopyOf } from '../config.mjs';
+import { watchHeat } from './cardWatch.mjs';
 import { GPU_PROBE, chromePlan, stopChrome } from './chrome.mjs';
 import { clockKey, clockScript } from './clock.mjs';
 import { studioOf, worktreesOf } from './checkouts.mjs';
 import { flag, readCommand } from './cli.mjs';
 import { codePrint, filesPrint, serverCode } from './codePrint.mjs';
 import { codeFiles } from '../pipeline/bake/inputs.mjs';
-import { EDITS_ROUTE, EVERY_OWNER, WRITING, moduleEdits } from './edits.mjs';
+import { EVERY_OWNER, WRITING, forgetFiles, forgetOwned, moduleEdits } from './edits.mjs';
+import { HOT_ROUTE, HOT_SERVER, hotUpdates } from './hot.mjs';
 import { staticFolders } from './staticFiles.mjs';
 import { runPageJob } from './pageJob.mjs';
 import { propsApi } from './propsApi.mjs';
 import { labDesk } from '../labs/lab/server.js';
 import { modelsDesk } from '../pages/models/server.js';
 import { motionGraphDesk } from '../labs/motion-graph/server.js';
-import { PAGE_TIMEOUT_MS, checkPageRequest, checkRequest, sheetFile, shootSheet } from './shoot.mjs';
+import { KEPT_THROUGH_BREAK, PAGE_TIMEOUT_MS, checkPageRequest, checkRequest, sheetFile, shootSheet } from './shoot.mjs';
 
 const WORKTREE_JOB_S = 240;
 const MAIN_JOB_S = 600;
@@ -31,9 +34,9 @@ export const WORKTREE_VIEWS = 12;
 const TELL_EVERY_S = 30;
 const WATCH_EVERY_MS = 5000;
 const ANSWER_MARGIN_S = 5;
-const PAGES_AT_ONCE = 1;
-const WARM_PAGES = 1;
-const WARM_FOR_MS = 3 * 60 * 1000;
+const PAGES_AT_ONCE = 4;
+const KEPT_PAGES = 6;
+const KEPT_IDLE_MS = 15 * 60 * 1000;
 const CLOSE_WITHIN_MS = 5000;
 const MAIN = PROJECT.main;
 const WORKTREE = PROJECT.worktree;
@@ -45,17 +48,20 @@ const CHROME_IDLE_MS = 10 * 60 * 1000;
 
 const within = (ms, promise) => Promise.race([promise, new Promise((done) => setTimeout(done, ms))]);
 
-function scheduler(count) {
+function scheduler(countNow, changed) {
   const running = [];
   const waiting = [];
   const next = () => {
     for (const ticket of [...waiting]) {
-      if (running.length >= count) return;
+      if (running.some((other) => other.alone)) return;
+      if (ticket.alone ? running.length : running.length >= countNow()) return;
       if (running.some((other) => other.within === ticket.within)) continue;
       waiting.splice(waiting.indexOf(ticket), 1);
       running.push(ticket);
+      changed(running);
       ticket.run().finally(() => {
         running.splice(running.indexOf(ticket), 1);
+        changed(running);
         next();
       });
     }
@@ -68,6 +74,7 @@ function scheduler(count) {
     leave: (ticket) => {
       if (waiting.includes(ticket)) waiting.splice(waiting.indexOf(ticket), 1);
     },
+    wake: next,
     running,
     waiting,
   };
@@ -139,27 +146,28 @@ async function startService() {
     clearScreen: false,
     optimizeDeps: { noDiscovery: true, include: [] },
     plugins: [staticFolders((within) => join(MAIN, within)), oneThree(),oneStudioCopy(), propsApi(MAIN, (file) => pathsOf(rootOfFile(file))), modelsDesk(), motionGraphDesk(), labDesk(), projectModules(rootOfFile)],
-    server: { host: HOST, port: vitePort, strictPort: true, hmr: false, watch: null, fs: { strict: true, allow: [MAIN] }, headers: { 'Document-Policy': 'js-profiling' } },
+    server: { host: HOST, port: vitePort, strictPort: true, ...HOT_SERVER, watch: null, fs: { strict: true, allow: [MAIN] }, headers: { 'Document-Policy': 'js-profiling' } },
   });
   await vite.listen();
   const origin = `http://${HOST}:${vitePort}`;
   const startedCode = codePrint();
-  const warm = new Map();
+  const kept = new Map();
   const chromes = new Map();
   const planOf = (request, checkout) => chromePlan({ gpu: request.browser?.gpu ?? Boolean(checkout?.paths.config.shots?.gpu ?? PROJECT.config.shots?.gpu), headed: Boolean(request.browser?.headed), unpaced: Boolean(request.browser?.unpaced), shots: checkout?.paths.config.shots ?? PROJECT.config.shots });
   const chrome = async (plan) => {
-    const kept = chromes.get(plan.key);
-    if (kept?.browser.isConnected()) {
-      kept.usedAt = Date.now();
-      return kept.browser;
+    const running = chromes.get(plan.key);
+    if (running?.browser.isConnected()) {
+      running.usedAt = Date.now();
+      return running.browser;
     }
-    if (kept) for (const [key, session] of warm) if (session.plan === plan.key) warm.delete(key);
+    if (running) for (const [within, session] of kept) if (session.plan === plan.key) kept.delete(within);
     const browser = await launchBrowser(plan);
     chromes.set(plan.key, { browser, usedAt: Date.now() });
     return browser;
   };
   await chrome(planOf({}, null));
-  const pages = scheduler(PAGES_AT_ONCE);
+  const heat = watchHeat({ log: console.log, tooHot: (reason) => stop(reason), cooled: () => pages.wake() });
+  const pages = scheduler(() => (heat.warm ? 1 : PAGES_AT_ONCE), (running) => heat.drawing(running.some((ticket) => ticket.gpu)));
 
   const pageServers = new Map();
   async function pageServerOf(checkout) {
@@ -208,51 +216,86 @@ async function startService() {
       server.child.kill();
       pageServers.delete(root);
     }
+    for (const session of kept.values()) {
+      if (session.busy) continue;
+      if (!existsSync(session.root)) closeKept(session, `its checkout ${session.root} is gone`);
+      else if (Date.now() - session.usedAt > KEPT_IDLE_MS) closeKept(session, `nobody asked for it in ${KEPT_IDLE_MS / 60000} minutes`);
+    }
     const first = planOf({}, null).key;
-    for (const [key, kept] of chromes) if (key !== first && Date.now() - kept.usedAt > CHROME_IDLE_MS && ![...warm.values()].some((session) => session.plan === key && session.busy)) {
-      stopChrome(kept.browser);
+    for (const [key, running] of chromes) if (key !== first && Date.now() - running.usedAt > CHROME_IDLE_MS && ![...kept.values()].some((session) => session.plan === key)) {
+      stopChrome(running.browser);
       chromes.delete(key);
     }
   }, 60000).unref();
 
-  const codeEdits = new Map();
-  const codeOf = (within) => `${codeEdits.get(EVERY_OWNER) ?? 0}.${codeEdits.get(within) ?? 0}`;
+  const hot = hotUpdates(vite);
   const editsSince = moduleEdits(vite.moduleGraph, checkoutOfFile);
-  function forgetEditedModules() {
-    for (const owner of editsSince()) codeEdits.set(owner, (codeEdits.get(owner) ?? 0) + 1);
+  const unforgotten = new Map();
+  const grownOwners = new Set();
+  function noteEdits() {
+    const { files, grown } = editsSince();
+    for (const [file, owner] of files) {
+      if (owner === EVERY_OWNER) {
+        forgetFiles(vite.moduleGraph, [file]);
+        for (const session of kept.values()) session.reload ||= `${file} is shared by every checkout`;
+        continue;
+      }
+      if (!unforgotten.has(owner)) unforgotten.set(owner, new Set());
+      unforgotten.get(owner).add(file);
+      kept.get(owner)?.edited.add(file);
+    }
+    for (const [owner, folder] of grown) {
+      grownOwners.add(owner);
+      const session = kept.get(owner);
+      if (session && !session.server) session.reload ||= `files were added to or removed from ${relative(session.root, folder) || 'its root'}`;
+    }
+  }
+  function forgetEdits(within) {
+    noteEdits();
+    forgetFiles(vite.moduleGraph, unforgotten.get(within) ?? []);
+    unforgotten.delete(within);
+    if (grownOwners.delete(within)) forgetOwned(vite.moduleGraph, checkoutOfFile, within);
     forgetProjectModules(vite.moduleGraph);
   }
   const configsSeen = new Map();
   function forgetChangedConfig(checkout) {
     const seen = configsSeen.get(checkout.root);
     configsSeen.set(checkout.root, checkout.config);
-    if (seen === undefined || seen === checkout.config) return;
-    vite.moduleGraph.invalidateAll();
-    codeEdits.set(checkout.within, (codeEdits.get(checkout.within) ?? 0) + 1);
+    if (seen !== undefined && seen !== checkout.config) vite.moduleGraph.invalidateAll();
   }
-  async function pageServerEdits(checkout, path) {
-    if (!isProjectPage(checkout, path)) return '';
-    const reply = await fetch(new URL(EDITS_ROUTE, (await pageServerOf(checkout)).origin)).then((answer) => answer.json()).catch(() => null);
-    return `.${reply?.edits ?? 'unknown'}`;
-  }
-
-  async function close(key) {
-    const session = warm.get(key);
-    warm.delete(key);
-    if (session) await within(CLOSE_WITHIN_MS, session.page.close().catch(() => {}));
+  const askHot = (server, body) => fetch(new URL(HOT_ROUTE, server), { method: 'POST', body: JSON.stringify(body) }).then((answer) => answer.json());
+  async function updatesOf(session) {
+    if (session.server) return askHot(session.server, {});
+    const files = [...session.edited];
+    session.edited.clear();
+    if (!files.length) return {};
+    const found = await hot(files, (file) => relative(session.root, file).split(sep).join('/'));
+    if (found.broken) await editAgain(session, files);
+    return found;
   }
 
-  async function closeIdle() {
-    const idle = [...warm].filter(([, session]) => !session.busy).sort((a, b) => a[1].usedAt - b[1].usedAt);
-    const stale = idle.filter(([, session]) => Date.now() - session.usedAt > WARM_FOR_MS);
-    const surplus = idle.slice(0, Math.max(0, warm.size - WARM_PAGES));
-    for (const [key] of new Set([...stale, ...surplus])) await close(key);
+  async function editAgain(session, files) {
+    if (session.server) return askHot(session.server, { again: files });
+    for (const file of files) session.edited.add(file);
   }
-  setInterval(closeIdle, 60000).unref();
+
+  async function closeKept(session, why) {
+    if (kept.get(session.within) === session) kept.delete(session.within);
+    if (why) console.log(`closed the kept page of ${session.where} (${session.path}), unused for ${seconds(Date.now() - session.usedAt)} s: ${why}`);
+    await within(CLOSE_WITHIN_MS, session.page.close().catch(() => {}));
+  }
+
+  async function keepRoom(where) {
+    while (kept.size >= KEPT_PAGES) {
+      const [oldest] = [...kept.values()].filter((session) => !session.busy).sort((a, b) => a.usedAt - b.usedAt);
+      if (!oldest) return;
+      await closeKept(oldest, `${where} asked for a page, and ${KEPT_PAGES} pages are kept at most: the least recently used goes`);
+    }
+  }
 
   async function pageAttempt(request, checkout, ticket) {
     forgetChangedConfig(checkout);
-    forgetEditedModules();
+    forgetEdits(checkout.within);
     const plan = planOf(request, checkout);
     const browser = await chrome(plan);
     const base = await baseOf(checkout, request.path);
@@ -289,42 +332,89 @@ async function startService() {
     } finally {
       clearTimeout(alarm);
       await ticket.session?.page.close().catch(() => {});
+      noteEdits();
+    }
+  }
+
+  function whyLoad(held, request, checkout, { key, base, data }) {
+    if (!held) return 'no page was kept for this checkout';
+    if (request.fresh) return 'a fresh load was asked (--fresh)';
+    if (held.path !== request.path) return `the kept page was ${held.path}`;
+    if (held.key !== key) return 'the kept page was opened at another size, browser or clock';
+    if (held.base !== base) return 'its page server started again';
+    if (held.config !== checkout.config) return 'studio.config.mjs changed';
+    if (held.data !== data && request.path !== `${checkout.studio}pages/props/`) return 'the baked models or the content data changed';
+    return held.reload;
+  }
+
+  async function openKept(request, checkout, ticket, { key, plan, base, data }) {
+    await keepRoom(ticket.where);
+    const server = isProjectPage(checkout, request.path) ? base : null;
+    if (server) await askHot(server, { reset: true });
+    const opened = { ...(await openPage(await chrome(plan), new URL(base).origin, request.size, { hot: true })), key, root: checkout.root, within: checkout.within, where: ticket.where, path: request.path, base, server, config: checkout.config, data, plan: plan.key, loaded: null, held: false, edited: new Set(), reload: '', usedAt: Date.now() };
+    if (request.clock) await opened.page.addInitScript(clockScript(request.clock));
+    opened.page.on('requestfinished', () => { opened.movedAt = Date.now(); });
+    kept.set(checkout.within, opened);
+    return opened;
+  }
+
+  async function aloneAttempt(request, checkout, ticket, { plan, base }) {
+    const session = { ...(await openPage(await chrome(plan), new URL(base).origin, request.size)), loaded: null, held: false, busy: true, doing: 'starting', movedAt: Date.now() };
+    if (request.clock) await session.page.addInitScript(clockScript(request.clock));
+    session.page.on('requestfinished', () => { session.movedAt = Date.now(); });
+    ticket.session = session;
+    try {
+      return { reply: await shootSheet(session, base, request, checkout.paths.shots, { updates: null, why: 'a measure runs alone on a page of its own' }), reused: false };
+    } finally {
+      await session.page.close().catch(() => {});
+      noteEdits();
     }
   }
 
   async function attempt(request, checkout, ticket) {
     if (request.kind === 'page') return pageAttempt(request, checkout, ticket);
-    const { key } = ticket;
     forgetChangedConfig(checkout);
-    forgetEditedModules();
-    const code = `${codeOf(checkout.within)}${await pageServerEdits(checkout, request.path)}${isProjectPage(checkout, request.path) ? ` ${(await pageServerOf(checkout)).origin}` : ''}`;
-    const data = dataPrint(checkout);
-    const kept = warm.get(key);
-    if (kept && kept.code !== code) await close(key);
-    else if (kept && kept.data !== data) {
-      if (request.path === `${checkout.studio}pages/props/`) Object.assign(kept, { loaded: null, data });
-      else await close(key);
-    }
+    forgetEdits(checkout.within);
     const plan = planOf(request, checkout);
-    const base = await baseOf(checkout, request.path);
-    const reused = warm.has(key);
-    if (!reused) {
-      const opened = { ...(await openPage(await chrome(plan), new URL(base).origin, request.size)), loaded: null, held: false, data, code, plan: plan.key };
-      if (request.clock) await opened.page.addInitScript(clockScript(request.clock));
-      opened.page.on('requestfinished', () => { opened.movedAt = Date.now(); });
-      warm.set(key, opened);
+    const facts = { key: ticket.key, plan, base: await baseOf(checkout, request.path), data: dataPrint(checkout) };
+    if (request.alone) return aloneAttempt(request, checkout, ticket, facts);
+    const held = kept.get(checkout.within);
+    let why = whyLoad(held, request, checkout, facts);
+    const found = why ? {} : await updatesOf(held);
+    if (found.broken) {
+      held.usedAt = Date.now();
+      return { reply: { errors: [`${found.broken} ${KEPT_THROUGH_BREAK}`], views: [], ms: 0, editBroken: true }, reused: true };
     }
-    const session = warm.get(key);
-    Object.assign(session, { busy: true, doing: 'starting', movedAt: Date.now() });
-    ticket.session = session;
+    why ||= found.reload ?? '';
+    if (held && why) await closeKept(held);
+    let session = why ? await openKept(request, checkout, ticket, facts) : held;
+    let swap = { updates: found.updates ?? null, edited: found.edited ?? [], files: found.files ?? [], why: why || 'the page was not loaded' };
+    if (!why && session.data !== facts.data) {
+      Object.assign(session, { loaded: null, data: facts.data });
+      swap = { updates: null, why: 'the baked models or the content data changed' };
+    }
+    const shootOn = async () => {
+      Object.assign(session, { busy: true, doing: 'starting', movedAt: Date.now() });
+      ticket.session = session;
+      return shootSheet(session, facts.base, request, checkout.paths.shots, swap);
+    };
     try {
-      const reply = await shootSheet(session, base, request, checkout.paths.shots);
-      if (reply.errors.length && warm.get(key) === session) await close(key);
-      return { reply, reused };
+      let reply = await shootOn();
+      const reloaded = Boolean(reply.reload && !ticket.cancelled);
+      if (reloaded) {
+        await closeKept(session);
+        session = await openKept(request, checkout, ticket, facts);
+        swap = { updates: null, why: reply.reload };
+        reply = await shootOn();
+      }
+      if (reply.reload) reply = { ...reply, errors: [`the page asked to load again after a fresh load: ${reply.reload}`] };
+      if (reply.editBroken) await editAgain(session, swap.files);
+      else if (reply.errors.length) await closeKept(session);
+      return { reply, reused: !why && !reloaded };
     } finally {
       session.busy = false;
       session.usedAt = Date.now();
-      forgetEditedModules();
+      noteEdits();
     }
   }
 
@@ -337,7 +427,7 @@ async function startService() {
     pages.leave(ticket);
     ticket.answer({ errors: [why], views: [], ms: ticket.started ? Date.now() - ticket.started : 0 });
     if (!ticket.started) return;
-    if (warm.get(ticket.key) === ticket.session) close(ticket.key).then(ticket.stop);
+    if (ticket.session && kept.get(ticket.within) === ticket.session) closeKept(ticket.session).then(ticket.stop);
     else {
       ticket.session?.page?.close().catch(() => {});
       ticket.stop();
@@ -368,7 +458,7 @@ async function startService() {
     const tries = async () => {
       const first = await attempt(bounded, checkout, ticket);
       const timedOut = first.reply.errors.some((error) => error.startsWith('timed out'));
-      if (ticket.cancelled || !first.reply.errors.length || !first.reused || timedOut) return first.reply;
+      if (ticket.cancelled || !first.reply.errors.length || !first.reused || timedOut || first.reply.editBroken) return first.reply;
       const second = await attempt(bounded, checkout, ticket);
       return { ...second.reply, retried: first.reply.errors.join(' | ') };
     };
@@ -384,6 +474,7 @@ async function startService() {
   }
 
   async function shoot(request, ticket) {
+    if (stopping) throw new Error(`the shot service is stopping: ${stopping}`);
     if (request.kind === 'page') checkPageRequest(request);
     else checkRequest(request);
     const checkout = await checkoutOf(request.root);
@@ -397,8 +488,8 @@ async function startService() {
     const answered = new Promise((done) => { ticket.answer = done; });
     ticket.stopped = new Promise((done) => { ticket.stop = done; });
     Object.assign(ticket, {
-      sheet: request.sheet, within: checkout.within, where, asked: Date.now(), started: 0, cancelled: '', ceilingS,
-      key: `${checkout.within}|${request.path}|${request.size?.width}x${request.size?.height}|${planOf(request, checkout).key}|${clockKey(request.clock)}`,
+      sheet: request.sheet, within: checkout.within, where, alone: Boolean(request.alone), gpu: planOf(request, checkout).gpu, asked: Date.now(), started: 0, cancelled: '', ceilingS,
+      key: `${checkout.within}|${request.path}|${request.resizes ? 'any size' : `${request.size?.width}x${request.size?.height}`} at ${request.size?.dpr ?? 1}x|${planOf(request, checkout).key}|${clockKey(request.clock)}`,
       allowedS: Number(request.answerWithinS) > 0 ? Number(request.answerWithinS) : Infinity,
       run: () => run(request, checkout, ticket),
     });
@@ -408,7 +499,8 @@ async function startService() {
     const teller = setInterval(() => tell(ticket.started
       ? `running ${seconds(Date.now() - ticket.started)} s of at most ${ticket.limitS} s, ${ticket.session?.doing ?? 'opening a page'}`
       : `waiting ${seconds(Date.now() - ticket.asked)} s of at most ${waitS} s, ${ahead(ticket)}`), TELL_EVERY_S * 1000);
-    pages.enter(ticket);
+    if (ticket.gone) cancel(ticket, 'its client went away');
+    else pages.enter(ticket);
     tell(ticket.started ? `running at once, at most ${ticket.limitS} s` : `queued: ${ahead(ticket)}`);
     let reply;
     try {
@@ -418,7 +510,6 @@ async function startService() {
       clearInterval(teller);
       pages.leave(ticket);
     }
-    await closeIdle();
     const waitedMs = Date.now() - ticket.asked - reply.ms;
     const tenths = (ms) => (ms / 1000).toFixed(1);
     console.log(`${where}  ${request.sheet}  ${reply.views.length}/${request.views.length} views  ${tenths(reply.ms)} s, waited ${tenths(waitedMs)} s${reply.retried ? `  RETRIED ${reply.retried}` : ''}${reply.errors.length ? `  FAILED ${reply.errors.join(' | ')}` : ''}`);
@@ -454,6 +545,8 @@ async function startService() {
   }
 
   const routes = { '/shoot': shoot, '/cancel': cancelJobs, '/gpu': gpuOf };
+  const open = new Set();
+  let stopping = '';
   const http = createHttp((req, res) => {
     const answer = (status, body) => {
       if (!res.headersSent) {
@@ -462,17 +555,25 @@ async function startService() {
       }
       res.end(`${JSON.stringify(body)}\n`);
     };
-    const limits = { worktreeJobS: WORKTREE_JOB_S, mainJobS: MAIN_JOB_S, worktreeStallS: WORKTREE_STALL_S, mainStallS: MAIN_STALL_S, queueWaitS: QUEUE_WAIT_S, worktreeViews: WORKTREE_VIEWS, oneJobPerCheckout: true };
-    if (req.method === 'GET' && req.url === '/status') return answer(200, { running: pages.running.length, waiting: pages.waiting.length, jobs: queue(), warm: [...warm.keys()], vite: origin, studio: STUDIO, code: startedCode, stale: codePrint() !== startedCode, chromes: [...chromes.keys()], pageServers: [...pageServers].map(([root, server]) => `${root} ${server.origin}`), limits });
+    const limits = { worktreeJobS: WORKTREE_JOB_S, mainJobS: MAIN_JOB_S, worktreeStallS: WORKTREE_STALL_S, mainStallS: MAIN_STALL_S, queueWaitS: QUEUE_WAIT_S, worktreeViews: WORKTREE_VIEWS, oneJobPerCheckout: true, pagesAtOnce: PAGES_AT_ONCE, keptPages: KEPT_PAGES };
+    if (req.method === 'GET' && req.url === '/status') return answer(200, { running: pages.running.length, waiting: pages.waiting.length, jobs: queue(), kept: [...kept.values()].map((session) => ({ checkout: session.where, path: session.path, busy: Boolean(session.busy), unusedS: session.busy ? 0 : seconds(Date.now() - session.usedAt) })), vite: origin, studio: STUDIO, code: startedCode, stale: codePrint() !== startedCode, chromes: [...chromes.keys()], pageServers: [...pageServers].map(([root, server]) => `${root} ${server.origin}`), limits });
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
     if (req.method === 'POST' && req.url === '/stop') {
-      answer(200, { stopping: true, running: pages.running.length, waiting: pages.waiting.length });
-      return stop();
+      req.on('end', () => {
+        const { reason } = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+        answer(200, { stopping: true, running: pages.running.length, waiting: pages.waiting.length });
+        stop(reason || 'asked through POST /stop, with no reason given');
+      });
+      return;
     }
     const route = req.method === 'POST' && routes[req.url];
-    if (!route) return answer(400, { errors: [`POST ${Object.keys(routes).join(' | ')} with a JSON body, GET /status, POST /stop`] });    const chunks = [];
+    if (!route) return answer(400, { errors: [`POST ${Object.keys(routes).join(' | ')} with a JSON body, GET /status, POST /stop with { reason }`] });
+    open.add(res);
+    res.on('close', () => open.delete(res));
     const ticket = {
       tell: (text) => {
-        if (res.writableEnded) return;
+        if (res.writableEnded || res.destroyed) return;
         if (!res.headersSent) {
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/x-ndjson');
@@ -480,8 +581,11 @@ async function startService() {
         res.write(`${JSON.stringify({ progress: text })}\n`);
       },
     };
-    res.on('close', () => { if (!res.writableEnded && ticket.answer) cancel(ticket, 'its client went away'); });
-    req.on('data', (chunk) => chunks.push(chunk));
+    res.on('close', () => {
+      if (res.writableEnded) return;
+      ticket.gone = true;
+      if (ticket.answer) cancel(ticket, 'its client went away');
+    });
     req.on('end', async () => {
       try {
         answer(200, await route(JSON.parse(Buffer.concat(chunks).toString('utf8')), ticket));
@@ -491,16 +595,35 @@ async function startService() {
     });
   });
   await new Promise((done) => http.listen(SERVICE_PORT, HOST, done));
-  const stop = async () => {
+  const stop = async (reason, code = 0) => {
+    if (stopping) return;
+    stopping = reason;
+    const told = [...open].filter((res) => !res.writableEnded);
+    console.log(`stopping: ${reason}; ${told.length} client${told.length === 1 ? '' : 's'} told at once (${pages.running.length} running, ${pages.waiting.length} waiting)`);
+    for (const ticket of [...pages.waiting]) pages.leave(ticket);
+    heat.quit();
+    for (const res of told) {
+      if (!res.headersSent) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json');
+      }
+      res.end(`${JSON.stringify({ errors: [`the shot service stopped: ${reason}`], stopped: reason, views: [], ms: 0 })}\n`);
+    }
+    await within(CLOSE_WITHIN_MS, Promise.all(told.map((res) => new Promise((done) => (res.writableFinished ? done() : res.on('close', done))))));
     http.close();
+    http.closeAllConnections();
     for (const server of pageServers.values()) server.child.kill();
-    await within(CLOSE_WITHIN_MS, Promise.all([...chromes.values()].map((kept) => stopChrome(kept.browser))));
+    await within(CLOSE_WITHIN_MS, Promise.all([...chromes.values()].map((running) => stopChrome(running.browser))));
     await within(CLOSE_WITHIN_MS, vite.close());
-    process.exit(0);
+    console.log(`stopped: ${reason}`);
+    process.exit(code);
   };
-  process.on('SIGINT', stop);
-  process.on('SIGTERM', stop);
-  console.log(`shot service on :${SERVICE_PORT} (vite :${vitePort}, root ${MAIN}, ${PAGES_AT_ONCE} pages at once, one job per checkout, a job from a worktree what it asks with at least ${WORKTREE_JOB_S} s, no job more than ${MAIN_JOB_S} s, closed after ${WORKTREE_STALL_S} s (${MAIN_STALL_S} s from the main checkout) without a frame or a step, at most ${QUEUE_WAIT_S} s in the queue, at most ${WORKTREE_VIEWS} views in a worktree sheet, ${WARM_PAGES} kept loaded); every checkout sends its shots here`);
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(`it was sent ${signal}`));
+  process.on('uncaughtException', (error) => {
+    console.error(error?.stack ?? error);
+    stop(`it crashed: ${String(error?.message ?? error).split('\n')[0]}`, 1);
+  });
+  console.log(`shot service on :${SERVICE_PORT} (vite :${vitePort}, root ${MAIN}, ${PAGES_AT_ONCE} pages at once, a measure alone, one job per checkout, a job from a worktree what it asks with at least ${WORKTREE_JOB_S} s, no job more than ${MAIN_JOB_S} s, closed after ${WORKTREE_STALL_S} s (${MAIN_STALL_S} s from the main checkout) without a frame or a step, at most ${QUEUE_WAIT_S} s in the queue, at most ${WORKTREE_VIEWS} views in a worktree sheet, one page kept loaded per checkout, ${KEPT_PAGES} at most, each closed after ${KEPT_IDLE_MS / 60000} minutes unasked); every checkout sends its shots here`);
 }
 
 function askStop() {
@@ -509,7 +632,17 @@ function askStop() {
     reply.on('end', () => console.log(`shot service on :${SERVICE_PORT} stopped`));
   });
   ask.on('error', () => console.log(`no shot service on :${SERVICE_PORT}`));
-  ask.end();
+  ask.end(JSON.stringify({ reason: `asked by shots serve --stop from ${process.cwd()}` }));
+}
+
+const two = (n) => String(n).padStart(2, '0');
+const stamp = (at = new Date()) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
+
+function stampEveryLine() {
+  for (const level of ['log', 'warn', 'error']) {
+    const write = console[level].bind(console);
+    console[level] = (...said) => write(`${stamp()}  ${format(...said)}`);
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -520,8 +653,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     flags: [flag('--stop', 'asks the running shot service to stop')],
   });
   if (stop) askStop();
-  else startService().catch((error) => {
-    console.error(`shots:serve: ${error.message}`);
-    process.exit(1);
-  });
+  else {
+    stampEveryLine();
+    startService().catch((error) => {
+      console.error(`shots:serve: ${error.message}`);
+      process.exit(1);
+    });
+  }
 }

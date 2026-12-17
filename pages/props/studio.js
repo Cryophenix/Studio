@@ -92,8 +92,9 @@ function disposeOwned(node) {
   }
 }
 
-export function createStudio(host, { walkButton = null, onWalk = () => {}, onMoved = () => {}, touched = () => {}, arrowsTaken = () => false, frame = {} } = {}) {
-  const view = createView(host, [0, 0], { fov: FOV, near: 0.05, far: 2000, tags: 'labels', keep: true });
+export function createStudio(host, { walkButton = null, onWalk = () => {}, onMoved = () => {}, touched = () => {}, arrowsTaken = () => false, frame = {}, drawsItself = false } = {}) {
+  let own = null, ownNow = 0;
+  const view = createView(host, [0, 0], { fov: FOV, near: 0.05, far: 2000, tags: 'labels', keep: true, drawing: drawsItself ? () => own?.draw(view.camera, ownNow) : null });
   const { renderer, scene, camera, invalidate } = view;
 
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xe2dfd8, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
@@ -109,7 +110,7 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
   const controls = orbit(view, { autoRotateSpeed: TURN_SPEED, maxPolarAngle: Math.PI / 2 - 0.01 });
 
   let turning = false, frameWaiters = [], walking = false, lastFrame = performance.now(), movers = [];
-  let walkable = groundSquare(GROUND.least, 0, 0), solids = null, orbitReach = WALK.orbitReach;
+  let walkable = groundSquare(GROUND.least, 0, 0), solids = null, orbitReach = WALK.orbitReach, walkOn = [];
   let terrain = drain(creatingTerrain([walkable]));
   const walker = createWalker(terrain), at = walker.at;
 
@@ -122,8 +123,9 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
 
   function ready() {
     if (solids) return solids;
-    const pieces = solidsOf(content);
-    solids = inSlices(creatingTerrain([walkable, ...pieces], cellFor(pieces, new THREE.Box3().setFromObject(content)))).then((built) => {
+    const roots = [content, ...walkOn], pieces = roots.flatMap(solidsOf), box = new THREE.Box3();
+    for (const root of roots) box.expandByObject(root);
+    solids = inSlices(creatingTerrain([walkable, ...pieces], cellFor(pieces, box))).then((built) => {
       terrain = built;
       walker.standOn(built);
       return built;
@@ -160,6 +162,7 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
       walkButton?.setAttribute('aria-pressed', 'true');
       onWalk(true);
     }
+    if (asked) lens(asked.lens ?? EYE_LENS, WALK.near, WALK.far);
     moved();
   }
 
@@ -189,6 +192,11 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     if (frame.busy?.()) return false;
     const elapsed = now - lastFrame, dt = Math.min(WALK.longestStepS, elapsed / 1000);
     lastFrame = now;
+    if (own) {
+      ownNow = now;
+      own.tick(now);
+      invalidate();
+    }
     if (walking) feet.walk(dt);
     else if (turning) controls.update();
     if (movers.length) {
@@ -261,10 +269,11 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     if (await arena.show(id)) dressGround();
   }
 
-  function stage(objects, box, { sun = SUN_DIRECTION, floor = 0, grid: gridShown = true, ground: underfoot = null } = {}) {
+  function stage(objects, box, { sun = SUN_DIRECTION, floor = 0, grid: gridShown = true, ground: underfoot = null, walkable: floors = [] } = {}) {
     disposeOwned(content);
     content.clear();
     for (const object of objects) content.add(object);
+    walkOn = floors;
     movers = [];
     content.traverse((node) => { if (typeof node.userData.update === 'function') movers.push(node.userData.update); });
     content.traverse((node) => {
@@ -307,14 +316,18 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
   return {
     view, renderer, camera, controls, content,
     invalidate, showArena, setCamera, getCamera, viewOf, stage, label, snapshot: view.snapshot,
+    drawWith(drawing) {
+      own = drawing;
+      invalidate();
+    },
     turntable(on) { if (on) orbitAgain(); turning = on; controls.autoRotate = on; invalidate(); },
     walkFrom, orbitAgain, toggleWalk,
     walking: () => walking,
     flying: () => at.flying,
     toggleFlight: feet.toggleFlight,
     letGo: feet.letGo,
-    standing: () => standingOf(at),
-    eye: () => ({ at: [round(at.x), round(at.y)], height: round(at.eye), heading: round(at.heading / RAD), pitch: round(at.pitch / RAD), lens: camera.fov, flying: at.flying, walk: standingOf(at) }),
+    standing: () => standingOf(at, camera.fov),
+    eye: () => ({ at: [round(at.x), round(at.y)], height: round(at.eye), heading: round(at.heading / RAD), pitch: round(at.pitch / RAD), lens: camera.fov, flying: at.flying, walk: standingOf(at, camera.fov) }),
     nextFrame: () => new Promise((resolve) => { frameWaiters.push(resolve); invalidate(); }),
     pick(event) {
       return this.hit(event)?.object ?? null;

@@ -61,12 +61,12 @@ export const ISOLATE_FLAG = flag('--isolate', "loads only each view's place: the
 const LOOK = {
   name: 'look',
   usage: `usage: studio look <view>... [flags]
-       studio look --save "<place path>/<name>" x,y,level,heading,pitch [--note "<words>"] [--replace]
+       studio look --save "<place path>/<name>" x,y,level,heading,pitch[,lens] [--note "<words>"] [--replace]
        studio look --tree [<path>]
        studio look --queue | --cancel <sheet name>|mine
   <view>  a camera by its path: the node path of its place, then its name (yard/court/the-table),
           the end of a path, or any part of a camera's name, case ignored; a place's path takes its own cameras, <path>/* every camera under it
-          x,y,level,heading,pitch as the live page's address takes it (plan metres, degrees, 0 = north, negative pitch looks down), in --scene or the showroom
+          x,y,level,heading,pitch[,lens] as the live page's address takes it (plan metres, degrees, 0 = north, negative pitch looks down, lens the vertical field of view, 65 when left out), in --scene or the showroom
           page:<path>[?query][#hash] any page as it opens, the Studio's panels hidden when the page has no pages entry, else the elements its entry's interface selectors pick;
           <path> starts with a project page's name (pages in studio.config.mjs), a Studio page's folder, or is a path from the project's root;
           page: alone is the start page; a page listed in never is refused
@@ -91,6 +91,8 @@ const LOOK = {
     flag('--fx-alone', 'each view as drawn by default, then each feature alone: an effect beside the defaults, a default feature with no other optional one (only those of --fx when given, else every effect)'),
     flag('--fx-missing', 'each view as drawn by default, then without each feature drawn by default (only those of --fx when given)'),
     flag('--fx-steps <a,b,c>', 'each view as drawn by default, then adding the listed effects one at a time', { as: listOf }),
+    flag('--fresh', "loads the page afresh, whatever the shot service keeps for this checkout: the last pictures before landing use it"),
+    flag('--map <words>', "on a page whose map brings its own drawing (window.studioMap), the map's own words, set before the pictures (ages=...&figures&fold=0.4); without it the map is at rest"),
     flag('--twice', 'loads the page under another profile (none when --profile is given, else full), then shoots each sheet twice on that kept page and fails with the count of pixels that differ; the second sheet is kept as <name>-again.png only when they differ'),
     flag('--save <path>', 'writes one camera (the same five numbers look takes) instead of shooting: its path is the node path of an existing place, and its name last'),
     flag('--tree', 'prints the tree of places and their cameras (or the part under a path) instead of shooting'),
@@ -125,7 +127,7 @@ const LOOK = {
 function checkLook(options) {
   if (options.queue || options.cancel !== undefined || options.tree) return options;
   if (options.save !== undefined) {
-    if (options.args.length !== 1) throw new Error('--save "<path>" takes one x,y,level,heading,pitch');
+    if (options.args.length !== 1) throw new Error('--save "<path>" takes one x,y,level,heading,pitch[,lens]');
     return { ...options, numbers: options.args[0] };
   }
   if (options.profile !== undefined) profileOf(options.profile);
@@ -376,6 +378,7 @@ async function serviceQueue(options) {
   const jobs = status.jobs ?? [];
   const line = (job) => `${job.state.padEnd(8)} ${String(job.state === 'waiting' ? job.waitedS : job.runningS).padStart(5)} s${job.limitS ? ` of ${job.limitS}` : ''}  ${job.checkout}  ${job.sheet}${job.at ? `  (${job.at})` : ''}`;
   console.log(jobs.length ? jobs.map(line).join('\n') : 'the shot service is idle: nothing running, nothing waiting');
+  for (const page of status.kept ?? []) console.log(`kept     ${page.busy ? 'in use' : `unused ${page.unusedS} s`}  ${page.checkout}  ${page.path}`);
   process.exit(0);
 }
 

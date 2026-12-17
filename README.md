@@ -160,7 +160,11 @@ A game imports no Studio code: it reads files, or owns copies.
 - Chrome draws in software (SwiftShader) by default, and pictures depend on Chrome's flags to the pixel: a flag changed in `tools/chrome.mjs` moves every reference shot.
 - In software frame times mean nothing, only counts. For times use `--gpu` (`shots gpu --gpu` says whether the renderer names the card), or a real browser with `?stats=1` and the window in front (a covered window is throttled).
 - `perf` times compare only between runs on the same machine; counts hold anywhere. Compare A and B in one run (`perf --ab`), never against a number from earlier.
-- With `--gpu`, the service watches the card through `nvidia-smi` and stops itself when it runs too hot.
+- While pages draw on the card, the service reads its heat through `nvidia-smi`. From 75 C it draws one page at a time until the card is under 70 C, and past 80 C it stops itself. A machine without `nvidia-smi` is not watched.
+- The service keeps one loaded page per checkout, six at most, and closes a page nobody asked for in 15 minutes. A kept page draws nothing between pictures, but a kept map holds about 1.5 GB of memory.
+- A code edit reaches a kept page as a Vite hot update, sent just before the next picture: a part the page accepts is swapped, and anything else loads the page afresh. A swapped page keeps what its other modules held, so shoot the pictures a card is judged on with `look --fresh`.
+- The scene page is resized in place; any other kept page loads again at a new size.
+- When the service stops, every client waiting on it fails at once with the reason, and the log gives the time of each line.
 
 ### Pages and the dev server
 
@@ -183,16 +187,26 @@ A game imports no Studio code: it reads files, or owns copies.
 - Take `dFdx` and `fwidth` outside any branch, or shots stop repeating. Round a value carried from the vertices before hashing it: the card does not keep it bit for bit across a triangle.
 - The costs in `engine/scene/fx/*.json` were measured in another project, not on the Studio's scenes.
 - A model's parts keep `matrixAutoUpdate` off and always recompute their world matrix when asked: since r185 three.js skips that when only the parent moved.
-- After a jump to a view, `jumped()` must run so walking history (levels, the sun's shadow box) is forgotten.
+- After a jump to a view, `jumped()` must run so walking history (levels, the sun's shadow box) is forgotten, and the shadow map must be drawn again: it keeps the levels of the models it was drawn with.
 - The ground's edge and the sun's shadow box follow the whole scene's box even when one node is isolated, so an isolated view shows the same horizon and shadows.
 - Water redraws only while a water mesh was in the last frame; its `speed` and `flow` are read when the material is made.
 - `grade` draws the identity colour table made in code unless the project's effects folder holds `grade/table.png` and a `grade.json` with `"override": true`.
+
+### Maps that draw themselves
+
+- A scene whose root has `built` draws itself when the `terrain` module also exports `ownDrawing(place)`: null for a scene the Studio draws, else a function of the renderer that resolves to `{ words, walkable(), tick(now), draw(camera, now), set(words), facts() }`. The scene page keeps its addresses, cameras, walking and panels, and hands the map its renderer, clock and camera.
+- Such a page's renderer keeps a forward depth buffer, as the game's does.
+- `window.studioMap.set(words)` rests the map before it applies the words; `facts()` counts the last frame drawn.
+- A camera may carry `lens`, its vertical field of view in degrees; the address carries it as a sixth number, left out at the walking lens.
+- An eye a tenth of a metre or more off a standing height is held there, flying; nearer, it stands on the floor.
+- A map that swaps its parts in a dev server answers `window.studioSwaps()` with `{ swapped, ms, errors }` since the last ask. Under the Studio's clock `ms` reads the page's frozen time: time swaps with `--clock off`.
 
 ### Bake and models
 
 - A baked model is remade only when what shapes it changes. The bake's own code counts only through `BAKING_CODE` of `pipeline/bake/levels.mjs`: a new file the bake's output depends on goes in that list.
 - The bake hashes a model source, a composed prop's part model or a place input again only when its size or modified time moved.
 - Textures are compressed to KTX2 the first time (minutes), then kept. A WebP texture stays WebP, since Node has no WebP decoder: `bake prop` on a model with WebP textures needs Chrome unless `--maps none`.
+- One bake runs at a time on the machine, through `studio-bake.lock` in the system's temp folder. A bake killed hard leaves the lock, and the next bake takes it over once that process is gone.
 - Heavy models are always in the main checkout. A worktree reads the models the main checkout has; `worktree-ready` leaves `<content>/assets/` as LFS pointers.
 - Lamps and banners are makers, never catalogue models.
 - Never cut a painted model into regions.

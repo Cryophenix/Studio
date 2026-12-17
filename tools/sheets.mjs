@@ -65,6 +65,9 @@ function sheetRequests(options, { views, sheet }, query) {
       timeoutMs: options.timeoutMs ?? PAGE_TIMEOUT_MS,
       clock: clockOf(options),
       ...(live && query && { query }),
+      ...(live && { resizes: true }),
+      ...(options.fresh && { fresh: true }),
+      ...(options.map !== undefined && { map: options.map }),
     };
     return { request, at };
   });
@@ -85,7 +88,7 @@ function stitch({ views, grid, sheet, parts }, replies) {
   const file = join(dirname(replies[0].sheet), `${sheet}.png`);
   writePng(file, contactSheet(images, grid.columns, grid.cell));
   const retried = replies.map((reply) => reply.retried).filter(Boolean).join(' | ');
-  return { sheet: file, views: shot, gpu: replies[0].gpu, errors: [], ms: Math.max(...replies.map((reply) => reply.ms)), readyMs: Math.min(...replies.map((reply) => reply.readyMs)), ...(retried && { retried }) };
+  return { sheet: file, views: shot, gpu: replies[0].gpu, errors: [], ms: Math.max(...replies.map((reply) => reply.ms)), readyMs: Math.min(...replies.map((reply) => reply.readyMs)), ...(retried && { retried }), loads: replies.map((reply) => reply.load).filter(Boolean) };
 }
 
 async function shootAll(plan) {
@@ -93,18 +96,27 @@ async function shootAll(plan) {
   const errors = replies.flatMap((reply) => reply.errors);
   if (errors.length) {
     if (replies.length > 1) for (const reply of replies) if (reply.sheet) rmSync(reply.sheet, { force: true });
-    return { errors, views: replies.flatMap((reply) => reply.views), ms: 0, readyMs: 0 };
+    const retried = replies.map((reply) => reply.retried).filter(Boolean).join(' | ');
+    return { errors, views: replies.flatMap((reply) => reply.views), ms: 0, readyMs: 0, loads: replies.map((reply) => reply.load).filter(Boolean), ...(retried && { retried }) };
   }
   return replies.length === 1 ? replies[0] : stitch(plan, replies);
 }
 
 const counted = (counts) => Object.entries(counts ?? {}).map(([kind, n]) => `${kind} ${n}`).join(', ');
 const arrivals = (facts) => (counted(facts?.afterReady) ? `  ARRIVED AFTER READY: ${counted(facts.afterReady)}` : '');
+const thousands = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)} M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} k` : String(n));
+const drawn = (map) => (map ? `  ${thousands(map.triangles)} triangles, ${map.draws} draws` : '');
+const loadWords = (load) => `${({
+  kept: () => 'page kept: no code changed since its last picture',
+  swapped: () => `swapped ${load.parts.join(', ')} in ${(load.ms / 1000).toFixed(1)} s`,
+  loaded: () => `loaded afresh: ${load.why}`,
+})[load.way]()}${load.resized ? `; resized to ${load.resized}` : ''}`;
 
 async function lookSheet(options, wanted, query, log) {
   const began = Date.now();
   const reply = await shootAll(sheetRequests(options, wanted, query));
-  reply.views.forEach((view, i) => log(`${i + 1}  ${view.name}${view.hash ? `  #${view.hash}` : ''}${arrivals(view.facts)}`));
+  for (const load of reply.loads ?? [reply.load].filter(Boolean)) log(loadWords(load));
+  reply.views.forEach((view, i) => log(`${i + 1}  ${view.name}${view.hash ? `  #${view.hash}` : ''}${drawn(view.map)}${arrivals(view.facts)}`));
   if (reply.retried) log(`   tried twice; the first try failed: ${reply.retried}`);
   if (reply.errors.length) throw new Error(reply.errors.join(' | '));
   if (reply.gpu) log(`drawn by ${reply.gpu.renderer}${drawnInSoftware(reply.gpu.renderer) ? ' (software)' : ''}`);

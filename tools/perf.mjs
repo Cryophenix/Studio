@@ -31,7 +31,7 @@ const LARGEST_SHOWN = 6;
 const PERF = {
   name: 'perf',
   usage: `usage: studio perf <view>... [flags]
-  <view>  views of the scene page as look takes them (a saved camera's path or name, <path>/*, x,y,level,heading,pitch in --scene),
+  <view>  views of the scene page as look takes them (a saved camera's path or name, <path>/*, x,y,level,heading,pitch[,lens] in --scene),
           or page:<path> views of any page, Studio or project, measured by the flags marked page: (frame times standing still and moving, GL counts, GPU timer, bench and spend hooks, load)`,
   flags: [
     flag('--scene <path>', 'a scene of the content\'s scenes, or a place in one by its node path, that the raw views stand in; alone, its cameras'),
@@ -125,6 +125,7 @@ function request(options, { profile, sets }, name) {
     ready: READY,
     facts: FACTS,
     hide: LIVE_HIDDEN_UI,
+    alone: true,
     sheet: `perf-${name}-${profile}`,
     timeoutMs: options.timeoutMs ?? Math.round((Math.max(PAGE_TIMEOUT_MS / 1000, LOAD_ALLOWANCE_S) + (options.walk ? views.length * options.walk : estimate(views.length, sets.length, budget))) * 1000),
   };

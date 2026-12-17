@@ -77,6 +77,7 @@ export function cameraTree({ scenes, files }) {
         holder = ancestor;
       }
       const path = joined(under, slugOf(camera.name));
+      if (camera.lens !== undefined && !(camera.lens > 0 && camera.lens < 180)) throw new Error(`views/${file}.json: "${camera.name}" has the lens ${camera.lens}: the vertical field of view in degrees, more than 0 and less than 180`);
       if (cameraPaths.has(path)) throw new Error(`two cameras have the path ${path} (in views/${file}.json)`);
       const placed = { ...camera, under, path, node: holder, file };
       cameraPaths.set(path, placed);

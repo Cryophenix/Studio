@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PROJECT } from '../../config.mjs';
 import { sweepAside } from '../../tools/atomic.mjs';
+import { underBakeLock } from '../../tools/bakeLock.mjs';
 import { fileURLToPath } from 'node:url';
 import { bakeLevels } from './levels.mjs';
 import { compressTextures } from './compressed.mjs';
@@ -26,31 +27,35 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   and the tree of those nodes, each naming its GLB, into <out>/nodes/<path>.tree.json`,
     flags: [flag('--force', 'remakes every model, changed or not'), jobsFlag()],
   });
+  await underBakeLock(() => bakeAsked(args, { force, jobs }));
+}
+
+async function bakeAsked(args, { force, jobs }) {
   if (!args.length) {
     const { failures, remade, said } = await bakeAll(console.log, { force, jobs });
     for (const failure of failures) console.error(failure);
     process.send?.({ remade, said });
     if (failures.length) process.exit(1);
-  } else {
-    const { bakeNodes, nodeAssets } = await import('./nodes.mjs');
-    const failures = [], only = new Set();
-    for (const path of args) {
-      try {
-        for (const asset of nodeAssets(path)) only.add(asset);
-      } catch (error) {
-        failures.push(`bake ${path}: ${error.message}`);
-      }
-    }
-    if (existsSync(PROJECT.baked)) sweepAside(PROJECT.baked);
-    failures.push(...(await bakeLevels(console.log, { force, jobs, only })).failures);
-    for (const path of args) {
-      try {
-        await bakeNodes(path);
-      } catch (error) {
-        failures.push(`bake ${path}: ${error.message}`);
-      }
-    }
-    for (const failure of failures) console.error(failure);
-    if (failures.length) process.exit(1);
+    return;
   }
+  const { bakeNodes, nodeAssets } = await import('./nodes.mjs');
+  const failures = [], only = new Set();
+  for (const path of args) {
+    try {
+      for (const asset of nodeAssets(path)) only.add(asset);
+    } catch (error) {
+      failures.push(`bake ${path}: ${error.message}`);
+    }
+  }
+  if (existsSync(PROJECT.baked)) sweepAside(PROJECT.baked);
+  failures.push(...(await bakeLevels(console.log, { force, jobs, only })).failures);
+  for (const path of args) {
+    try {
+      await bakeNodes(path);
+    } catch (error) {
+      failures.push(`bake ${path}: ${error.message}`);
+    }
+  }
+  for (const failure of failures) console.error(failure);
+  if (failures.length) process.exit(1);
 }

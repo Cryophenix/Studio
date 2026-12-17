@@ -46,8 +46,8 @@ function texturesOf(renderer, material) {
   return [...Object.values(material), ...uniforms].flat().filter((texture) => texture?.isTexture && !texture.isRenderTargetTexture && texture.version > 0);
 }
 
-export function createView(host, origin = [0, 0], { fov = FOV, near = DEPTH.near, far = DEPTH.far, tags = 'tags', keep = false, alpha = true } = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: drawn('smoothing'), alpha, preserveDrawingBuffer: keep, powerPreference: 'high-performance', reversedDepthBuffer: true });
+export function createView(host, origin = [0, 0], { fov = FOV, near = DEPTH.near, far = DEPTH.far, tags = 'tags', keep = false, alpha = true, drawing = null } = {}) {
+  const renderer = new THREE.WebGLRenderer({ antialias: drawn('smoothing'), alpha, preserveDrawingBuffer: keep, powerPreference: 'high-performance', reversedDepthBuffer: !drawing });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
   renderer.shadowMap.enabled = drawn('shadows');
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -196,7 +196,7 @@ export function createView(host, origin = [0, 0], { fov = FOV, near = DEPTH.near
     }
     dirty = false;
     arrivedLate('frame');
-    drawFrame();
+    (drawing ?? drawFrame)();
     overlay?.render(scene, forwardDepthCamera());
     for (const take of takers.splice(0)) take();
     return true;

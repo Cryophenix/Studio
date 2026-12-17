@@ -4,7 +4,7 @@ export const SCENE_FORMAT = 'scene/2';
 export const PROP = 'prop';
 export const SCENE_KIND = 'scene';
 
-const FIELDS = ['id', 'name', 'kind', 'parent', 'box', 'level', 'sees', 'asset', 'at', 'turn', 'scale', 'open', 'file', 'note', 'terrain', 'light', 'glows', 'spots', 'paths', 'glb', 'stand'];
+const FIELDS = ['id', 'name', 'kind', 'parent', 'box', 'level', 'sees', 'asset', 'at', 'turn', 'scale', 'open', 'file', 'note', 'terrain', 'built', 'light', 'glows', 'spots', 'paths', 'glb', 'stand'];
 const ROOT_ONLY = ['terrain', 'light'];
 const WALK = 'walk';
 export const BED = 'bed';

@@ -18,6 +18,7 @@ const VIEWS_SAID = inProject(PROJECT, VIEWS);
 const EVERY = '/*';
 
 const round = (v) => Math.round(v * 10) / 10;
+const heading = (yaw) => (yaw % 360 < 0 ? (yaw % 360) + 360 : yaw % 360);
 
 export function placeNamed(path) {
   const wanted = cleanPath(path), id = sceneIdOf(wanted);
@@ -34,7 +35,7 @@ export function cameraLines(path = '') {
   return treeLines(found);
 }
 
-export const asLookView = (view, name = view.path ?? view.name) => ({ name, scene: sceneOf(view), node: view.node.path, at: [view.at[0], view.at[1], round(view.z - BODY.eye), (Math.round(view.yaw) + 360) % 360, view.pitch] });
+export const asLookView = (view, name = view.path ?? view.name) => ({ name, scene: sceneOf(view), node: view.node.path, at: [view.at[0], view.at[1], round(view.z - BODY.eye), heading(view.yaw), view.pitch, ...(view.lens === undefined ? [] : [view.lens])] });
 
 function camerasOfSpec(spec, tree = worldCameras()) {
   if (spec.endsWith(EVERY)) {
@@ -45,13 +46,13 @@ function camerasOfSpec(spec, tree = worldCameras()) {
     return under;
   }
   const cameras = camerasFor(tree, spec);
-  if (!cameras.length) throw new Error(`no camera "${spec}": not a path or a name of a camera (studio look --tree lists them), not x,y,level,heading,pitch`);
+  if (!cameras.length) throw new Error(`no camera "${spec}": not a path or a name of a camera (studio look --tree lists them), not x,y,level,heading,pitch[,lens]`);
   return cameras;
 }
 
 export function saveView({ save, numbers, note, replace }) {
   const at = numbers?.split(',').map(Number);
-  if (!at || at.length !== 5 || at.some((n) => !Number.isFinite(n))) throw new Error(`--save "<path>" takes x,y,level,heading,pitch as look takes them, got ${numbers ?? 'nothing'}`);
+  if (!at || at.length < 5 || at.length > 6 || at.some((n) => !Number.isFinite(n))) throw new Error(`--save "<path>" takes x,y,level,heading,pitch[,lens] as look takes them, got ${numbers ?? 'nothing'}`);
   const parts = save.split('/').map((part) => part.trim()).filter(Boolean);
   const name = parts.pop();
   if (!name || !parts.length) throw new Error('--save needs the path of a place, then the camera\'s name, such as "yard/court/The table"');
@@ -62,8 +63,8 @@ export function saveView({ save, numbers, note, replace }) {
   const path = `${under}/${slugOf(name)}`;
   const holder = allCameras(tree).find((camera) => camera.path === path);
   if (holder && !replace) throw new Error(`a camera ${path} is already in ${VIEWS_SAID}/${holder.file}.json: give another name, or --replace`);
-  const [x, y, level, yaw, pitch] = at;
-  const view = { name, under, at: [x, y], z: Math.round((level + BODY.eye) * 100) / 100, yaw, pitch, ...(note && { note }) };
+  const [x, y, level, yaw, pitch, lens] = at;
+  const view = { name, under, at: [x, y], z: Math.round((level + BODY.eye) * 100) / 100, yaw, pitch, ...(lens !== undefined && { lens }), ...(note && { note }) };
   mkdirSync(VIEWS, { recursive: true });
   const kept = viewsOnDisk()[file] ?? [];
   const slot = holder ? kept.findIndex((camera) => camera.name === holder.name && cleanPath(camera.under ?? '') === holder.under) : -1;
@@ -75,7 +76,7 @@ export function saveView({ save, numbers, note, replace }) {
 
 function rawView(spec, scene) {
   const numbers = spec.split(',');
-  if (numbers.length < 2 || numbers.length > 5 || numbers.some((n) => n !== '' && !Number.isFinite(Number(n)))) return null;
+  if (numbers.length < 2 || numbers.length > 6 || numbers.some((n) => n !== '' && !Number.isFinite(Number(n)))) return null;
   const place = scene ?? firstScene(sceneIds());
   return { name: spec, scene: sceneIdOf(place), node: place, at: numbers.map((n) => (n === '' ? NaN : Number(n))) };
 }

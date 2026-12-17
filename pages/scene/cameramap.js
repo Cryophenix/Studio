@@ -69,10 +69,10 @@ export function createCameraMap(tree, plansLoading, { jump }) {
     }
   }
 
-  function mark(g, [cx, cy], yaw, lit, label) {
+  function mark(g, [cx, cy], yaw, lit, label, lens = FOV) {
     const ahead = (yaw ?? 0) * RAD - Math.PI / 2;
     if (lit) {
-      const half = Math.atan(Math.tan((FOV / 2) * RAD) * (window.innerWidth / Math.max(1, window.innerHeight)));
+      const half = Math.atan(Math.tan((lens / 2) * RAD) * (window.innerWidth / Math.max(1, window.innerHeight)));
       const cone = g.createRadialGradient(cx, cy, 0, cx, cy, CONE);
       cone.addColorStop(0, `rgba(${COLOURS.cone}, 0.75)`);
       cone.addColorStop(1, `rgba(${COLOURS.cone}, 0)`);
@@ -151,7 +151,7 @@ export function createCameraMap(tree, plansLoading, { jump }) {
     }
     marks = cameras.map((camera) => ({ camera, at: toCanvas(camera.at) }));
     for (const { camera, at } of marks) if (camera !== current) mark(g, at, camera.yaw, false, labelOf(camera));
-    mark(g, toCanvas(current.at), current.yaw, true, labelOf(current));
+    mark(g, toCanvas(current.at), current.yaw, true, labelOf(current), current.lens);
     return true;
   }
 

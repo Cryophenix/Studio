@@ -93,7 +93,7 @@ const SUBS = {
         flag('--camera <camera>', 'a camera path or name, as look takes it'),
         flag('--pixel <x,y>', 'a pixel of the picture, from its top left corner', { as: (text) => text.split(',').map(Number) }),
         flag('--size <WxH>', `the picture's size (default ${PICTURE.join('x')})`, { as: (text) => text.split('x').map(Number) }),
-        flag('--lens <degrees>', `the camera's vertical field of view (default ${EYE_LENS}, the scene page's walking lens)`, { as: Number }),
+        flag('--lens <degrees>', `the camera's vertical field of view (default the camera's own lens, else ${EYE_LENS}, the scene page's walking lens)`, { as: Number }),
         flag('--reach <m>', `how far from the point a surface may be (default ${REACH})`, { as: Number }),
         flag('--through', 'every surface along the ray, not only the first'),
         flag('--profile <name>', 'reads the material set of a slot as that profile draws it'),
@@ -131,11 +131,11 @@ function cameraNamed(path, spec) {
 
 const metres = (values) => values.map((v) => v.toFixed(2)).join(', ');
 
-async function at({ args: [path], point, camera: spec, pixel, size = PICTURE, lens = EYE_LENS, reach = REACH, through, profile, json }) {
+async function at({ args: [path], point, camera: spec, pixel, size = PICTURE, lens, reach = REACH, through, profile, json }) {
   const isOn = profile ? profileOn(profile) : () => false;
   const { isolation, surfaces } = await surfacesOf(path);
   const camera = spec ? cameraNamed(isolation.path, spec) : null;
-  const ray = camera && rayOf(camera, pixel, size, lens);
+  const ray = camera && rayOf(camera, pixel, size, lens ?? camera.lens ?? EYE_LENS);
   const found = ray ? hitsAlong(surfaces, ray.origin, ray.direction) : hitsNear(surfaces, [point[0], point[2], point[1]], reach);
   const hits = (ray && !through ? found.slice(0, 1) : found).map(({ surface, distance, point: where }) => {
     const set = setOfSlot(surface.slot, isOn);

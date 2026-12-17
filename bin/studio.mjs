@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -8,6 +8,7 @@ const STUDIO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = 'studio.config.mjs';
 const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 const DRY_RUN = '--dry-run';
+const PASSED_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
 const node = (file) => [process.execPath, join(STUDIO, file)];
 const python = (file) => [PYTHON, join(STUDIO, file)];
@@ -132,9 +133,12 @@ async function main(argv) {
     console.log([`STUDIO_PROJECT=${root}`, `cwd ${cwd}`, [command, ...args].map(shown).join(' ')].join('\n'));
     return 0;
   }
-  const run = spawnSync(command, args, { cwd, env, stdio: 'inherit' });
-  if (run.error) throw run.error;
-  return run.status ?? 1;
+  const child = spawn(command, args, { cwd, env, stdio: 'inherit' });
+  for (const signal of PASSED_SIGNALS) process.on(signal, () => child.kill(signal));
+  return new Promise((done, fail) => {
+    child.on('error', fail);
+    child.on('exit', (code) => done(code ?? 1));
+  });
 }
 
 try {
