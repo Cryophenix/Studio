@@ -37,7 +37,7 @@ const twoFrames = (page) => page.evaluate(() => new Promise((done) => requestAni
 
 const readFlag = (page, flag) => page.evaluate((name) => window[name] ?? null, flag);
 
-const holdFrames = (page) => page.evaluate(() => {
+export const holdFrames = (page) => page.evaluate(() => {
   if (window.heldFrames) return;
   const request = window.requestAnimationFrame.bind(window);
   window.heldFrames = { request, waiting: [] };
@@ -47,7 +47,7 @@ const holdFrames = (page) => page.evaluate(() => {
   };
 });
 
-const releaseFrames = (page) => page.evaluate(() => {
+export const releaseFrames = (page) => page.evaluate(() => {
   const held = window.heldFrames;
   if (!held) return;
   window.requestAnimationFrame = held.request;

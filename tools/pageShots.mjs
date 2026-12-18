@@ -78,6 +78,8 @@ export function pageRequest(spec, options, root = PROJECT.root) {
     out,
     sheet,
     tolerant: Boolean(options.keepGoing),
+    keep: Boolean(options.keep),
+    fresh: Boolean(options.fresh),
     browser: { gpu: options.gpu ?? Boolean(PROJECT.config.shots.gpu), headed: Boolean(options.headed), unpaced: false },
     timeoutMs: options.timeoutMs ?? PAGE_TIMEOUT_MS,
   };
@@ -97,9 +99,9 @@ export function requestLines(request) {
   ];
 }
 
-function sheetOf(pictures, out) {
+function sheetOf(pictures, out, most = COLUMNS) {
   const images = pictures.map((picture, k) => label(decodePng(readFileSync(picture.file)), `${k + 1} ${picture.name}`));
-  const columns = Math.min(COLUMNS, images.length);
+  const columns = Math.min(most, images.length);
   const width = Math.min(images[0].width, Math.floor((SHEET_WIDTH - GAP * (columns - 1)) / columns));
   const cell = { width, height: Math.round((images[0].height * width) / images[0].width) };
   writePng(out, contactSheet(images.map((image) => fit(image, cell.width, cell.height)), columns, cell));
@@ -124,13 +126,13 @@ async function shootOnce(request, options, log, suffix = '') {
   for (const warning of reply.warnings ?? []) log(`  page: ${warning}`);
   if (reply.errors?.length) throw new Error(reply.errors.join(' | '));
   if (reply.gpu) log(`drawn by ${reply.gpu.renderer}${drawnInSoftware(reply.gpu.renderer) ? ' (software)' : ''}${reply.chrome ? `; ${reply.chrome}` : ''}`);
-  for (const load of reply.loads ?? []) log(`  ${load.name}: ready ${load.ms} ms after loading began`);
+  for (const load of reply.loads ?? []) log(load.kept ? `  ${load.name}: on the kept page, no load` : `  ${load.name}: ready ${load.ms} ms after loading began`);
   for (const file of reply.saved ?? []) log(`  saved ${shownPath(file)}`);
   if (options.plain || options.frames) {
     for (const picture of reply.pictures) log(`  ${shownPath(picture.file)}`);
     return { pictures: reply.pictures, sheet: null };
   }
-  const sheet = sheetOf(reply.pictures, join(options.out ? resolve(options.out) : PROJECT.shots, `${request.sheet}${suffix}.png`));
+  const sheet = sheetOf(reply.pictures, join(options.out ? resolve(options.out) : PROJECT.shots, `${request.sheet}${suffix}.png`), options.columns);
   for (const picture of reply.pictures) rmSync(picture.file, { force: true });
   if (!reply.saved?.length) rmSync(request.out, { recursive: true, force: true });
   log(`sheet ${relative(process.cwd(), sheet)}  (${reply.pictures.length} pictures, ${(reply.ms / 1000).toFixed(1)} s)`);

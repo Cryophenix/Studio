@@ -35,7 +35,8 @@ const TELL_EVERY_S = 30;
 const WATCH_EVERY_MS = 5000;
 const ANSWER_MARGIN_S = 5;
 const PAGES_AT_ONCE = 4;
-const KEPT_PAGES = 6;
+const KEPT_PAGES = 12;
+const KEPT_SCENE_PAGES = 6;
 const KEPT_IDLE_MS = 15 * 60 * 1000;
 const CLOSE_WITHIN_MS = 5000;
 const MAIN = PROJECT.main;
@@ -285,11 +286,13 @@ async function startService() {
     await within(CLOSE_WITHIN_MS, session.page.close().catch(() => {}));
   }
 
-  async function keepRoom(where) {
-    while (kept.size >= KEPT_PAGES) {
+  const roomOf = (session) => (session.job ? 1 : KEPT_PAGES / KEPT_SCENE_PAGES);
+  async function keepRoom(where, job = false) {
+    const asked = roomOf({ job });
+    while ([...kept.values()].reduce((sum, session) => sum + roomOf(session), 0) + asked > KEPT_PAGES) {
       const [oldest] = [...kept.values()].filter((session) => !session.busy).sort((a, b) => a.usedAt - b.usedAt);
       if (!oldest) return;
-      await closeKept(oldest, `${where} asked for a page, and ${KEPT_PAGES} pages are kept at most: the least recently used goes`);
+      await closeKept(oldest, `${where} asked for a page, and the kept pages are full (${KEPT_PAGES} pages of a page job, or ${KEPT_SCENE_PAGES} of the scene page, which holds far more): the least recently used goes`);
     }
   }
 
@@ -300,11 +303,31 @@ async function startService() {
     const browser = await chrome(plan);
     const base = await baseOf(checkout, request.path);
     const began = Date.now();
+    const keep = Boolean(request.keep) && !request.measure;
+    const server = isProjectPage(checkout, request.path) ? base : null;
+    const tolerant = Boolean(request.tolerant);
+    const data = keep ? dataPrint(checkout) : '';
+    const was = keep ? kept.get(checkout.within) : null;
+    let held = null;
+    if (was) {
+      const found = was.job ? await updatesOf(was) : {};
+      const same = was.job && !request.fresh && !was.reload && !Object.keys(found).length && was.key === ticket.key && was.base === base && was.config === checkout.config && was.data === data && was.tolerant === tolerant;
+      if (same) {
+        held = Object.assign(was, { busy: true, doing: 'starting', movedAt: Date.now() });
+        ticket.session = held;
+      } else await closeKept(was);
+    }
     let alarm;
     const expired = new Promise((_, reject) => { alarm = setTimeout(() => reject(new Error(`timed out after ${Math.round((request.timeoutMs ?? PAGE_TIMEOUT_MS) / 1000)} s while ${ticket.session?.doing ?? 'opening a page'}`)), request.timeoutMs ?? PAGE_TIMEOUT_MS); });
     expired.catch(() => {});
     const openFresh = async () => {
-      const session = { ...(await openPage(browser, new URL(base).origin, request.size, { tolerant: Boolean(request.tolerant), outside: true })), busy: true, doing: 'starting', movedAt: Date.now() };
+      if (keep) await keepRoom(ticket.where, true);
+      if (keep && server) await askHot(server, { reset: true });
+      const session = { ...(await openPage(browser, new URL(base).origin, request.size, { tolerant, outside: true, hot: keep })), busy: true, doing: 'starting', movedAt: Date.now() };
+      if (keep) {
+        Object.assign(session, { job: true, tolerant, key: ticket.key, root: checkout.root, within: checkout.within, where: ticket.where, path: request.path, base, server, config: checkout.config, data, plan: plan.key, loaded: null, held: false, edited: new Set(), reload: '', usedAt: Date.now() });
+        kept.set(checkout.within, session);
+      }
       session.page.on('requestfinished', () => { session.movedAt = Date.now(); });
       await session.page.addInitScript(() => {
         const tick = () => {
@@ -323,21 +346,24 @@ async function startService() {
       return done;
     };
     try {
-      const reply = await runPageJob({ openFresh, browser, base }, request, step);
-      return { reply: { ...reply, chrome: plan.words }, reused: false };
+      const reply = await runPageJob({ openFresh, browser, base, held, keep }, request, step);
+      return { reply: { ...reply, chrome: plan.words }, reused: Boolean(held) };
     } catch (error) {
       const said = String(error.message ?? error).split('\n')[0];
-      const page = ticket.session?.errors ?? [];
-      return { reply: { errors: page.length && !said.startsWith('timed out') ? [...page] : [said, ...page], warnings: ticket.session?.warnings ?? [], pictures: [], views: [], ms: Date.now() - began }, reused: false };
+      const page = [...(ticket.session?.errors ?? [])];
+      if (keep && ticket.session) await closeKept(ticket.session);
+      return { reply: { errors: page.length && !said.startsWith('timed out') ? page : [said, ...page], warnings: ticket.session?.warnings ?? [], pictures: [], views: [], ms: Date.now() - began }, reused: Boolean(held) };
     } finally {
       clearTimeout(alarm);
-      await ticket.session?.page.close().catch(() => {});
+      if (!keep) await ticket.session?.page.close().catch(() => {});
+      else if (ticket.session) Object.assign(ticket.session, { busy: false, usedAt: Date.now() });
       noteEdits();
     }
   }
 
   function whyLoad(held, request, checkout, { key, base, data }) {
     if (!held) return 'no page was kept for this checkout';
+    if (held.job) return 'the kept page was opened for a page job';
     if (request.fresh) return 'a fresh load was asked (--fresh)';
     if (held.path !== request.path) return `the kept page was ${held.path}`;
     if (held.key !== key) return 'the kept page was opened at another size, browser or clock';
@@ -555,7 +581,7 @@ async function startService() {
       }
       res.end(`${JSON.stringify(body)}\n`);
     };
-    const limits = { worktreeJobS: WORKTREE_JOB_S, mainJobS: MAIN_JOB_S, worktreeStallS: WORKTREE_STALL_S, mainStallS: MAIN_STALL_S, queueWaitS: QUEUE_WAIT_S, worktreeViews: WORKTREE_VIEWS, oneJobPerCheckout: true, pagesAtOnce: PAGES_AT_ONCE, keptPages: KEPT_PAGES };
+    const limits = { worktreeJobS: WORKTREE_JOB_S, mainJobS: MAIN_JOB_S, worktreeStallS: WORKTREE_STALL_S, mainStallS: MAIN_STALL_S, queueWaitS: QUEUE_WAIT_S, worktreeViews: WORKTREE_VIEWS, oneJobPerCheckout: true, pagesAtOnce: PAGES_AT_ONCE, keptPages: KEPT_PAGES, keptScenePages: KEPT_SCENE_PAGES };
     if (req.method === 'GET' && req.url === '/status') return answer(200, { running: pages.running.length, waiting: pages.waiting.length, jobs: queue(), kept: [...kept.values()].map((session) => ({ checkout: session.where, path: session.path, busy: Boolean(session.busy), unusedS: session.busy ? 0 : seconds(Date.now() - session.usedAt) })), vite: origin, studio: STUDIO, code: startedCode, stale: codePrint() !== startedCode, chromes: [...chromes.keys()], pageServers: [...pageServers].map(([root, server]) => `${root} ${server.origin}`), limits });
     const chunks = [];
     req.on('data', (chunk) => chunks.push(chunk));
@@ -623,7 +649,7 @@ async function startService() {
     console.error(error?.stack ?? error);
     stop(`it crashed: ${String(error?.message ?? error).split('\n')[0]}`, 1);
   });
-  console.log(`shot service on :${SERVICE_PORT} (vite :${vitePort}, root ${MAIN}, ${PAGES_AT_ONCE} pages at once, a measure alone, one job per checkout, a job from a worktree what it asks with at least ${WORKTREE_JOB_S} s, no job more than ${MAIN_JOB_S} s, closed after ${WORKTREE_STALL_S} s (${MAIN_STALL_S} s from the main checkout) without a frame or a step, at most ${QUEUE_WAIT_S} s in the queue, at most ${WORKTREE_VIEWS} views in a worktree sheet, one page kept loaded per checkout, ${KEPT_PAGES} at most, each closed after ${KEPT_IDLE_MS / 60000} minutes unasked); every checkout sends its shots here`);
+  console.log(`shot service on :${SERVICE_PORT} (vite :${vitePort}, root ${MAIN}, ${PAGES_AT_ONCE} pages at once, a measure alone, one job per checkout, a job from a worktree what it asks with at least ${WORKTREE_JOB_S} s, no job more than ${MAIN_JOB_S} s, closed after ${WORKTREE_STALL_S} s (${MAIN_STALL_S} s from the main checkout) without a frame or a step, at most ${QUEUE_WAIT_S} s in the queue, at most ${WORKTREE_VIEWS} views in a worktree sheet, one page kept loaded per checkout, ${KEPT_SCENE_PAGES} of the scene page or ${KEPT_PAGES} of a page job at most, each closed after ${KEPT_IDLE_MS / 60000} minutes unasked); every checkout sends its shots here`);
 }
 
 function askStop() {

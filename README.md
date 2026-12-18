@@ -161,10 +161,13 @@ A game imports no Studio code: it reads files, or owns copies.
 - In software frame times mean nothing, only counts. For times use `--gpu` (`shots gpu --gpu` says whether the renderer names the card), or a real browser with `?stats=1` and the window in front (a covered window is throttled).
 - `perf` times compare only between runs on the same machine; counts hold anywhere. Compare A and B in one run (`perf --ab`), never against a number from earlier.
 - While pages draw on the card, the service reads its heat through `nvidia-smi`. From 75 C it draws one page at a time until the card is under 70 C, and past 80 C it stops itself. A machine without `nvidia-smi` is not watched.
-- The service keeps one loaded page per checkout, six at most, and closes a page nobody asked for in 15 minutes. A kept page draws nothing between pictures, but a kept map holds about 1.5 GB of memory.
+- The service keeps one loaded page per checkout and closes a page nobody asked for in 15 minutes: six of the scene page at most, since a kept map holds about 1.5 GB of memory, or twelve of a page job. A kept page draws nothing between pictures.
+- A `page:` view is loaded for every job unless `look --keep` is given: then the page stays open and the next job on the same address, size and files shoots with no load, and any edited file loads it again. A kept page is never reset between jobs, so `--keep` is only for steps that leave nothing behind, such as a jump to a frame.
+- Past four pages drawing at once the pictures come no sooner: the service gives about 17 pictures a second at 640x360 whether four or ten pages draw.
 - A code edit reaches a kept page as a Vite hot update, sent just before the next picture: a part the page accepts is swapped, and anything else loads the page afresh. A swapped page keeps what its other modules held, so shoot the pictures a card is judged on with `look --fresh`.
 - The scene page is resized in place; any other kept page loads again at a new size.
 - When the service stops, every client waiting on it fails at once with the reason, and the log gives the time of each line.
+- `studio mcp` is the Studio's MCP server (tools `look`, `cameras`, `measure`, `queue`), started by Claude Code from the project's `.mcp.json`. Each tool takes `root`, the caller's checkout, runs that checkout's own `look` or `perf` (`look` takes the steps as a list) and returns the sheet as a small JPEG within the answer's 25,000-token limit; the full PNG path comes with it. Its packages wait out the project's seven-day release rule.
 
 ### Pages and the dev server
 

@@ -8,6 +8,7 @@ import { profileSummary, threadBusy } from './frameStats.mjs';
 import { joinQuery } from './query.mjs';
 import { SIGNALS_HOLD, WHY_FAILED, saidOf } from './signals.mjs';
 import { runSteps } from './steps.mjs';
+import { holdFrames, releaseFrames } from './shoot.mjs';
 
 const MEASURE_SCRIPT = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'pageMeasure.js'), 'utf8');
 const TRACE_CATEGORIES = ['toplevel', '__metadata'];
@@ -64,7 +65,16 @@ async function shootViews(session, base, request, step) {
   const pictures = [], loads = [], saved = [];
   for (const view of request.views) {
     const address = addressOf(base, request, view);
-    loads.push({ name: view.name, ms: await opened(session, address, request, step) });
+    if (session.loaded === address) {
+      if (session.held) await step('letting the kept page draw again', releaseFrames(session.page));
+      session.held = false;
+      loads.push({ name: view.name, ms: 0, kept: true });
+    } else {
+      session.loaded = null;
+      session.held = false;
+      loads.push({ name: view.name, ms: await opened(session, address, request, step) });
+      session.loaded = address;
+    }
     if (request.clock) await step(`stepping the clock at ${view.name}`, shootClock(session.page, request.clock));
     if (request.steps) {
       const named = (name) => (request.views.length > 1 ? `${view.name}-${name}` : name);
@@ -192,7 +202,7 @@ async function measureView(session, browser, base, request, view, step) {
   return facts;
 }
 
-export async function runPageJob({ openFresh, browser, base }, request, step) {
+export async function runPageJob({ openFresh, browser, base, held = null, keep = false }, request, step) {
   const began = Date.now();
   if (request.measure) {
     const measures = [];
@@ -209,13 +219,17 @@ export async function runPageJob({ openFresh, browser, base }, request, step) {
     }
     return { measures, views: measures.map((m) => ({ name: m.name })), pictures: [], loads: measures.map((m) => ({ name: m.name, ms: m.loadMs })), gpu: measures[0]?.device ?? null, ms: Date.now() - began, errors: [], warnings: [] };
   }
-  const session = await openFresh();
+  const session = held ?? (await openFresh());
   try {
-    if (request.clock) await session.page.addInitScript(clockScript(request.clock));
+    if (!held && request.clock) await session.page.addInitScript(clockScript(request.clock));
     const { pictures, loads, saved } = await shootViews(session, base, request, (name, promise) => step(name, promise, session));
-    const gpu = await session.page.evaluate(GPU_PROBE);
-    return { pictures, saved, views: loads.map((load) => ({ name: load.name })), loads, gpu, ms: Date.now() - began, errors: [], warnings: session.warnings };
+    session.gpu ??= await session.page.evaluate(GPU_PROBE);
+    if (keep) {
+      await step('putting the kept page to rest', holdFrames(session.page), session);
+      session.held = true;
+    }
+    return { pictures, saved, views: loads.map((load) => ({ name: load.name })), loads, gpu: session.gpu, ms: Date.now() - began, errors: [], warnings: session.warnings };
   } finally {
-    await session.page.close().catch(() => {});
+    if (!keep) await session.page.close().catch(() => {});
   }
 }

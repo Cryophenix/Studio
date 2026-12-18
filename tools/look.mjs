@@ -92,6 +92,7 @@ const LOOK = {
     flag('--fx-missing', 'each view as drawn by default, then without each feature drawn by default (only those of --fx when given)'),
     flag('--fx-steps <a,b,c>', 'each view as drawn by default, then adding the listed effects one at a time', { as: listOf }),
     flag('--fresh', "loads the page afresh, whatever the shot service keeps for this checkout: the last pictures before landing use it"),
+    flag('--keep', 'for a page: view, leaves the page open in the shot service and shoots on it again while its address, size and files stay the same, with no load; only for steps that leave nothing behind, such as a jump to a frame'),
     flag('--map <words>', "on a page whose map brings its own drawing (window.studioMap), the map's own words, set before the pictures (ages=...&figures&fold=0.4); without it the map is at rest"),
     flag('--twice', 'loads the page under another profile (none when --profile is given, else full), then shoots each sheet twice on that kept page and fails with the count of pixels that differ; the second sheet is kept as <name>-again.png only when they differ'),
     flag('--save <path>', 'writes one camera (the same five numbers look takes) instead of shooting: its path is the node path of an existing place, and its name last'),

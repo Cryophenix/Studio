@@ -38,6 +38,7 @@ const VERBS = [
   { verb: 'bake', tool: node('pipeline/bake/bake.mjs'), help: "every model's levels of detail and compressed textures into <out>/baked/" },
   { verb: 'verify', tool: node('tools/verify.mjs'), help: "checks imports, bakes, runs the project's own checks; last line verify: ok" },
   { verb: 'look', tool: node('tools/look.mjs'), help: 'a labelled contact sheet of named views; --tree lists them' },
+  { verb: 'mcp', tool: node('tools/mcp.mjs'), help: 'the Studio as an MCP server over stdio: look, cameras, measure, queue (started by Claude Code from .mcp.json, not by hand)' },
   { verb: 'shots serve', tool: node('tools/service.mjs'), help: 'the shot service; --stop stops it' },
   { verb: 'shots gpu', tool: node('tools/shotsGpu.mjs'), help: "which graphics card and renderer the shot service's Chrome reports; --gpu for the card, --dry-run for the command" },
   { verb: 'perf', tool: node('tools/perf.mjs'), help: 'scene views: bytes, time to first picture and cost per feature; page: views: frame times, GL counts, GPU time, bench and spend hooks' },
