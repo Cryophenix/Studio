@@ -121,7 +121,7 @@ function video(options, request, pictures, log) {
   log(run.status === 0 ? `video ${shownPath(file)}` : `ffmpeg failed (${run.status}); the frames stay in ${request.out}`);
 }
 
-async function shootOnce(request, options, log, suffix = '') {
+export async function shootPage(request, options, log = console.log, suffix = '') {
   const reply = await shoot(request);
   for (const warning of reply.warnings ?? []) log(`  page: ${warning}`);
   if (reply.errors?.length) throw new Error(reply.errors.join(' | '));
@@ -151,14 +151,14 @@ export async function lookPages(options, log = console.log) {
   }
   const done = [];
   for (const request of requests) {
-    const now = await shootOnce(request, options, log);
+    const now = await shootPage(request, options, log);
     video(options, request, now.pictures, log);
     if (!options.at) {
       done.push(now);
       continue;
     }
     const suffix = `-at-${fileName(options.at, 'ref')}`;
-    const then = await atRef(options.at, (root) => shootOnce({ ...request, root, out: `${request.out}${suffix}` }, options, log, suffix), log);
+    const then = await atRef(options.at, (root) => shootPage({ ...request, root, out: `${request.out}${suffix}` }, options, log, suffix), log);
     const pairs = now.sheet ? [[now.sheet, then.sheet]] : now.pictures.map((picture, k) => [picture.file, then.pictures[k]?.file]);
     for (const [a, b] of pairs.filter(([, b]) => b)) {
       const { beyond, pixels } = compare(readPng(a), readPng(b));

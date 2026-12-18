@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { capture } from './browser.mjs';
 import { GPU_PROBE } from './chrome.mjs';
 import { clockScript, shootClock } from './clock.mjs';
 import { fileName } from './files.mjs';
@@ -54,10 +55,10 @@ async function opened(session, address, request, step) {
   return Date.now() - began;
 }
 
-async function picture(page, out, name, step, at) {
+async function picture(session, out, name, step, at) {
   mkdirSync(out, { recursive: true });
   const file = join(out, `${fileName(name, 'shot')}.png`);
-  await step(`taking the picture ${name} at ${at}`, page.screenshot({ path: file, type: 'png', timeout: 0 }));
+  writeFileSync(file, await step(`taking the picture ${name} at ${at}`, capture(session)));
   return { name, file };
 }
 
@@ -80,7 +81,7 @@ async function shootViews(session, base, request, step) {
       const named = (name) => (request.views.length > 1 ? `${view.name}-${name}` : name);
       await runSteps(session.page, request.steps, {
         hooks: request.hooks, frameHook: request.frameHook, clock: request.clock, step,
-        shoot: async (name, at) => pictures.push(await picture(session.page, request.out, named(name), step, at)),
+        shoot: async (name, at) => pictures.push(await picture(session, request.out, named(name), step, at)),
         save: (name, value) => {
           mkdirSync(request.out, { recursive: true });
           const file = join(request.out, named(name));
@@ -90,7 +91,7 @@ async function shootViews(session, base, request, step) {
       });
     } else {
       await step(`waiting for two frames at ${view.name}`, session.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))));
-      pictures.push(await picture(session.page, request.out, view.name, step, view.name));
+      pictures.push(await picture(session, request.out, view.name, step, view.name));
     }
   }
   return { pictures, loads, saved };
@@ -197,7 +198,7 @@ async function measureView(session, browser, base, request, view, step) {
     const sampled = await step('sampling the page\'s CPU', profiled(page, () => framesOn(page, measure.frames, false)));
     facts.profile = { frames: sampled.result.intervals.length, ...profileSummary(sampled.profile) };
   }
-  if (measure.shoot) facts.picture = (await picture(page, request.out, view.name, step, view.name)).file;
+  if (measure.shoot) facts.picture = (await picture(session, request.out, view.name, step, view.name)).file;
   facts.warnings = warnings;
   return facts;
 }

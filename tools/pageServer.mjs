@@ -31,34 +31,37 @@ const hotRoute = () => ({
   configureServer(server) {
     const editsSince = moduleEdits(server.moduleGraph, ownerOf);
     const hot = hotUpdates(server);
-    const edited = new Set();
-    let reload = '';
+    const pages = new Map();
     const look = () => {
       const { files, grown } = editsSince();
       forgetFiles(server.moduleGraph, files.keys());
-      for (const [file, owner] of files) {
-        if (owner === EVERY_OWNER) reload ||= `${named(file)} is shared code`;
-        else edited.add(file);
+      for (const page of pages.values()) {
+        for (const [file, owner] of files) {
+          if (owner === EVERY_OWNER) page.reload ||= `${named(file)} is shared code`;
+          else page.edited.add(file);
+        }
+        for (const [, folder] of grown) page.reload ||= `files were added to or removed from ${named(folder) || 'its root'}`;
       }
-      for (const [owner, folder] of grown) {
-        forgetOwned(server.moduleGraph, ownerOf, owner);
-        reload ||= `files were added to or removed from ${named(folder) || 'its root'}`;
-      }
+      for (const [owner] of grown) forgetOwned(server.moduleGraph, ownerOf, owner);
     };
     const answer = async (asked) => {
       look();
+      const page = pages.get(asked.page);
+      if (asked.reset || !page) {
+        pages.set(asked.page, { edited: new Set(), reload: '' });
+        return asked.reset ? {} : { reload: 'the page server did not know this page' };
+      }
       if (asked.again) {
-        for (const file of asked.again) edited.add(file);
+        for (const file of asked.again) page.edited.add(file);
         return {};
       }
-      const files = [...edited], why = reload;
-      edited.clear();
-      reload = '';
-      if (asked.reset) return {};
+      const files = [...page.edited], why = page.reload;
+      page.edited.clear();
+      page.reload = '';
       if (why) return { reload: why };
       if (!files.length) return {};
       const found = await hot(files, named);
-      if (found.broken) for (const file of files) edited.add(file);
+      if (found.broken) for (const file of files) page.edited.add(file);
       return found;
     };
     server.middlewares.use((req, res, next) => {
@@ -84,6 +87,7 @@ const server = await createServer({
   appType: 'mpa',
   logLevel: 'warn',
   clearScreen: false,
+  optimizeDeps: { noDiscovery: true, include: [] },
   plugins: [hotRoute(), staticFolders(() => PROJECT.root), folderPages(), oneThree(PROJECT), oneStudioCopy(), propsDesk(), modelsDesk(), motionGraphDesk(), labDesk(), ...(await projectPlugins())],
   server: { host: HOST, port: await freePort(), strictPort: false, ...HOT_SERVER, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`, '**/node_modules/**'] }, headers: { 'Document-Policy': 'js-profiling' } },
 });

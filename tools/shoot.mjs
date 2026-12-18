@@ -1,9 +1,8 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { askService, ensureService, errorAndPlace } from './browser.mjs';
+import { HOT_TAKEN, askService, capture, ensureService, errorAndPlace } from './browser.mjs';
 import { GPU_PROBE } from './chrome.mjs';
 import { loadingClock, shootClock } from './clock.mjs';
-import { HOT_TAKEN } from './hot.mjs';
 import { PROJECT } from '../config.mjs';
 import { checkoutFile, fileName } from './files.mjs';
 import { decodePicture } from './lighten.mjs';
@@ -185,7 +184,7 @@ export async function shootSheet(session, base, request, outDir, swap = { update
       }
       if (request.clock) await step(`stepping the clock at ${at}`, shootClock(page, request.clock));
       await step(`waiting for two frames at ${at}`, twoFrames(page));
-      const png = await step(`taking the picture of ${at}`, page.screenshot({ type: 'png', timeout: 0 }));
+      const png = await step(`taking the picture of ${at}`, capture(session));
       if (!readyMs) readyMs = Date.now() - began;
       cells.push(named(fit(decodePng(png), cell.width, cell.height), `${i + 1} ${view.name}`));
       const facts = request.facts ? await step(`reading window.${request.facts}`, page.evaluate((name) => JSON.parse(JSON.stringify(window[name] ?? null)), request.facts)) : undefined;

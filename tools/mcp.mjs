@@ -11,7 +11,12 @@ import { fit, readPng } from './png.mjs';
 
 const OWN_STUDIO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PREVIEW_WIDTH = 960;
+const PREVIEW_LEAST_WIDTH = 320;
+const PREVIEW_MARGIN = 0.95;
 const PREVIEW_QUALITY = 62;
+const MADE_PREFIX = 'mcp-';
+const MADE_HERE = new RegExp(`^${MADE_PREFIX}[0-9a-z]{8}(?:[.-]|$)`);
+const MADE_KEPT_MS = 30 * 60 * 1000;
 const ANSWER_BUDGET_BYTES = 38000;
 const MAX_PICTURES = 4;
 const TAIL_LINES = 40;
@@ -48,10 +53,19 @@ function previewOf(file, budget) {
   let quality = PREVIEW_QUALITY;
   for (;;) {
     const small = fit(picture, width);
-    const data = jpeg.encode({ data: Buffer.from(small.pixels), width: small.width, height: small.height }, quality).data;
-    if (data.length <= budget || width <= 320) return { type: 'image', data: data.toString('base64'), mimeType: 'image/jpeg' };
-    width = Math.round(width * 0.82);
+    const data = jpeg.encode({ data: small.pixels, width: small.width, height: small.height }, quality).data;
+    if (data.length <= budget || width <= PREVIEW_LEAST_WIDTH) return { type: 'image', data: data.toString('base64'), mimeType: 'image/jpeg' };
+    width = Math.max(PREVIEW_LEAST_WIDTH, Math.round(width * Math.sqrt(budget / data.length) * PREVIEW_MARGIN));
     quality = Math.max(40, quality - 4);
+  }
+}
+
+function pruneMade(folder) {
+  if (!existsSync(folder)) return;
+  for (const name of readdirSync(folder).filter((entry) => MADE_HERE.test(entry))) {
+    const path = join(folder, name);
+    const made = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
+    if (made && Date.now() - made > MADE_KEPT_MS) rmSync(path, { recursive: true, force: true });
   }
 }
 
@@ -79,14 +93,16 @@ const tools = [
       args: argsField,
     },
     async handle({ root, views, steps, args }) {
-      const named = args.includes('--name') ? [] : ['--name', `mcp-${Date.now().toString(36)}`];
+      const named = args.includes('--name') ? [] : ['--name', `${MADE_PREFIX}${Date.now().toString(36)}`];
       const file = steps ? join(tmpdir(), `studio-mcp-steps-${process.pid}-${Date.now().toString(36)}.json`) : null;
       if (file) writeFileSync(file, JSON.stringify(steps));
       const { code, text } = await run(root, ['look'], [...views, ...named, ...(file ? ['--steps', file] : []), ...args]).finally(() => file && rmSync(file, { force: true }));
       const sheet = SHEET_LINE.exec(text)?.[1];
       const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : null;
       const found = sheet ? [resolve(root, sheet)] : out ? picturesIn(resolve(root, out)) : [];
-      return outcome(text, found.filter((file) => existsSync(file) && statSync(file).size > 0), code !== 0);
+      const answer = outcome(text, found.filter((file) => existsSync(file) && statSync(file).size > 0), code !== 0);
+      if (sheet && named.length) pruneMade(dirname(resolve(root, sheet)));
+      return answer;
     },
   },
   {

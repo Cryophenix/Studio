@@ -108,6 +108,7 @@ async function checkoutOf(root) {
 }
 
 const isProjectPage = (checkout, path) => checkout.outside || !path.replace(/^\/+/, '').startsWith(checkout.studio);
+const slotOf = (checkout, path) => `${checkout.within} ${path.replace(/^\/+/, '')}`;
 
 function folderPrint(path) {
   if (!existsSync(path)) return `${path} none`;
@@ -161,7 +162,7 @@ async function startService() {
       running.usedAt = Date.now();
       return running.browser;
     }
-    if (running) for (const [within, session] of kept) if (session.plan === plan.key) kept.delete(within);
+    if (running) for (const [slot, session] of kept) if (session.plan === plan.key) kept.delete(slot);
     const browser = await launchBrowser(plan);
     chromes.set(plan.key, { browser, usedAt: Date.now() });
     return browser;
@@ -233,6 +234,7 @@ async function startService() {
   const editsSince = moduleEdits(vite.moduleGraph, checkoutOfFile);
   const unforgotten = new Map();
   const grownOwners = new Set();
+  const keptOf = (within) => [...kept.values()].filter((session) => session.within === within);
   function noteEdits() {
     const { files, grown } = editsSince();
     for (const [file, owner] of files) {
@@ -243,12 +245,11 @@ async function startService() {
       }
       if (!unforgotten.has(owner)) unforgotten.set(owner, new Set());
       unforgotten.get(owner).add(file);
-      kept.get(owner)?.edited.add(file);
+      for (const session of keptOf(owner)) session.edited.add(file);
     }
     for (const [owner, folder] of grown) {
       grownOwners.add(owner);
-      const session = kept.get(owner);
-      if (session && !session.server) session.reload ||= `files were added to or removed from ${relative(session.root, folder) || 'its root'}`;
+      for (const session of keptOf(owner)) if (!session.server) session.reload ||= `files were added to or removed from ${relative(session.root, folder) || 'its root'}`;
     }
   }
   function forgetEdits(within) {
@@ -266,7 +267,7 @@ async function startService() {
   }
   const askHot = (server, body) => fetch(new URL(HOT_ROUTE, server), { method: 'POST', body: JSON.stringify(body) }).then((answer) => answer.json());
   async function updatesOf(session) {
-    if (session.server) return askHot(session.server, {});
+    if (session.server) return askHot(session.server, { page: session.slot });
     const files = [...session.edited];
     session.edited.clear();
     if (!files.length) return {};
@@ -276,12 +277,12 @@ async function startService() {
   }
 
   async function editAgain(session, files) {
-    if (session.server) return askHot(session.server, { again: files });
+    if (session.server) return askHot(session.server, { again: files, page: session.slot });
     for (const file of files) session.edited.add(file);
   }
 
   async function closeKept(session, why) {
-    if (kept.get(session.within) === session) kept.delete(session.within);
+    if (kept.get(session.slot) === session) kept.delete(session.slot);
     if (why) console.log(`closed the kept page of ${session.where} (${session.path}), unused for ${seconds(Date.now() - session.usedAt)} s: ${why}`);
     await within(CLOSE_WITHIN_MS, session.page.close().catch(() => {}));
   }
@@ -307,10 +308,11 @@ async function startService() {
     const server = isProjectPage(checkout, request.path) ? base : null;
     const tolerant = Boolean(request.tolerant);
     const data = keep ? dataPrint(checkout) : '';
-    const was = keep ? kept.get(checkout.within) : null;
+    const slot = slotOf(checkout, request.path);
+    const was = keep ? kept.get(slot) : null;
     let held = null;
     if (was) {
-      const found = was.job ? await updatesOf(was) : {};
+      const found = was.job && was.base === base ? await updatesOf(was) : {};
       const same = was.job && !request.fresh && !was.reload && !Object.keys(found).length && was.key === ticket.key && was.base === base && was.config === checkout.config && was.data === data && was.tolerant === tolerant;
       if (same) {
         held = Object.assign(was, { busy: true, doing: 'starting', movedAt: Date.now() });
@@ -322,11 +324,11 @@ async function startService() {
     expired.catch(() => {});
     const openFresh = async () => {
       if (keep) await keepRoom(ticket.where, true);
-      if (keep && server) await askHot(server, { reset: true });
+      if (keep && server) await askHot(server, { reset: true, page: slot });
       const session = { ...(await openPage(browser, new URL(base).origin, request.size, { tolerant, outside: true, hot: keep })), busy: true, doing: 'starting', movedAt: Date.now() };
       if (keep) {
-        Object.assign(session, { job: true, tolerant, key: ticket.key, root: checkout.root, within: checkout.within, where: ticket.where, path: request.path, base, server, config: checkout.config, data, plan: plan.key, loaded: null, held: false, edited: new Set(), reload: '', usedAt: Date.now() });
-        kept.set(checkout.within, session);
+        Object.assign(session, { job: true, tolerant, key: ticket.key, slot, root: checkout.root, within: checkout.within, where: ticket.where, path: request.path, base, server, config: checkout.config, data, plan: plan.key, loaded: null, held: false, edited: new Set(), reload: '', usedAt: Date.now() });
+        kept.set(slot, session);
       }
       session.page.on('requestfinished', () => { session.movedAt = Date.now(); });
       await session.page.addInitScript(() => {
@@ -362,10 +364,9 @@ async function startService() {
   }
 
   function whyLoad(held, request, checkout, { key, base, data }) {
-    if (!held) return 'no page was kept for this checkout';
+    if (!held) return 'no page was kept for this checkout and path';
     if (held.job) return 'the kept page was opened for a page job';
     if (request.fresh) return 'a fresh load was asked (--fresh)';
-    if (held.path !== request.path) return `the kept page was ${held.path}`;
     if (held.key !== key) return 'the kept page was opened at another size, browser or clock';
     if (held.base !== base) return 'its page server started again';
     if (held.config !== checkout.config) return 'studio.config.mjs changed';
@@ -376,11 +377,12 @@ async function startService() {
   async function openKept(request, checkout, ticket, { key, plan, base, data }) {
     await keepRoom(ticket.where);
     const server = isProjectPage(checkout, request.path) ? base : null;
-    if (server) await askHot(server, { reset: true });
-    const opened = { ...(await openPage(await chrome(plan), new URL(base).origin, request.size, { hot: true })), key, root: checkout.root, within: checkout.within, where: ticket.where, path: request.path, base, server, config: checkout.config, data, plan: plan.key, loaded: null, held: false, edited: new Set(), reload: '', usedAt: Date.now() };
+    const slot = slotOf(checkout, request.path);
+    if (server) await askHot(server, { reset: true, page: slot });
+    const opened = { ...(await openPage(await chrome(plan), new URL(base).origin, request.size, { hot: true })), key, slot, root: checkout.root, within: checkout.within, where: ticket.where, path: request.path, base, server, config: checkout.config, data, plan: plan.key, loaded: null, held: false, edited: new Set(), reload: '', usedAt: Date.now() };
     if (request.clock) await opened.page.addInitScript(clockScript(request.clock));
     opened.page.on('requestfinished', () => { opened.movedAt = Date.now(); });
-    kept.set(checkout.within, opened);
+    kept.set(slot, opened);
     return opened;
   }
 
@@ -404,7 +406,7 @@ async function startService() {
     const plan = planOf(request, checkout);
     const facts = { key: ticket.key, plan, base: await baseOf(checkout, request.path), data: dataPrint(checkout) };
     if (request.alone) return aloneAttempt(request, checkout, ticket, facts);
-    const held = kept.get(checkout.within);
+    const held = kept.get(slotOf(checkout, request.path));
     let why = whyLoad(held, request, checkout, facts);
     const found = why ? {} : await updatesOf(held);
     if (found.broken) {
@@ -453,7 +455,7 @@ async function startService() {
     pages.leave(ticket);
     ticket.answer({ errors: [why], views: [], ms: ticket.started ? Date.now() - ticket.started : 0 });
     if (!ticket.started) return;
-    if (ticket.session && kept.get(ticket.within) === ticket.session) closeKept(ticket.session).then(ticket.stop);
+    if (ticket.session && kept.get(ticket.session.slot) === ticket.session) closeKept(ticket.session).then(ticket.stop);
     else {
       ticket.session?.page?.close().catch(() => {});
       ticket.stop();
@@ -649,7 +651,7 @@ async function startService() {
     console.error(error?.stack ?? error);
     stop(`it crashed: ${String(error?.message ?? error).split('\n')[0]}`, 1);
   });
-  console.log(`shot service on :${SERVICE_PORT} (vite :${vitePort}, root ${MAIN}, ${PAGES_AT_ONCE} pages at once, a measure alone, one job per checkout, a job from a worktree what it asks with at least ${WORKTREE_JOB_S} s, no job more than ${MAIN_JOB_S} s, closed after ${WORKTREE_STALL_S} s (${MAIN_STALL_S} s from the main checkout) without a frame or a step, at most ${QUEUE_WAIT_S} s in the queue, at most ${WORKTREE_VIEWS} views in a worktree sheet, one page kept loaded per checkout, ${KEPT_SCENE_PAGES} of the scene page or ${KEPT_PAGES} of a page job at most, each closed after ${KEPT_IDLE_MS / 60000} minutes unasked); every checkout sends its shots here`);
+  console.log(`shot service on :${SERVICE_PORT} (vite :${vitePort}, root ${MAIN}, ${PAGES_AT_ONCE} pages at once, a measure alone, one job per checkout, a job from a worktree what it asks with at least ${WORKTREE_JOB_S} s, no job more than ${MAIN_JOB_S} s, closed after ${WORKTREE_STALL_S} s (${MAIN_STALL_S} s from the main checkout) without a frame or a step, at most ${QUEUE_WAIT_S} s in the queue, at most ${WORKTREE_VIEWS} views in a worktree sheet, one page kept loaded per checkout and path, ${KEPT_SCENE_PAGES} of the scene page or ${KEPT_PAGES} of a page job at most, each closed after ${KEPT_IDLE_MS / 60000} minutes unasked); every checkout sends its shots here`);
 }
 
 function askStop() {

@@ -88,16 +88,26 @@ export function errorAndPlace(stack) {
   return `${String(stack).split('\n')[0]}${frame ? ` (${shortPlace(frame)})` : ''}`;
 }
 
-async function exceptionPlaces(page) {
+async function exceptionPlaces(devtools) {
   const places = [];
-  if (page.context().browser()?.browserType().name() !== 'chromium') return places;
-  const devtools = await page.context().newCDPSession(page);
+  if (!devtools) return places;
   devtools.on('Runtime.exceptionThrown', ({ exceptionDetails: thrown }) => {
     if (URL.canParse(thrown.url ?? '')) places.push(`${new URL(thrown.url).pathname}:${thrown.lineNumber + 1}:${thrown.columnNumber + 1}`);
   });
   await devtools.send('Runtime.enable');
   return places;
 }
+
+const NO_CARET = 'input, textarea, [contenteditable] { caret-color: transparent !important; }';
+
+export async function capture({ page, devtools }) {
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  if (!devtools) return page.screenshot({ type: 'png', timeout: 0 });
+  const { data } = await devtools.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true });
+  return Buffer.from(data, 'base64');
+}
+
+export const HOT_TAKEN = '[vite] connected.';
 
 async function hotSocket(page) {
   const hot = { socket: null, asked: '' };
@@ -114,9 +124,10 @@ async function hotSocket(page) {
 
 export async function openPage(browser, origin, { width, height, dpr = 1 }, { tolerant = false, outside = false, hot = false } = {}) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
-  await page.addInitScript(() => {
+  await page.addInitScript((noCaret) => {
     window.studioTool = true;
-  });
+    addEventListener('DOMContentLoaded', () => document.head?.append(Object.assign(document.createElement('style'), { textContent: noCaret })));
+  }, NO_CARET);
   const errors = [], warnings = [];
   let fail;
   const failed = new Promise((_, reject) => { fail = reject; });
@@ -126,7 +137,8 @@ export async function openPage(browser, origin, { width, height, dpr = 1 }, { to
     errors.push(text);
     fail(new Error(`the page failed: ${errors.join(' | ')}`));
   };
-  const places = await exceptionPlaces(page);
+  const devtools = page.context().browser()?.browserType().name() === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const places = await exceptionPlaces(devtools);
   page.on('pageerror', (error) => {
     if (firstFrame(error.stack)) return failWith(`${String(error)} (${shortPlace(firstFrame(error.stack))})`);
     setTimeout(() => failWith(`${String(error)}${places.length ? ` (at ${places.at(-1)})` : ''}`), PLACE_WAIT_MS);
@@ -143,7 +155,7 @@ export async function openPage(browser, origin, { width, height, dpr = 1 }, { to
     if (response.status() >= 400 && !response.url().endsWith(FAVICON)) warnings.push(`the page asked for ${response.url()} and got ${response.status()}`);
   });
   if (!outside) await page.route('**/*', (route) => (route.request().url().startsWith(origin) ? route.continue() : route.abort()));
-  return { page, errors, warnings, failed, ...(hot && { hot: await hotSocket(page) }) };
+  return { page, devtools, errors, warnings, failed, ...(hot && { hot: await hotSocket(page) }) };
 }
 
 const QUIET_MOST_S = 100;

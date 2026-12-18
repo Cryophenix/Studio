@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { parseAst } from 'vite';
 
 export const HOT_ROUTE = '/@studio-hot';
-export const HOT_TAKEN = '[vite] connected.';
 export const HOT_SERVER = { hmr: { overlay: false } };
 
 const PARSED_AS_WRITTEN = /\.[cm]?js$/;
