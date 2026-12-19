@@ -3,6 +3,7 @@ import { REVIEWS, reviewWords } from '../../engine/catalogue/review.js';
 import { ancestorsOf, familyTree } from '../props/tree.js';
 import { collectionsOf } from '../../engine/shared/collections.js';
 import { retractableList } from '../../engine/shared/sidebar.js';
+import { choice, settingsMenu } from '../shell/settings.js';
 
 retractableList();
 const $ = (id) => document.getElementById(id);
@@ -45,6 +46,7 @@ function render() {
   $('count').textContent = `${shown.length} of ${state.assets.length}`;
   $('cards').innerHTML = shown.sort((a, b) => a.id.localeCompare(b.id)).map(cardHtml).join('');
   $('empty').hidden = shown.length > 0;
+  $('settingsButton').classList.toggle('changed', Boolean(collections.picked || state.review));
   writeUrl();
 }
 
@@ -57,12 +59,19 @@ $('tree').addEventListener('click', (event) => {
   state.folder = path;
   render();
 });
-collections.fill($('collection'));
+const collection = document.createElement('select');
+collections.fill(collection);
 collections.onChange(render);
+const review = choice([['', 'Every review state'], ...REVIEWS.map((one) => [one, reviewWords(one)])], state.review, (value) => {
+  state.review = value;
+  render();
+});
+settingsMenu([{ title: 'Show only', rows: [
+  { label: 'Collection', title: 'Show only the props of one collection: a named list you fill from the pages or with the collection verb', control: collection },
+  { label: 'Review state', title: 'Show only the props in this review state of the props pass', control: review },
+] }], { title: 'Which props the grid shows: one collection, one review state' });
 $('search').value = state.search;
 $('search').addEventListener('input', () => { state.search = $('search').value; render(); });
-$('review').innerHTML = `<option value="">Every review state</option>${REVIEWS.map((review) => `<option value="${review}"${review === state.review ? ' selected' : ''}>${esc(reviewWords(review))}</option>`).join('')}`;
-$('review').addEventListener('change', () => { state.review = $('review').value; render(); });
 
 const listing = await readListing({ cuts: 'written' });
 state.assets = [...listing.catalogue];

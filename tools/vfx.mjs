@@ -321,13 +321,13 @@ const CHECKS = [
     bar.dispatchEvent(new PointerEvent('pointerdown', point(0.8))); const late = vfx.time(); bar.dispatchEvent(new PointerEvent('pointerdown', point(0.3))); const early = vfx.time();
     sure(Math.abs(late - 0.8 * vfx.sheet().length) < 0.02 && Math.abs(early - 0.3 * vfx.sheet().length) < 0.02, 'the time bar went to ' + late + ' then ' + early + ' of ' + vfx.sheet().length);`],
   ['steps-a-frame', `const at = vfx.time(); document.getElementById('on').click(); sure(Math.abs(vfx.time() - at - 1 / 60) < 0.005, '+1 moved the time by ' + (vfx.time() - at)); document.getElementById('back').click(); sure(Math.abs(vfx.time() - at) < 0.005, '-1 did not come back');`],
-  ['moves-a-slider', `const slider = [...document.querySelectorAll('#settings .setting input[type=range]')].find((one) => !one.closest('.setting').dataset.path.startsWith('beats.')); sure(slider, 'the panel shows no slider');
+  ['moves-a-slider', `const slider = [...document.querySelectorAll('#tuning .setting input[type=range]')].find((one) => !one.closest('.setting').dataset.path.startsWith('beats.')); sure(slider, 'the panel shows no slider');
     const path = slider.closest('.setting').dataset.path, at = vfx.time(), began = performance.now(); slider.value = slider.max; slider.dispatchEvent(new Event('input', { bubbles: true }));
     for (let n = 0; n < 200 && !slider.closest('.setting').classList.contains('changed'); n++) await rest(25);
     sure(vfx.sheet().settings.find((one) => one.path === path).value === Number(slider.max), 'the slider of ' + path + ' did not change the setting'); sure(Math.abs(vfx.time() - at) < 0.005, 'the slider moved the time');
     window.vfxSliderMs = Math.round(performance.now() - began);`],
   ['close-camera', `document.querySelector('#views [data-view=close]').click(); sure(vfx.sheet().view === 'close', 'Close did not switch the camera');`],
-  ['bright-floor', `const arena = document.querySelector('#arena select'); arena.value = 'bright'; arena.dispatchEvent(new Event('change')); sure(vfx.sheet().arena === 'bright', 'the Arena list did not switch the arena');`],
+  ['bright-floor', `const arena = document.querySelector('select#arena'); arena.value = 'bright'; arena.dispatchEvent(new Event('change')); sure(vfx.sheet().arena === 'bright', 'the Arena list did not switch the arena');`],
   ['orbits', `const canvas = document.getElementById('picture'); canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 300, cancelable: true })); document.getElementById('count').click(); await rest(400); sure(!document.getElementById('numbers').hidden && document.getElementById('numbers').textContent.includes('draw calls'), 'Numbers shows no numbers');`],
   ['plays-again', `document.getElementById('loop').click(); document.getElementById('play').click(); await rest(500); sure(vfx.state.playing || vfx.time() > 0, 'Play does not start again'); document.getElementById('play').click();`],
 ];

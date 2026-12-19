@@ -72,7 +72,7 @@ const PERF = {
     flag('--timeout <seconds>', 'seconds the whole measure may take (default the page load allowance plus the budget of every set)', { key: 'timeoutMs', as: millisecondsOf }),
   ],
   notes: `per profile: the bytes fetched and the time to a first picture; per view and per set: what each step of the frame costs, and what the frame gains when each feature drawn is switched off alone;
-a profile's budgetMs is checked against its frame time. Writes <out>/shots/perf-<name>.json and prints its table, and keeps each feature's latest measured cost in <out>/shots/costs.json for the Effects panel; the pictures of the views go to <out>/shots/perf-<name>-<profile>.png`,
+a profile's budgetMs is checked against its frame time. Writes <out>/shots/perf-<name>.json and prints its table, and keeps each feature's latest measured cost in <out>/shots/costs.json for the scene page's Settings; the pictures of the views go to <out>/shots/perf-<name>-<profile>.png`,
   check: checkPerf,
 };
 

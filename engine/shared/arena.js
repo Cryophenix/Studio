@@ -14,11 +14,10 @@ export function arenaAsked(own, { kept = KEPT, usual = ARENAS[0]?.id } = {}) {
   return [new URLSearchParams(location.search).get(WORD), localStorage.getItem(kept), usual].find((id) => id && known(id)) ?? own[0].id;
 }
 
-export function arenaSelect(label, { own, value, onPick, kept = KEPT }) {
+export function arenaRow({ own, value, onPick, kept = KEPT }) {
   const select = document.createElement('select');
   const option = ({ id, name }) => new Option(name, id);
-  label.className = 'picker';
-  label.title = 'The arena: the landscape behind';
+  select.id = WORD;
   select.append(...own.filter((one) => one.first).map(option), ...ARENAS.map(option), ...own.filter((one) => !one.first).map(option));
   select.value = value;
   select.addEventListener('change', () => {
@@ -31,9 +30,7 @@ export function arenaSelect(label, { own, value, onPick, kept = KEPT }) {
     select.blur();
     onPick(select.value);
   });
-  label.replaceChildren('Arena', select);
-  label.hidden = select.options.length < 2;
-  return select;
+  return { label: 'Arena', title: 'The arena: the landscape behind', shown: select.options.length > 1, control: select };
 }
 
 export function arenaIn(scene, renderer, view) {

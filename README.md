@@ -45,6 +45,7 @@ At the project's root. Every key is optional; paths are from the project's root.
 - An entry is `'<folder>'`, `{ folder, ... }`, or `{ link, group, title, note }` for a sidebar entry that opens an address.
 - A page with a `title` is in the sidebar under its `group`: `Library` or `Motion` puts it first in the Studio's own group of that name, `lab: true` under Labs. `icon` is one of `ICONS` in `pages/shell/frame.js`.
 - A Studio page is one any 3D project could use; a lab answers one question and is then deleted.
+- Whatever changes what a page shows goes in its one Settings menu, `settingsMenu(sections)` of `pages/shell/settings.js`; the top bar keeps navigation, transport and what is used all the time. `settings=open` in the address opens the menu for a picture.
 - A folder of `<content>/labs/` holding `lab.json` (`{ title, note?, start }`) is an isolated lab: `dev` runs `start` in its folder on a free `PORT` when its entry is opened, and stops it when unseen. `start: "studio"` is `lab serve`.
 - `interface`: selectors hidden in `look` pictures; `true` keeps the whole interface. `notes: false` keeps the note tool off a page whose keyboard is taken. `mounted: true`: the folder reaches its code through the desks, so verify's import check skips it.
 - `ready`: a signal, or a list that must all hold (default `window.drawnFrames || window.propsReady`). A bare word is `window.<word>`, `body.<class>` a class on the body, `gone <selector>` nothing shown by that selector, anything else an expression of the page.

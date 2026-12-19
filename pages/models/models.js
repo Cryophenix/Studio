@@ -9,7 +9,8 @@ import CATALOGUE from 'virtual:studio-files/{content}/catalogue/*.json';
 import shell from 'virtual:studio-shell';
 import { PLACES, projectUrl } from '../../engine/shared/project.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
-import { arenaAsked, arenaIn, arenaSelect } from '../../engine/shared/arena.js';
+import { arenaAsked, arenaIn, arenaRow } from '../../engine/shared/arena.js';
+import { choice, settingsMenu, toggle } from '../shell/settings.js';
 import { reportFor } from './ask.js';
 import { countRows, countsOf, glbParts, hasSkeleton, kindWords, textureRows } from './counts.js';
 import { BACKGROUNDS, DRAWS, LIGHTS, drawer, lighting } from './draw.js';
@@ -110,6 +111,60 @@ const state = {
   part: null, players: [], overlays: [], ready: false, ...wordsOf(new URLSearchParams(location.hash.slice(1))), ...(PICTURE && { playing: false, time: 0 }),
   nodes: [], drawer: null, helpers: { grid: null, axes: null, box: null }, compare: kept('compare', false), opening: 0, pictured: 0, besideOpening: 0, shown: '', tall: 0, lanes: lanesKept([]),
 };
+
+const switchOf = (key, after = () => {}) => toggle(state[key], (on) => {
+  state[key] = on;
+  after();
+  showView();
+  pose();
+  keepAddress();
+});
+const choiceOf = (key, words) => choice(Object.entries(words), state[key], (value) => {
+  state[key] = value;
+  showView();
+  keepAddress();
+});
+const BACKGROUND_WORDS = Object.fromEntries(Object.keys(BACKGROUNDS).map((name) => [name, name[0].toUpperCase() + name.slice(1)]));
+const SWITCHES = ['turntable', 'grid', 'axes', 'mesh', 'skeleton', 'names'];
+const CHOICES = ['draw', 'light', 'background'];
+const viewControls = {
+  turntable: switchOf('turntable'), grid: switchOf('grid'), axes: switchOf('axes'),
+  mesh: switchOf('mesh', () => showParts()), skeleton: switchOf('skeleton'), names: switchOf('names'),
+  draw: choiceOf('draw', DRAWS), light: choiceOf('light', LIGHTS), background: choiceOf('background', BACKGROUND_WORDS),
+};
+const usualView = element('button', { type: 'button', textContent: 'Back to the usual view', title: 'Every setting above as the page opens' });
+const usualRow = element('div', { className: 'actions' }, usualView);
+const firstArena = [NODE, CAMERA].some((word) => ASKED.has(word)) ? PLAIN_STAGE[0].id : arenaAsked(PLAIN_STAGE);
+const arenaChoice = PICTURE ? null : arenaRow({ own: PLAIN_STAGE, value: firstArena, onPick: showArena });
+let settingsShape = '';
+
+function drawSettings() {
+  const collection = files?.collection ?? null;
+  const shape = `${state.rigged} ${Boolean(arena.on)} ${Boolean(collection)}`;
+  if (shape === settingsShape) return;
+  settingsShape = shape;
+  const row = (key, label, title) => ({ label, title, control: viewControls[key] });
+  settingsMenu([
+    { title: 'List', rows: [{ label: 'Collection', title: 'Show only the models of one collection: a named list you fill from the pages or with the collection verb', shown: Boolean(collection), control: collection }] },
+    { title: 'View', rows: [
+      row('turntable', 'Turntable', 'Turn around the model (T)'),
+      row('grid', 'Grid', 'A floor grid of one metre squares (G)'),
+      row('axes', 'Axes', 'The axes at the origin: x red, y green (up), z blue'),
+    ] },
+    { title: 'Rig', rows: [
+      row('mesh', 'Mesh', 'The mesh'),
+      row('skeleton', 'Skeleton', 'Bones over the mesh: body bones blue, extra bones orange, sockets green, helper nodes purple'),
+      row('names', 'Bone names', 'Every bone\'s name beside it'),
+    ].map((one) => ({ ...one, shown: state.rigged })) },
+    { title: 'Place', rows: arenaChoice ? [arenaChoice] : [] },
+    { title: 'Drawing', rows: [
+      row('draw', 'Draw', 'Shaded, its wireframe, its normals, or one texture channel at a time (where a material has no texture, its factor)'),
+      { ...row('light', 'Light', 'The stage\'s sun and sky, a room\'s soft reflections, or flat'), shown: !arena.on },
+      { ...row('background', 'Background', 'The colour behind the model'), shown: !arena.on },
+      { control: usualRow },
+    ] },
+  ], { before: $('keysButton'), title: 'How the model is drawn: turning, grid, rig, drawing, light, arena' });
+}
 
 function keepAddress() {
   if (PICTURE) return;
@@ -359,18 +414,17 @@ function showView() {
   if (!arena.on) scene.background = new Color(BACKGROUNDS[state.background]);
   light(arena.on ? 'arena' : state.light);
   floor.material.visible = !arena.on;
-  for (const row of document.querySelectorAll('#viewBox .plain')) row.hidden = Boolean(arena.on);
+  drawSettings();
   state.drawer?.show(state.draw);
   state.beside?.drawer.show(state.draw);
   if (state.helpers.grid) state.helpers.grid.visible = state.grid;
   if (state.helpers.axes) state.helpers.axes.visible = state.axes;
   controls.autoRotate = state.turntable;
-  for (const [id, key] of [['grid', 'grid'], ['axes', 'axes'], ['turntable', 'turntable'], ['showSkeleton', 'skeleton'], ['showNames', 'names'], ['showMesh', 'mesh'], ['inPlace', 'still'], ['loop', 'loop'], ['same', 'same'], ['compare', 'compare']]) $(id).setAttribute('aria-pressed', String(state[key]));
-  $('draw').value = state.draw;
-  $('light').value = state.light;
-  $('background').value = state.background;
+  for (const [id, key] of [['inPlace', 'still'], ['loop', 'loop'], ['same', 'same'], ['compare', 'compare']]) $(id).setAttribute('aria-pressed', String(state[key]));
+  for (const key of SWITCHES) viewControls[key].checked = state[key];
+  for (const key of CHOICES) viewControls[key].value = state[key];
   $('speed').value = String(state.speed);
-  $('viewMenu').classList.toggle('changed', Object.entries(USUAL_VIEW).some(([key, usual]) => state[key] !== usual));
+  $('settingsButton').classList.toggle('changed', Object.entries(USUAL_VIEW).some(([key, usual]) => state[key] !== usual));
 }
 
 function removeBeside() {
@@ -717,7 +771,7 @@ function showSections() {
   $('partsBox').hidden = !state.root;
   $('time').hidden = !moving;
   $('clipsBox').hidden = !moving;
-  for (const button of document.querySelectorAll('#viewBox .rig')) button.hidden = !state.rigged;
+  drawSettings();
   const folds = kept('folds', {});
   for (const id of FOLDS) $(id).open = folds[foldKey(id)] ?? (id === 'rigBox' ? Boolean(state.checked && !state.checked.ok) : !moving && OPEN_WHEN_STILL.includes(id));
 }
@@ -738,7 +792,7 @@ function labelChannels() {
   state.root?.traverse((node) => {
     for (const material of [node.material].flat().filter(Boolean)) for (const [draw, slot] of Object.entries(CHANNEL_MAPS)) if (material[slot]) has.add(draw);
   });
-  for (const option of $('draw').options) option.textContent = `${DRAWS[option.value]}${CHANNEL_MAPS[option.value] && state.root && !has.has(option.value) ? ' (factor only)' : ''}`;
+  for (const option of viewControls.draw.options) option.textContent = `${DRAWS[option.value]}${CHANNEL_MAPS[option.value] && state.root && !has.has(option.value) ? ' (factor only)' : ''}`;
 }
 
 const folderOf = (url) => url.slice(0, url.lastIndexOf('/') + 1);
@@ -881,18 +935,15 @@ const clips = clipList({
   },
 });
 
-const POPS = [['viewMenu', 'viewBox'], ['keysButton', 'keys']];
-function showPop(shown) {
-  for (const [button, box] of POPS) {
-    $(box).hidden = box !== shown;
-    $(button).setAttribute('aria-expanded', String(box === shown));
-  }
+function showKeys(open) {
+  $('keys').hidden = !open;
+  $('keysButton').setAttribute('aria-expanded', String(open));
 }
-for (const [button, box] of POPS) $(button).addEventListener('click', () => showPop($(box).hidden ? box : ''));
+$('keysButton').addEventListener('click', () => showKeys($('keys').hidden));
 addEventListener('pointerdown', (event) => {
-  if (!event.target.closest('.pop,#viewMenu,#keysButton')) showPop('');
+  if (!event.target.closest('.pop,#keysButton')) showKeys(false);
 });
-$('usualView').addEventListener('click', () => {
+usualView.addEventListener('click', () => {
   Object.assign(state, USUAL_VIEW);
   showView();
   showParts();
@@ -901,7 +952,7 @@ $('usualView').addEventListener('click', () => {
 });
 for (const id of FOLDS) $(id).querySelector('summary').addEventListener('click', () => setTimeout(() => keep('folds', { ...kept('folds', {}), [foldKey(id)]: $(id).open })));
 
-function toggle(id, key, after = () => {}) {
+function pressing(id, key, after = () => {}) {
   $(id).addEventListener('click', () => {
     state[key] = !state[key];
     after();
@@ -911,30 +962,15 @@ function toggle(id, key, after = () => {}) {
   });
 }
 
-const CHOICES = { draw: DRAWS, light: LIGHTS, background: Object.fromEntries(Object.keys(BACKGROUNDS).map((name) => [name, name[0].toUpperCase() + name.slice(1)])) };
-for (const [id, words] of Object.entries(CHOICES)) {
-  $(id).replaceChildren(...Object.entries(words).map(([value, text]) => new Option(text, value)));
-  $(id).addEventListener('change', (event) => {
-    state[id] = event.target.value;
-    showView();
-    keepAddress();
-  });
-}
-toggle('grid', 'grid');
-toggle('axes', 'axes');
-toggle('turntable', 'turntable');
 $('frame').addEventListener('click', frame);
-toggle('showSkeleton', 'skeleton');
-toggle('showNames', 'names');
-toggle('showMesh', 'mesh', showParts);
-toggle('inPlace', 'still', () => {
+pressing('inPlace', 'still', () => {
   if (!state.gltf) return;
   bindClips();
   placeBodies();
 });
-toggle('loop', 'loop');
-toggle('same', 'same', changed);
-toggle('compare', 'compare', () => {
+pressing('loop', 'loop');
+pressing('same', 'same', changed);
+pressing('compare', 'compare', () => {
   keep('compare', state.compare);
   showClips();
 });
@@ -1048,12 +1084,10 @@ const KEYS = {
   ArrowUp: () => nextClip(-1),
   ArrowDown: () => nextClip(1),
   Slash: () => files.focus(),
-  Question: () => showPop($('keys').hidden ? 'keys' : ''),
+  Question: () => showKeys($('keys').hidden),
 };
 addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
-    showPop('');
-  }
+  if (event.key === 'Escape') showKeys(false);
   const key = event.key === '?' ? 'Question' : event.key === '/' ? 'Slash' : event.code === 'Slash' ? '' : event.code;
   if (event.target.closest?.('input,select,textarea,.chooser') || !KEYS[key] || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
@@ -1159,11 +1193,7 @@ addEventListener('hashchange', () => {
 });
 
 showView();
-if (!PICTURE) {
-  const first = [NODE, CAMERA].some((word) => ASKED.has(word)) ? PLAIN_STAGE[0].id : arenaAsked(PLAIN_STAGE);
-  arenaSelect($('arena'), { own: PLAIN_STAGE, value: first, onPick: showArena });
-  showArena(first);
-}
+if (!PICTURE) showArena(firstArena);
 if (PICTURE) {
   document.body.classList.add('picture');
   state.file = pictured();

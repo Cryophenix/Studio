@@ -10,7 +10,7 @@ import { addressPart, featuresReady, fromAddress as featuresFrom, onFeaturesChan
 import { profileInHash, reloadNeeded } from '../../engine/render/switches.js';
 import { jumped } from '../../engine/render/frame.js';
 import { createCameraMode } from './cameramode.js';
-import { createEffectsPanel } from './fxpanel.js';
+import { effectSettings } from './fxsettings.js';
 import { guardFrames } from './guard.js';
 import { offerNotes } from './notes.js';
 import { createMeters } from './meters.js';
@@ -126,7 +126,7 @@ const viewCamera = (camera) => (loadedPlaces.has(camera.node.path) ? standAtView
 const cameras = createCameraMode(tree, top, { standAtView: viewCamera, steering: { onManual: (leave) => manual.push(leave) }, plans, here: nodeAt(tree, nodePath) ?? top });
 cameraActive = cameras.active;
 
-createEffectsPanel($('fx'), $('effects'), meters);
+effectSettings($('meters'), meters);
 const seen = { camera: studio.camera, root: studio.content, toPlan: (point) => [point.x, point.z], snapshot: studio.snapshot };
 if (!shot) {
   offerNotes(seen, { letGo: studio.letGo, writeAddress, standing: studio.standing }, $('where'));

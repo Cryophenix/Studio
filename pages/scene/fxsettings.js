@@ -3,8 +3,11 @@ import { addressWithProfile, currentProfile, profiles } from '../../engine/rende
 import { GROUPS, ON_TRIAL } from '../../engine/render/features.js';
 import { drawnPerSecond, frameCap, frameCaps, onFrameCap, setFrameCap, steadyMs } from '../../engine/render/pace.js';
 import { outUrl } from '../../engine/shared/project.js';
+import { settingsMenu, toggle } from '../shell/settings.js';
 
 const COSTS = outUrl('shots/costs.json');
+const METERS_KEY = 'KeyM';
+const FRAMES_SHOWN_EVERY_MS = 1000;
 
 function make(tag, props = {}, children = []) {
   const node = Object.assign(document.createElement(tag), props);
@@ -45,7 +48,7 @@ function entry(effect) {
   }
   const sliders = Object.entries(effect.params ?? {}).map(([name, spec]) => slider(effect, name, spec));
   parts.push(...sliders.map((s) => s.row));
-  const box = make('section', { className: 'effect' }, parts);
+  const box = make('div', { className: 'effect' }, parts);
   const refresh = () => {
     on.checked = isFeatureOn(effect.id);
     if (alone) alone.checked = isShown(effect.id);
@@ -75,13 +78,13 @@ function profilePicker() {
   select.addEventListener('change', () => location.assign(addressWithProfile(select.value)));
   window.addEventListener('hashchange', refresh);
   refresh();
-  return make('label', { className: 'profile' }, [make('span', { textContent: 'Profile' }), select]);
+  return select;
 }
 
 const minutes = (ms) => (ms < 60000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`);
 
 function framePicker() {
-  const select = make('select', { title: 'The most frames a second the page draws, on every profile and on the hub; it draws only while something moves' }, frameCaps().map((fps) => make('option', { value: String(fps), textContent: String(fps) })));
+  const select = make('select', {}, frameCaps().map((fps) => make('option', { value: String(fps), textContent: String(fps) })));
   const drawing = make('output', { title: 'Frames drawn in the last second, and how long the page has drawn near its cap without a pause' });
   const refresh = () => {
     select.value = String(frameCap());
@@ -91,48 +94,55 @@ function framePicker() {
   select.addEventListener('change', () => setFrameCap(Number(select.value)));
   onFrameCap(refresh);
   refresh();
-  return { row: make('label', { className: 'profile' }, [make('span', { textContent: 'Frames a second' }), select, drawing]), refresh };
+  return { control: make('span', { className: 'frames' }, [select, drawing]), refresh };
 }
 
-const PANEL_KEY = 'KeyM';
-
-export function createEffectsPanel(panel, button, meters = null) {
-  const shown = features().filter((f) => f.running || !f.live);
+export function effectSettings(card, meters = null) {
+  const listed = features().filter((f) => f.running || !f.live);
   const groups = [
-    ...Object.entries(GROUPS).map(([group, label]) => ({ label, entries: shown.filter((f) => f.group === group && !f.trial).map(entry) })),
-    { label: ON_TRIAL, entries: shown.filter((f) => f.trial).map(entry) },
+    ...Object.entries(GROUPS).map(([group, label]) => ({ label, entries: listed.filter((f) => f.group === group && !f.trial).map(entry) })),
+    { label: ON_TRIAL, entries: listed.filter((f) => f.trial).map(entry) },
   ].filter((g) => g.entries.length);
   const entries = groups.flatMap((g) => g.entries);
-  const copy = make('button', { type: 'button', textContent: 'Copy params' });
+  const copy = make('button', { type: 'button', textContent: 'Copy params', title: 'Copies every effect parameter as it stands, as JSON' });
   copy.addEventListener('click', async () => {
     await navigator.clipboard.writeText(JSON.stringify(currentParams(), null, 2));
     copy.textContent = 'Copied';
     setTimeout(() => { copy.textContent = 'Copy params'; }, 1200);
   });
   const frames = framePicker();
-  panel.append(
-    ...(meters ? [meters.box] : []),
-    profilePicker(),
-    frames.row,
-    ...groups.flatMap((g) => [make('h2', { textContent: g.label }), ...g.entries.map((e) => e.box)]),
-    copy,
-  );
+  const metersOn = toggle(false, (yes) => showMeters(yes));
+  function showMeters(yes) {
+    card.hidden = !yes;
+    meters?.open(yes);
+    metersOn.checked = yes;
+  }
+  if (meters) card.append(meters.box);
+  const menu = settingsMenu([
+    { title: 'Drawing', rows: [
+      { label: 'Profile', title: 'A named set of drawing switches ([ and ] go through them); choosing one reloads the page', control: profilePicker() },
+      { label: 'Frames a second', title: 'The most frames a second the page draws, on every profile and on the hub; it draws only while something moves', control: frames.control },
+    ] },
+    { title: 'Numbers', rows: [
+      { label: 'Meters', title: 'Frame time, graphics card time, draws, triangles and GL calls, in a card over the view (M)', shown: Boolean(meters), control: metersOn },
+    ] },
+    ...groups.map((g) => ({ title: g.label, rows: g.entries.map((e) => ({ control: e.box })) })),
+    { title: 'Parameters', rows: [{ control: make('div', { className: 'actions' }, [copy]) }] },
+  ], { title: 'How the scene is drawn: the profile, the frame cap, the meters, and every effect with its parameters' });
   const refresh = () => entries.forEach((e) => e.refresh());
   refresh();
   onFeaturesChange(refresh);
   let costsShown = null, framesShown = null;
-  const open = (yes) => {
+  menu.addEventListener('toggle', (event) => {
     clearInterval(framesShown);
-    if (yes) framesShown = setInterval(frames.refresh, 1000);
-    if (yes) costsShown ??= showCosts(entries);
-    panel.hidden = !yes;
-    meters?.open(yes);
-    button.setAttribute('aria-pressed', String(yes));
-  };
-  button.addEventListener('click', () => open(panel.hidden));
-  window.addEventListener('keydown', (e) => {
-    if (e.code !== PANEL_KEY || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select')) return;
-    open(panel.hidden);
+    if (event.newState !== 'open') return;
+    frames.refresh();
+    framesShown = setInterval(frames.refresh, FRAMES_SHOWN_EVERY_MS);
+    costsShown ??= showCosts(entries);
   });
-  open(false);
+  window.addEventListener('keydown', (e) => {
+    if (!meters || e.code !== METERS_KEY || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select')) return;
+    showMeters(card.hidden);
+  });
+  showMeters(false);
 }

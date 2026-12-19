@@ -7,7 +7,8 @@ import { retractablePanel } from '../../engine/shared/panel.js';
 import { retractableList } from '../../engine/shared/sidebar.js';
 import { projectUrl } from '../../engine/shared/project.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
-import { arenaAsked, arenaIn, arenaSelect } from '../../engine/shared/arena.js';
+import { arenaAsked, arenaIn, arenaRow } from '../../engine/shared/arena.js';
+import { settingsMenu, toggle } from '../shell/settings.js';
 import { SEED } from '../../engine/vfx/host.js';
 import { TIMES_AT_MOST } from '../../engine/vfx/stage/check.js';
 import { createStage } from '../../engine/vfx/stage/stage.js';
@@ -69,7 +70,9 @@ async function main() {
   });
   const state = { playing: !ask.has('paused'), speed: Number(ask.get('speed') ?? 1), loop: ask.get('loop') !== 'off', bloom: ask.get('bloom') !== 'off', soft: ask.has('soft') ? ask.get('soft') !== 'off' : cast.picture.soft !== false, count: ask.has('numbers') };
   let sheet = null, wanted = null, writing = false, countedAt = 0;
-  const arenaChoice = arenaSelect($('arena'), { own: FLOORS, value: first, onPick: (id) => showArena(id).catch(report) });
+  const arenaPlace = arenaRow({ own: FLOORS, value: first, onPick: (id) => showArena(id).catch(report) }), arenaChoice = arenaPlace.control;
+  const switches = Object.fromEntries(['bloom', 'soft', 'count'].map((key) => [key, Object.assign(toggle(state[key], () => press[key]()), { id: key })]));
+  const times = made('select', {}, ...Array.from({ length: TIMES_AT_MOST }, (_, n) => made('option', { value: n + 1, textContent: String(n + 1) })));
 
   function address() {
     const query = new URLSearchParams({ effect: sheet.id, view: sheet.view, arena: sheet.arena });
@@ -105,11 +108,12 @@ async function main() {
       button.setAttribute('aria-pressed', button.dataset.view === sheet.view);
       button.disabled = !sheet.views.includes(button.dataset.view);
     }
-    $('times').disabled = !sheet.repeat;
-    $('times').value = sheet.repeat?.times ?? 1;
+    times.disabled = !sheet.repeat;
+    times.value = sheet.repeat?.times ?? 1;
     arenaChoice.value = sheet.arena;
     for (const button of $('speeds').children) button.setAttribute('aria-pressed', Number(button.dataset.speed) === state.speed);
-    for (const key of ['loop', 'bloom', 'soft', 'count']) $(key).setAttribute('aria-pressed', state[key]);
+    $('loop').setAttribute('aria-pressed', state.loop);
+    for (const [key, box] of Object.entries(switches)) box.checked = state[key];
     numbers(performance.now());
   }
 
@@ -153,7 +157,7 @@ async function main() {
       writing = false;
     }
     const values = new Map(sheet.settings.map((setting) => [setting.path, setting]));
-    for (const row of $('settings').querySelectorAll('.setting')) row.classList.toggle('changed', values.get(row.dataset.path).value !== values.get(row.dataset.path).initial);
+    for (const row of $('tuning').querySelectorAll('.setting')) row.classList.toggle('changed', values.get(row.dataset.path).value !== values.get(row.dataset.path).initial);
     beats();
     redraw();
     address();
@@ -196,7 +200,7 @@ async function main() {
       const name = cut < 0 ? '' : setting.path.slice(0, cut);
       groups.set(name, [...(groups.get(name) ?? []), setting]);
     }
-    $('settings').replaceChildren(...[...groups].map(([name, settings]) => (name ? made('details', { open: settings.length <= GROUP_OPEN_UP_TO && sheet.settings.length <= SETTINGS_BEFORE_A_FINDER }, made('summary', { textContent: `${name} (${settings.length})` }), ...settings.map(rowOf)) : made('div', {}, ...settings.map(rowOf)))));
+    $('tuning').replaceChildren(...[...groups].map(([name, settings]) => (name ? made('details', { open: settings.length <= GROUP_OPEN_UP_TO && sheet.settings.length <= SETTINGS_BEFORE_A_FINDER }, made('summary', { textContent: `${name} (${settings.length})` }), ...settings.map(rowOf)) : made('div', {}, ...settings.map(rowOf)))));
     $('find').hidden = sheet.settings.length <= SETTINGS_BEFORE_A_FINDER;
     $('find').value = '';
     about();
@@ -218,8 +222,8 @@ async function main() {
 
   function find() {
     const words = $('find').value.trim().toLowerCase();
-    for (const row of $('settings').querySelectorAll('.setting')) row.hidden = Boolean(words) && !`${row.dataset.path} ${row.firstChild.textContent}`.toLowerCase().includes(words);
-    for (const group of $('settings').querySelectorAll('details')) {
+    for (const row of $('tuning').querySelectorAll('.setting')) row.hidden = Boolean(words) && !`${row.dataset.path} ${row.firstChild.textContent}`.toLowerCase().includes(words);
+    for (const group of $('tuning').querySelectorAll('details')) {
       group.hidden = Boolean(words) && !group.querySelector('.setting:not([hidden])');
       if (words) group.open = true;
     }
@@ -287,14 +291,31 @@ async function main() {
     if (sheet) $('effect').textContent = sheet.id;
   }
   listEffects();
-  collections.fill($('collection'));
-  collections.onChange(listEffects);
+  const collection = made('select');
+  collections.fill(collection);
+  collections.onChange(() => {
+    listEffects();
+    $('settingsButton').classList.toggle('changed', Boolean(collections.picked));
+  });
+  settingsMenu([
+    { title: 'List', rows: [{ label: 'Collection', title: 'Show only the effects of one collection: a named list you fill from the pages or with the collection verb', control: collection }] },
+    { title: 'Play', rows: [{ label: 'Times', title: 'How many times a repeated effect is released', control: times }] },
+    { title: 'Place', rows: [{ ...arenaPlace, title: 'The floor or the arena under the effect (G for the next)' }] },
+    { title: 'Drawing', rows: [
+      { label: 'Bloom', title: 'The bloom pass (B)', control: switches.bloom },
+      { label: 'Soft', title: 'Particles fade where they meet the scene, read from a depth pass (S)', control: switches.soft },
+    ] },
+    { title: 'Numbers', rows: [{ label: 'Numbers', title: 'Draw calls, triangles, particles and frame times, in a card over the view (N)', control: switches.count }] },
+  ], { title: 'What the effect plays on and how it is drawn: collection, times, floor, bloom, soft particles, numbers' });
+  $('settingsButton').classList.toggle('changed', Boolean(collections.picked));
   $('defaults').addEventListener('click', () => open(sheet.id).catch(report));
   $('find').addEventListener('input', find);
-  for (const [key, act] of Object.entries(press)) $(key).addEventListener('click', act);
+  for (const key of ['play', 'back', 'on', 'loop']) $(key).addEventListener('click', press[key]);
   for (const button of $('views').children) button.addEventListener('click', () => look(() => stage.view(button.dataset.view)));
-  $('times').append(...Array.from({ length: TIMES_AT_MOST }, (_, n) => made('option', { value: n + 1, textContent: `times ${n + 1}` })));
-  $('times').addEventListener('change', () => repeated(Number($('times').value)).catch(report));
+  times.addEventListener('change', () => {
+    times.blur();
+    repeated(Number(times.value)).catch(report);
+  });
   for (const button of $('speeds').children) button.addEventListener('click', () => look(() => { state.speed = Number(button.dataset.speed); }));
 
   const scrub = (event) => {

@@ -121,7 +121,8 @@ export async function picker({ urls, content, people, onOpen }) {
     requestAnimationFrame(draw);
   };
 
-  collections.fill(part('collection'));
+  const collection = document.createElement('select');
+  collections.fill(collection);
   collections.onChange(draw);
   find.addEventListener('input', draw);
   find.addEventListener('keydown', (event) => {
@@ -185,6 +186,7 @@ export async function picker({ urls, content, people, onOpen }) {
   readPictures();
 
   return {
+    collection,
     kindOf: (path) => kinds.get(path) ?? null,
     show(path) {
       state.current = path;

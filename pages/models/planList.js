@@ -25,7 +25,7 @@ export async function planList({ planned, onOpen, onFail }) {
   const part = (id) => document.getElementById(id);
   const find = part('find'), box = part('files');
   const state = { plan: planned, kind: kept('kind', planned.kinds[0].id), current: null, pictures: {} };
-  for (const id of ['collection', 'makePictures', 'picturesSay']) part(id).hidden = true;
+  for (const id of ['makePictures', 'picturesSay']) part(id).hidden = true;
 
   const items = () => state.plan.kinds.flatMap((kind) => kind.items);
   const kindOf = (id) => state.plan.kinds.find((kind) => kind.items.some((item) => item.id === id));
