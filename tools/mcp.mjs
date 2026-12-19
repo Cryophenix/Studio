@@ -20,7 +20,7 @@ const MADE_KEPT_MS = 30 * 60 * 1000;
 const ANSWER_BUDGET_BYTES = 38000;
 const MAX_PICTURES = 4;
 const TAIL_LINES = 40;
-const SHEET_LINE = /^sheet (\S.*?)\s+\(/m;
+const SHEET_LINE = /^\s*sheet (\S.*?)\s+\(/gm;
 
 const rootField = z.string().describe('the absolute path of your checkout (your worktree, or the main checkout): the one you edit and shoot');
 const argsField = z.array(z.string()).default([]).describe('flags as on the command line, one word each: ["--size", "800x450", "--fx", "a,-b"]');
@@ -85,7 +85,7 @@ function outcome(text, pictures, failed) {
 const tools = [
   {
     name: 'look',
-    description: 'Shoots named views through the shot service and returns the contact sheet as a small picture, with the path of the full-size file. Views are camera paths (ford/ford/crossing), x,y,level,heading,pitch[,lens], page:<path>, asset:<ID>. An open page is kept for your checkout, so a second call is fast and a code edit is swapped in place. Add "--fresh" for a picture a card is judged on.',
+    description: 'Shoots named views through the shot service and returns the contact sheet as a small picture, with the path of the full-size file. Views are camera paths (ford/ford/crossing), x,y,level,heading,pitch[,lens], page:<path>, asset:<ID>. Several page: views give one sheet each, <name>-1, <name>-2. An open page is kept for your checkout, so a second call is fast and a code edit is swapped in place. Add "--fresh" for a picture a card is judged on.',
     input: {
       root: rootField,
       views: z.array(z.string()).min(1).describe('the views, one per item'),
@@ -97,11 +97,11 @@ const tools = [
       const file = steps ? join(tmpdir(), `studio-mcp-steps-${process.pid}-${Date.now().toString(36)}.json`) : null;
       if (file) writeFileSync(file, JSON.stringify(steps));
       const { code, text } = await run(root, ['look'], [...views, ...named, ...(file ? ['--steps', file] : []), ...args]).finally(() => file && rmSync(file, { force: true }));
-      const sheet = SHEET_LINE.exec(text)?.[1];
+      const sheets = [...new Set([...text.matchAll(SHEET_LINE)].map((line) => resolve(root, line[1])))];
       const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : null;
-      const found = sheet ? [resolve(root, sheet)] : out ? picturesIn(resolve(root, out)) : [];
+      const found = sheets.length ? sheets : out ? picturesIn(resolve(root, out)) : [];
       const answer = outcome(text, found.filter((file) => existsSync(file) && statSync(file).size > 0), code !== 0);
-      if (sheet && named.length) pruneMade(dirname(resolve(root, sheet)));
+      if (sheets.length && named.length) pruneMade(dirname(sheets[0]));
       return answer;
     },
   },

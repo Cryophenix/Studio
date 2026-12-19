@@ -26,7 +26,7 @@ export const freePort = () => new Promise((done, fail) => {
 export const PRIVATE_SERVICE = SERVICE_PORT !== DEFAULT_PORT;
 export const SERVICE_DIR = join(tmpdir(), PRIVATE_SERVICE ? `studio-shot-service-${SERVICE_PORT}` : 'studio-shot-service');
 const SERVICE_LOG = join(SERVICE_DIR, 'service.log');
-const SERVICE_START_MS = 60000;
+const SERVICE_START_MS = 180000;
 
 export function listening(port) {
   return new Promise((done) => {
@@ -65,13 +65,17 @@ export async function ensureService() {
   if (WORKTREE && !PRIVATE_SERVICE) throw new Error(`no shot service on :${SERVICE_PORT}; a worktree never starts one: ask the orchestrator to run any look in the main checkout, which starts it`);
   mkdirSync(dirname(SERVICE_LOG), { recursive: true });
   const log = openSync(SERVICE_LOG, 'a');
-  spawn(process.execPath, [join(STUDIO, 'tools', 'service.mjs')], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, detached: true, windowsHide: true, stdio: ['ignore', log, log] }).unref();
+  const service = spawn(process.execPath, [join(STUDIO, 'tools', 'service.mjs')], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
+  let left = null;
+  service.on('exit', (code) => { left = code ?? 1; });
+  service.unref();
   const began = Date.now();
-  while (Date.now() - began < SERVICE_START_MS) {
+  while (Date.now() - began < SERVICE_START_MS && left === null) {
     if (await listening(SERVICE_PORT)) return;
     await new Promise((done) => setTimeout(done, 250));
   }
-  throw new Error(`the shot service did not start within ${SERVICE_START_MS / 1000} s; its log is ${SERVICE_LOG}`);
+  if (await listening(SERVICE_PORT)) return;
+  throw new Error(left === null ? `the shot service is still starting after ${SERVICE_START_MS / 1000} s: look again in a moment; its log is ${SERVICE_LOG}` : `the shot service stopped while starting (code ${left}); its log is ${SERVICE_LOG}`);
 }
 
 export async function launchBrowser(plan = chromePlan({ shots: PROJECT.config.shots })) {

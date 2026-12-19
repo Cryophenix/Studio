@@ -102,7 +102,7 @@ export function requestLines(request) {
 function sheetOf(pictures, out, most = COLUMNS) {
   const images = pictures.map((picture, k) => label(decodePng(readFileSync(picture.file)), `${k + 1} ${picture.name}`));
   const columns = Math.min(most, images.length);
-  const width = Math.min(images[0].width, Math.floor((SHEET_WIDTH - GAP * (columns - 1)) / columns));
+  const width = images.length === 1 ? images[0].width : Math.min(images[0].width, Math.floor((SHEET_WIDTH - GAP * (columns - 1)) / columns));
   const cell = { width, height: Math.round((images[0].height * width) / images[0].width) };
   writePng(out, contactSheet(images.map((image) => fit(image, cell.width, cell.height)), columns, cell));
   return out;
@@ -143,7 +143,9 @@ export async function lookPages(options, log = console.log) {
   const specs = options.views;
   if (specs.some((spec) => !spec.startsWith(PAGE_VIEW) && !isStaticView(spec))) throw new Error('--view, --query, --plain, --steps, --frames, --out and --video take page:, static: and file: views only');
   if (options.video && !options.frames) throw new Error('--video joins the pictures of --frames');
-  const requests = specs.map((spec) => pageRequest(spec, options));
+  const asked = specs.map((spec) => pageRequest(spec, options));
+  const shared = (request) => asked.filter((other) => other.sheet === request.sheet).length > 1;
+  const requests = asked.map((request, k) => (shared(request) ? { ...request, sheet: `${request.sheet}-${k + 1}`, out: `${request.out}-${k + 1}` } : request));
   if (options.dryRun) {
     for (const request of requests) log(requestLines(request).join('\n'));
     if (options.at) log(refLines(refPlan(options.at)).join('\n'));
