@@ -34,7 +34,7 @@ function studioOf(root) {
 function run(root, verb, args) {
   const studio = studioOf(root);
   return new Promise((done) => {
-    const child = spawn(process.execPath, [studio, ...verb, ...args], { cwd: root, env: process.env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(process.execPath, [studio, ...verb, ...args], { cwd: root, env: { ...process.env, STUDIO_PROJECT: realpathSync(root) }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let text = '';
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
