@@ -7,7 +7,7 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
 const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, study: {}, shots: {}, vfx: {}, models: {} };
-const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'arena', 'props', 'places', 'effects', 'features', 'profiles', 'makers'];
+const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'arena', 'props', 'places', 'effects', 'features', 'profiles', 'makers', 'plan'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
 const STUDY_KEYS = ['folder', 'sam', 'python', 'lock', 'threads', 'tools'];
@@ -17,7 +17,9 @@ const TRIPO_KEYS = ['pbr', 'maxCredits', 'floor'];
 const SHOTS_KEYS = ['gpu', 'chrome', 'adapter'];
 const VFX_KEYS = ['effects', 'caster', 'weapon', 'target', 'clips', 'stance', 'picture'];
 const VFX_PICTURE_KEYS = ['tone', 'exposure', 'bloom', 'soft'];
-const MODELS_KEYS = ['plan', 'title'];
+const MODELS_KEYS = ['title'];
+const PLAN_KEYS = ['rows'];
+const PLAN_FILE = 'plan.json';
 const VERIFY_KEYS = ['run', 'inputs'];
 const VIRTUAL = 'virtual:studio-';
 const VIRTUAL_ID = `\0${VIRTUAL}`;
@@ -100,7 +102,8 @@ export async function projectPaths(root = projectRoot()) {
     profiles: config.profiles ? at(config.profiles) : null,
     makers: config.makers ? at(config.makers) : null,
     vfx: config.vfx.effects ? at(config.vfx.effects) : null,
-    plan: config.models.plan ? at(config.models.plan) : null,
+    plan: join(content, PLAN_FILE),
+    planRows: config.plan?.rows ? at(config.plan.rows) : null,
     desks: config.desks.map(at),
     pageFolders: Object.fromEntries(Object.entries(config.pages).filter(([, page]) => page.folder).map(([name, page]) => [name, at(page.folder)])),
     main,
@@ -132,7 +135,7 @@ export async function configProblems(root = projectRoot()) {
   const written = await writtenConfig(root);
   const problems = Object.keys(written).filter((key) => !KEYS.includes(key)).map((key) => `${FILE}: unknown key ${key} (known: ${KEYS.join(', ')})`);
   const unknownIn = (name, value, known) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).filter((key) => !known.includes(key)).map((key) => `${FILE}: ${name} has an unknown key ${key} (known: ${known.join(', ')})`) : []);
-  problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('study', written.study, STUDY_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS), ...unknownIn('shots', written.shots, SHOTS_KEYS), ...unknownIn('vfx',written.vfx, VFX_KEYS), ...unknownIn('models', written.models, MODELS_KEYS), ...unknownIn('vfx.picture', written.vfx?.picture, VFX_PICTURE_KEYS));
+  problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('study', written.study, STUDY_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS), ...unknownIn('shots', written.shots, SHOTS_KEYS), ...unknownIn('vfx',written.vfx, VFX_KEYS), ...unknownIn('models', written.models, MODELS_KEYS), ...unknownIn('plan', written.plan, PLAN_KEYS), ...unknownIn('vfx.picture', written.vfx?.picture, VFX_PICTURE_KEYS));
   if (written.forbid !== undefined && !(Array.isArray(written.forbid) && written.forbid.every((pattern) => typeof pattern === 'string' && pattern))) problems.push(`${FILE}: forbid is a list of patterns (extended regular expressions, as git grep -E reads them)`);
   for (const [n, check] of (written.verify ?? []).entries()) {
     if (typeof check === 'string') continue;
@@ -165,7 +168,7 @@ export async function configProblems(root = projectRoot()) {
     ['vfx.caster', written.vfx?.caster],
     ['vfx.weapon', written.vfx?.weapon],
     ['vfx.target', written.vfx?.target],
-    ['models.plan', written.models?.plan],
+    ['plan.rows', written.plan?.rows],
     ...[written.vfx?.clips ?? []].flat().map((clips, n) => [`vfx.clips[${n}]`, clips]),
     ...Object.entries(written.pages ?? {}).filter(([, page]) => page.folder).map(([name, page]) => [`pages.${name}`, page.folder]),
     ...(written.desks ?? []).map((desk, n) => [`desks[${n}]`, desk]),

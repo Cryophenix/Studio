@@ -20,8 +20,9 @@ import { clipFacts, clipList, standingClip } from './clips.js';
 import { keep, kept } from './keep.js';
 import { modelName, picker } from './picker.js';
 import { featured, presentationFor } from './browse.js';
-import { plan, planList } from './planList.js';
-import { STATUS_TITLES } from './statuses.js';
+import { planList } from './planList.js';
+import { readPlan } from './planned.js';
+import { STATUS_TITLES, plannedModels } from './cells.js';
 import { retractableList } from '../../engine/shared/sidebar.js';
 import { fadeWeight, inPlace, player } from '../../engine/shared/player.js';
 import { LANE_GUTTER, drawLanes, lanesKept, marksOnTimeline, scrubbing } from '../../engine/shared/timeline.js';
@@ -870,7 +871,7 @@ async function loaded(bytes, name, url) {
 
 function showPlaceholder(item) {
   $('placeholder').hidden = !item;
-  app.classList.toggle('waiting', Boolean(item));
+  app.classList.toggle('unmade', Boolean(item));
   if (!item) return;
   const picture = $('placeholder').querySelector('img');
   picture.hidden = !item.picture;
@@ -1004,8 +1005,8 @@ $('listToggle').addEventListener('click', () => {
   if (narrow.matches) showInspector(false, false);
 });
 $('panelToggle').addEventListener('click', closeList);
-const planned = await plan();
-const plannedFor = (file) => planned?.kinds.flatMap((kind) => kind.items).find((item) => item.file === file) ?? null;
+const planned = await readPlan();
+const plannedFor = (file) => (planned ? plannedModels(planned).find((item) => item.file === file) ?? null : null);
 document.title = `${shell.models} · Studio`;
 const opened = (show) => (chosen) => {
   state.hidden.clear();

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BODY } from '../pages/scene/body.js';
-import { allCameras, cameraTree, camerasFor, firstScene, nodeAt, sceneOf, slugOf, treeLines } from '../engine/shared/cameras.js';
+import { allCameras, cameraTree, camerasFor, firstScene, nodeAt, placeAt, sceneOf, slugOf, treeLines } from '../engine/shared/cameras.js';
 import { PROJECT, START_PAGE, STUDIO, inProject, studioUrl } from '../config.mjs';
 import { writeJsonAtomic } from './atomic.mjs';
 import { assetViews } from './inPlace.mjs';
@@ -30,7 +30,7 @@ export function placeNamed(path) {
 const worldCameras = () => cameraTree({ scenes: new Map([...scenesOnDisk()].map(([id, { scene }]) => [id, scene])), files: viewsOnDisk() });
 
 export function cameraLines(path = '') {
-  const found = nodeAt(worldCameras(), path.split('/').map(slugOf).join('/'));
+  const found = placeAt(worldCameras(), path);
   if (!found) throw new Error(`no place "${path}" in the tree of places`);
   return treeLines(found);
 }
@@ -39,7 +39,7 @@ export const asLookView = (view, name = view.path ?? view.name) => ({ name, scen
 
 function camerasOfSpec(spec, tree = worldCameras()) {
   if (spec.endsWith(EVERY)) {
-    const found = nodeAt(tree, spec.slice(0, -EVERY.length).split('/').map(slugOf).join('/'));
+    const found = placeAt(tree, spec.slice(0, -EVERY.length));
     if (!found) throw new Error(`no place "${spec.slice(0, -EVERY.length)}" in the tree of places`);
     const under = allCameras(found);
     if (!under.length) throw new Error(`no camera is saved under ${found.path || 'the world'}`);
