@@ -19,6 +19,7 @@ import { chooser } from './choose.js';
 import { clipFacts, clipList, standingClip } from './clips.js';
 import { keep, kept } from './keep.js';
 import { modelName, picker } from './picker.js';
+import { featured, presentationFor } from './browse.js';
 import { plan, planList } from './planList.js';
 import { STATUS_TITLES } from './statuses.js';
 import { retractableList } from '../../engine/shared/sidebar.js';
@@ -82,13 +83,14 @@ const camera = new PerspectiveCamera(FOV, 1, 0.02, 200);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.autoRotateSpeed = TURN_SPEED;
 
-function showInspector(open) {
+const narrow = matchMedia('(max-width: 800px)');
+function showInspector(open, remember = true) {
   app.classList.toggle('panel-closed', !open);
   $('panelToggle').setAttribute('aria-expanded', String(open));
   $('panelToggle').title = open ? 'Hide the panel' : 'Show the panel';
-  keep('inspector', open);
+  if (remember && !narrow.matches) keep('inspector', open);
 }
-showInspector(kept('inspector', true));
+showInspector(!narrow.matches && kept('inspector', true), false);
 $('panelToggle').addEventListener('click', () => showInspector(app.classList.contains('panel-closed')));
 
 function wordsOf(hash) {
@@ -134,7 +136,10 @@ const viewControls = {
 };
 const usualView = element('button', { type: 'button', textContent: 'Back to the usual view', title: 'Every setting above as the page opens' });
 const usualRow = element('div', { className: 'actions' }, usualView);
-const firstArena = [NODE, CAMERA].some((word) => ASKED.has(word)) ? PLAIN_STAGE[0].id : arenaAsked(PLAIN_STAGE);
+const firstPortrait = featured(ASKED);
+const portraitStart = firstPortrait && !ASKED.has('file') && (!ASKED.has('item') || ASKED.get('item') === firstPortrait);
+const firstArena = [NODE, CAMERA].some((word) => ASKED.has(word))
+  ? PLAIN_STAGE[0].id : arenaAsked(PLAIN_STAGE, portraitStart ? { usual: PLAIN_STAGE[0].id } : {});
 const arenaChoice = PICTURE ? null : arenaRow({ own: PLAIN_STAGE, value: firstArena, onPick: showArena });
 let settingsShape = '';
 
@@ -165,6 +170,8 @@ function drawSettings() {
     ] },
   ], { before: $('keysButton'), title: 'How the model is drawn: turning, grid, rig, drawing, light, arena' });
 }
+
+let portrait;
 
 function keepAddress() {
   if (PICTURE) return;
@@ -198,6 +205,9 @@ function keepAddress() {
   if (state.picked !== null) words.set('pick', String(state.picked));
   keep('view', Object.fromEntries(VIEW_WORDS.filter((word) => words.has(word)).map((word) => [word, words.get(word)])));
   const query = new URLSearchParams(location.search);
+  if (portrait?.has(state.first)) query.set('pose', state.first.toLowerCase());
+  else query.delete('pose');
+  if (query.has('gallery')) for (const key of ['gallery', 'tab', 'study', 'view', 'opening']) query.delete(key);
   query.delete('file');
   query.delete('item');
   if (state.item) query.set('item', state.item.id);
@@ -317,8 +327,12 @@ function layersAt(time) {
 }
 
 function pose() {
+  if (portrait?.needs(state)) return;
   const { main, twin } = layersAt(state.time);
-  state.players[0]?.pose(main);
+  if (portrait?.sample(state, camera, controls, Math.max(1, view.clientWidth) / Math.max(1, view.clientHeight))) {
+    frame();
+  }
+  if (!portrait?.active) state.players[0]?.pose(main);
   if (state.twin) state.players[1]?.pose(twin);
   if (state.part) state.part.player.pose(main.filter((layer) => state.part.player.has(layer.clip)));
   const beside = state.beside;
@@ -339,7 +353,7 @@ function marksTicks() {
 }
 
 function drawStrip() {
-  if (!state.clips.size) return;
+  if (!state.clips.size || portrait?.needs(state)) return;
   const length = totalLength();
   const spans = !state.first ? [] : state.second && state.mode === 'after'
     ? [{ from: 0, to: lengthOf(state.first), label: state.first, colour: '#3b4a63' }, { from: sequenceStart(), to: sequenceStart() + lengthOf(state.second), label: state.second, colour: '#4f6a46' }]
@@ -367,9 +381,14 @@ function wholeBox() {
   return box;
 }
 
-function frame() {
+function frame(bounds) {
   if (!state.root || placeView(camera, controls)) return;
-  const box = wholeBox();
+  if (portrait) {
+    camera.clearViewOffset();
+    camera.zoom = 1;
+    camera.fov = FOV;
+  }
+  const box = bounds ?? wholeBox();
   const size = box.getSize(new Vector3()), centre = box.getCenter(new Vector3());
   const height = Math.max(0.1, size.y), wide = PICTURE ? Math.hypot(size.x, size.z) : Math.max(size.x, size.z);
   const across = bodies().length > 1 ? Math.max(height, wide / camera.aspect) : Math.max(wide, height) / Math.min(1, camera.aspect);
@@ -386,8 +405,7 @@ async function showArena(id) {
   if (await arena.show(id)) fitStage();
 }
 
-function fitStage() {
-  const box = wholeBox();
+function fitStage(box = wholeBox()) {
   if (box.isEmpty()) return showView();
   const size = box.getSize(new Vector3()), centre = box.getCenter(new Vector3());
   const reach = Math.max(1, Math.max(size.x, size.y, size.z) / 2);
@@ -437,6 +455,14 @@ function removeBeside() {
 }
 
 function clearModel() {
+  if (portrait) {
+    portrait.dispose();
+    portrait = null;
+    camera.clearViewOffset();
+    camera.zoom = 1;
+    camera.fov = FOV;
+    resize();
+  }
   for (const overlay of state.overlays) overlay.remove();
   for (const root of [state.root, state.twin]) if (root) scene.remove(root);
   state.part?.scene.removeFromParent();
@@ -458,8 +484,8 @@ function bindBeside() {
 }
 
 function bindClips() {
-  state.clips = clipsIn(state.gltf.animations);
-  state.fps = new Map();
+  state.clips = new Map([...(portrait?.clips ?? []).map(clip => [clip.name, clip]), ...clipsIn(state.gltf.animations)]);
+  state.fps = new Map((portrait?.clips ?? []).map(clip => [clip.name, 24]));
   state.players[0] = player(state.root, [...state.clips.values()]);
   bindBeside();
 }
@@ -472,7 +498,7 @@ function placeBodies() {
     state.players.length = Math.min(state.players.length, 1);
     state.twin = null;
   }
-  if (!state.root) return;
+  if (!state.root || (!state.beside && !(state.second && state.mode === 'side'))) return;
   const box = boxOf(state.root);
   const width = box.max.x - box.min.x;
   if (state.second && state.mode === 'side') {
@@ -776,7 +802,30 @@ function showSections() {
   for (const id of FOLDS) $(id).open = folds[foldKey(id)] ?? (id === 'rigBox' ? Boolean(state.checked && !state.checked.ok) : !moving && OPEN_WHEN_STILL.includes(id));
 }
 
+let selection = 0;
 function changed() {
+  const request = ++selection;
+  if (portrait?.needs(state)) {
+    // An ordinary source clip can open before any presentation code is
+    // imported. Keep its last frame visible until the chosen pose is ready.
+    const pending = portrait;
+    showClips();
+    state.shown = '';
+    $('clock').textContent = `Loading ${pending.has(state.first) ? state.first : state.second}…`;
+    pending.prepare().then(() => {
+      if (pending === portrait && request === selection) changed();
+    }, error => {
+      if (pending !== portrait || request !== selection) return;
+      console.error(error);
+      portrait = null;
+      bindClips();
+      state.first = standingClip([...state.clips.keys()]);
+      state.second = '';
+      changed();
+    });
+    return;
+  }
+  if (portrait?.bake(state) && state.beside) bindBeside();
   state.time = Math.min(state.time, totalLength());
   placeBodies();
   state.drawer?.show(state.draw);
@@ -863,11 +912,22 @@ async function open(path, dropped = null) {
   showFile(name, dropped ? '' : path, dropped ? `dropped from ${dropped.size >= 1e6 ? `${(dropped.size / 1e6).toFixed(1)} MB` : `${Math.ceil(dropped.size / 1e3)} kB`}: opened here, nothing written to the project` : path);
   $('verdict').className = '';
   say($('verdict'), 'checking...');
+  const candidate = !PICTURE && !ASKED.has('shot') ? presentationFor(state.item) : null;
+  const openingPose = candidate && (asked > 1 || !state.first || candidate.needs(state));
+  if (openingPose) candidate.load().catch(() => {});
+  const clipFile = state.item?.clips;
+  const read = async () => {
+    const body = async () => {
+      const bytes = new Uint8Array(dropped ? await dropped.arrayBuffer() : await (await fetch(url)).arrayBuffer());
+      return loaded(bytes, name, url);
+    };
+    const [data, motion] = await Promise.all([body(), clipFile && gltfLoader().loadAsync(projectUrl(clipFile))]);
+    if (motion) data.gltf.animations.push(...motion.animations);
+    return data;
+  };
   let made;
   try {
-    const bytes = new Uint8Array(dropped ? await dropped.arrayBuffer() : await (await fetch(url)).arrayBuffer());
-    made = await loaded(bytes, name, url);
-    if (state.item?.clips) made.gltf.animations.push(...(await gltfLoader().loadAsync(projectUrl(state.item.clips))).animations);
+    made = candidate ? await candidate.asset(read) : await read();
   } catch (error) {
     if (asked !== state.opening) return;
     showFile(name, '', `${name} could not be read: ${error.message}`, true);
@@ -876,7 +936,9 @@ async function open(path, dropped = null) {
     return;
   }
   if (asked !== state.opening) return;
-  const { gltf, counts, rigged, glb } = made;
+  const { counts, rigged, glb } = made;
+  const gltf = candidate ? { ...made.gltf, scene: cloneRigged(made.gltf.scene) } : made.gltf;
+  const preparing = openingPose ? candidate.prepare().then(() => candidate).catch(error => { console.error(error); return null; }) : candidate;
   Object.assign(state, { gltf, root: gltf.scene, counts, rigged, checking: rigged && !PICTURE });
   showFacts();
   const report = PICTURE ? null : rigged && glb ? await reportFor(path, dropped).catch((error) => ({ error: error.message })) : rigged ? { error: 'the rig check reads a .glb or a .vrm' } : null;
@@ -891,16 +953,26 @@ async function open(path, dropped = null) {
     node.castShadow = true;
     if (node.isSkinnedMesh) node.frustumCulled = false;
   });
+  const prepared = await preparing;
+  if (asked !== state.opening) return;
+  portrait = prepared;
   scene.add(state.root);
   state.drawer = drawer(state.root);
   bindClips();
+  if (portrait && (asked > 1 || !state.first || !state.clips.has(state.first))) {
+    const selected = asked === 1 ? ASKED.get('pose') ?? ASKED.get('tab') : null;
+    state.first = (portrait.clips.find(clip => clip.name.toLowerCase() === selected) ?? portrait.clips[0]).name;
+  }
   if (PICTURE || !state.clips.has(state.first)) state.first = standingClip([...state.clips.keys()]);
   if (!state.clips.has(state.second)) state.second = '';
   const box = boxOf(state.root);
   state.overlays = state.rigged ? [overlayOf(state.root, kindsOf(state.root, state.report), Math.max(0.1, box.max.y - box.min.y))] : [];
   placeBodies();
-  fitStage();
-  frame();
+  // Exact skinned bounds visit every vertex. Reuse this measurement while
+  // the loading pose is unchanged. Interactive framing measures afresh.
+  const bounds = state.twin ? wholeBox() : box;
+  fitStage(bounds);
+  frame(bounds);
   listSockets();
   listNodes();
   showParts();
@@ -914,12 +986,31 @@ async function open(path, dropped = null) {
 }
 
 retractableList();
+// A phone has room for only one drawer beside the model. Never persist
+// automatic collapses as the user's desktop panel preferences.
+function closeList() {
+  if (!narrow.matches) return;
+  document.body.classList.add('list-closed');
+  $('listToggle').setAttribute('aria-expanded', 'false');
+  $('listToggle').setAttribute('aria-label', 'Show the list');
+  $('listToggle').title = 'Show the list';
+}
+closeList();
+narrow.addEventListener('change', () => {
+  closeList();
+  showInspector(!narrow.matches && kept('inspector', true), false);
+});
+$('listToggle').addEventListener('click', () => {
+  if (narrow.matches) showInspector(false, false);
+});
+$('panelToggle').addEventListener('click', closeList);
 const planned = await plan();
 const plannedFor = (file) => planned?.kinds.flatMap((kind) => kind.items).find((item) => item.file === file) ?? null;
 document.title = `${shell.models} · Studio`;
 const opened = (show) => (chosen) => {
   state.hidden.clear();
   state.picked = null;
+  closeList();
   show(chosen);
 };
 const files = planned && !PICTURE
@@ -962,7 +1053,7 @@ function pressing(id, key, after = () => {}) {
   });
 }
 
-$('frame').addEventListener('click', frame);
+$('frame').addEventListener('click', () => frame());
 pressing('inPlace', 'still', () => {
   if (!state.gltf) return;
   bindClips();
@@ -1132,10 +1223,12 @@ renderer.domElement.addEventListener('pointerup', (event) => {
 
 function resize() {
   const { clientWidth: width, clientHeight: height } = view;
+  if (!width || !height) return;
   renderer.setSize(width, height, false);
   labels.setSize(width, height);
-  camera.aspect = width / Math.max(1, height);
+  camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  if (state.ready && !state.playing) portrait?.sample(state, camera, controls, camera.aspect);
 }
 new ResizeObserver(resize).observe(view);
 resize();
@@ -1145,7 +1238,7 @@ renderer.setAnimationLoop((now) => {
   const seconds = Math.min(0.1, (now - last) / 1000);
   last = now;
   const length = totalLength();
-  if (state.playing && length > 0) {
+  if (state.playing && length > 0 && !portrait?.needs(state)) {
     state.time += seconds * state.speed;
     if (state.time > length) {
       if (state.loop) state.time %= length;
@@ -1160,7 +1253,7 @@ renderer.setAnimationLoop((now) => {
   if (state.turntable) controls.update(seconds);
   arena.on?.tick(now / 1000);
   drawStrip();
-  renderer.render(scene, camera);
+  if (!portrait?.render(state, renderer, scene, camera, arena)) renderer.render(scene, camera);
   labels.render(scene, camera);
   if (state.ready) countDrawnFrame();
   if (PICTURE && state.ready && state.pictured !== state.opening) {
@@ -1198,7 +1291,7 @@ if (PICTURE) {
   document.body.classList.add('picture');
   state.file = pictured();
 } else if (!MODELS[state.file] && !planned) state.file = firstCharacter();
-const asked = planned && !PICTURE && (files.item(ASKED.get('item')) ?? (state.file ? null : files.first()));
+const asked = planned && !PICTURE && (files.item(ASKED.get('item') ?? (state.file ? null : firstPortrait)) ?? (state.file ? null : files.first()));
 if (asked) openPlanned(asked);
 else if (state.file) open(state.file);
 else {
