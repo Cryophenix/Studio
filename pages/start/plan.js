@@ -46,6 +46,12 @@ export function planGrid(box, planned, onDrawn) {
     return made;
   }
 
+  function rowName(column, row) {
+    const address = openedAt(column, row, row.cells[column.id]);
+    const props = { className: 'name', textContent: row.title, title: row.title };
+    return address ? element('a', { ...props, href: hrefOf(address) }) : element('span', props);
+  }
+
   function matrix(table) {
     const grid = element('div', { className: 'grid', style: `grid-template-columns:minmax(120px,1fr) repeat(${table.columns.length},84px)` }, element('span'), ...table.columns.map((column) => head(table, column)));
     for (const group of groupsOf(table.rows)) {
@@ -61,7 +67,7 @@ export function planGrid(box, planned, onDrawn) {
       const held = table.rows.filter((one) => (one.group ?? '') === group);
       return element('div', { className: held.length > LINES_PER_COLUMN ? 'group long' : 'group' },
         group ? element('h4', { textContent: group }) : null,
-        ...held.map((row) => element('div', { className: 'row' }, cellOf(table, column, row), element('span', { className: 'name', textContent: row.title, title: row.title }))));
+        ...held.map((row) => element('div', { className: 'row' }, cellOf(table, column, row), rowName(column, row))));
     }));
     return [head(table, column), rows];
   }

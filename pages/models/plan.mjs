@@ -6,7 +6,7 @@ import { MADE_KEYS, OPEN_WORD, OPEN_WORDS, STATUSES, plannedModels } from './cel
 
 const PLAN_KEYS = ['tables'];
 const TABLE_KEYS = ['id', 'title', 'columns', 'rows'];
-const COLUMN_KEYS = ['id', 'title', 'open', 'model'];
+const COLUMN_KEYS = ['id', 'title', 'open', 'model', 'rough'];
 const ROW_KEYS = ['id', 'title', 'group', 'cells'];
 const CELL_KEYS = ['status', 'file', 'note', 'clips', 'picture'];
 const FILE_KEYS = ['file', 'clips', 'picture'];

@@ -11,6 +11,8 @@
 #plan h3 small{font:400 11px/1 var(--mono);color:var(--dim)}
 #plan h4{margin:0;padding:6px 0 3px;font:600 10.5px/1.2 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
 #plan .name{overflow:hidden;font:400 12px/19px var(--ui);color:#C9CFD8;text-overflow:ellipsis;white-space:nowrap}
+#plan a.name{text-decoration:none}
+#plan a.name:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 #plan .head{display:flex;flex-direction:column;justify-content:flex-end;gap:3px;min-width:0}
 #plan .head b{font:600 11.5px/1.2 var(--ui);color:var(--ink)}
 #plan .counts{display:flex;gap:7px;font:500 11px/1.2 var(--mono)}

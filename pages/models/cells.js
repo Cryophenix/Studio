@@ -20,7 +20,7 @@ export function countsOf(table, column) {
 }
 
 export function openedAt(column, row, cell) {
-  if (!column.open || cell.status === 'pending') return null;
+  if (!column.open || (cell.status === 'pending' && !column.rough)) return null;
   const words = { row: encodeURIComponent(row.id), file: cell.file && encodeURI(cell.file) };
   const missing = [...column.open.matchAll(OPEN_WORD)].some(([, word]) => !words[word]);
   return missing ? null : column.open.replace(OPEN_WORD, (_, word) => words[word]);
