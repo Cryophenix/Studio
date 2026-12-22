@@ -23,13 +23,15 @@ export function shrink(texture) {
 const decodedImages = new Map(), imageLoader = new ImageBitmapLoader();
 const HERE = import.meta.url;
 const TRANSCODER = new URL('./', new URL(transcoderScript, location.href)).href;
-let compressedLoader = null;
+let compressedLoader = null, reader = null;
 const compressedImages = !drawn('compressed-textures') ? Promise.resolve({}) : fetch(bakedUrl('textures.json')).then((r) => (r.ok ? r.json() : {})).then((listing) => listing.images ?? {}).catch(() => ({}));
 
 export function compressTexturesFor(renderer) {
   if (!drawn('compressed-textures') || compressedLoader) return;
-  compressedLoader = new KTX2Loader().setTranscoderPath(TRANSCODER).detectSupport(renderer);
+  compressedLoader = ktx2For(renderer);
 }
+
+export const ktx2For = (renderer) => (reader ??= new KTX2Loader().setTranscoderPath(TRANSCODER).detectSupport(renderer));
 
 const imageName = (url) => decodeURIComponent(new URL(url, HERE).pathname.split('/').pop());
 

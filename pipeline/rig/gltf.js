@@ -17,7 +17,7 @@ function padded(bytes, fill) {
   return rest ? Buffer.concat([bytes, Buffer.alloc(rest, fill)]) : bytes;
 }
 
-export function writeModel(file, model) {
+export function glbOfModel(model) {
   const views = [];
   const accessors = [];
   const parts = [];
@@ -91,8 +91,10 @@ export function writeModel(file, model) {
     bufferViews: views,
     buffers: [{ byteLength: offset }],
   };
-  writeFileSync(file, writeGlb(gltf, parts));
+  return writeGlb(gltf, parts);
 }
+
+export const writeModel = (file, model) => writeFileSync(file, glbOfModel(model));
 
 export function modelOf(source) {
   const { json, read } = source;

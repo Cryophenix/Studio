@@ -28,11 +28,14 @@ export const SERVICE_DIR = join(tmpdir(), PRIVATE_SERVICE ? `studio-shot-service
 const SERVICE_LOG = join(SERVICE_DIR, 'service.log');
 const SERVICE_START_MS = 180000;
 
+const ANSWERS_WITHIN_MS = 1000;
+
 export function listening(port) {
   return new Promise((done) => {
     const socket = createConnection({ port, host: HOST });
     socket.once('connect', () => { socket.destroy(); done(true); });
     socket.once('error', () => done(false));
+    socket.setTimeout(ANSWERS_WITHIN_MS, () => { socket.destroy(); done(false); });
   });
 }
 

@@ -117,6 +117,7 @@ const LOOK = {
     MOMENT_FLAG,
     SEED_FLAG,
     flag('--gpu', 'draws on the graphics card instead of in software (default shots.gpu in studio.config.mjs); studio shots gpu says what card the browser reports'),
+    flag('--software', 'draws without the graphics card whatever the config says: the same picture on every machine, for a comparison while the card is busy or hot; much slower'),
     flag('--headed', 'opens a visible window instead of a hidden one'),
     flag('--keep-going', "prints the page's errors and warnings instead of failing on its first error"),
     flag('--dry-run', 'prints the browser command, the addresses, the ready signal and the steps, and shoots nothing'),
@@ -126,6 +127,8 @@ const LOOK = {
 };
 
 function checkLook(options) {
+  if (options.software && options.gpu) throw new Error('--software and --gpu ask for opposite things');
+  if (options.software) options.gpu = false;
   if (options.queue || options.cancel !== undefined || options.tree) return options;
   if (options.save !== undefined) {
     if (options.args.length !== 1) throw new Error('--save "<path>" takes one x,y,level,heading,pitch[,lens]');

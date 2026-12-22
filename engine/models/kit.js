@@ -16,6 +16,7 @@ const GRIP = new Vector3(-0.07, -0.02, 0.02);
 
 const loaded = new Map();
 const loader = new GLTFLoader();
+export const readCompressed = (ktx2) => loader.setKTX2Loader(ktx2);
 function gltfAt(url) {
   if (!loaded.has(url)) loaded.set(url, loader.loadAsync(url));
   return loaded.get(url);

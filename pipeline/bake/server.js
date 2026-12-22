@@ -5,7 +5,7 @@ import { PROJECT } from '../../config.mjs';
 
 const BAKED_EVENT = 'studio:baked';
 const BAKE_SCRIPT = fileURLToPath(new URL('./bake.mjs', import.meta.url));
-const WATCHED = ['catalogue', 'regions', 'composed', 'assets'].map((folder) => resolve(PROJECT.content, folder));
+const WATCHED = ['catalogue', 'regions', 'composed', 'assets', 'kit/parts'].map((folder) => resolve(PROJECT.content, folder));
 const SETTLES_MS = 3000;
 
 export const bakedModels = () => ({

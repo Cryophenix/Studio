@@ -134,7 +134,7 @@ A maker builds a `made` asset at bake time, in Node, into a GLB with levels of d
 
 ### What a game reads
 
-A game imports no Studio code: it reads files, or owns copies.
+A game reads files, and either imports `engine/` from its pinned submodule or owns copies made by `export code`; it never imports the Studio's pages or tools.
 
 - `bake <node path>` writes `<out>/nodes/<path>.glb` per place (its props merged by material, then its place geometry, in world placement) and `<out>/nodes/<scene>.tree.json` (`scene/2`, sub-files read in, each place naming its `glb`). Load a node's GLB and those of the places under it and of the places it `sees`.
 - The GLBs carry the asset files' materials: no region looks, no surface effects. Skinned props are left out: a game places characters from the prop nodes itself.
