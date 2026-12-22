@@ -77,6 +77,7 @@ export function cameraTree({ scenes, files }) {
         holder = ancestor;
       }
       const path = joined(under, slugOf(camera.name));
+      if (camera.lens !== undefined && !(camera.lens > 0 && camera.lens < 180)) throw new Error(`views/${file}.json: "${camera.name}" has the lens ${camera.lens}: the vertical field of view in degrees, more than 0 and less than 180`);
       if (cameraPaths.has(path)) throw new Error(`two cameras have the path ${path} (in views/${file}.json)`);
       const placed = { ...camera, under, path, node: holder, file };
       cameraPaths.set(path, placed);
@@ -92,11 +93,16 @@ export function nodeAt(root, path) {
   return cleanPath(path).split('/').filter(Boolean).reduce((found, slug) => found && childOf(found, slug), root) ?? null;
 }
 
-const asPath = (spec) => spec.split('/').map(slugOf).filter(Boolean).join('/');
+const NODE_ID = /^[a-z0-9_-]+$/;
+const pathWith = (spec, part) => String(spec).split('/').map((word) => part(word.trim())).filter(Boolean).join('/');
+export const placePaths = (spec) => [...new Set([pathWith(spec, (word) => (NODE_ID.test(word) ? word : slugOf(word))), pathWith(spec, slugOf)])];
+export const placeAt = (root, spec) => placePaths(spec).map((path) => nodeAt(root, path)).find(Boolean) ?? null;
 
 export function camerasFor(root, spec) {
-  const wanted = asPath(spec);
   const cameras = allCameras(root), nodes = [...nodesOf(root)];
+  const paths = placePaths(spec);
+  const reaches = (path) => (one) => one.path === path || one.path.endsWith(`/${path}`);
+  const wanted = paths.find((path) => cameras.some(reaches(path)) || nodes.some(reaches(path))) ?? paths.at(-1);
   const exactCamera = cameras.find((camera) => camera.path === wanted);
   if (exactCamera) return [exactCamera];
   const exactNode = nodes.find((found) => found.path === wanted && found !== root);

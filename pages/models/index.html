@@ -17,30 +17,15 @@
     <span id="dropped" class="dropped" hidden>Dropped file: not in the project</span>
     <div id="facts" class="facts"></div>
     <span id="picturesSay" class="mono soft"></span>
-    <select id="collection" aria-label="Collection"></select>
     <input type="search" id="find" placeholder="Search (/)" aria-label="Search" autocomplete="off">
     <button id="makePictures" type="button" hidden></button>
     <button id="frame" type="button" title="Frame the whole model (F)">Frame</button>
-    <button id="viewMenu" type="button" aria-haspopup="true" aria-expanded="false" title="How the model is drawn">View</button>
     <button id="keysButton" type="button" aria-haspopup="true" aria-expanded="false" title="Keys and mouse (?)"><kbd>?</kbd></button>
   </div>
   <div class="stage">
     <div class="view" id="view">
       <div class="labels" id="labels"></div>
-    </div>
-    <div id="viewBox" class="pop" hidden>
-      <div class="switches">
-        <button id="turntable" type="button" aria-pressed="false" title="Turn around the model">Turntable<kbd>T</kbd></button>
-        <button id="grid" type="button" aria-pressed="false" title="A floor grid of one metre squares">Grid<kbd>G</kbd></button>
-        <button id="axes" type="button" aria-pressed="false" title="The axes at the origin: x red, y green (up), z blue">Axes</button>
-        <button id="showMesh" type="button" class="rig" aria-pressed="true" title="The mesh">Mesh</button>
-        <button id="showSkeleton" type="button" class="rig" aria-pressed="true" title="Bones over the mesh: body bones blue, extra bones orange, sockets green, helper nodes purple">Skeleton</button>
-        <button id="showNames" type="button" class="rig" aria-pressed="false" title="Every bone's name beside it">Bone names</button>
-      </div>
-      <label title="Shaded, its wireframe, its normals, or one texture channel at a time (where a material has no texture, its factor)"><span>Draw</span><select id="draw"></select></label>
-      <label title="The stage's sun and sky, a room's soft reflections, or flat"><span>Light</span><select id="light"></select></label>
-      <label><span>Background</span><select id="background"></select></label>
-      <button id="usualView" type="button">Back to the usual view</button>
+      <div id="placeholder" hidden><img alt="" hidden><svg viewBox="0 0 80 200" data-shape="figure" aria-hidden="true"><path d="M40 6a15 15 0 1 1 0 30a15 15 0 1 1 0-30zM24 42h32c9 0 15 6 16 15l4 48c0 8-9 9-10 1l-5-34v122c0 9-14 9-15 0l-4-62h-4l-4 62c-1 9-15 9-15 0V72l-5 34c-1 8-10 7-10-1l4-48c1-9 7-15 16-15z"/></svg><svg viewBox="0 0 80 200" data-shape="thing" aria-hidden="true"><path d="M40 62l38 38l-38 38l-38-38z"/></svg><span></span></div>
     </div>
     <div id="keys" class="pop" hidden>
       <h3>Keys</h3>

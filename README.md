@@ -31,11 +31,14 @@ At the project's root. Every key is optional; paths are from the project's root.
 - `board` (a folder, or `{ cards, out, later }`), `wiki`, `inbox`: the board, the wiki, and the notes sent from the browser.
 - `pages`: the project's own pages (below). `desks`: dev-server pieces, each a module whose default export makes a Vite plugin; `dev` and the shot service load them.
 - `terrain`: the module that draws a scene's `terrain` grid, imported as `virtual:studio-terrain`; it exports `loadDiorama(place, { invalidate })` and `showMapLayers(diorama, address)`.
+- `arena`: the module of the project's arenas, the landscapes the pages can put behind a model or an effect, imported as `virtual:studio-arena`; it exports `ARENAS` (`[{ id, name }]`, the first one shown by default) and `openArena(renderer, id)`, a promise of `{ scene, set, sun, exposure, dressing, standAt(height, across), tick(seconds), dim(left), heightAt(x, z), close() }`: `scene` holds the sky, light and fog words, `set` the one group a page adopts, with the middle of its ground at the origin (`standAt` puts the highest ground within `across` metres of it at a height), `dressing` the meshes a depth pass leaves out.
 - `props`, `places`, `makers`, `effects`, `features`, `profiles`: the project's own of each (contracts below).
 - `verify`: the project's own checks (`verify --help`). `forbid`: extended regular expressions (`git grep -E`) that must never match a tracked file. `never`: page files no tool opens.
 - `shots`: `{ gpu, chrome, adapter }`: draw on the graphics card by default; which Chrome (`'windows'` for the Windows Chrome seen from WSL, or a path; `CHROME_PATH` wins); the card Mesa picks under WSL (such as `NVIDIA`).
 - `tripo`: `{ pbr, maxCredits, floor }`, the limits the `tripo-operator` agent obeys.
 - `bench`: the rig bench folder and the entries the benches and the Study page open by default. `study`: the studies folder, and the outside tools pose keys use (SAM 3D Body, the motion tools).
+- `models`: `{ title }`, the Models page's name in the menu.
+- `plan`: `{ rows }`, a module whose default export is `{ <table id>: [<row id>, ...] }`; `plan check` fails when a table's rows differ from its list. The plan itself is `<content>/plan.json`, what is left to make: `{ tables: [{ id, title, columns: [{ id, title, open, model, rough }], rows: [{ id, title, group, cells: { <column id>: { status, file, note, clips, picture } } }] }] }`, one row per line. A `status` is `pending` (nothing made: no `file`, no `clips`), `proposed` (its `file` waits for the user) or `done` (the user accepted it); only the user's word makes a cell `done`. `open` is the address a cell opens, with `{row}` and `{file}` filled: from the dev server's root when it starts with `/`, else a Studio page (`models/?item={row}`); a pending cell opens nothing, unless its column has `rough: true`: its page shows a rough version before the work is made. The Overview shows the plan as a grid, `plan` prints it. The cells of a `model: true` column are the Models page's list, one tab per table, in place of every GLB: one with no `file` shows its `picture`, else a figure (column `body`) or a plain diamond; `clips` is the GLB its motions come from; `?file=<path>` still opens any GLB.
 - `vfx`: the project's VFX folder; the stage's two figures (`caster`, `target`: GLBs on the Studio skeleton), the `weapon` in the caster's right hand (a GLB in the frame of that bone, for a caster whose file holds none), their clips and stance; `picture: { tone: 'aces' | 'neutral' | 'none', exposure, bloom: { strength, radius, threshold }, soft }`, the game's own tone and bloom, `soft: false` when the game has no depth pass.
 
 ### Project pages (`pages`)
@@ -43,6 +46,7 @@ At the project's root. Every key is optional; paths are from the project's root.
 - An entry is `'<folder>'`, `{ folder, ... }`, or `{ link, group, title, note }` for a sidebar entry that opens an address.
 - A page with a `title` is in the sidebar under its `group`: `Library` or `Motion` puts it first in the Studio's own group of that name, `lab: true` under Labs. `icon` is one of `ICONS` in `pages/shell/frame.js`.
 - A Studio page is one any 3D project could use; a lab answers one question and is then deleted.
+- Whatever changes what a page shows goes in its one Settings menu, `settingsMenu(sections)` of `pages/shell/settings.js`; the top bar keeps navigation, transport and what is used all the time. `settings=open` in the address opens the menu for a picture.
 - A folder of `<content>/labs/` holding `lab.json` (`{ title, note?, start }`) is an isolated lab: `dev` runs `start` in its folder on a free `PORT` when its entry is opened, and stops it when unseen. `start: "studio"` is `lab serve`.
 - `interface`: selectors hidden in `look` pictures; `true` keeps the whole interface. `notes: false` keeps the note tool off a page whose keyboard is taken. `mounted: true`: the folder reaches its code through the desks, so verify's import check skips it.
 - `ready`: a signal, or a list that must all hold (default `window.drawnFrames || window.propsReady`). A bare word is `window.<word>`, `body.<class>` a class on the body, `gone <selector>` nothing shown by that selector, anything else an expression of the page.
@@ -130,7 +134,7 @@ A maker builds a `made` asset at bake time, in Node, into a GLB with levels of d
 
 ### What a game reads
 
-A game imports no Studio code: it reads files, or owns copies.
+A game reads files, and either imports `engine/` from its pinned submodule or owns copies made by `export code`; it never imports the Studio's pages or tools.
 
 - `bake <node path>` writes `<out>/nodes/<path>.glb` per place (its props merged by material, then its place geometry, in world placement) and `<out>/nodes/<scene>.tree.json` (`scene/2`, sub-files read in, each place naming its `glb`). Load a node's GLB and those of the places under it and of the places it `sees`.
 - The GLBs carry the asset files' materials: no region looks, no surface effects. Skinned props are left out: a game places characters from the prop nodes itself.
@@ -158,7 +162,16 @@ A game imports no Studio code: it reads files, or owns copies.
 - Chrome draws in software (SwiftShader) by default, and pictures depend on Chrome's flags to the pixel: a flag changed in `tools/chrome.mjs` moves every reference shot.
 - In software frame times mean nothing, only counts. For times use `--gpu` (`shots gpu --gpu` says whether the renderer names the card), or a real browser with `?stats=1` and the window in front (a covered window is throttled).
 - `perf` times compare only between runs on the same machine; counts hold anywhere. Compare A and B in one run (`perf --ab`), never against a number from earlier.
-- With `--gpu`, the service watches the card through `nvidia-smi` and stops itself when it runs too hot.
+- While pages draw on the card, the service reads its heat through `nvidia-smi`. From 75 C it draws one page at a time until the card is under 70 C, and past 80 C it stops itself. A machine without `nvidia-smi` is not watched.
+- The service keeps one loaded page per checkout and path, so a scene look and a motion strip of one checkout keep each their own, and closes a page nobody asked for in 15 minutes: six of the scene page at most, since a kept map holds about 1.5 GB of memory, or twelve of a page job. A kept page draws nothing between pictures.
+- A checkout's project pages come from a page server of its own, which never pre-bundles packages: its scan of every page held 0.8 GB per server for good. A page there cannot import a package that ships only CommonJS.
+- A `page:` view is loaded for every job unless `look --keep` is given: then the page stays open and the next job on the same address, size and files shoots with no load, and any edited file loads it again. A kept page is never reset between jobs, so `--keep` is only for steps that leave nothing behind, such as a jump to a frame.
+- Past four pages drawing at once the pictures come only a little sooner: at 640x360 about 30 a second with four pages and 40 with ten, but then ten agents asking at once all wait as long as the last one.
+- A picture is taken through the devtools (`Page.captureScreenshot`), in half the time of Playwright's screenshot; a style added at load hides the text caret, as Playwright did.
+- A code edit reaches a kept page as a Vite hot update, sent just before the next picture: a part the page accepts is swapped, and anything else loads the page afresh. A swapped page keeps what its other modules held, so shoot the pictures a card is judged on with `look --fresh`.
+- The scene page is resized in place; any other kept page loads again at a new size.
+- When the service stops, every client waiting on it fails at once with the reason, and the log gives the time of each line.
+- `studio mcp` is the Studio's MCP server (tools `look`, `cameras`, `measure`, `queue`), started by Claude Code from the project's `.mcp.json`. Each tool takes `root`, the caller's checkout, runs that checkout's own `look` or `perf` (`look` takes the steps as a list) and returns the sheet as a small JPEG within the answer's 25,000-token limit; the full PNG path comes with it, and a sheet it named (`mcp-<stamp>`) is deleted by its first `look` 30 minutes later. Its packages wait out the project's seven-day release rule.
 
 ### Pages and the dev server
 
@@ -181,16 +194,26 @@ A game imports no Studio code: it reads files, or owns copies.
 - Take `dFdx` and `fwidth` outside any branch, or shots stop repeating. Round a value carried from the vertices before hashing it: the card does not keep it bit for bit across a triangle.
 - The costs in `engine/scene/fx/*.json` were measured in another project, not on the Studio's scenes.
 - A model's parts keep `matrixAutoUpdate` off and always recompute their world matrix when asked: since r185 three.js skips that when only the parent moved.
-- After a jump to a view, `jumped()` must run so walking history (levels, the sun's shadow box) is forgotten.
+- After a jump to a view, `jumped()` must run so walking history (levels, the sun's shadow box) is forgotten, and the shadow map must be drawn again: it keeps the levels of the models it was drawn with.
 - The ground's edge and the sun's shadow box follow the whole scene's box even when one node is isolated, so an isolated view shows the same horizon and shadows.
 - Water redraws only while a water mesh was in the last frame; its `speed` and `flow` are read when the material is made.
 - `grade` draws the identity colour table made in code unless the project's effects folder holds `grade/table.png` and a `grade.json` with `"override": true`.
+
+### Maps that draw themselves
+
+- A scene whose root has `built` draws itself when the `terrain` module also exports `ownDrawing(place)`: null for a scene the Studio draws, else a function of the renderer that resolves to `{ words, walkable(), tick(now), draw(camera, now), set(words), facts() }`. The scene page keeps its addresses, cameras, walking and panels, and hands the map its renderer, clock and camera.
+- Such a page's renderer keeps a forward depth buffer, as the game's does.
+- `window.studioMap.set(words)` rests the map before it applies the words; `facts()` counts the last frame drawn.
+- A camera may carry `lens`, its vertical field of view in degrees; the address carries it as a sixth number, left out at the walking lens.
+- An eye a tenth of a metre or more off a standing height is held there, flying; nearer, it stands on the floor.
+- A map that swaps its parts in a dev server answers `window.studioSwaps()` with `{ swapped, ms, errors }` since the last ask. Under the Studio's clock `ms` reads the page's frozen time: time swaps with `--clock off`.
 
 ### Bake and models
 
 - A baked model is remade only when what shapes it changes. The bake's own code counts only through `BAKING_CODE` of `pipeline/bake/levels.mjs`: a new file the bake's output depends on goes in that list.
 - The bake hashes a model source, a composed prop's part model or a place input again only when its size or modified time moved.
 - Textures are compressed to KTX2 the first time (minutes), then kept. A WebP texture stays WebP, since Node has no WebP decoder: `bake prop` on a model with WebP textures needs Chrome unless `--maps none`.
+- One bake runs at a time on the machine, through `studio-bake.lock` in the system's temp folder. A bake killed hard leaves the lock, and the next bake takes it over once that process is gone.
 - Heavy models are always in the main checkout. A worktree reads the models the main checkout has; `worktree-ready` leaves `<content>/assets/` as LFS pointers.
 - Lamps and banners are makers, never catalogue models.
 - Never cut a painted model into regions.

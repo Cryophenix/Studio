@@ -1,6 +1,7 @@
 import { deskUrl } from '../../engine/catalogue/listing.js';
 import { collectionsOf } from '../../engine/shared/collections.js';
 import { retractableList } from '../../engine/shared/sidebar.js';
+import { settingsMenu } from '../shell/settings.js';
 
 retractableList();
 const PLACE = 'place';
@@ -89,9 +90,16 @@ $('pictures').addEventListener('click', async () => {
   const reply = await fetch(deskUrl('place-pictures/make'), { method: 'POST' });
   if (!reply.ok) $('said').textContent = (await reply.json().catch(() => ({}))).error ?? `HTTP ${reply.status}`;
 });
-collections.fill($('collection'));
+const collection = document.createElement('select');
+collections.fill(collection);
+settingsMenu([{ title: 'Show only', rows: [
+  { label: 'Collection', title: 'Show only the scenes and places of one collection: a named list you fill from the pages or with the collection verb', control: collection },
+] }], { title: 'Which scenes and places the page shows: one collection' });
+const markFiltered = () => $('settingsButton').classList.toggle('changed', Boolean(collections.picked));
+markFiltered();
 collections.onChange(() => {
   history.replaceState(null, '', browseHref(state.at));
+  markFiltered();
   render();
 });
 window.addEventListener('popstate', () => {

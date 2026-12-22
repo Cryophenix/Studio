@@ -1,8 +1,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { inflateSync, deflateSync } from 'node:zlib';
+import { constants, deflateSync, inflateSync } from 'node:zlib';
 
 const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const UP_FILTER = 2;
 const CRC_TABLE = new Int32Array(256).map((_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -21,6 +22,29 @@ function paeth(a, b, c) {
   const pb = Math.abs(p - b);
   const pc = Math.abs(p - c);
   return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+}
+
+function unfiltered(raw, height, stride, channels) {
+  const lines = Buffer.alloc(height * stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const from = y * (stride + 1) + 1;
+    const at = y * stride;
+    const up = at - stride;
+    if (filter === 0 || (filter === 2 && y === 0)) raw.copy(lines, at, from, from + stride);
+    else if (filter === 1) for (let i = 0; i < stride; i++) lines[at + i] = (raw[from + i] + (i >= channels ? lines[at + i - channels] : 0)) & 0xff;
+    else if (filter === 2) for (let i = 0; i < stride; i++) lines[at + i] = (raw[from + i] + lines[up + i]) & 0xff;
+    else if (filter === 3) for (let i = 0; i < stride; i++) lines[at + i] = (raw[from + i] + (((i >= channels ? lines[at + i - channels] : 0) + (y ? lines[up + i] : 0)) >> 1)) & 0xff;
+    else if (filter === 4) {
+      for (let i = 0; i < stride; i++) {
+        const a = i >= channels ? lines[at + i - channels] : 0;
+        const b = y ? lines[up + i] : 0;
+        const c = i >= channels && y ? lines[up + i - channels] : 0;
+        lines[at + i] = (raw[from + i] + paeth(a, b, c)) & 0xff;
+      }
+    } else throw new Error(`PNG filter ${filter} is not one of 0 to 4`);
+  }
+  return lines;
 }
 
 export function decodePng(file) {
@@ -48,42 +72,30 @@ export function decodePng(file) {
   }
   if (bitDepth !== 8) throw new Error(`${bitDepth}-bit PNG is not supported`);
   const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[colorType];
-  const stride = width * channels;
-  const raw = inflateSync(Buffer.concat(idat));
-  const pixels = Buffer.alloc(width * height * 4);
-  let prev = Buffer.alloc(stride);
-  for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)];
-    const line = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
-    for (let i = 0; i < stride; i++) {
-      const a = i >= channels ? line[i - channels] : 0;
-      const b = prev[i];
-      const c = i >= channels ? prev[i - channels] : 0;
-      if (filter === 1) line[i] = (line[i] + a) & 0xff;
-      else if (filter === 2) line[i] = (line[i] + b) & 0xff;
-      else if (filter === 3) line[i] = (line[i] + ((a + b) >> 1)) & 0xff;
-      else if (filter === 4) line[i] = (line[i] + paeth(a, b, c)) & 0xff;
+  const lines = unfiltered(inflateSync(Buffer.concat(idat)), height, width * channels, channels);
+  if (colorType === 6) return { width, height, pixels: lines };
+  const count = width * height;
+  const pixels = Buffer.alloc(count * 4);
+  if (colorType === 2) {
+    for (let p = 0, s = 0, o = 0; p < count; p++, s += 3, o += 4) {
+      pixels[o] = lines[s];
+      pixels[o + 1] = lines[s + 1];
+      pixels[o + 2] = lines[s + 2];
+      pixels[o + 3] = 255;
     }
-    for (let x = 0; x < width; x++) {
-      const o = (y * width + x) * 4;
-      const s = x * channels;
-      if (colorType === 3) {
-        const p = line[s] * 3;
-        pixels[o] = palette[p];
-        pixels[o + 1] = palette[p + 1];
-        pixels[o + 2] = palette[p + 2];
-        pixels[o + 3] = 255;
-      } else if (channels <= 2) {
-        pixels[o] = pixels[o + 1] = pixels[o + 2] = line[s];
-        pixels[o + 3] = channels === 2 ? line[s + 1] : 255;
-      } else {
-        pixels[o] = line[s];
-        pixels[o + 1] = line[s + 1];
-        pixels[o + 2] = line[s + 2];
-        pixels[o + 3] = channels === 4 ? line[s + 3] : 255;
-      }
+  } else if (colorType === 3) {
+    for (let p = 0, o = 0; p < count; p++, o += 4) {
+      const q = lines[p] * 3;
+      pixels[o] = palette[q];
+      pixels[o + 1] = palette[q + 1];
+      pixels[o + 2] = palette[q + 2];
+      pixels[o + 3] = 255;
     }
-    prev = line;
+  } else {
+    for (let p = 0, s = 0, o = 0; p < count; p++, s += channels, o += 4) {
+      pixels[o] = pixels[o + 1] = pixels[o + 2] = lines[s];
+      pixels[o + 3] = channels === 2 ? lines[s + 1] : 255;
+    }
   }
   return { width, height, pixels };
 }
@@ -102,16 +114,19 @@ function chunk(type, data) {
 export function encodePng({ width, height, pixels }) {
   const stride = width * 4;
   const raw = Buffer.alloc((stride + 1) * height);
-  for (let y = 0; y < height; y++) {
-    raw[y * (stride + 1)] = 0;
-    pixels.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
+  pixels.copy(raw, 1, 0, stride);
+  for (let y = 1; y < height; y++) {
+    const at = y * (stride + 1) + 1;
+    const row = y * stride;
+    raw[at - 1] = UP_FILTER;
+    for (let i = 0; i < stride; i++) raw[at + i] = (pixels[row + i] - pixels[row - stride + i]) & 0xff;
   }
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8;
   ihdr[9] = 6;
-  return Buffer.concat([SIGNATURE, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([SIGNATURE, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: constants.Z_BEST_SPEED })), chunk('IEND', Buffer.alloc(0))]);
 }
 
 export function writePng(path, image) {
@@ -142,30 +157,45 @@ export function crop(image, x0, y0, w, h) {
   return out;
 }
 
+function covers(from, to) {
+  const step = from / to;
+  return Array.from({ length: to }, (_, k) => {
+    const low = k * step;
+    const high = Math.min(from, low + step);
+    const weights = [];
+    for (let s = Math.floor(low); s < high; s++) weights.push(Math.min(high, s + 1) - Math.max(low, s));
+    return { first: Math.floor(low), weights: Float64Array.from(weights) };
+  });
+}
+
 export function fit(image, width, height = Math.round((image.height * width) / image.width)) {
   if (width === image.width && height === image.height) return image;
   const out = blank(width, height);
-  const fx = image.width / width;
-  const fy = image.height / height;
+  const across = covers(image.width, width);
+  const down = covers(image.height, height);
+  const source = image.pixels;
   for (let y = 0; y < height; y++) {
-    const top = y * fy;
-    const bottom = Math.min(image.height, top + fy);
+    const rows = down[y];
     for (let x = 0; x < width; x++) {
-      const left = x * fx;
-      const right = Math.min(image.width, left + fx);
-      const sum = [0, 0, 0, 0];
-      let area = 0;
-      for (let sy = Math.floor(top); sy < bottom; sy++) {
-        const wy = Math.min(bottom, sy + 1) - Math.max(top, sy);
-        for (let sx = Math.floor(left); sx < right; sx++) {
-          const weight = wy * (Math.min(right, sx + 1) - Math.max(left, sx));
-          const o = (sy * image.width + sx) * 4;
-          for (let c = 0; c < 4; c++) sum[c] += image.pixels[o + c] * weight;
+      const columns = across[x];
+      let r = 0, g = 0, b = 0, a = 0, area = 0;
+      for (let j = 0; j < rows.weights.length; j++) {
+        const wy = rows.weights[j];
+        let o = ((rows.first + j) * image.width + columns.first) * 4;
+        for (let i = 0; i < columns.weights.length; i++, o += 4) {
+          const weight = wy * columns.weights[i];
+          r += source[o] * weight;
+          g += source[o + 1] * weight;
+          b += source[o + 2] * weight;
+          a += source[o + 3] * weight;
           area += weight;
         }
       }
       const o = (y * width + x) * 4;
-      for (let c = 0; c < 4; c++) out.pixels[o + c] = Math.round(sum[c] / area);
+      out.pixels[o] = Math.round(r / area);
+      out.pixels[o + 1] = Math.round(g / area);
+      out.pixels[o + 2] = Math.round(b / area);
+      out.pixels[o + 3] = Math.round(a / area);
     }
   }
   return out;

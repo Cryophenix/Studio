@@ -1,11 +1,11 @@
-import { BackSide, DoubleSide, FrontSide, MeshBasicMaterial, MeshDepthMaterial, Scene, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three';
+import { MeshBasicMaterial, Scene, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three';
 import { createFrames } from '../scene/framechain.js';
+import { shadowCasters, shown } from './casters.js';
 import { STEPS, feature } from './features.js';
 import { arrivedLate, jumpedForShot } from '../shared/shot.js';
 
 const SKY_LAYERS = { clouds: 1e6, dome: 2e6 };
 const COPY_READERS_ORDER = -1;
-const SHADOW_SIDE = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
 const QUERY_PATIENCE_MS = 2000;
 const SHADER_PATIENCE_MS = 5000;
 const FIRST_USE_MS = 8;
@@ -20,7 +20,6 @@ let meter = null;
 export const pictureCopy = { texture: { value: null }, display: { value: 0 } };
 
 const stepOf = (name) => STEPS.indexOf(name.split(':')[0]);
-const shown = (object) => [object.material].flat().some((material) => material?.visible);
 
 export function plug(step, hooks, id) {
   if (!plugged.has(step)) throw new Error(`no step "${step}" in the frame: ${STEPS.join(', ')}`);
@@ -288,24 +287,6 @@ export function jumped() {
 
 function drawnPart(scene) {
   return { traverse: (visit) => scene.traverseVisible((object) => { if (shown(object)) visit(object); }), traverseVisible: () => {} };
-}
-
-function shadowCasters(scene, twins, lit = false) {
-  const objects = new Map();
-  scene.traverseVisible((object) => {
-    if (object.isLight && object.castShadow) lit = true;
-    if (!object.castShadow || !shown(object) || !(object.isMesh || object.isPoints || object.isLine)) return;
-    const { geometry } = object;
-    for (const material of [object.material].flat().filter((m) => m?.visible)) {
-      const side = material.shadowSide ?? SHADOW_SIDE[material.side];
-      const key = [object.isInstancedMesh, !!object.instanceColor, !!object.morphTexture, object.isSkinnedMesh, object.isBatchedMesh, side, material.map?.channel ?? -1, !!material.alphaMap, material.alphaTest > 0, !!material.displacementMap,
-        Object.keys(geometry.attributes).sort().join(), Object.keys(geometry.morphAttributes).sort().join()].join('|');
-      if (objects.has(key)) continue;
-      if (!twins.has(key)) twins.set(key, new MeshDepthMaterial({ side, map: material.map ?? null, alphaMap: material.alphaMap ?? null, alphaTest: material.alphaTest ?? 0, displacementMap: material.displacementMap ?? null }));
-      objects.set(key, Object.assign(Object.create(object), { material: twins.get(key) }));
-    }
-  });
-  return lit ? { traverse: (visit) => objects.forEach((object) => visit(object)), traverseVisible: () => {} } : null;
 }
 
 function inSight(object) {

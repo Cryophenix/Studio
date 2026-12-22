@@ -49,6 +49,7 @@ function perfRequest(spec, options, root, replay) {
     sheet: `perf-${request.sheet}`,
     out: join(PROJECT.shots, `perf-${request.sheet}`),
     tolerant: true,
+    alone: true,
     browser: { ...request.browser, unpaced: !options.capped },
     clock: null,
     measure: {

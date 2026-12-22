@@ -1,6 +1,9 @@
 import board from 'virtual:studio-board';
 import scenes from 'virtual:studio-files/{content}/scenes/*.json';
 import views from 'virtual:studio-files/{content}/views/*.json';
+import { countDrawnFrame } from '../../engine/shared/shot.js';
+import { readPlan } from '../models/planned.js';
+import { planGrid } from './plan.js';
 
 const ICONS = {
   cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
@@ -28,3 +31,10 @@ document.getElementById('scenes').innerHTML = Object.entries(scenes).map(([file,
   const props = nodes.filter((node) => node.kind === 'prop').length;
   return `<a href="../scenes/?place=${encodeURIComponent(id)}"><span class="head"><strong>${esc(root.name ?? id)}</strong>${count('cube', props, 'Props placed in this file')}${count('pin', nodes.length - props - 1, 'Places')}${count('camera', camerasOf[id] ?? 0, 'Named cameras')}</span><small>${esc(root.note ?? id)}</small></a>`;
 }).join('');
+
+const drawn = () => requestAnimationFrame(() => countDrawnFrame());
+const planned = await readPlan();
+const planBox = document.getElementById('plan');
+planBox.hidden = !planned;
+if (planned) planGrid(planBox, planned, drawn);
+else drawn();

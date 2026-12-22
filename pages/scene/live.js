@@ -10,13 +10,13 @@ import { addressPart, featuresReady, fromAddress as featuresFrom, onFeaturesChan
 import { drawn, profileInHash, reloadNeeded } from '../../engine/render/switches.js';
 import { jumped } from '../../engine/render/frame.js';
 import { createCameraMode } from './cameramode.js';
-import { createEffectsPanel } from './fxpanel.js';
+import { effectSettings } from './fxsettings.js';
 import { guardFrames } from './guard.js';
 import { offerNotes } from './notes.js';
 import { createMeters } from './meters.js';
 import { createInspector } from './inspector.js';
 import PLACES from 'virtual:studio-places';
-import { loadDiorama, showMapLayers } from 'virtual:studio-terrain';
+import * as TERRAIN from 'virtual:studio-terrain';
 import { standingFrom } from './onfoot.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,6 +33,8 @@ const perf = asked.has('perf') ? await import('./perf.js') : null;
 
 const manual = [];
 let cameraActive = () => false, addressTimer = 0, ownHash = location.hash, guard = null, meters = null;
+const terrain = Boolean(scene.root.written.terrain);
+const ownMap = terrain ? TERRAIN.ownDrawing?.(scene.root.written) ?? null : null;
 
 function writeAddress() {
   if (location.hash !== ownHash || !studio.walking()) return;
@@ -54,6 +56,7 @@ const studio = createStudio($('view'), {
   onMoved: moved,
   touched: () => { for (const leave of manual) leave(); },
   arrowsTaken: () => cameraActive(),
+  drawsItself: Boolean(ownMap),
   frame: {
     busy: () => perf?.busy(),
     before: (drawing) => {
@@ -79,6 +82,7 @@ async function settle() {
   do {
     await drawnWaitsSettled();
     await studio.nextFrame();
+    studio.renderer.shadowMap.needsUpdate = true;
     await studio.nextFrame();
     if (mine !== settling) return;
   } while (!countDrawnFrame());
@@ -86,22 +90,24 @@ async function settle() {
 }
 
 const standAt = (standing) => studio.walkFrom(standing).then(settle);
-const standAtView = ({ at: [x, y], z, yaw, pitch }) => standAt({ x, y, level: z - EYE, heading: yaw / DEG, pitch: pitch / DEG });
+const standAtView = ({ at: [x, y], z, yaw, pitch, lens = null }) => standAt({ x, y, level: z - EYE, heading: yaw / DEG, pitch: pitch / DEG, lens });
 
-const terrain = Boolean(scene.root.written.terrain);
 $('status').textContent = terrain ? 'Building the map' : `Loading ${nodePath}`;
 const loaded = await loadPlace(scene, nodePath, { build: !terrain, batch: asked.has(BATCH) });
-const diorama = terrain ? await loadDiorama(loaded.place, { invalidate: studio.invalidate }) : null;
-if (diorama) loaded.root.add(diorama.group);
+const map = ownMap && await ownMap(studio.renderer);
+const diorama = map ? map.ground.diorama : terrain ? await TERRAIN.loadDiorama(loaded.place, { invalidate: studio.invalidate }) : null;
+if (diorama && !map) loaded.root.add(diorama.group);
 const meshes = [loaded.root];
 const [gx0, gy0, gx1, gy1] = scene.root.written.box ?? loaded.place.box;
-if (diorama) studio.stage(meshes, diorama.box, { sun: diorama.sun.direction, floor: diorama.box.min.y, grid: false });
+if (diorama) studio.stage(meshes, diorama.box, { sun: diorama.sun.direction, floor: diorama.box.min.y, grid: false, walkable: map?.walkable() ?? [] });
 else studio.stage(meshes, new Box3(new Vector3(gx0, 0, gy0), new Vector3(gx1, 1, gy1)), { ownShadows: true, grid: drawn('ground') });
 window.place = { path: nodePath, nodes: loaded.isolation.nodes.length, props: loaded.isolation.props.length, assets: loaded.isolation.assets, files: loaded.isolation.files, geometry: loaded.geometry };
-if (diorama) {
-  showMapLayers(diorama, asked);
-  window.diorama = diorama;
-}
+if (map) {
+  studio.drawWith(map);
+  await map.set(String(new URLSearchParams([...asked].filter(([word]) => map.words.includes(word)))));
+  window.studioMap = { set: (words) => map.set(words).then(() => void settle()), facts: map.facts };
+} else if (diorama) TERRAIN.showMapLayers(diorama, asked);
+if (diorama) window.diorama = diorama;
 $('status').textContent = '';
 
 const tree = cameraTree({ scenes: { [sceneId]: scene }, files: { [sceneId]: VIEWS[sceneId] ?? [] } });
@@ -120,7 +126,7 @@ const viewCamera = (camera) => (loadedPlaces.has(camera.node.path) ? standAtView
 const cameras = createCameraMode(tree, top, { standAtView: viewCamera, steering: { onManual: (leave) => manual.push(leave) }, plans, here: nodeAt(tree, nodePath) ?? top });
 cameraActive = cameras.active;
 
-createEffectsPanel($('fx'), $('effects'), meters);
+effectSettings($('meters'), meters);
 const seen = { camera: studio.camera, root: studio.content, toPlan: (point) => [point.x, point.z], snapshot: studio.snapshot };
 if (!shot) {
   offerNotes(seen, { letGo: studio.letGo, writeAddress, standing: studio.standing }, $('where'));

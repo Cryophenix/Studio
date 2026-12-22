@@ -5,6 +5,7 @@ const STRIDE = 0.2;
 const EYE_SETTLES = 14;
 const EYE_SETTLED = 0.002;
 const LOOK_LIMIT = 1.45;
+const HOVER = 0.1;
 
 export function createWalker(terrain) {
   const at = { x: 0, y: 0, feet: 0, eye: BODY.eye, heading: 0, pitch: 0, flying: false };
@@ -29,7 +30,7 @@ export function createWalker(terrain) {
       terrain = ground;
     },
     place(x, y, level, heading = at.heading, pitch = at.pitch) {
-      const h = footing(terrain, x, y, level), aloft = Number.isNaN(h), feet = aloft ? level : h;
+      const h = footing(terrain, x, y, level), aloft = Number.isNaN(h) || level - h >= HOVER, feet = aloft ? level : h;
       Object.assign(at, { x, y, heading, pitch, feet, eye: feet + BODY.eye, flying: aloft });
     },
     alight(x, y) {

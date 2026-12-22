@@ -7,11 +7,14 @@ import { BODY } from '../scene/body.js';
 import { createWalker } from '../scene/walker.js';
 import { creatingTerrain } from '../scene/terrain.js';
 import { EYE_LENS, onFoot, placeCamera, standingOf } from '../scene/onfoot.js';
+import { arenaIn } from '../../engine/shared/arena.js';
 import { drain, inSlices } from '../../engine/shared/slices.js';
 
 const FOV = 32;
 const SUN_DIRECTION = new THREE.Vector3(0.55, 0.85, 0.35).normalize();
 const FIT_MARGIN = 1.15;
+const SKY_REACH = 700;
+const CLEAR_GROUND = 4;
 const SMALLEST_RADIUS = 0.6;
 const GROUND = { least: 16, most: 240, share: 3, reach: 40 };
 const MAJOR_EVERY = 10;
@@ -89,15 +92,17 @@ function disposeOwned(node) {
   }
 }
 
-export function createStudio(host, { walkButton = null, onWalk = () => {}, onMoved = () => {}, touched = () => {}, arrowsTaken = () => false, frame = {} } = {}) {
-  const view = createView(host, [0, 0], { fov: FOV, near: 0.05, far: 2000, tags: 'labels', keep: true });
+export function createStudio(host, { walkButton = null, onWalk = () => {}, onMoved = () => {}, touched = () => {}, arrowsTaken = () => false, frame = {}, drawsItself = false } = {}) {
+  let own = null, ownNow = 0;
+  const view = createView(host, [0, 0], { fov: FOV, near: 0.05, far: 2000, tags: 'labels', keep: true, drawing: drawsItself ? () => own?.draw(view.camera, ownNow) : null });
   const { renderer, scene, camera, invalidate } = view;
 
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xe2dfd8, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
-  let grid = null, water = null;
+  const arena = arenaIn(scene, renderer, host);
+  let grid = null, water = null, staged = null;
 
   const content = new THREE.Group();
   scene.add(content);
@@ -105,7 +110,7 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
   const controls = orbit(view, { autoRotateSpeed: TURN_SPEED, maxPolarAngle: Math.PI / 2 - 0.01 });
 
   let turning = false, frameWaiters = [], walking = false, lastFrame = performance.now(), movers = [];
-  let walkable = groundSquare(GROUND.least, 0, 0), solids = null, orbitReach = WALK.orbitReach;
+  let walkable = groundSquare(GROUND.least, 0, 0), solids = null, orbitReach = WALK.orbitReach, walkOn = [];
   let terrain = drain(creatingTerrain([walkable]));
   const walker = createWalker(terrain), at = walker.at;
 
@@ -118,8 +123,9 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
 
   function ready() {
     if (solids) return solids;
-    const pieces = solidsOf(content);
-    solids = inSlices(creatingTerrain([walkable, ...pieces], cellFor(pieces, new THREE.Box3().setFromObject(content)))).then((built) => {
+    const roots = [content, ...walkOn], pieces = roots.flatMap(solidsOf), box = new THREE.Box3();
+    for (const root of roots) box.expandByObject(root);
+    solids = inSlices(creatingTerrain([walkable, ...pieces], cellFor(pieces, box))).then((built) => {
       terrain = built;
       walker.standOn(built);
       return built;
@@ -156,6 +162,7 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
       walkButton?.setAttribute('aria-pressed', 'true');
       onWalk(true);
     }
+    if (asked) lens(asked.lens ?? EYE_LENS, WALK.near, WALK.far);
     moved();
   }
 
@@ -185,6 +192,11 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     if (frame.busy?.()) return false;
     const elapsed = now - lastFrame, dt = Math.min(WALK.longestStepS, elapsed / 1000);
     lastFrame = now;
+    if (own) {
+      ownNow = now;
+      own.tick(now);
+      invalidate();
+    }
     if (walking) feet.walk(dt);
     else if (turning) controls.update();
     if (movers.length) {
@@ -192,10 +204,14 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
       renderer.shadowMap.needsUpdate = true;
       invalidate();
     }
+    if (arena.on) {
+      arena.on.tick(now / 1000);
+      invalidate();
+    }
     if (!view.stale()) return false;
     if (!walking) {
       const reach = camera.position.distanceTo(controls.target);
-      lens(FOV, Math.max(0.02, reach / 400), Math.max(200, reach * 40));
+      lens(FOV, Math.max(0.02, reach / 400), Math.max(arena.on ? SKY_REACH : 200, reach * 40));
     }
     frame.before?.(view.stale());
     const drew = view.draw();
@@ -234,10 +250,30 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     return { yaw, pitch: pose.pitch, distance: round(fitDistance(radius) * (pose.reach || 1)), target: target.map((x) => round(x)) };
   }
 
-  function stage(objects, box, { sun = SUN_DIRECTION, floor = 0, grid: gridShown = true, ground: underfoot = null, ownShadows = false } = {}) {
+  function dressGround() {
+    if (!staged) return;
+    const { centre, span, floor, gridShown, onWater } = staged;
+    for (const node of scene.children) if (node.isLight) node.visible = !arena.on;
+    ground.visible = gridShown && !onWater && !arena.on;
+    grid.visible = ground.visible;
+    if (water) water.visible = onWater && !arena.on;
+    if (arena.on) {
+      arena.on.standAt(floor, Math.min(CLEAR_GROUND, span / 2));
+      arena.on.set.position.x += centre.x;
+      arena.on.set.position.z += centre.z;
+    }
+    view.restate();
+  }
+
+  async function showArena(id) {
+    if (await arena.show(id)) dressGround();
+  }
+
+  function stage(objects, box, { sun = SUN_DIRECTION, floor = 0, grid: gridShown = true, ground: underfoot = null, walkable: floors = [], ownShadows = false } = {}) {
     disposeOwned(content);
     content.clear();
     for (const object of objects) content.add(object);
+    walkOn = floors;
     movers = [];
     content.traverse((node) => { if (typeof node.userData.update === 'function') movers.push(node.userData.update); });
     content.traverse((node) => {
@@ -251,23 +287,21 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     const onWater = underfoot === 'water';
     ground.scale.set(side * GROUND.reach, side * GROUND.reach, 1);
     ground.position.set(Math.round(centre.x), floor, Math.round(centre.z));
-    ground.visible = gridShown && !onWater;
     if (onWater) water ??= waterSheet(scene);
     if (water) {
       water.scale.set(ground.scale.x, 1, ground.scale.y);
       water.position.set(Math.round(centre.x), floor, Math.round(centre.z));
-      water.visible = onWater;
     }
     if (grid) scene.remove(grid);
     grid = grids(side);
     grid.position.set(Math.round(centre.x), floor + 0.001, Math.round(centre.z));
-    grid.visible = gridShown && !onWater;
     scene.add(grid);
     walkable = { ...groundSquare(side, grid.position.x, grid.position.z), water: onWater };
     solids = null;
     const reach = Math.max(2, size.length() / 2 + 1);
     view.shine({ centre, direction: sun, distance: reach * 3, reach, near: 0.1, far: reach * 6, bias: -0.0004, normalBias: (reach / switches.shadow) * 1.5 });
-    view.restate();
+    staged = { centre, span, floor, gridShown, onWater };
+    dressGround();
   }
 
   function label(text, className, [x, y, z]) {
@@ -281,15 +315,19 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
 
   return {
     view, renderer, camera, controls, content,
-    invalidate, setCamera, getCamera, viewOf, stage, label, snapshot: view.snapshot,
+    invalidate, showArena, setCamera, getCamera, viewOf, stage, label, snapshot: view.snapshot,
+    drawWith(drawing) {
+      own = drawing;
+      invalidate();
+    },
     turntable(on) { if (on) orbitAgain(); turning = on; controls.autoRotate = on; invalidate(); },
     walkFrom, orbitAgain, toggleWalk,
     walking: () => walking,
     flying: () => at.flying,
     toggleFlight: feet.toggleFlight,
     letGo: feet.letGo,
-    standing: () => standingOf(at),
-    eye: () => ({ at: [round(at.x), round(at.y)], height: round(at.eye), heading: round(at.heading / RAD), pitch: round(at.pitch / RAD), lens: camera.fov, flying: at.flying, walk: standingOf(at) }),
+    standing: () => standingOf(at, camera.fov),
+    eye: () => ({ at: [round(at.x), round(at.y)], height: round(at.eye), heading: round(at.heading / RAD), pitch: round(at.pitch / RAD), lens: camera.fov, flying: at.flying, walk: standingOf(at, camera.fov) }),
     nextFrame: () => new Promise((resolve) => { frameWaiters.push(resolve); invalidate(); }),
     pick(event) {
       return this.hit(event)?.object ?? null;

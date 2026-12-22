@@ -10,6 +10,8 @@ import { familyTree, ancestorsOf, assetTags } from './tree.js';
 import { deskUrl, readListing } from '../../engine/catalogue/listing.js';
 import { Catalogue } from '../../engine/catalogue/asset.js';
 import { createStudio, VIEWS } from './studio.js';
+import { arenaAsked, arenaRow } from '../../engine/shared/arena.js';
+import { settingsMenu, toggle } from '../shell/settings.js';
 import { retractablePanel } from '../../engine/shared/panel.js';
 import { loadModel, partNames } from '../../engine/models/load.js';
 import { switches } from '../../engine/render/switches.js';
@@ -61,11 +63,15 @@ const state = {
 if (SHOT) document.body.classList.add('shot');
 else retractablePanel();
 let addressTimer = 0;
+const turntable = toggle(false, (on) => {
+  studio.turntable(on);
+  if (!on) writeUrl();
+});
 const studio = createStudio($('view'), {
   walkButton: SHOT ? null : $('walk'),
   onWalk(on) {
     $('fly').hidden = !on;
-    if (on) $('turntable').setAttribute('aria-pressed', 'false');
+    if (on) turntable.checked = false;
     writeUrl();
   },
   onMoved() {
@@ -76,6 +82,8 @@ const studio = createStudio($('view'), {
 });
 const frontTurn = (id = state.asset?.id) => (state.catalogue.get(id)?.model.front === '+Z' ? 90 : 0);
 const OWN = 'own';
+const WHITE_GRID = { id: 'grid', name: 'White grid', first: true };
+const ARENA_KEPT = 'studio.arena.props';
 function viewAt(name, box) {
   if (name !== OWN || !state.suggested) return studio.viewOf(name, box, frontTurn());
   const fitted = studio.viewOf('front', box, 0), { yaw, pitch, distance, target } = state.suggested;
@@ -511,7 +519,6 @@ function updateControls() {
   $('compare').setAttribute('aria-pressed', String(state.compare && hasModel && !state.grid && !state.alone && !(state.proposal && proposed)));
   $('alone').hidden = !hasModel;
   $('alone').setAttribute('aria-pressed', String(state.alone && hasModel));
-  $('fullLook').setAttribute('aria-pressed', String(FULL_LOOK));
 }
 
 function select(id, { variant = null, camera = 'fit' } = {}) {
@@ -826,12 +833,6 @@ function wire() {
     const view = e.target.closest('button')?.dataset.view;
     if (view) { studio.setCamera(viewAt(view, view === 'close' ? state.subject : state.framed)); writeUrl(); }
   });
-  $('turntable').addEventListener('click', () => {
-    const on = $('turntable').getAttribute('aria-pressed') !== 'true';
-    $('turntable').setAttribute('aria-pressed', String(on));
-    studio.turntable(on);
-    if (!on) writeUrl();
-  });
   $('grid').addEventListener('click', () => {
     state.grid = !state.grid;
     state.alone = false;
@@ -851,11 +852,6 @@ function wire() {
     updateControls();
     show();
   });
-  $('fullLook').addEventListener('click', () => {
-    const url = new URL(location.href);
-    if (FULL_LOOK) url.searchParams.delete('profile'); else url.searchParams.set('profile', FULL_PROFILE);
-    location.assign(url);
-  });
   window.studioNote = { page: 'props', snapshot: studio.snapshot, seen: noteContext, letGo: studio.letGo };
   $('fly').addEventListener('click', studio.toggleFlight);
   $('regionMenu').addEventListener('click', (e) => {
@@ -872,6 +868,17 @@ function wire() {
   });
   $('concept').addEventListener('click', () => $('concept').classList.toggle('big'));
   studio.controls.addEventListener('end', writeUrl);
+  const first = arenaAsked([WHITE_GRID], { kept: ARENA_KEPT, usual: WHITE_GRID.id });
+  settingsMenu([
+    { title: 'View', rows: [{ label: 'Turntable', title: 'The view turns slowly around the asset; walking stops it', control: turntable }] },
+    { title: 'Place', rows: [arenaRow({ own: [WHITE_GRID], value: first, onPick: studio.showArena, kept: ARENA_KEPT })] },
+    { title: 'Look', rows: [{ label: 'Full look', title: 'Draw it as the scene page does in the full profile, every effect on (reloads the page)', control: toggle(FULL_LOOK, (on) => {
+      const url = new URL(location.href);
+      if (on) url.searchParams.set('profile', FULL_PROFILE); else url.searchParams.delete('profile');
+      location.assign(url);
+    }) }] },
+  ], { title: 'How the asset is shown: turning, the arena behind it, the full look' });
+  studio.showArena(first);
   let pressed = null;
   const canvas = studio.renderer.domElement;
   canvas.addEventListener('pointerdown', (e) => { pressed = [e.clientX, e.clientY]; });

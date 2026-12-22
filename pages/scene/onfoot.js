@@ -5,12 +5,12 @@ const LOOK_SPEED = 0.0022;
 const DEG = 180 / Math.PI;
 const KEYS = { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], fast: ['ShiftLeft', 'ShiftRight'] };
 
-export const standingOf = (at) => `${[at.x, at.y, at.eye - BODY.eye].map((v) => v.toFixed(1)).join(',')},${Math.round(at.heading * DEG)},${Math.round(at.pitch * DEG)}`;
+export const standingOf = (at, lens = EYE_LENS) => `${[at.x, at.y, at.eye - BODY.eye].map((v) => v.toFixed(1)).join(',')},${Math.round(at.heading * DEG)},${Math.round(at.pitch * DEG)}${lens === EYE_LENS ? '' : `,${Number(lens.toFixed(2))}`}`;
 
 export function standingFrom(text) {
-  const [x, y, level, heading, pitch] = String(text ?? '').split(',').map(Number);
+  const [x, y, level, heading, pitch, lens] = String(text ?? '').split(',').map(Number);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-  return { x, y, level: Number.isFinite(level) ? level : null, heading: Number.isFinite(heading) ? heading / DEG : 0, pitch: Number.isFinite(pitch) ? pitch / DEG : 0 };
+  return { x, y, level: Number.isFinite(level) ? level : null, heading: Number.isFinite(heading) ? heading / DEG : 0, pitch: Number.isFinite(pitch) ? pitch / DEG : 0, lens: Number.isFinite(lens) ? lens : null };
 }
 
 export function placeCamera(camera, at, toWorld) {

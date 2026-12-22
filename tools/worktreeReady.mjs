@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { cpSync, existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { PROJECT } from '../config.mjs';
 import { flag, readCommand } from './cli.mjs';
@@ -12,7 +12,7 @@ const WORKTREE_READY = {
   brings any git worktree of the project up to a ref (default: the branch the main checkout is on): fast-forwards it, fills and installs its studio/
   when the Studio is a submodule, fills the files git left as LFS pointers (from the local LFS store, else the server; models stay pointers),
   installs the project's own packages with pnpm when it has a pnpm lockfile and no node_modules,
-  bakes when nothing is baked yet; with --verify it also runs verify
+  when nothing is baked yet, copies the main checkout's baked files and bakes only what differs; with --verify it also runs verify
   (the main checkout is verified at every merge, so a builder runs verify once, at the end, when its work is baked).`,
   flags: [flag('--verify', 'runs verify once ready')],
   check: (options) => {
@@ -24,6 +24,7 @@ const WORKTREE_READY = {
 const ROOT = PROJECT.root;
 const MAIN = PROJECT.main;
 const OTHER_LOCKS = ['package-lock.json', 'yarn.lock', 'bun.lockb', 'bun.lock'];
+const MODELS_BAKED = 'models.json';
 const began = Date.now();
 const seconds = () => `${((Date.now() - began) / 1000).toFixed(1)} s`;
 
@@ -68,9 +69,17 @@ else if (existsSync(join(ROOT, 'pnpm-lock.yaml'))) {
   must('project install', 'pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], ROOT);
   said.push('project packages installed from its pnpm lockfile');
 } else if (otherLock) said.push(`project packages not installed: the project has ${otherLock}, not a pnpm lockfile, and the Studio installs with pnpm only; install them with the project's own tool`);
-if (!existsSync(join(PROJECT.baked, 'models.json'))) {
+const mainBaked = join(MAIN, relative(ROOT, PROJECT.baked));
+if (!existsSync(join(PROJECT.baked, MODELS_BAKED))) {
+  const copying = Date.now();
+  const copied = existsSync(join(mainBaked, MODELS_BAKED));
+  if (copied) cpSync(mainBaked, PROJECT.baked, { recursive: true });
+  const baking = Date.now();
   must('bake', process.execPath, [join(studio.folder, 'pipeline', 'bake', 'bake.mjs')]);
-  said.push(`baked into ${PROJECT.baked}`);
+  const took = (from, to = Date.now()) => `${((to - from) / 1000).toFixed(1)} s`;
+  said.push(copied
+    ? `copied the main checkout's baked files (${took(copying, baking)}), then baked what this commit changes (${took(baking)})`
+    : `baked into ${PROJECT.baked} (${took(baking)}): the main checkout has nothing baked to copy`);
 }
 
 const statusOf = () => git('status', ['status', '--porcelain']).split('\n').filter(Boolean);

@@ -5,7 +5,7 @@ import { drawn } from '../render/switches.js';
 import { FINISHES, REGION_WORDS, drawnColour, rgbOf } from './regionWords.js';
 import { lookMaterial } from './looks.js';
 import { glaze } from '../scene/glass.js';
-import { after, patched } from '../render/kit.js';
+import { CELL_HASH, after, patched } from '../render/kit.js';
 
 const HERE = import.meta.url;
 const MATERIALS = new URL('../../api/props/file/materials/', HERE);
@@ -398,7 +398,8 @@ vec2 fxSlotUvDx = vec2(0.0);
 vec2 fxSlotUvDy = vec2(0.0);${cut ? `
 vec2 fxSlotBlock = vec2(0.0);` : ''}
 vec4 fxSlotSample(sampler2D picture, vec2 at) { return textureGrad(picture, at, fxSlotUvDx, fxSlotUvDy); }
-float ${ID}hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`;
+float ${ID}hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+${CELL_HASH}`;
 
 const LAY_CUT = `
   float turn = floor(${ID}turn + 0.5);
@@ -425,7 +426,7 @@ const LAY_CUT = `
 
 const LAY_SHUFFLE = `
   float band = floor(at.y);
-  float bandShift = fract(sin(band * 12.9898 + ${ID}salt * 78.233) * 43758.5453);
+  float bandShift = cellHash(vec2(band, ${ID}salt));
   float side = 1.0 - 2.0 * step(0.5, fract(bandShift * 7.13));
   at.x = at.x * side + bandShift;
   dx.x *= side;

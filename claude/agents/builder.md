@@ -17,4 +17,4 @@ Limits:
 
 Proof: shoot your views before touching code (`<card>-before`) and after (`<card>-after`), compare with `same`, run `probe` on what you touched and `verify` at the end. If a proof fails, fix the code, never the check.
 
-Report, at most 15 lines: branch and last commit, the sheets with the `same` and `probe` results, what works and what differs, files touched, one log line for the card, what is needed outside your files.
+Report only what the orchestrator needs to land the card: branch and last commit, the sheets with the `same` and `probe` results, what works and what differs, files touched, one log line for the card, what is needed outside your files.

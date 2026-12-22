@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { capture } from './browser.mjs';
 import { GPU_PROBE } from './chrome.mjs';
 import { clockScript, shootClock } from './clock.mjs';
 import { fileName } from './files.mjs';
@@ -8,6 +9,7 @@ import { profileSummary, threadBusy } from './frameStats.mjs';
 import { joinQuery } from './query.mjs';
 import { SIGNALS_HOLD, WHY_FAILED, saidOf } from './signals.mjs';
 import { runSteps } from './steps.mjs';
+import { holdFrames, releaseFrames } from './shoot.mjs';
 
 const MEASURE_SCRIPT = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'pageMeasure.js'), 'utf8');
 const TRACE_CATEGORIES = ['toplevel', '__metadata'];
@@ -53,10 +55,10 @@ async function opened(session, address, request, step) {
   return Date.now() - began;
 }
 
-async function picture(page, out, name, step, at) {
+async function picture(session, out, name, step, at) {
   mkdirSync(out, { recursive: true });
   const file = join(out, `${fileName(name, 'shot')}.png`);
-  await step(`taking the picture ${name} at ${at}`, page.screenshot({ path: file, type: 'png', timeout: 0 }));
+  writeFileSync(file, await step(`taking the picture ${name} at ${at}`, capture(session)));
   return { name, file };
 }
 
@@ -64,13 +66,22 @@ async function shootViews(session, base, request, step) {
   const pictures = [], loads = [], saved = [];
   for (const view of request.views) {
     const address = addressOf(base, request, view);
-    loads.push({ name: view.name, ms: await opened(session, address, request, step) });
+    if (session.loaded === address) {
+      if (session.held) await step('letting the kept page draw again', releaseFrames(session.page));
+      session.held = false;
+      loads.push({ name: view.name, ms: 0, kept: true });
+    } else {
+      session.loaded = null;
+      session.held = false;
+      loads.push({ name: view.name, ms: await opened(session, address, request, step) });
+      session.loaded = address;
+    }
     if (request.clock) await step(`stepping the clock at ${view.name}`, shootClock(session.page, request.clock));
     if (request.steps) {
       const named = (name) => (request.views.length > 1 ? `${view.name}-${name}` : name);
       await runSteps(session.page, request.steps, {
         hooks: request.hooks, frameHook: request.frameHook, clock: request.clock, step,
-        shoot: async (name, at) => pictures.push(await picture(session.page, request.out, named(name), step, at)),
+        shoot: async (name, at) => pictures.push(await picture(session, request.out, named(name), step, at)),
         save: (name, value) => {
           mkdirSync(request.out, { recursive: true });
           const file = join(request.out, named(name));
@@ -80,7 +91,7 @@ async function shootViews(session, base, request, step) {
       });
     } else {
       await step(`waiting for two frames at ${view.name}`, session.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))));
-      pictures.push(await picture(session.page, request.out, view.name, step, view.name));
+      pictures.push(await picture(session, request.out, view.name, step, view.name));
     }
   }
   return { pictures, loads, saved };
@@ -187,12 +198,12 @@ async function measureView(session, browser, base, request, view, step) {
     const sampled = await step('sampling the page\'s CPU', profiled(page, () => framesOn(page, measure.frames, false)));
     facts.profile = { frames: sampled.result.intervals.length, ...profileSummary(sampled.profile) };
   }
-  if (measure.shoot) facts.picture = (await picture(page, request.out, view.name, step, view.name)).file;
+  if (measure.shoot) facts.picture = (await picture(session, request.out, view.name, step, view.name)).file;
   facts.warnings = warnings;
   return facts;
 }
 
-export async function runPageJob({ openFresh, browser, base }, request, step) {
+export async function runPageJob({ openFresh, browser, base, held = null, keep = false }, request, step) {
   const began = Date.now();
   if (request.measure) {
     const measures = [];
@@ -209,13 +220,17 @@ export async function runPageJob({ openFresh, browser, base }, request, step) {
     }
     return { measures, views: measures.map((m) => ({ name: m.name })), pictures: [], loads: measures.map((m) => ({ name: m.name, ms: m.loadMs })), gpu: measures[0]?.device ?? null, ms: Date.now() - began, errors: [], warnings: [] };
   }
-  const session = await openFresh();
+  const session = held ?? (await openFresh());
   try {
-    if (request.clock) await session.page.addInitScript(clockScript(request.clock));
+    if (!held && request.clock) await session.page.addInitScript(clockScript(request.clock));
     const { pictures, loads, saved } = await shootViews(session, base, request, (name, promise) => step(name, promise, session));
-    const gpu = await session.page.evaluate(GPU_PROBE);
-    return { pictures, saved, views: loads.map((load) => ({ name: load.name })), loads, gpu, ms: Date.now() - began, errors: [], warnings: session.warnings };
+    session.gpu ??= await session.page.evaluate(GPU_PROBE);
+    if (keep) {
+      await step('putting the kept page to rest', holdFrames(session.page), session);
+      session.held = true;
+    }
+    return { pictures, saved, views: loads.map((load) => ({ name: load.name })), loads, gpu: session.gpu, ms: Date.now() - began, errors: [], warnings: session.warnings };
   } finally {
-    await session.page.close().catch(() => {});
+    if (!keep) await session.page.close().catch(() => {});
   }
 }

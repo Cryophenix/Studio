@@ -3,6 +3,7 @@ import { existsSync, globSync, mkdirSync, readFileSync, statSync, writeFileSync 
 import { basename, join } from 'node:path';
 import { inProject } from '../../config.mjs';
 import { writeJsonAtomic } from '../../tools/atomic.mjs';
+import { plannedFiles, readPlan } from './plan.mjs';
 
 const FOLDER = 'models';
 const LOOK = 'studio-model-picture/1';
@@ -12,7 +13,12 @@ const folderOf = (paths) => join(paths.pictures, FOLDER);
 
 export const modelsManifest = (paths) => join(folderOf(paths), 'models.json');
 export const modelPictureFile = (paths, path) => join(folderOf(paths), `${basename(path).replace(/[^A-Za-z0-9_.-]/g, '_')}-${hashed(path).slice(0, 10)}.png`);
-export const modelFiles = (paths) => globSync('**/*.glb', { cwd: paths.content }).map((file) => inProject(paths, join(paths.content, file))).sort();
+export const everyModelFile = (paths) => globSync('**/*.glb', { cwd: paths.content }).map((file) => inProject(paths, join(paths.content, file))).sort();
+
+export function modelFiles(paths) {
+  const plan = readPlan(paths);
+  return plan ? plannedFiles(plan).filter((file) => existsSync(join(paths.root, file))) : everyModelFile(paths);
+}
 
 function readManifest(paths) {
   try {

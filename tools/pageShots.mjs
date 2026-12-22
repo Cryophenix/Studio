@@ -78,6 +78,8 @@ export function pageRequest(spec, options, root = PROJECT.root) {
     out,
     sheet,
     tolerant: Boolean(options.keepGoing),
+    keep: Boolean(options.keep),
+    fresh: Boolean(options.fresh),
     browser: { gpu: options.gpu ?? Boolean(PROJECT.config.shots.gpu), headed: Boolean(options.headed), unpaced: false },
     timeoutMs: options.timeoutMs ?? PAGE_TIMEOUT_MS,
   };
@@ -97,10 +99,10 @@ export function requestLines(request) {
   ];
 }
 
-function sheetOf(pictures, out) {
+function sheetOf(pictures, out, most = COLUMNS) {
   const images = pictures.map((picture, k) => label(decodePng(readFileSync(picture.file)), `${k + 1} ${picture.name}`));
-  const columns = Math.min(COLUMNS, images.length);
-  const width = Math.min(images[0].width, Math.floor((SHEET_WIDTH - GAP * (columns - 1)) / columns));
+  const columns = Math.min(most, images.length);
+  const width = images.length === 1 ? images[0].width : Math.min(images[0].width, Math.floor((SHEET_WIDTH - GAP * (columns - 1)) / columns));
   const cell = { width, height: Math.round((images[0].height * width) / images[0].width) };
   writePng(out, contactSheet(images.map((image) => fit(image, cell.width, cell.height)), columns, cell));
   return out;
@@ -119,18 +121,18 @@ function video(options, request, pictures, log) {
   log(run.status === 0 ? `video ${shownPath(file)}` : `ffmpeg failed (${run.status}); the frames stay in ${request.out}`);
 }
 
-async function shootOnce(request, options, log, suffix = '') {
+export async function shootPage(request, options, log = console.log, suffix = '') {
   const reply = await shoot(request);
   for (const warning of reply.warnings ?? []) log(`  page: ${warning}`);
   if (reply.errors?.length) throw new Error(reply.errors.join(' | '));
   if (reply.gpu) log(`drawn by ${reply.gpu.renderer}${drawnInSoftware(reply.gpu.renderer) ? ' (software)' : ''}${reply.chrome ? `; ${reply.chrome}` : ''}`);
-  for (const load of reply.loads ?? []) log(`  ${load.name}: ready ${load.ms} ms after loading began`);
+  for (const load of reply.loads ?? []) log(load.kept ? `  ${load.name}: on the kept page, no load` : `  ${load.name}: ready ${load.ms} ms after loading began`);
   for (const file of reply.saved ?? []) log(`  saved ${shownPath(file)}`);
   if (options.plain || options.frames) {
     for (const picture of reply.pictures) log(`  ${shownPath(picture.file)}`);
     return { pictures: reply.pictures, sheet: null };
   }
-  const sheet = sheetOf(reply.pictures, join(options.out ? resolve(options.out) : PROJECT.shots, `${request.sheet}${suffix}.png`));
+  const sheet = sheetOf(reply.pictures, join(options.out ? resolve(options.out) : PROJECT.shots, `${request.sheet}${suffix}.png`), options.columns);
   for (const picture of reply.pictures) rmSync(picture.file, { force: true });
   if (!reply.saved?.length) rmSync(request.out, { recursive: true, force: true });
   log(`sheet ${relative(process.cwd(), sheet)}  (${reply.pictures.length} pictures, ${(reply.ms / 1000).toFixed(1)} s)`);
@@ -141,7 +143,9 @@ export async function lookPages(options, log = console.log) {
   const specs = options.views;
   if (specs.some((spec) => !spec.startsWith(PAGE_VIEW) && !isStaticView(spec))) throw new Error('--view, --query, --plain, --steps, --frames, --out and --video take page:, static: and file: views only');
   if (options.video && !options.frames) throw new Error('--video joins the pictures of --frames');
-  const requests = specs.map((spec) => pageRequest(spec, options));
+  const asked = specs.map((spec) => pageRequest(spec, options));
+  const shared = (request) => asked.filter((other) => other.sheet === request.sheet).length > 1;
+  const requests = asked.map((request, k) => (shared(request) ? { ...request, sheet: `${request.sheet}-${k + 1}`, out: `${request.out}-${k + 1}` } : request));
   if (options.dryRun) {
     for (const request of requests) log(requestLines(request).join('\n'));
     if (options.at) log(refLines(refPlan(options.at)).join('\n'));
@@ -149,14 +153,14 @@ export async function lookPages(options, log = console.log) {
   }
   const done = [];
   for (const request of requests) {
-    const now = await shootOnce(request, options, log);
+    const now = await shootPage(request, options, log);
     video(options, request, now.pictures, log);
     if (!options.at) {
       done.push(now);
       continue;
     }
     const suffix = `-at-${fileName(options.at, 'ref')}`;
-    const then = await atRef(options.at, (root) => shootOnce({ ...request, root, out: `${request.out}${suffix}` }, options, log, suffix), log);
+    const then = await atRef(options.at, (root) => shootPage({ ...request, root, out: `${request.out}${suffix}` }, options, log, suffix), log);
     const pairs = now.sheet ? [[now.sheet, then.sheet]] : now.pictures.map((picture, k) => [picture.file, then.pictures[k]?.file]);
     for (const [a, b] of pairs.filter(([, b]) => b)) {
       const { beyond, pixels } = compare(readPng(a), readPng(b));

@@ -6,8 +6,8 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
-const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, study: {}, shots: {}, vfx: {} };
-const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'props', 'places', 'effects', 'features', 'profiles', 'makers'];
+const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, study: {}, shots: {}, vfx: {}, models: {} };
+const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'arena', 'props', 'places', 'effects', 'features', 'profiles', 'makers', 'plan'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
 const STUDY_KEYS = ['folder', 'sam', 'python', 'lock', 'threads', 'tools'];
@@ -17,6 +17,9 @@ const TRIPO_KEYS = ['pbr', 'maxCredits', 'floor'];
 const SHOTS_KEYS = ['gpu', 'chrome', 'adapter'];
 const VFX_KEYS = ['effects', 'caster', 'weapon', 'target', 'clips', 'stance', 'picture'];
 const VFX_PICTURE_KEYS = ['tone', 'exposure', 'bloom', 'soft'];
+const MODELS_KEYS = ['title'];
+const PLAN_KEYS = ['rows'];
+const PLAN_FILE = 'plan.json';
 const VERIFY_KEYS = ['run', 'inputs'];
 const VIRTUAL = 'virtual:studio-';
 const VIRTUAL_ID = `\0${VIRTUAL}`;
@@ -24,6 +27,7 @@ const AT = '@@';
 const NO_TERRAIN = 'none';
 const NO_PROPS = 'props-none';
 const NO_PLACES = 'place-geometry-none';
+const NO_ARENA = 'arena-none';
 const FS = '/@fs';
 const SUBMODULE = 'studio';
 const STUDIO_MARKS = [join('bin', 'studio.mjs'), join('tools', 'pageServer.mjs')];
@@ -90,6 +94,7 @@ export async function projectPaths(root = projectRoot()) {
     studies: config.study.folder ? at(config.study.folder) : null,
     motionTools: config.study.tools ? at(config.study.tools) : null,
     terrain: config.terrain ? at(config.terrain) : null,
+    arena: config.arena ? at(config.arena) : null,
     props: config.props ? at(config.props) : null,
     places: config.places ? at(config.places) : null,
     effects: config.effects ? at(config.effects) : null,
@@ -97,6 +102,8 @@ export async function projectPaths(root = projectRoot()) {
     profiles: config.profiles ? at(config.profiles) : null,
     makers: config.makers ? at(config.makers) : null,
     vfx: config.vfx.effects ? at(config.vfx.effects) : null,
+    plan: join(content, PLAN_FILE),
+    planRows: config.plan?.rows ? at(config.plan.rows) : null,
     desks: config.desks.map(at),
     pageFolders: Object.fromEntries(Object.entries(config.pages).filter(([, page]) => page.folder).map(([name, page]) => [name, at(page.folder)])),
     main,
@@ -128,7 +135,7 @@ export async function configProblems(root = projectRoot()) {
   const written = await writtenConfig(root);
   const problems = Object.keys(written).filter((key) => !KEYS.includes(key)).map((key) => `${FILE}: unknown key ${key} (known: ${KEYS.join(', ')})`);
   const unknownIn = (name, value, known) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).filter((key) => !known.includes(key)).map((key) => `${FILE}: ${name} has an unknown key ${key} (known: ${known.join(', ')})`) : []);
-  problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('study', written.study, STUDY_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS), ...unknownIn('shots', written.shots, SHOTS_KEYS), ...unknownIn('vfx',written.vfx, VFX_KEYS), ...unknownIn('vfx.picture', written.vfx?.picture, VFX_PICTURE_KEYS));
+  problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('study', written.study, STUDY_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS), ...unknownIn('shots', written.shots, SHOTS_KEYS), ...unknownIn('vfx',written.vfx, VFX_KEYS), ...unknownIn('models', written.models, MODELS_KEYS), ...unknownIn('plan', written.plan, PLAN_KEYS), ...unknownIn('vfx.picture', written.vfx?.picture, VFX_PICTURE_KEYS));
   if (written.forbid !== undefined && !(Array.isArray(written.forbid) && written.forbid.every((pattern) => typeof pattern === 'string' && pattern))) problems.push(`${FILE}: forbid is a list of patterns (extended regular expressions, as git grep -E reads them)`);
   for (const [n, check] of (written.verify ?? []).entries()) {
     if (typeof check === 'string') continue;
@@ -147,6 +154,7 @@ export async function configProblems(root = projectRoot()) {
     ['board', board.cards],
     ['wiki', written.wiki],
     ['terrain', written.terrain],
+    ['arena', written.arena],
     ['props', written.props],
     ['places', written.places],
     ['effects', written.effects],
@@ -160,6 +168,7 @@ export async function configProblems(root = projectRoot()) {
     ['vfx.caster', written.vfx?.caster],
     ['vfx.weapon', written.vfx?.weapon],
     ['vfx.target', written.vfx?.target],
+    ['plan.rows', written.plan?.rows],
     ...[written.vfx?.clips ?? []].flat().map((clips, n) => [`vfx.clips[${n}]`, clips]),
     ...Object.entries(written.pages ?? {}).filter(([, page]) => page.folder).map(([name, page]) => [`pages.${name}`, page.folder]),
     ...(written.desks ?? []).map((desk, n) => [`desks[${n}]`, desk]),
@@ -251,7 +260,7 @@ async function virtualModule(name, root, served = null) {
   const paths = await projectPaths(root);
   const { config } = paths;
   if (name === 'pages') return `export default ${JSON.stringify(Object.entries(config.pages).filter(([, page]) => page.title).map(([page, { folder, link, group, title, note, lab, icon }]) => ({ name: page, folder: folder && fromRoot(root, resolve(root, folder)), link, group, title, note, lab, icon })))};`;
-  if (name === 'shell') return `export default ${JSON.stringify({ project: basename(root), branch: gitWord(root, ['rev-parse', '--abbrev-ref', 'HEAD']), commit: gitWord(root, ['rev-parse', '--short', 'HEAD']), counts: { props: countOf(paths, 'catalogue'), scenes: countOf(paths, 'scenes'), graphs: countOf(paths, 'graphs'), vfx:paths.vfx && existsSync(paths.vfx) ? globSync('*.js', { cwd: paths.vfx }).length : 0 } })};`;
+  if (name === 'shell') return `export default ${JSON.stringify({ project: basename(root), branch: gitWord(root, ['rev-parse', '--abbrev-ref', 'HEAD']), commit: gitWord(root, ['rev-parse', '--short', 'HEAD']), counts: { props: countOf(paths, 'catalogue'), scenes: countOf(paths, 'scenes'), graphs: countOf(paths, 'graphs'), vfx:paths.vfx && existsSync(paths.vfx) ? globSync('*.js', { cwd: paths.vfx }).length : 0 }, study: Boolean(paths.studies), models: config.models.title ?? 'Models' })};`;
   if (name === 'board') return `export default ${JSON.stringify(boardSummary(paths))};`;
   if (name === 'bench') return `export default ${JSON.stringify({ entry: config.bench.entry, springed: config.bench.springed })};`;
   if (name === 'places') return `export default ${JSON.stringify({ root: fromRoot(studioCopyOf(root), root), studio: studioUrl(paths), content: fromRoot(root, paths.content), out: fromRoot(root, paths.out), bench: paths.benchFolder && fromRoot(root, paths.benchFolder), studies: paths.studies && fromRoot(root, paths.studies) })};`;
@@ -259,12 +268,13 @@ async function virtualModule(name, root, served = null) {
   if (name === `terrain-${NO_TERRAIN}`) return `const none = () => { throw new Error('this project names no terrain module in ${FILE}'); };\nexport { none as loadDiorama, none as showMapLayers };`;
   if (name === NO_PROPS) return 'export const kinds = () => [];\nexport const build = (kind) => { throw new Error(`no prop source builds ${kind}`); };';
   if (name === NO_PLACES) return 'export const placeGeometry = () => null;';
+  if (name === NO_ARENA) return `export const ARENAS = [];\nexport const openArena = () => { throw new Error('this project names no arena module in ${FILE}'); };`;
   const [kind, ...pattern] = name.split('/');
   if (['files', 'urls', 'lazy', 'modules'].includes(kind)) return filesModule(paths, kind, pattern.join('/'), served);
   throw new Error(`no module ${VIRTUAL}${name}`);
 }
 
-const ownModules = { terrain: ['terrain', `terrain-${NO_TERRAIN}`], props: ['props', NO_PROPS], 'place-geometry': ['places', NO_PLACES] };
+const ownModules = { terrain: ['terrain', `terrain-${NO_TERRAIN}`], props: ['props', NO_PROPS], 'place-geometry': ['places', NO_PLACES], arena: ['arena', NO_ARENA] };
 
 export async function standaloneModule(spec, besideFile, root = PROJECT.root) {
   if (!spec.startsWith(VIRTUAL)) throw new Error(`${spec} is not a Studio virtual module`);
@@ -300,17 +310,10 @@ export function projectModules(rootOf = () => PROJECT.root) {
     async resolveId(id, importer) {
       if (!id.startsWith(VIRTUAL)) return null;
       const root = rootOf(importer?.split('?')[0]);
-      if (id === `${VIRTUAL}terrain`) {
-        const { terrain } = await projectPaths(root);
-        return terrain ?? `${VIRTUAL_ID}terrain-${NO_TERRAIN}${AT}${root}`;
-      }
-      if (id === `${VIRTUAL}props`) {
-        const { props } = await projectPaths(root);
-        return props ?? `${VIRTUAL_ID}${NO_PROPS}${AT}${root}`;
-      }
-      if (id === `${VIRTUAL}place-geometry`) {
-        const { places } = await projectPaths(root);
-        return places ?? `${VIRTUAL_ID}${NO_PLACES}${AT}${root}`;
+      const own = ownModules[id.slice(VIRTUAL.length)];
+      if (own) {
+        const [key, none] = own, paths = await projectPaths(root);
+        return paths[key] ?? `${VIRTUAL_ID}${none}${AT}${root}`;
       }
       return `\0${id}${AT}${root}`;
     },

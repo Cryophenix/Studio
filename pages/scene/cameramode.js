@@ -150,7 +150,7 @@ export function createCameraMode(tree, top, { standAtView, steering, plans, here
   }
 
   window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('#fx, select, input')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('select, input')) return;
     if (e.code === 'KeyC' && !e.repeat) return current ? leave() : enter();
     if (!current) return;
     if (e.code.startsWith('Arrow') || ENTER.includes(e.code)) {

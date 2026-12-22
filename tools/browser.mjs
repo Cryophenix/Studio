@@ -26,13 +26,16 @@ export const freePort = () => new Promise((done, fail) => {
 export const PRIVATE_SERVICE = SERVICE_PORT !== DEFAULT_PORT;
 export const SERVICE_DIR = join(tmpdir(), PRIVATE_SERVICE ? `studio-shot-service-${SERVICE_PORT}` : 'studio-shot-service');
 const SERVICE_LOG = join(SERVICE_DIR, 'service.log');
-const SERVICE_START_MS = 60000;
+const SERVICE_START_MS = 180000;
+
+const ANSWERS_WITHIN_MS = 1000;
 
 export function listening(port) {
   return new Promise((done) => {
     const socket = createConnection({ port, host: HOST });
     socket.once('connect', () => { socket.destroy(); done(true); });
     socket.once('error', () => done(false));
+    socket.setTimeout(ANSWERS_WITHIN_MS, () => { socket.destroy(); done(false); });
   });
 }
 
@@ -53,7 +56,7 @@ async function restartWhenStale() {
   await new Promise((done) => {
     const ask = httpRequest({ host: HOST, port: SERVICE_PORT, path: '/stop', method: 'POST' }, (reply) => { reply.resume(); reply.on('end', done); });
     ask.on('error', done);
-    ask.end();
+    ask.end(JSON.stringify({ reason: `its code or config changed, and a look from ${PROJECT.root} found it idle: it starts again` }));
   });
   const began = Date.now();
   while (Date.now() - began < SERVICE_STOP_MS && (await listening(SERVICE_PORT))) await new Promise((done) => setTimeout(done, 250));
@@ -65,13 +68,17 @@ export async function ensureService() {
   if (WORKTREE && !PRIVATE_SERVICE) throw new Error(`no shot service on :${SERVICE_PORT}; a worktree never starts one: ask the orchestrator to run any look in the main checkout, which starts it`);
   mkdirSync(dirname(SERVICE_LOG), { recursive: true });
   const log = openSync(SERVICE_LOG, 'a');
-  spawn(process.execPath, [join(STUDIO, 'tools', 'keeper.mjs'), join(STUDIO, 'tools', 'service.mjs')], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, detached: true, windowsHide: true, stdio: ['ignore', log, log] }).unref();
+  const service = spawn(process.execPath, [join(STUDIO, 'tools', 'keeper.mjs'), join(STUDIO, 'tools', 'service.mjs')], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
+  let left = null;
+  service.on('exit', (code) => { left = code ?? 1; });
+  service.unref();
   const began = Date.now();
-  while (Date.now() - began < SERVICE_START_MS) {
+  while (Date.now() - began < SERVICE_START_MS && left === null) {
     if (await listening(SERVICE_PORT)) return;
     await new Promise((done) => setTimeout(done, 250));
   }
-  throw new Error(`the shot service did not start within ${SERVICE_START_MS / 1000} s; its log is ${SERVICE_LOG}`);
+  if (await listening(SERVICE_PORT)) return;
+  throw new Error(left === null ? `the shot service is still starting after ${SERVICE_START_MS / 1000} s: look again in a moment; its log is ${SERVICE_LOG}` : `the shot service stopped while starting (code ${left}); its log is ${SERVICE_LOG}`);
 }
 
 export async function launchBrowser(plan = chromePlan({ shots: PROJECT.config.shots })) {
@@ -79,11 +86,55 @@ export async function launchBrowser(plan = chromePlan({ shots: PROJECT.config.sh
   return startChrome(plan);
 }
 
-export async function openPage(browser, origin, { width, height, dpr = 1 }, { tolerant = false, outside = false } = {}) {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
-  await page.addInitScript(() => {
-    window.studioTool = true;
+const PLACE_WAIT_MS = 150;
+const shortPlace = (text) => text.replace(/https?:\/\/[^/\s)]+/g, '').replace(/\?[^:\s)]*(?=:\d)/g, '');
+const firstFrame = (stack) => String(stack ?? '').split('\n').find((line) => /^\s+at /.test(line))?.trim();
+
+export function errorAndPlace(stack) {
+  const frame = firstFrame(stack);
+  return `${String(stack).split('\n')[0]}${frame ? ` (${shortPlace(frame)})` : ''}`;
+}
+
+async function exceptionPlaces(devtools) {
+  const places = [];
+  if (!devtools) return places;
+  devtools.on('Runtime.exceptionThrown', ({ exceptionDetails: thrown }) => {
+    if (URL.canParse(thrown.url ?? '')) places.push(`${new URL(thrown.url).pathname}:${thrown.lineNumber + 1}:${thrown.columnNumber + 1}`);
   });
+  await devtools.send('Runtime.enable');
+  return places;
+}
+
+const NO_CARET = 'input, textarea, [contenteditable] { caret-color: transparent !important; }';
+
+export async function capture({ page, devtools }) {
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  if (!devtools) return page.screenshot({ type: 'png', timeout: 0 });
+  const { data } = await devtools.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true });
+  return Buffer.from(data, 'base64');
+}
+
+export const HOT_TAKEN = '[vite] connected.';
+
+async function hotSocket(page) {
+  const hot = { socket: null, asked: '' };
+  await page.routeWebSocket((url) => url.searchParams.has('token'), (socket) => {
+    Object.assign(hot, { socket, asked: '' });
+    socket.onMessage((text) => {
+      const said = JSON.parse(String(text));
+      if (said.event === 'vite:invalidate') hot.asked = said.data?.path ?? 'a module';
+    });
+    socket.send(JSON.stringify({ type: 'connected' }));
+  });
+  return hot;
+}
+
+export async function openPage(browser, origin, { width, height, dpr = 1 }, { tolerant = false, outside = false, hot = false } = {}) {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
+  await page.addInitScript((noCaret) => {
+    window.studioTool = true;
+    addEventListener('DOMContentLoaded', () => document.head?.append(Object.assign(document.createElement('style'), { textContent: noCaret })));
+  }, NO_CARET);
   const errors = [], warnings = [];
   let fail;
   const failed = new Promise((_, reject) => { fail = reject; });
@@ -93,7 +144,12 @@ export async function openPage(browser, origin, { width, height, dpr = 1 }, { to
     errors.push(text);
     fail(new Error(`the page failed: ${errors.join(' | ')}`));
   };
-  page.on('pageerror', (error) => failWith(String(error)));
+  const devtools = page.context().browser()?.browserType().name() === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const places = await exceptionPlaces(devtools);
+  page.on('pageerror', (error) => {
+    if (firstFrame(error.stack)) return failWith(`${String(error)} (${shortPlace(firstFrame(error.stack))})`);
+    setTimeout(() => failWith(`${String(error)}${places.length ? ` (at ${places.at(-1)})` : ''}`), PLACE_WAIT_MS);
+  });
   page.on('crash', () => {
     errors.push('the page crashed');
     fail(new Error('the page crashed'));
@@ -106,21 +162,34 @@ export async function openPage(browser, origin, { width, height, dpr = 1 }, { to
     if (response.status() >= 400 && !response.url().endsWith(FAVICON)) warnings.push(`the page asked for ${response.url()} and got ${response.status()}`);
   });
   if (!outside) await page.route('**/*', (route) => (route.request().url().startsWith(origin) ? route.continue() : route.abort()));
-  return { page, errors, warnings, failed };
+  return { page, devtools, errors, warnings, failed, ...(hot && { hot: await hotSocket(page) }) };
 }
+
+const QUIET_MOST_S = 100;
 
 export function askService(route, request, timeoutMs, heard = () => {}) {
   return new Promise((done) => {
     const body = JSON.stringify(request);
-    const silent = setTimeout(() => {
+    const giveUp = (why) => {
+      clearTimeout(silent);
+      clearTimeout(quiet);
       ask.destroy();
-      done({ errors: [`gave up after ${(timeoutMs / 1000).toFixed(0)} s without an answer from the shot service on :${SERVICE_PORT}; studio look --queue shows what it is doing`], views: [], ms: 0 });
-    }, timeoutMs);
+      done({ errors: [why], views: [], ms: 0 });
+    };
+    const silent = setTimeout(() => giveUp(`gave up after ${(timeoutMs / 1000).toFixed(0)} s without an answer from the shot service on :${SERVICE_PORT}; studio look --queue shows what it is doing`), timeoutMs);
+    let quiet = null;
+    const hush = () => {
+      if (!request.progress) return;
+      clearTimeout(quiet);
+      quiet = setTimeout(() => giveUp(`the shot service on :${SERVICE_PORT} said nothing for ${QUIET_MOST_S} s, though it tells every job's progress every 30 s: it hangs; studio look --queue shows what it is doing`), QUIET_MOST_S * 1000);
+    };
+    hush();
     const ask = httpRequest({ host: HOST, port: SERVICE_PORT, path: route, method: 'POST', timeout: 0, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (reply) => {
       let text = '';
       let last = '';
       reply.setEncoding('utf8');
       reply.on('data', (chunk) => {
+        hush();
         const lines = (text + chunk).split('\n');
         text = lines.pop();
         for (const line of lines.filter(Boolean)) {
@@ -133,6 +202,7 @@ export function askService(route, request, timeoutMs, heard = () => {}) {
       });
       reply.on('end', () => {
         clearTimeout(silent);
+        clearTimeout(quiet);
         try {
           done(JSON.parse(text || last));
         } catch (error) {
@@ -142,7 +212,8 @@ export function askService(route, request, timeoutMs, heard = () => {}) {
     });
     ask.on('error', (error) => {
       clearTimeout(silent);
-      done({ errors: [`the shot service did not answer: ${error.message}`], views: [], ms: 0 });
+      clearTimeout(quiet);
+      done({ errors: [`the shot service did not answer: ${error.message}; its log is ${SERVICE_LOG}`], views: [], ms: 0 });
     });
     ask.end(body);
   });

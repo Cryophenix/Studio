@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 import { bakeAll } from '../pipeline/bake/bake.mjs';
 import { defaultJobs, jobsFlag } from '../pipeline/bake/pool.mjs';
 import { PROJECT, STUDIO, configProblems, projectFolders } from '../config.mjs';
+import { underBakeLock } from './bakeLock.mjs';
 import { changedSince, touches } from './changed.mjs';
 import { flag, readCommand } from './cli.mjs';
 
@@ -141,7 +142,7 @@ function rig() {
 }
 
 async function bake() {
-  const { failures: failed, remade, said } = await bakeAll(() => {}, { force, jobs });
+  const { failures: failed, remade, said } = await underBakeLock(() => bakeAll(() => {}, { force, jobs }));
   return { ok: !failed.length, said: [remade?.length ? `remade ${remade.length} models` : 'no model changed', said, failed.length && `${failed.length} failed`].filter(Boolean).join('; '), detail: failed.map((failure) => `    ${failure}`).join('\n') };
 }
 

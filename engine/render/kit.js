@@ -23,6 +23,20 @@ export function rng(seed) {
   };
 }
 
+export const CELL_HASH = /* glsl */ `
+#ifndef CELL_HASH
+#define CELL_HASH
+float cellHash(vec3 cell) {
+  uvec3 v = uvec3(ivec3(cell))*1664525u + 1013904223u;
+  v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y;
+  v ^= v >> 16u;
+  v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y;
+  // the top 24 bits: every value a float holds exactly, in [0, 1)
+  return float(v.x >> 8u)*(1.0/16777216.0);
+}
+float cellHash(vec2 cell) { return cellHash(vec3(cell, 0.0)); }
+#endif`;
+
 export function hash2(ix, iy, seed) {
   let h = Math.imul(ix | 0, 374761393) ^ Math.imul(iy | 0, 668265263) ^ Math.imul(seed | 0, 2246822519);
   h = Math.imul(h ^ (h >>> 13), 1274126177);

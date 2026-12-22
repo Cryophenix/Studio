@@ -6,8 +6,11 @@ import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 import MODELS from 'virtual:studio-urls/{content}/**/*.glb';
 import CATALOGUE from 'virtual:studio-files/{content}/catalogue/*.json';
-import { PLACES } from '../../engine/shared/project.js';
+import shell from 'virtual:studio-shell';
+import { PLACES, projectUrl } from '../../engine/shared/project.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
+import { arenaAsked, arenaIn, arenaRow } from '../../engine/shared/arena.js';
+import { choice, settingsMenu, toggle } from '../shell/settings.js';
 import { reportFor } from './ask.js';
 import { countRows, countsOf, glbParts, hasSkeleton, kindWords, textureRows } from './counts.js';
 import { BACKGROUNDS, DRAWS, LIGHTS, drawer, lighting } from './draw.js';
@@ -16,10 +19,15 @@ import { chooser } from './choose.js';
 import { clipFacts, clipList, standingClip } from './clips.js';
 import { keep, kept } from './keep.js';
 import { modelName, picker } from './picker.js';
+import { featured, presentationFor } from './browse.js';
+import { planList } from './planList.js';
+import { readPlan } from './planned.js';
+import { STATUS_TITLES, plannedModels } from './cells.js';
 import { retractableList } from '../../engine/shared/sidebar.js';
 import { fadeWeight, inPlace, player } from '../../engine/shared/player.js';
 import { LANE_GUTTER, drawLanes, lanesKept, marksOnTimeline, scrubbing } from '../../engine/shared/timeline.js';
 import { dress, placeView, stage } from '../../engine/figure/stage.js';
+import { CAMERA, NODE } from '../../engine/scene/address.js';
 
 const KIND_COLOURS = { body: '#5b8fe0', extra: '#e0802c', socket: '#3fbf73', helper: '#a46ee0' };
 const PICKED = '#f2a33a';
@@ -27,7 +35,7 @@ const FOV = 30;
 const ASKED = new URLSearchParams(location.search);
 const PICTURE = ASKED.get('shot') === '1' && ASKED.get('picture') === '1';
 const FIT = PICTURE ? 1.2 : 1.5;
-const USUAL_VIEW = { draw: 'shaded', light: 'stage', background: 'grey', grid: false, axes: false, turntable: false, skeleton: true, names: false, mesh: true };
+const USUAL_VIEW = { draw: 'shaded', light: 'stage', background: 'grey', grid: false, axes: false, turntable: false, skeleton: false, names: false, mesh: true };
 const FOLDS = ['rigBox', 'countsBox', 'partsBox', 'partBox'];
 const OPEN_WHEN_STILL = ['countsBox', 'partsBox'];
 const SIDE_GAP = 1.15;
@@ -41,6 +49,8 @@ const FACT_NAMES = 3;
 const FROM_BODY = '\u0001';
 const CHANNEL_MAPS = { base: 'map', normal: 'normalMap', roughness: 'roughnessMap', metalness: 'metalnessMap', occlusion: 'aoMap', emissive: 'emissiveMap' };
 const VIEW_WORDS = ['draw', 'light', 'bg', 'grid', 'axes', 'skeleton', 'names', 'mesh', 'travel', 'speed', 'loop'];
+const PLAIN_STAGE = [{ id: 'plain', name: 'Plain stage' }];
+const ABOVE_THE_GROUND = 0.6;
 const OPENS = /\.(glb|vrm|fbx)$/i;
 const ICONS = { play: 'M7 5v14l12-7z', pause: 'M6 5h4v14H6zM14 5h4v14h-4z' };
 
@@ -69,17 +79,19 @@ const scene = stage();
 const sun = scene.children.find((node) => node.isDirectionalLight), floor = scene.children.find((node) => node.isMesh);
 const sunAt = sun.position.clone(), shadowBox = { ...sun.shadow.camera };
 const light = lighting(renderer, scene);
+const arena = arenaIn(scene, renderer, view);
 const camera = new PerspectiveCamera(FOV, 1, 0.02, 200);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.autoRotateSpeed = TURN_SPEED;
 
-function showInspector(open) {
+const narrow = matchMedia('(max-width: 800px)');
+function showInspector(open, remember = true) {
   app.classList.toggle('panel-closed', !open);
   $('panelToggle').setAttribute('aria-expanded', String(open));
   $('panelToggle').title = open ? 'Hide the panel' : 'Show the panel';
-  keep('inspector', open);
+  if (remember && !narrow.matches) keep('inspector', open);
 }
-showInspector(kept('inspector', true));
+showInspector(!narrow.matches && kept('inspector', true), false);
 $('panelToggle').addEventListener('click', () => showInspector(app.classList.contains('panel-closed')));
 
 function wordsOf(hash) {
@@ -89,7 +101,7 @@ function wordsOf(hash) {
   return {
     first: hash.get('clip') ?? '', second: hash.get('second') ?? '', mode: hash.get('mode') === 'side' ? 'side' : 'after', blend: Number(hash.get('blend') ?? 0.25),
     time: Number(hash.get('at') ?? 0), playing: !hash.has('paused'), speed: Number(hash.get('speed') ?? 1), loop: hash.get('loop') !== 'off',
-    skeleton: hash.get('skeleton') !== 'off', names: hash.has('names'), mesh: hash.get('mesh') !== 'off', still: hash.get('travel') !== 'on',
+    skeleton: hash.get('skeleton') === 'on', names: hash.has('names'), mesh: hash.get('mesh') !== 'off', still: hash.get('travel') !== 'on',
     partFile: hash.get('part') ?? '', socket: hash.get('on') ?? '',
     withFile: hash.get('with') ?? '', withClip: hash.get('withclip') ?? '', same: hash.has('same'),
     draw: DRAWS[hash.get('draw')] ? hash.get('draw') : 'shaded', light: LIGHTS[hash.get('light')] ? hash.get('light') : 'stage', background: BACKGROUNDS[hash.get('bg')] ? hash.get('bg') : 'grey',
@@ -98,10 +110,69 @@ function wordsOf(hash) {
 }
 
 const state = {
-  file: ASKED.get('file') ?? '', dropped: null, gltf: null, root: null, twin: null, beside: null, report: null, checked: null, checking: false, counts: null, rigged: false, clips: new Map(), fps: new Map(),
-  part: null, players: [], overlays: [], ready: false, ...wordsOf(new URLSearchParams(location.hash.slice(1))), ...(PICTURE && { skeleton: false, playing: false, time: 0 }),
+  file: ASKED.get('file') ?? '', item: null, dropped: null, gltf: null, root: null, twin: null, beside: null, report: null, checked: null, checking: false, counts: null, rigged: false, clips: new Map(), fps: new Map(),
+  part: null, players: [], overlays: [], ready: false, ...wordsOf(new URLSearchParams(location.hash.slice(1))), ...(PICTURE && { playing: false, time: 0 }),
   nodes: [], drawer: null, helpers: { grid: null, axes: null, box: null }, compare: kept('compare', false), opening: 0, pictured: 0, besideOpening: 0, shown: '', tall: 0, lanes: lanesKept([]),
 };
+
+const switchOf = (key, after = () => {}) => toggle(state[key], (on) => {
+  state[key] = on;
+  after();
+  showView();
+  pose();
+  keepAddress();
+});
+const choiceOf = (key, words) => choice(Object.entries(words), state[key], (value) => {
+  state[key] = value;
+  showView();
+  keepAddress();
+});
+const BACKGROUND_WORDS = Object.fromEntries(Object.keys(BACKGROUNDS).map((name) => [name, name[0].toUpperCase() + name.slice(1)]));
+const SWITCHES = ['turntable', 'grid', 'axes', 'mesh', 'skeleton', 'names'];
+const CHOICES = ['draw', 'light', 'background'];
+const viewControls = {
+  turntable: switchOf('turntable'), grid: switchOf('grid'), axes: switchOf('axes'),
+  mesh: switchOf('mesh', () => showParts()), skeleton: switchOf('skeleton'), names: switchOf('names'),
+  draw: choiceOf('draw', DRAWS), light: choiceOf('light', LIGHTS), background: choiceOf('background', BACKGROUND_WORDS),
+};
+const usualView = element('button', { type: 'button', textContent: 'Back to the usual view', title: 'Every setting above as the page opens' });
+const usualRow = element('div', { className: 'actions' }, usualView);
+const firstPortrait = featured(ASKED);
+const portraitStart = firstPortrait && !ASKED.has('file') && (!ASKED.has('item') || ASKED.get('item') === firstPortrait);
+const firstArena = [NODE, CAMERA].some((word) => ASKED.has(word))
+  ? PLAIN_STAGE[0].id : arenaAsked(PLAIN_STAGE, portraitStart ? { usual: PLAIN_STAGE[0].id } : {});
+const arenaChoice = PICTURE ? null : arenaRow({ own: PLAIN_STAGE, value: firstArena, onPick: showArena });
+let settingsShape = '';
+
+function drawSettings() {
+  const collection = files?.collection ?? null;
+  const shape = `${state.rigged} ${Boolean(arena.on)} ${Boolean(collection)}`;
+  if (shape === settingsShape) return;
+  settingsShape = shape;
+  const row = (key, label, title) => ({ label, title, control: viewControls[key] });
+  settingsMenu([
+    { title: 'List', rows: [{ label: 'Collection', title: 'Show only the models of one collection: a named list you fill from the pages or with the collection verb', shown: Boolean(collection), control: collection }] },
+    { title: 'View', rows: [
+      row('turntable', 'Turntable', 'Turn around the model (T)'),
+      row('grid', 'Grid', 'A floor grid of one metre squares (G)'),
+      row('axes', 'Axes', 'The axes at the origin: x red, y green (up), z blue'),
+    ] },
+    { title: 'Rig', rows: [
+      row('mesh', 'Mesh', 'The mesh'),
+      row('skeleton', 'Skeleton', 'Bones over the mesh: body bones blue, extra bones orange, sockets green, helper nodes purple'),
+      row('names', 'Bone names', 'Every bone\'s name beside it'),
+    ].map((one) => ({ ...one, shown: state.rigged })) },
+    { title: 'Place', rows: arenaChoice ? [arenaChoice] : [] },
+    { title: 'Drawing', rows: [
+      row('draw', 'Draw', 'Shaded, its wireframe, its normals, or one texture channel at a time (where a material has no texture, its factor)'),
+      { ...row('light', 'Light', 'The stage\'s sun and sky, a room\'s soft reflections, or flat'), shown: !arena.on },
+      { ...row('background', 'Background', 'The colour behind the model'), shown: !arena.on },
+      { control: usualRow },
+    ] },
+  ], { before: $('keysButton'), title: 'How the model is drawn: turning, grid, rig, drawing, light, arena' });
+}
+
+let portrait;
 
 function keepAddress() {
   if (PICTURE) return;
@@ -121,7 +192,7 @@ function keepAddress() {
   }
   if (state.speed !== 1) words.set('speed', String(state.speed));
   if (!state.loop) words.set('loop', 'off');
-  if (!state.skeleton) words.set('skeleton', 'off');
+  if (state.skeleton) words.set('skeleton', 'on');
   if (state.names) words.set('names', '');
   if (!state.mesh) words.set('mesh', 'off');
   if (!state.still) words.set('travel', 'on');
@@ -135,8 +206,13 @@ function keepAddress() {
   if (state.picked !== null) words.set('pick', String(state.picked));
   keep('view', Object.fromEntries(VIEW_WORDS.filter((word) => words.has(word)).map((word) => [word, words.get(word)])));
   const query = new URLSearchParams(location.search);
-  if (state.file && !state.dropped) query.set('file', state.file);
-  else query.delete('file');
+  if (portrait?.has(state.first)) query.set('pose', state.first.toLowerCase());
+  else query.delete('pose');
+  if (query.has('gallery')) for (const key of ['gallery', 'tab', 'study', 'view', 'opening']) query.delete(key);
+  query.delete('file');
+  query.delete('item');
+  if (state.item) query.set('item', state.item.id);
+  else if (state.file && !state.dropped) query.set('file', state.file);
   const search = query.size ? `?${query}` : '';
   history.replaceState(null, '', `${location.pathname}${search}#${words.toString().replace(/=(&|$)/g, '$1')}`);
 }
@@ -252,8 +328,12 @@ function layersAt(time) {
 }
 
 function pose() {
+  if (portrait?.needs(state)) return;
   const { main, twin } = layersAt(state.time);
-  state.players[0]?.pose(main);
+  if (portrait?.sample(state, camera, controls, Math.max(1, view.clientWidth) / Math.max(1, view.clientHeight))) {
+    frame();
+  }
+  if (!portrait?.active) state.players[0]?.pose(main);
   if (state.twin) state.players[1]?.pose(twin);
   if (state.part) state.part.player.pose(main.filter((layer) => state.part.player.has(layer.clip)));
   const beside = state.beside;
@@ -274,7 +354,7 @@ function marksTicks() {
 }
 
 function drawStrip() {
-  if (!state.clips.size) return;
+  if (!state.clips.size || portrait?.needs(state)) return;
   const length = totalLength();
   const spans = !state.first ? [] : state.second && state.mode === 'after'
     ? [{ from: 0, to: lengthOf(state.first), label: state.first, colour: '#3b4a63' }, { from: sequenceStart(), to: sequenceStart() + lengthOf(state.second), label: state.second, colour: '#4f6a46' }]
@@ -302,9 +382,14 @@ function wholeBox() {
   return box;
 }
 
-function frame() {
+function frame(bounds) {
   if (!state.root || placeView(camera, controls)) return;
-  const box = wholeBox();
+  if (portrait) {
+    camera.clearViewOffset();
+    camera.zoom = 1;
+    camera.fov = FOV;
+  }
+  const box = bounds ?? wholeBox();
   const size = box.getSize(new Vector3()), centre = box.getCenter(new Vector3());
   const height = Math.max(0.1, size.y), wide = PICTURE ? Math.hypot(size.x, size.z) : Math.max(size.x, size.z);
   const across = bodies().length > 1 ? Math.max(height, wide / camera.aspect) : Math.max(wide, height) / Math.min(1, camera.aspect);
@@ -317,10 +402,15 @@ function frame() {
   controls.update();
 }
 
-function fitStage() {
-  const box = wholeBox();
+async function showArena(id) {
+  if (await arena.show(id)) fitStage();
+}
+
+function fitStage(box = wholeBox()) {
+  if (box.isEmpty()) return showView();
   const size = box.getSize(new Vector3()), centre = box.getCenter(new Vector3());
   const reach = Math.max(1, Math.max(size.x, size.y, size.z) / 2);
+  arena.on?.standAt(state.rigged ? 0 : box.min.y - ABOVE_THE_GROUND);
   floor.scale.setScalar(reach);
   floor.position.x = centre.x;
   sun.position.copy(sunAt).multiplyScalar(reach);
@@ -340,19 +430,20 @@ function fitStage() {
 }
 
 function showView() {
-  scene.background = new Color(BACKGROUNDS[state.background]);
-  light(state.light);
+  if (!arena.on) scene.background = new Color(BACKGROUNDS[state.background]);
+  light(arena.on ? 'arena' : state.light);
+  floor.material.visible = !arena.on;
+  drawSettings();
   state.drawer?.show(state.draw);
   state.beside?.drawer.show(state.draw);
   if (state.helpers.grid) state.helpers.grid.visible = state.grid;
   if (state.helpers.axes) state.helpers.axes.visible = state.axes;
   controls.autoRotate = state.turntable;
-  for (const [id, key] of [['grid', 'grid'], ['axes', 'axes'], ['turntable', 'turntable'], ['showSkeleton', 'skeleton'], ['showNames', 'names'], ['showMesh', 'mesh'], ['inPlace', 'still'], ['loop', 'loop'], ['same', 'same'], ['compare', 'compare']]) $(id).setAttribute('aria-pressed', String(state[key]));
-  $('draw').value = state.draw;
-  $('light').value = state.light;
-  $('background').value = state.background;
+  for (const [id, key] of [['inPlace', 'still'], ['loop', 'loop'], ['same', 'same'], ['compare', 'compare']]) $(id).setAttribute('aria-pressed', String(state[key]));
+  for (const key of SWITCHES) viewControls[key].checked = state[key];
+  for (const key of CHOICES) viewControls[key].value = state[key];
   $('speed').value = String(state.speed);
-  $('viewMenu').classList.toggle('changed', Object.entries(USUAL_VIEW).some(([key, usual]) => state[key] !== usual));
+  $('settingsButton').classList.toggle('changed', Object.entries(USUAL_VIEW).some(([key, usual]) => state[key] !== usual));
 }
 
 function removeBeside() {
@@ -365,6 +456,14 @@ function removeBeside() {
 }
 
 function clearModel() {
+  if (portrait) {
+    portrait.dispose();
+    portrait = null;
+    camera.clearViewOffset();
+    camera.zoom = 1;
+    camera.fov = FOV;
+    resize();
+  }
   for (const overlay of state.overlays) overlay.remove();
   for (const root of [state.root, state.twin]) if (root) scene.remove(root);
   state.part?.scene.removeFromParent();
@@ -386,8 +485,8 @@ function bindBeside() {
 }
 
 function bindClips() {
-  state.clips = clipsIn(state.gltf.animations);
-  state.fps = new Map();
+  state.clips = new Map([...(portrait?.clips ?? []).map(clip => [clip.name, clip]), ...clipsIn(state.gltf.animations)]);
+  state.fps = new Map((portrait?.clips ?? []).map(clip => [clip.name, 24]));
   state.players[0] = player(state.root, [...state.clips.values()]);
   bindBeside();
 }
@@ -400,7 +499,7 @@ function placeBodies() {
     state.players.length = Math.min(state.players.length, 1);
     state.twin = null;
   }
-  if (!state.root) return;
+  if (!state.root || (!state.beside && !(state.second && state.mode === 'side'))) return;
   const box = boxOf(state.root);
   const width = box.max.x - box.min.x;
   if (state.second && state.mode === 'side') {
@@ -699,12 +798,35 @@ function showSections() {
   $('partsBox').hidden = !state.root;
   $('time').hidden = !moving;
   $('clipsBox').hidden = !moving;
-  for (const button of document.querySelectorAll('#viewBox .rig')) button.hidden = !state.rigged;
+  drawSettings();
   const folds = kept('folds', {});
   for (const id of FOLDS) $(id).open = folds[foldKey(id)] ?? (id === 'rigBox' ? Boolean(state.checked && !state.checked.ok) : !moving && OPEN_WHEN_STILL.includes(id));
 }
 
+let selection = 0;
 function changed() {
+  const request = ++selection;
+  if (portrait?.needs(state)) {
+    // An ordinary source clip can open before any presentation code is
+    // imported. Keep its last frame visible until the chosen pose is ready.
+    const pending = portrait;
+    showClips();
+    state.shown = '';
+    $('clock').textContent = `Loading ${pending.has(state.first) ? state.first : state.second}…`;
+    pending.prepare().then(() => {
+      if (pending === portrait && request === selection) changed();
+    }, error => {
+      if (pending !== portrait || request !== selection) return;
+      console.error(error);
+      portrait = null;
+      bindClips();
+      state.first = standingClip([...state.clips.keys()]);
+      state.second = '';
+      changed();
+    });
+    return;
+  }
+  if (portrait?.bake(state) && state.beside) bindBeside();
   state.time = Math.min(state.time, totalLength());
   placeBodies();
   state.drawer?.show(state.draw);
@@ -720,21 +842,22 @@ function labelChannels() {
   state.root?.traverse((node) => {
     for (const material of [node.material].flat().filter(Boolean)) for (const [draw, slot] of Object.entries(CHANNEL_MAPS)) if (material[slot]) has.add(draw);
   });
-  for (const option of $('draw').options) option.textContent = `${DRAWS[option.value]}${CHANNEL_MAPS[option.value] && state.root && !has.has(option.value) ? ' (factor only)' : ''}`;
+  for (const option of viewControls.draw.options) option.textContent = `${DRAWS[option.value]}${CHANNEL_MAPS[option.value] && state.root && !has.has(option.value) ? ' (factor only)' : ''}`;
 }
 
 const folderOf = (url) => url.slice(0, url.lastIndexOf('/') + 1);
 
 function showFile(name, path, words, bad = false) {
-  $('name').querySelector('span').textContent = modelName(name);
-  $('name').querySelector('small').textContent = path.split('/').at(-2) ?? '';
+  const shownName = state.item?.title ?? modelName(name);
+  $('name').querySelector('span').textContent = shownName;
+  $('name').querySelector('small').textContent = state.item ? state.item.note ?? '' : path.split('/').at(-2) ?? '';
   $('name').title = words;
   $('name').classList.toggle('bad', bad);
   $('dropped').hidden = !state.dropped;
   $('filePath').textContent = words;
   $('filePath').classList.toggle('bad', bad);
-  document.title = `${name} · Models · Studio`;
-  files.show(path);
+  document.title = `${shownName} · ${shell.models} · Studio`;
+  files.show(state.item?.id ?? path);
 }
 
 async function loaded(bytes, name, url) {
@@ -746,7 +869,33 @@ async function loaded(bytes, name, url) {
   return { gltf: await gltfLoader().parseAsync(bytes.buffer, folderOf(url)), counts: countsOf(parts, bytes.byteLength), rigged: hasSkeleton(parts.json), glb: true };
 }
 
+function showPlaceholder(item) {
+  $('placeholder').hidden = !item;
+  app.classList.toggle('unmade', Boolean(item));
+  if (!item) return;
+  const picture = $('placeholder').querySelector('img');
+  picture.hidden = !item.picture;
+  for (const shape of $('placeholder').querySelectorAll('svg')) shape.style.display = !item.picture && shape.dataset.shape === (files.isFigure(item) ? 'figure' : 'thing') ? '' : 'none';
+  if (item.picture) picture.src = projectUrl(item.picture);
+  $('placeholder').querySelector('span').textContent = `${STATUS_TITLES[item.status]}: no model yet`;
+}
+
+function openPlanned(item) {
+  if (item.file) return open(item.file);
+  state.opening += 1;
+  clearModel();
+  removeBeside();
+  Object.assign(state, { item, file: '', dropped: null, ready: true });
+  showFile(item.title, '', [item.note, item.group].filter(Boolean).join(' · '));
+  showPlaceholder(item);
+  showFacts();
+  showSections();
+  keepAddress();
+}
+
 async function open(path, dropped = null) {
+  state.item = dropped ? null : plannedFor(path);
+  showPlaceholder(null);
   const asked = ++state.opening;
   clearModel();
   removeBeside();
@@ -764,10 +913,22 @@ async function open(path, dropped = null) {
   showFile(name, dropped ? '' : path, dropped ? `dropped from ${dropped.size >= 1e6 ? `${(dropped.size / 1e6).toFixed(1)} MB` : `${Math.ceil(dropped.size / 1e3)} kB`}: opened here, nothing written to the project` : path);
   $('verdict').className = '';
   say($('verdict'), 'checking...');
+  const candidate = !PICTURE && !ASKED.has('shot') ? presentationFor(state.item) : null;
+  const openingPose = candidate && (asked > 1 || !state.first || candidate.needs(state));
+  if (openingPose) candidate.load().catch(() => {});
+  const clipFile = state.item?.clips;
+  const read = async () => {
+    const body = async () => {
+      const bytes = new Uint8Array(dropped ? await dropped.arrayBuffer() : await (await fetch(url)).arrayBuffer());
+      return loaded(bytes, name, url);
+    };
+    const [data, motion] = await Promise.all([body(), clipFile && gltfLoader().loadAsync(projectUrl(clipFile))]);
+    if (motion) data.gltf.animations.push(...motion.animations);
+    return data;
+  };
   let made;
   try {
-    const bytes = new Uint8Array(dropped ? await dropped.arrayBuffer() : await (await fetch(url)).arrayBuffer());
-    made = await loaded(bytes, name, url);
+    made = candidate ? await candidate.asset(read) : await read();
   } catch (error) {
     if (asked !== state.opening) return;
     showFile(name, '', `${name} could not be read: ${error.message}`, true);
@@ -776,7 +937,9 @@ async function open(path, dropped = null) {
     return;
   }
   if (asked !== state.opening) return;
-  const { gltf, counts, rigged, glb } = made;
+  const { counts, rigged, glb } = made;
+  const gltf = candidate ? { ...made.gltf, scene: cloneRigged(made.gltf.scene) } : made.gltf;
+  const preparing = openingPose ? candidate.prepare().then(() => candidate).catch(error => { console.error(error); return null; }) : candidate;
   Object.assign(state, { gltf, root: gltf.scene, counts, rigged, checking: rigged && !PICTURE });
   showFacts();
   const report = PICTURE ? null : rigged && glb ? await reportFor(path, dropped).catch((error) => ({ error: error.message })) : rigged ? { error: 'the rig check reads a .glb or a .vrm' } : null;
@@ -791,16 +954,26 @@ async function open(path, dropped = null) {
     node.castShadow = true;
     if (node.isSkinnedMesh) node.frustumCulled = false;
   });
+  const prepared = await preparing;
+  if (asked !== state.opening) return;
+  portrait = prepared;
   scene.add(state.root);
   state.drawer = drawer(state.root);
   bindClips();
+  if (portrait && (asked > 1 || !state.first || !state.clips.has(state.first))) {
+    const selected = asked === 1 ? ASKED.get('pose') ?? ASKED.get('tab') : null;
+    state.first = (portrait.clips.find(clip => clip.name.toLowerCase() === selected) ?? portrait.clips[0]).name;
+  }
   if (PICTURE || !state.clips.has(state.first)) state.first = standingClip([...state.clips.keys()]);
   if (!state.clips.has(state.second)) state.second = '';
   const box = boxOf(state.root);
   state.overlays = state.rigged ? [overlayOf(state.root, kindsOf(state.root, state.report), Math.max(0.1, box.max.y - box.min.y))] : [];
   placeBodies();
-  fitStage();
-  frame();
+  // Exact skinned bounds visit every vertex. Reuse this measurement while
+  // the loading pose is unchanged. Interactive framing measures afresh.
+  const bounds = state.twin ? wholeBox() : box;
+  fitStage(bounds);
+  frame(bounds);
   listSockets();
   listNodes();
   showParts();
@@ -814,16 +987,36 @@ async function open(path, dropped = null) {
 }
 
 retractableList();
-const files = await picker({
-  urls: MODELS,
-  content: PLACES.content,
-  people: PEOPLE,
-  onOpen(path) {
-    state.hidden.clear();
-    state.picked = null;
-    open(path);
-  },
+// A phone has room for only one drawer beside the model. Never persist
+// automatic collapses as the user's desktop panel preferences.
+function closeList() {
+  if (!narrow.matches) return;
+  document.body.classList.add('list-closed');
+  $('listToggle').setAttribute('aria-expanded', 'false');
+  $('listToggle').setAttribute('aria-label', 'Show the list');
+  $('listToggle').title = 'Show the list';
+}
+closeList();
+narrow.addEventListener('change', () => {
+  closeList();
+  showInspector(!narrow.matches && kept('inspector', true), false);
 });
+$('listToggle').addEventListener('click', () => {
+  if (narrow.matches) showInspector(false, false);
+});
+$('panelToggle').addEventListener('click', closeList);
+const planned = await readPlan();
+const plannedFor = (file) => (planned ? plannedModels(planned).find((item) => item.file === file) ?? null : null);
+document.title = `${shell.models} · Studio`;
+const opened = (show) => (chosen) => {
+  state.hidden.clear();
+  state.picked = null;
+  closeList();
+  show(chosen);
+};
+const files = planned && !PICTURE
+  ? await planList({ planned, onOpen: opened(openPlanned), onFail: (error) => say($('filePath'), error.message, true) })
+  : await picker({ urls: MODELS, content: PLACES.content, people: PEOPLE, onOpen: opened((path) => open(path)) });
 const clips = clipList({
   box: $('clips'), find: $('findClip'), count: $('clipCount'),
   onPick(name) {
@@ -834,18 +1027,15 @@ const clips = clipList({
   },
 });
 
-const POPS = [['viewMenu', 'viewBox'], ['keysButton', 'keys']];
-function showPop(shown) {
-  for (const [button, box] of POPS) {
-    $(box).hidden = box !== shown;
-    $(button).setAttribute('aria-expanded', String(box === shown));
-  }
+function showKeys(open) {
+  $('keys').hidden = !open;
+  $('keysButton').setAttribute('aria-expanded', String(open));
 }
-for (const [button, box] of POPS) $(button).addEventListener('click', () => showPop($(box).hidden ? box : ''));
+$('keysButton').addEventListener('click', () => showKeys($('keys').hidden));
 addEventListener('pointerdown', (event) => {
-  if (!event.target.closest('.pop,#viewMenu,#keysButton')) showPop('');
+  if (!event.target.closest('.pop,#keysButton')) showKeys(false);
 });
-$('usualView').addEventListener('click', () => {
+usualView.addEventListener('click', () => {
   Object.assign(state, USUAL_VIEW);
   showView();
   showParts();
@@ -854,7 +1044,7 @@ $('usualView').addEventListener('click', () => {
 });
 for (const id of FOLDS) $(id).querySelector('summary').addEventListener('click', () => setTimeout(() => keep('folds', { ...kept('folds', {}), [foldKey(id)]: $(id).open })));
 
-function toggle(id, key, after = () => {}) {
+function pressing(id, key, after = () => {}) {
   $(id).addEventListener('click', () => {
     state[key] = !state[key];
     after();
@@ -864,30 +1054,15 @@ function toggle(id, key, after = () => {}) {
   });
 }
 
-const CHOICES = { draw: DRAWS, light: LIGHTS, background: Object.fromEntries(Object.keys(BACKGROUNDS).map((name) => [name, name[0].toUpperCase() + name.slice(1)])) };
-for (const [id, words] of Object.entries(CHOICES)) {
-  $(id).replaceChildren(...Object.entries(words).map(([value, text]) => new Option(text, value)));
-  $(id).addEventListener('change', (event) => {
-    state[id] = event.target.value;
-    showView();
-    keepAddress();
-  });
-}
-toggle('grid', 'grid');
-toggle('axes', 'axes');
-toggle('turntable', 'turntable');
-$('frame').addEventListener('click', frame);
-toggle('showSkeleton', 'skeleton');
-toggle('showNames', 'names');
-toggle('showMesh', 'mesh', showParts);
-toggle('inPlace', 'still', () => {
+$('frame').addEventListener('click', () => frame());
+pressing('inPlace', 'still', () => {
   if (!state.gltf) return;
   bindClips();
   placeBodies();
 });
-toggle('loop', 'loop');
-toggle('same', 'same', changed);
-toggle('compare', 'compare', () => {
+pressing('loop', 'loop');
+pressing('same', 'same', changed);
+pressing('compare', 'compare', () => {
   keep('compare', state.compare);
   showClips();
 });
@@ -946,7 +1121,7 @@ chooser($('second'), {
     changed();
   },
 });
-const modelItems = (current) => [{ value: '', label: 'none', on: !current }, ...Object.keys(MODELS).map((path) => ({ value: path, label: fileName(path), note: [path.slice(0, path.lastIndexOf('/')), kindWords(files.kindOf(path))].filter(Boolean).join(' · '), title: path, on: path === current }))];
+const modelItems = (current) => [{ value: '', label: 'none', on: !current }, ...(files.choices?.().map((choice) => ({ ...choice, on: choice.value === current })) ?? Object.keys(MODELS).map((path) => ({ value: path, label: fileName(path), note: [path.slice(0, path.lastIndexOf('/')), kindWords(files.kindOf(path))].filter(Boolean).join(' · '), title: path, on: path === current })))];
 chooser($('with'), {
   placeholder: 'find a file',
   items: () => modelItems(state.withFile),
@@ -1001,12 +1176,10 @@ const KEYS = {
   ArrowUp: () => nextClip(-1),
   ArrowDown: () => nextClip(1),
   Slash: () => files.focus(),
-  Question: () => showPop($('keys').hidden ? 'keys' : ''),
+  Question: () => showKeys($('keys').hidden),
 };
 addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
-    showPop('');
-  }
+  if (event.key === 'Escape') showKeys(false);
   const key = event.key === '?' ? 'Question' : event.key === '/' ? 'Slash' : event.code === 'Slash' ? '' : event.code;
   if (event.target.closest?.('input,select,textarea,.chooser') || !KEYS[key] || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
@@ -1051,10 +1224,12 @@ renderer.domElement.addEventListener('pointerup', (event) => {
 
 function resize() {
   const { clientWidth: width, clientHeight: height } = view;
+  if (!width || !height) return;
   renderer.setSize(width, height, false);
   labels.setSize(width, height);
-  camera.aspect = width / Math.max(1, height);
+  camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  if (state.ready && !state.playing) portrait?.sample(state, camera, controls, camera.aspect);
 }
 new ResizeObserver(resize).observe(view);
 resize();
@@ -1064,7 +1239,7 @@ renderer.setAnimationLoop((now) => {
   const seconds = Math.min(0.1, (now - last) / 1000);
   last = now;
   const length = totalLength();
-  if (state.playing && length > 0) {
+  if (state.playing && length > 0 && !portrait?.needs(state)) {
     state.time += seconds * state.speed;
     if (state.time > length) {
       if (state.loop) state.time %= length;
@@ -1077,8 +1252,9 @@ renderer.setAnimationLoop((now) => {
     pose();
   }
   if (state.turntable) controls.update(seconds);
+  arena.on?.tick(now / 1000);
   drawStrip();
-  renderer.render(scene, camera);
+  if (!portrait?.render(state, renderer, scene, camera, arena)) renderer.render(scene, camera);
   labels.render(scene, camera);
   if (state.ready) countDrawnFrame();
   if (PICTURE && state.ready && state.pictured !== state.opening) {
@@ -1111,11 +1287,14 @@ addEventListener('hashchange', () => {
 });
 
 showView();
+if (!PICTURE) showArena(firstArena);
 if (PICTURE) {
   document.body.classList.add('picture');
   state.file = pictured();
-} else if (!MODELS[state.file]) state.file = firstCharacter();
-if (state.file) open(state.file);
+} else if (!MODELS[state.file] && !planned) state.file = firstCharacter();
+const asked = planned && !PICTURE && (files.item(ASKED.get('item') ?? (state.file ? null : firstPortrait)) ?? (state.file ? null : files.first()));
+if (asked) openPlanned(asked);
+else if (state.file) open(state.file);
 else {
   showSections();
   showFile('No file', '', 'No glb in the content folder: drop one on the page.');

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -8,6 +8,7 @@ const STUDIO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = 'studio.config.mjs';
 const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 const DRY_RUN = '--dry-run';
+const PASSED_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
 const node = (file) => [process.execPath, join(STUDIO, file)];
 const python = (file) => [PYTHON, join(STUDIO, file)];
@@ -37,6 +38,7 @@ const VERBS = [
   { verb: 'bake', tool: node('pipeline/bake/bake.mjs'), help: "every model's levels of detail and compressed textures into <out>/baked/" },
   { verb: 'verify', tool: node('tools/verify.mjs'), help: "checks imports, bakes, runs the project's own checks; last line verify: ok" },
   { verb: 'look', tool: node('tools/look.mjs'), help: 'a labelled contact sheet of named views; --tree lists them' },
+  { verb: 'mcp', tool: node('tools/mcp.mjs'), help: 'the Studio as an MCP server over stdio: look, cameras, measure, queue (started by Claude Code from .mcp.json, not by hand)' },
   { verb: 'shots serve', tool: node('tools/service.mjs'), help: 'the shot service; --stop stops it' },
   { verb: 'shots gpu', tool: node('tools/shotsGpu.mjs'), help: "which graphics card and renderer the shot service's Chrome reports; --gpu for the card, --dry-run for the command" },
   { verb: 'perf', tool: node('tools/perf.mjs'), help: 'scene views: bytes, time to first picture and cost per feature; page: views: frame times, GL counts, GPU time, bench and spend hooks' },
@@ -47,7 +49,8 @@ const VERBS = [
   { verb: 'scene-pictures', tool: node('tools/scenePictures.mjs'), help: "the scenes page's small pictures: each place from its first camera, each saved camera" },
   { verb: 'scene', tool: node('tools/scene.mjs'), help: 'convert | check | load | at: scene/1 files to scene/2 once, the check of every scene and its cameras, what the node loader builds for a path, what stands at a point or under a pixel' },
   { verb: 'study', tool: node('tools/study.mjs'), help: 'list | new | detect | show | add | set | drop | accept | sheet | shot | camera | pose: studies of recorded takes, their timelines as text, the edits the Study page makes, contact sheets of exact frames, the look command, the camera found from key points or set by hand (camera, camera fit, refit, set, drop), the pose keys and their files for the motion tools' },
-  { verb: 'model-pictures', tool: node('tools/modelPictures.mjs'), help: "the Models page's small pictures: every .glb of the content folder, a character standing" },
+  { verb: 'plan', tool: node('tools/plan.mjs'), help: "[<table>] | status | check: what is left to make, table by table, each cell pending, proposed or done; the Overview's grid as text" },
+  { verb: 'model-pictures', tool: node('tools/modelPictures.mjs'), help: "the Models page's small pictures: every model the plan names, or every .glb of the content folder when there is no plan; a character standing" },
   { verb: 'showroom', tool: node('tools/showroom.mjs'), help: 'rewrites the showroom scene, every modelled prop by family' },
   { verb: 'inbox', tool: node('tools/inbox.mjs'), help: 'the notes the user sent from the browser; done <id>... removes them' },
   { verb: 'take-download', tool: node('tools/takeDownload.mjs'), help: 'takes a downloaded file out of Downloads for the intake' },
@@ -131,9 +134,12 @@ async function main(argv) {
     console.log([`STUDIO_PROJECT=${root}`, `cwd ${cwd}`, [command, ...args].map(shown).join(' ')].join('\n'));
     return 0;
   }
-  const run = spawnSync(command, args, { cwd, env, stdio: 'inherit' });
-  if (run.error) throw run.error;
-  return run.status ?? 1;
+  const child = spawn(command, args, { cwd, env, stdio: 'inherit' });
+  for (const signal of PASSED_SIGNALS) process.on(signal, () => child.kill(signal));
+  return new Promise((done, fail) => {
+    child.on('error', fail);
+    child.on('exit', (code) => done(code ?? 1));
+  });
 }
 
 try {

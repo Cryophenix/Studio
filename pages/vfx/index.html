@@ -36,13 +36,7 @@ aside summary{cursor:pointer;color:var(--soft);font:500 12px/1.8 var(--ui)}
   <nav id="tree" aria-label="The project's VFX"><ul id="effects"></ul></nav>
   <div class="top">
     <span id="effect" class="title"></span>
-    <select id="collection" aria-label="Collection"></select>
     <div class="group" id="views"><button data-view="battle" title="The battle camera, from above (1)">Battle</button><button data-view="close" title="The close camera, from the side (2)">Close</button><button data-view="own" title="The effect's own shots, when it has some (3)">Own</button></div>
-    <select id="times" aria-label="Times" title="How many times a repeated effect is released"></select>
-    <div class="group" id="grounds"><button data-ground="dark" title="The dark ground (G)">Dark</button><button data-ground="bright" title="The bright sunlit ground (G)">Bright</button></div>
-    <button id="bloom" title="The bloom pass (B)">Bloom</button>
-    <button id="soft" title="Particles fade where they meet the scene, read from a depth pass (S)">Soft</button>
-    <button id="count" title="Draw calls, triangles, particles and frame times (N)">Numbers</button>
   </div>
   <div class="stage">
     <div class="view"><canvas id="picture"></canvas><div class="card" id="numbers" hidden></div></div>
@@ -63,9 +57,9 @@ aside summary{cursor:pointer;color:var(--soft);font:500 12px/1.8 var(--ui)}
       <div id="about" class="say"></div>
     </section>
     <section>
-      <h2>Settings</h2>
-      <input type="search" id="find" placeholder="find a setting" hidden>
-      <div id="settings"></div>
+      <h2>Tuning</h2>
+      <input type="search" id="find" placeholder="find a value" hidden>
+      <div id="tuning"></div>
       <div class="row"><button id="defaults">Defaults</button></div>
     </section>
   </aside>
