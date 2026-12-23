@@ -13,7 +13,6 @@ const MEAN_SIZE = 32;
 const BUMP = 0.6;
 const ID = 'region_';
 const WOOD = { rings: 260, streaks: 160, pores: 900 };
-const CAVITY = { metal: ['0.66', '0.5', '0.3'], matte: ['0.5', '0.5', '0.5'] };
 const SATIN = { lobe: 2.0, tightness: 7, rim: 0.45, sky: 0.35 };
 const WATERED = { rate: 150, waver: 0.05, depth: 0.14 };
 const DAMASK = { repeat: 0.16, ground: 0.3, threadMetal: 0.65 };
@@ -363,26 +362,25 @@ const OCCLUDED_VERTEX = [`
 attribute float _occlusion;
 varying float ${ID}occlusion;`, `
 ${ID}occlusion = _occlusion;`];
-const OCCLUDED_FRAGMENT = (cavity) => [`
-varying float ${ID}occlusion;`, `
-{
-  float cavity = clamp((1.0 - ${ID}occlusion) * 1.4, 0.0, 1.0);
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(${cavity.join(', ')}), 0.8 * cavity);
-  roughnessFactor = min(roughnessFactor + 0.3 * cavity, 1.0);
-}
+const OCCLUDED_FRAGMENT = [`
+varying float ${ID}occlusion;
+// light that leaves a hollow after bouncing in it, by the hollow's own colour: the fit of Jimenez et al. 2016, "Practical Realtime Strategies for Accurate Indirect Occlusion"
+vec3 ${ID}bounced(float open, vec3 colour) {
+  return max(vec3(open), ((open * (2.0404 * colour - 0.3324) + (0.6417 - 4.7951 * colour)) * open + (2.7552 * colour + 0.6903)) * open);
+}`, `
+roughnessFactor = min(roughnessFactor + 0.3 * clamp((1.0 - ${ID}occlusion) * 1.4, 0.0, 1.0), 1.0);
 #include <lights_physical_fragment>`, `
-reflectedLight.indirectDiffuse *= ${ID}occlusion;
-reflectedLight.indirectSpecular *= mix(0.2, 1.0, smoothstep(0.15, 0.85, ${ID}occlusion));`];
+reflectedLight.indirectDiffuse *= ${ID}bounced(${ID}occlusion, diffuseColor.rgb);
+reflectedLight.indirectSpecular *= ${ID}bounced(mix(0.2, 1.0, smoothstep(0.15, 0.85, ${ID}occlusion)), mix(vec3(0.04), diffuseColor.rgb, metalnessFactor));`];
 
-function occluded(material, metal) {
-  const fragment = OCCLUDED_FRAGMENT(metal ? CAVITY.metal : CAVITY.matte);
+function occluded(material) {
   patchMaterial(material, 'occlusion', (shader) => {
     shader.vertexShader = patched(shader.vertexShader, after('common', OCCLUDED_VERTEX[0]), after('begin_vertex', OCCLUDED_VERTEX[1]));
     shader.fragmentShader = patched(shader.fragmentShader,
-      after('common', fragment[0]),
-      ['#include <lights_physical_fragment>', fragment[1]],
-      after('aomap_fragment', fragment[2]));
-  }, `occlusion|${metal ? 'metal' : 'matte'}`);
+      after('common', OCCLUDED_FRAGMENT[0]),
+      ['#include <lights_physical_fragment>', OCCLUDED_FRAGMENT[1]],
+      after('aomap_fragment', OCCLUDED_FRAGMENT[2]));
+  });
 }
 
 function lit(material, { glow, clear }) {
@@ -555,7 +553,7 @@ export function regionMaterial(region) {
       if (loaded) textured(material, loaded, REGION_WORDS[word].veins ?? 1);
       if (grain && drawn('textures')) grained(material, word, finish, figure);
       lit(material, REGION_WORDS[word]);
-      if (shaded) occluded(material, metalness > 0.5);
+      if (shaded) occluded(material);
       if (look && drawn('looks')) lookMaterial(material, look);
       describeSurface(material, { model: true, region: word, ...(look && { look }), ...(ownLight && { ownLight: true }) });
       return material;
