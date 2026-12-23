@@ -52,6 +52,7 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Switch** | One choice about how a page draws, with a name, a default and words the address and the tools use. | `SWITCHES` in `engine/render/switches.js` |
 | **Slot** | A named surface of models, drawn with a material set. | `<content>/slots.json`, `engine/render/slots.js` |
 | **Swap** | A feature note that draws a slot with another material set, laid as it says (texture coordinates, shuffled courses, one stone per slab, the mesh's colour). | `swap` of a feature note: `to`, `tile`, `map`, `shuffle`, `cut`, `colour` |
+| **Cut** | The place in a material's picture that one part of a prop, or one slab, takes for itself. | `cut` of a maker's level, `regionCut` |
 | **Relief** | A height map beside a material set's picture, laid like it, that surface effects read on the set's slot. | `relief` of `<content>/materials/<set>.json`, `fxSlotRelief` |
 | **Slab** | One piece of a floor or wall the geometry tells apart, by the points sharing a seed. | the `slabSeed` attribute |
 | **Geometry effect** | An effect that adds meshes to a model or place at bake time; one may hide layers of a place geometry it replaces. | `family: geometry`, `<content>/geometry.json`, `hides` |

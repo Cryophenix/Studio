@@ -103,7 +103,12 @@ Props built in code at view time. The module imports `three` and nothing of the 
 A maker builds a `made` asset at bake time, in Node, into a GLB with levels of detail. It may import Studio and project code. The Studio's are in `pipeline/bake/made/`; one name in both folders is refused.
 
 - `defaultPiece(id, size)`: the piece drawn for the asset's id, `<ID>~<variant>`.
-- `pieceLevels(piece)`: `{ levels: [{ position, normal, index, groups: [{ material, start, count }], grain?, occlusion? }], errors, regions, ownLight? }`, the finest level first.
+- `pieceLevels(piece)`: `{ levels: [{ position, normal, index, groups: [{ material, start, count }], uv?, cut?, grain?, occlusion? }], errors, regions, ownLight? }`, the finest level first.
+- `uv`: Float32Array, two values a vertex, **metres**: u along the part's length (a wood's grain, a cloth's row), v across or around it, down the picture. A round part puts its seam at the back or the underside by doubling the vertices there. `NaN, NaN` for a vertex, or no `uv`, has the bake derive it: each face is laid flat along the largest component of its normal in `grain` (metres in the part's own space, the first value along its length), or in `position` without grain, and vertices are doubled where that changes.
+- `cut`: Uint32Array, one number a vertex, the same for all the vertices of one part, in every level. Each number takes its own offset in the picture, and its own mirroring unless the region word is `oneWay`; the offset comes from the asset, the region's name and the number, so it is the same at every bake. No `cut`: the model is one part.
+- With `Mesh` of `made/composed/mesh.js`: `mesh.begin(seed?)` starts a part, `mesh.vert(material, p, n, grain, uv)` takes the `uv`, `mesh.place(part, matrix, { seed })` gives a placed copy its own cut, `mesh.finish()` returns `uv` and `cut`. `made/composed/unroll.js` has the lengths, girths and seams.
+- `regions`: `{ "<name>": { material, set?, colour?, roughness?, finish?, figure?, grained? } }`. `set` names a material of the content folder; the region's `colour` tints it, whatever the word.
+- Each copy in a scene is shifted by its place, in the shader (`COPY_HEAD` of `engine/models/regionLook.js`).
 - A project's banners come from `bannerMaker({ assets, designs })` of `pipeline/bake/made/banners.js`.
 
 ### Effects, features, profiles, slots
@@ -112,7 +117,11 @@ A maker builds a `made` asset at bake time, in Node, into a GLB with levels of d
 - A project effect with `"override": true` and no `.js` of its own runs the Studio's code with its json.
 - `<content>/geometry.json` says where the bake runs each geometry effect (`pipeline/bake/geometry.mjs`); `<content>/lod.json` is applied after `pipeline/bake/lod.json`; `<content>/slots.json` and the swaps of feature notes are checked by `engine/render/slots.js`.
 - A project's own drawing gives its materials slots with `dressSlots(object, '*')` of `engine/models/slots.js`.
-- A material: `<name>.png` (colour, sRGB), `<name>_normal.png` (OpenGL, green up), `<name>_orm.png` (red occlusion, green roughness, blue 0), `<name>.json` (`tile` in metres, `source`: how to make the maps again).
+- A material: `<name>.png` (colour, sRGB), `<name>_normal.png` (OpenGL, green up), `<name>_orm.png` (red occlusion, green roughness, blue 0), `<name>.json` (`tile` in metres, `veins`: the power the darks of the colour are raised to on props and pieces, 1 without it, `source`: how to make the maps again).
+- A set that props tint is near neutral in colour: the picture is divided by its mean, then the region's colour multiplies it. Under the `damask` finish the blue of its `_orm` is the figure.
+- `<content>/words.json` chooses the project's sets: `{ "<region word or finish>": "<material>" }`. The order is the region's own `set`, its finish, its word, then the word's default in `engine/models/regionWords.js`; a name with no material yet falls to the next one, and the bake lists it. A chosen set replaces the kit's noise and keeps a finish's sheen.
+- The three-axis projection is left to what has no coordinates: outside models cut into regions, and slots of outside models.
+- A GLB whose `asset.generator` ends in `pieces` (`made/pieces/`) has its texture coordinates in metres over `TILE`: it keeps them and each copy is shifted by its place.
 
 ### Collections
 

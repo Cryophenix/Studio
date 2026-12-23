@@ -5,7 +5,10 @@ export const FACES = 7;
 const GIVEN = 6;
 const SPAN = 4;
 const TIE = 1.0001;
-const ACROSS = [[1, 2], [0, 2], [0, 1]];
+// the axes of u and v for a face looking along x, y, z; v runs down a wall and towards the viewer on a top
+const ACROSS = [[2, 1, -1], [0, 2, 1], [0, 1, -1]];
+// no both: mirrored twice is turned, and a grain or a pile may not turn
+const SIDES = [[1, 1], [-1, 1], [1, -1]];
 
 function facingAxis(space, [a, b, c]) {
   const e = [0, 1, 2].map((k) => space[3 * b + k] - space[3 * a + k]), f = [0, 1, 2].map((k) => space[3 * c + k] - space[3 * a + k]);
@@ -16,18 +19,18 @@ function facingAxis(space, [a, b, c]) {
 }
 
 function projected(space, [a, b, c]) {
-  const axis = facingAxis(space, [a, b, c]), [u, v] = ACROSS[axis];
-  // a triangle runs counter-clockwise seen from outside, and v runs down a picture: a positive turn in (u, v) would mirror it
+  const axis = facingAxis(space, [a, b, c]), [u, v, down] = ACROSS[axis];
+  // a triangle runs counter-clockwise seen from outside, and v runs down a picture: a positive turn in (u, v) would mirror it, so u is flipped
   const turn = (space[3 * b + u] - space[3 * a + u]) * (space[3 * c + v] - space[3 * a + v]) - (space[3 * c + u] - space[3 * a + u]) * (space[3 * b + v] - space[3 * a + v]);
-  const way = turn > 0 ? -1 : 1;
-  return { key: axis * 2 + (way > 0 ? 1 : 0), at: (i) => [space[3 * i + u], way * space[3 * i + v]] };
+  const way = turn * down > 0 ? -1 : 1;
+  return { key: axis * 2 + (way > 0 ? 1 : 0), at: (i) => [way * space[3 * i + u], down * space[3 * i + v]] };
 }
 
 export function coordinatesOf({ position, grain, uv, cut }, { seed, mirrored }) {
   const space = grain ?? position, from = seedOf(seed), cuts = new Map();
   const cutOf = (piece) => {
     if (!cuts.has(piece)) {
-      const random = seeded(seedWith(from, piece)), shift = [random() * SPAN, random() * SPAN], side = [random(), random()].map((r) => (mirrored && r < 0.5 ? -1 : 1));
+      const random = seeded(seedWith(from, piece)), shift = [random() * SPAN, random() * SPAN], side = SIDES[mirrored ? Math.floor(random() * SIDES.length) : 0];
       cuts.set(piece, ([u, v]) => [side[0] * u + shift[0], side[1] * v + shift[1]]);
     }
     return cuts.get(piece);
