@@ -32,7 +32,7 @@ function skyMaterial() {
         vec3 below = mix(horizon, ground, smoothstep(0.0, 0.12, -d.y));
         vec3 c = d.y >= 0.0 ? sky : below;
         float s = max(dot(d, sunDirection), 0.0);
-        c += sunColour * sunInSky * (pow(s, 900.0) * 6.0 + pow(s, 60.0) * 0.35 + pow(s, 6.0) * 0.06);
+        c += sunColour * sunInSky * (pow(s, 60.0) * 0.35 + pow(s, 6.0) * 0.06);
         gl_FragColor = vec4(c, 1.0);
       }`,
   });

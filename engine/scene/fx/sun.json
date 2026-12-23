@@ -13,7 +13,7 @@
     "horizon": {"type": "colour", "value": "#a8c4ec", "label": "Sky at horizon"},
     "ground": {"type": "colour", "value": "#9aa4b8", "label": "Below the horizon"},
     "skyIntensity": {"value": 1.0, "min": 0, "max": 3, "step": 0.01, "unit": "x", "label": "Sky light"},
-    "sunInSky": {"value": 6, "min": 0, "max": 40, "step": 0.5, "unit": "x", "label": "Sun in reflections"},
+    "sunInSky": {"value": 6, "min": 0, "max": 40, "step": 0.5, "unit": "x", "label": "Glow of the air round the sun, in the sky light"},
     "exposure": {"value": 0.5, "min": 0.3, "max": 2, "step": 0.01, "unit": "x", "label": "Exposure"},
     "shadowReach": {"value": 1, "min": 0.5, "max": 2, "step": 0.05, "unit": "x of 155 m", "label": "Shadow reach"},
     "shadowMap": {"value": 4096, "min": 1024, "max": 8192, "step": 1024, "unit": "px", "label": "Shadow map size (cost)"}
