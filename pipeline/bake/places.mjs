@@ -47,6 +47,8 @@ const placeAt = (() => {
   };
 })();
 
+const sizeOf = (entry) => entry.children.reduce((sum, child) => sum + sizeOf(child), 1);
+
 let readerOf = null;
 
 function shapePrint(meshes, data) {
@@ -109,11 +111,11 @@ export async function bakePlaceEffects(log = console.log, { force = false, jobs 
         if (!ids.length) continue;
         const likelySame = ids.every((id) => shapes[id]), group = likelySame ? Object.keys(before[place.path].effects[ids[0]].inputs).join() : place.path;
         if (!work.has(group)) work.set(group, []);
-        work.get(group).push({ path: place.path, ids, props, shapes });
+        work.get(group).push({ path: place.path, ids, props, shapes, size: sizeOf(place) });
       }
     }
   }
-  const groups = [...work.values()], results = new Map((await runPool(SELF, PLACES_ROLE, groups, threadsFor(groups.length, jobs, PLACES_A_WORKER), placeJobs)).flatMap((result, k) => groups[k].map(({ path }, i) => [path, result.error ? result : result[i]])));
+  const heavy = (group) => Math.max(...group.map(({ size }) => size)), groups = [...work.values()].sort((a, b) => heavy(b) - heavy(a)), results = new Map((await runPool(SELF, PLACES_ROLE, groups, threadsFor(groups.length, jobs, PLACES_A_WORKER), placeJobs)).flatMap((result, k) => groups[k].map(({ path }, i) => [path, result.error ? result : result[i]])));
   for (const { place, effects, kept, bases, keyOf } of planned) {
     const result = results.get(place.path) ?? { made: {}, same: [], inputs: {} };
     if (result.error) {

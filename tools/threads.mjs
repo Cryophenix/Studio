@@ -1,11 +1,12 @@
-import { availableParallelism } from 'node:os';
+import { availableParallelism, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const ROLE = 'studio-thread';
 const HERE = fileURLToPath(import.meta.url);
+const BYTES_A_THREAD = 1.8 * 2 ** 30;
 
-export const cores = () => Math.max(1, availableParallelism());
+export const cores = () => Math.max(1, Math.min(availableParallelism(), Math.floor(totalmem() / BYTES_A_THREAD)));
 
 export const sharedCopy = (values) => {
   const kept = new values.constructor(new SharedArrayBuffer(values.byteLength));

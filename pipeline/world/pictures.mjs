@@ -1,19 +1,25 @@
-import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import jpeg from 'jpeg-js';
+import { PROJECT } from '../../config.mjs';
 import { PICTURE_SHAPES } from '../../engine/world/format.js';
+import { writeAtomic } from '../../tools/atomic.mjs';
+import { checkoutFile } from '../../tools/files.mjs';
 import { decodePng, encodePng, fit } from '../../tools/png.mjs';
 import { runPool, serveJobs } from '../bake/pool.mjs';
 import { openStore } from './store.mjs';
 
 const ROLE = 'world-picture';
+const STORE = join(PROJECT.content, 'pictures');
 const HEIGHTS = [128, 512, 1024];
 const QUALITY = { colour: 86, normal: 88, orm: 82 };
 const WIDE = Math.SQRT2;
 const MOST_MB = 1024;
-const SETTINGS = JSON.stringify([HEIGHTS, QUALITY]);
-const CUT_SETTINGS = 'filled';
 const CLEAR = 8;
+const SETTINGS_PRINT = 6;
+export const STEM_PRINT = 16;
+const MADE = createHash('sha1').update(JSON.stringify([HEIGHTS, QUALITY, PICTURE_SHAPES, CLEAR])).digest('hex').slice(0, SETTINGS_PRINT);
 
 const isPng = (bytes) => bytes[0] === 0x89;
 
@@ -49,36 +55,74 @@ function filled({ width, height, pixels }) {
   return { width, height, pixels: out };
 }
 
-function packPicture({ file, kind, shape, cut }) {
-  const image = decoded(readFileSync(file)), [wide, tall] = PICTURE_SHAPES[shape], most = Math.max(image.height, (image.width * tall) / wide);
-  let larger = image;
-  return HEIGHTS.filter((height, k) => !k || height <= most).reverse().map((height) => {
-    const width = (height * wide) / tall;
+const isFilled = ({ cut, kind }) => cut && kind === 'colour';
+const nameOf = ({ stem, kind, shape, cut }) => `${stem}.${kind}${shape}${cut ? 'cut' : ''}.${MADE}`;
+
+function sizesOf({ file, size, shape }) {
+  if (!size) throw new Error(`${file}: its size is not known, textures.json does not list it`);
+  const [wide, tall] = PICTURE_SHAPES[shape], most = Math.max(size[1], (size[0] * tall) / wide);
+  return HEIGHTS.filter((height, k) => !k || height <= most).map((height) => [(height * wide) / tall, height]);
+}
+
+function packPicture(job) {
+  let larger = decoded(readFileSync(job.file));
+  return sizesOf(job).reverse().map(([width, height]) => {
     larger = fit(larger, width, height);
-    return { width, height, bytes: cut && kind === 'colour' ? encodePng(filled({ ...larger, width, height })) : jpeg.encode({ width, height, data: larger.pixels }, QUALITY[kind]).data };
+    return isFilled(job) ? encodePng(filled({ ...larger, width, height })) : jpeg.encode({ width, height, data: larger.pixels }, QUALITY[job.kind]).data;
   }).reverse();
 }
 
+const filesOf = (job) => sizesOf(job).map(([, height]) => join(STORE, `${nameOf(job)}.${height}.${isFilled(job) ? 'png' : 'jpg'}`));
+
+function heldOf(job) {
+  try {
+    return filesOf(job).map((file) => readFileSync(checkoutFile(relative(PROJECT.root, file))));
+  } catch {
+    return null;
+  }
+}
+
+export function tidyPictures({ images, materials }) {
+  if (!existsSync(STORE)) return;
+  const prints = new Set([...Object.keys(images).map((uri) => uri.split('.')[1]), ...Object.values(materials).map(({ source }) => source.print.slice(0, STEM_PRINT))]);
+  for (const name of readdirSync(STORE)) {
+    const [, print, , made] = name.split('.');
+    if (!prints.has(print) || made !== MADE) rmSync(join(STORE, name), { force: true });
+  }
+}
+
+const jobsOf = (note) => Object.entries(note?.files ?? {}).map(([kind, picture]) => {
+  const job = { ...picture, kind, shape: shapeOf(note), cut: Boolean(note.cut) };
+  return { ...job, key: nameOf(job) };
+});
+
+export async function keepPictures(wanted, threads) {
+  const held = new Map(wanted.map((job) => [job.key, heldOf(job)])), jobs = [...new Map(wanted.map((job) => [job.key, job])).values()].filter(({ key }) => !held.get(key));
+  const made = await runPool(new URL(import.meta.url), ROLE, jobs, Math.min(threads, jobs.length), packPicture);
+  if (jobs.length) mkdirSync(STORE, { recursive: true });
+  made.forEach((pictures, k) => {
+    if (pictures.error) throw new Error(`${jobs[k].file}: ${pictures.error}`);
+    held.set(jobs[k].key, pictures);
+    filesOf(jobs[k]).forEach((file, size) => writeAtomic(file, pictures[size]));
+  });
+  return { held, made: jobs.length };
+}
+
+export const picturesOfSets = (notes) => [...notes.values()].flatMap(jobsOf);
+
 export async function picturesOf(ids, notes, { root, pack, threads }) {
-  const store = openStore(root, 'pictures'), waiting = [];
+  const store = openStore(root, 'pictures'), waiting = new Map();
   const listed = ids.map((id) => {
-    const note = notes.get(id), shape = note ? shapeOf(note) : 0;
-    const keys = Object.entries(note?.files ?? {}).map(([kind, { file, print }]) => {
-      const key = `${basename(print)}/${shape}`, stamp = `${print}|${SETTINGS}${note.cut ? CUT_SETTINGS : ''}`;
-      if (!store.get(key, stamp)) waiting.push({ key, stamp, file, kind, shape, cut: Boolean(note.cut) });
-      return [kind, key];
-    });
-    return { id, shape, mean: note?.mean ?? [1, 1, 1], ormMean: note?.ormMean ?? [1, 1, 1], keys };
+    const note = notes.get(id), jobs = jobsOf(note);
+    for (const job of jobs) if (!store.get(job.key, job.key)) waiting.set(job.key, job);
+    return { id, shape: note ? shapeOf(note) : 0, mean: note?.mean ?? [1, 1, 1], ormMean: note?.ormMean ?? [1, 1, 1], keys: jobs.map(({ kind, key }) => [kind, key]) };
   });
-  const jobs = [...new Map(waiting.map((job) => [job.key, job])).values()], made = await runPool(new URL(import.meta.url), ROLE, jobs, Math.min(threads, jobs.length), packPicture);
-  made.forEach((sizes, k) => {
-    if (sizes.error) throw new Error(`${jobs[k].file}: ${sizes.error}`);
-    store.put(jobs[k].key, jobs[k].stamp, sizes.map(({ bytes }) => bytes), sizes.map(({ width, height }) => [width, height]));
-  });
+  const { held, made } = await keepPictures([...waiting.values()], threads);
+  for (const [key, job] of waiting) store.put(key, key, held.get(key), sizesOf(job));
   store.close();
   const mended = (values) => values.map((v) => Number(v.toFixed(4)));
   return {
-    pack: store.pack, made: jobs.length,
+    pack: store.pack, made,
     sets: listed.map(({ id, shape, mean, ormMean, keys }) => ({ id, shape, mean: { colour: mended(mean), orm: mended(ormMean) }, pictures: Object.fromEntries(keys.map(([kind, key]) => {
       const { ranges, facts } = store.at(key);
       return [kind, ranges.map((range, k) => [pack, ...range, ...facts[k]])];

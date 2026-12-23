@@ -1,5 +1,6 @@
-import { bakeOcclusion, carriedOcclusion, occludedWhenAsked } from '../../pipeline/bake/made/lantern.js';
-import { add, at, cross, determinant, dot, length, mul, normalMatrix, normalOf, seedWith, sub, triangulate, unit } from './space.js';
+import { occludedWhenAsked } from '../../pipeline/bake/made/lantern.js';
+import { bakeOcclusion, carriedOcclusion } from '../../pipeline/bake/made/occlusion.js';
+import { add, cross, determinant, dot, length, normalMatrix, seedWith, sub, triangulate, unit } from './space.js';
 
 const UNGIVEN = [NaN, NaN];
 const empty = () => ({ pos: [], nrm: [], grn: [], uv: [], cut: [], idx: [] });
@@ -55,14 +56,17 @@ export class Mesh {
   }
 
   place(other, matrix, { grain = null, seed = ++this.placed } = {}) {
-    const rows = normalMatrix(matrix), size = determinant(matrix), flip = size < 0, grown = Math.cbrt(Math.abs(size)), k = Math.abs(grown - 1) < 1e-9 ? 1 : grown;
+    const rows = normalMatrix(matrix), size = determinant(matrix), flip = size < 0, sign = flip ? -1 : 1, grown = Math.cbrt(Math.abs(size)), k = Math.abs(grown - 1) < 1e-9 ? 1 : grown;
+    const [a, b, c, d, e, f, g, h, i, tx, ty, tz] = matrix, [[ax, ay, az], [bx, by, bz], [cx, cy, cz]] = rows;
     for (const [m, s] of Object.entries(other.parts)) {
-      const q = this.part(m), base = q.pos.length / 3;
-      for (let i = 0; i < s.pos.length; i += 3) {
-        q.pos.push(...at(matrix, [s.pos[i], s.pos[i + 1], s.pos[i + 2]]));
-        q.nrm.push(...normalOf(rows, [s.nrm[i], s.nrm[i + 1], s.nrm[i + 2]]).map((v) => (flip ? -v : v)));
-        const g = mul([s.grn[i], s.grn[i + 1], s.grn[i + 2]], k);
-        q.grn.push(...(grain ? grain(g) : g));
+      const q = this.part(m), base = q.pos.length / 3, { pos, nrm, grn } = s;
+      for (let v = 0; v < pos.length; v += 3) {
+        const x = pos[v], y = pos[v + 1], z = pos[v + 2], nx = nrm[v], ny = nrm[v + 1], nz = nrm[v + 2];
+        const mx = ax * nx + bx * ny + cx * nz, my = ay * nx + by * ny + cy * nz, mz = az * nx + bz * ny + cz * nz, l = (Math.sqrt(mx * mx + my * my + mz * mz) || 1) * sign;
+        q.pos.push(a * x + d * y + g * z + tx, b * x + e * y + h * z + ty, c * x + f * y + i * z + tz);
+        q.nrm.push(mx / l, my / l, mz / l);
+        const [gx, gy, gz] = grain ? grain([grn[v] * k, grn[v + 1] * k, grn[v + 2] * k]) : [grn[v] * k, grn[v + 1] * k, grn[v + 2] * k];
+        q.grn.push(gx, gy, gz);
       }
       for (const v of s.uv) q.uv.push(v * k);
       for (const cut of s.cut) q.cut.push(seedWith(seed, cut));

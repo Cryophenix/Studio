@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const IMPORTED = /\b(?:from|import)\s*['"]([^'"\n]+)['"]/g;
+const IMPORTED = /\b(?:from|import)\s*['"]([^'"\n]+)['"]|\bURL\('(\.[^'\n]+\.wasm)'/g;
 const ABSENT = 'absent';
 
 export const contentPrint = (file) => (existsSync(file) ? createHash('sha1').update(readFileSync(file)).digest('hex') : ABSENT);
@@ -41,7 +41,8 @@ export function codeFiles(...entries) {
     if (seen.has(file)) continue;
     seen.add(file);
     if (!/\.m?js$/.test(file) || !existsSync(file)) continue;
-    for (const [, specifier] of readFileSync(file, 'utf8').matchAll(IMPORTED)) {
+    for (const [, module, binary] of readFileSync(file, 'utf8').matchAll(IMPORTED)) {
+      const specifier = module ?? binary;
       if (specifier.startsWith('.')) waiting.push(resolve(dirname(file), specifier));
       else if (!specifier.startsWith('node:')) seen.add(packageFile(specifier) ?? specifier);
     }

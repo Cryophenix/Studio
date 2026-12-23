@@ -69,13 +69,7 @@ function blendOf(part, weights) {
 }
 
 function piecesOf(part) {
-  const { position, indices, count } = part, keys = new Map(), weld = new Uint32Array(count);
-  for (let i = 0; i < count; i++) {
-    const key = `${position[3 * i]},${position[3 * i + 1]},${position[3 * i + 2]}`;
-    if (!keys.has(key)) keys.set(key, keys.size);
-    weld[i] = keys.get(key);
-  }
-  const parent = Int32Array.from({ length: keys.size }, (_, i) => i);
+  const { position, indices, count } = part, weld = MeshoptSimplifier.generatePositionRemap(position, 3), parent = Int32Array.from({ length: count }, (_, i) => i);
   const root = (x) => {
     while (parent[x] !== x) x = parent[x] = parent[parent[x]];
     return x;
@@ -91,10 +85,19 @@ function piecesOf(part) {
     if (!byRoot.has(r)) byRoot.set(r, []);
     byRoot.get(r).push(t);
   }
+  const held = new Uint8Array(count);
   return [...byRoot.values()].map((triangles) => {
-    const vertices = [...new Set(triangles.flatMap((t) => [indices[t], indices[t + 1], indices[t + 2]]))];
-    const centre = [0, 1, 2].map((a) => vertices.reduce((sum, v) => sum + position[3 * v + a], 0) / vertices.length);
-    const reach = vertices.reduce((most, v) => Math.max(most, Math.hypot(...[0, 1, 2].map((a) => position[3 * v + a] - centre[a]))), 0);
+    const vertices = [], centre = [0, 0, 0];
+    for (const t of triangles) for (let k = t; k < t + 3; k++) {
+      const v = indices[k];
+      if (held[v]) continue;
+      held[v] = 1;
+      vertices.push(v);
+      for (let a = 0; a < 3; a++) centre[a] += position[3 * v + a];
+    }
+    for (let a = 0; a < 3; a++) centre[a] /= vertices.length;
+    let reach = 0;
+    for (const v of vertices) reach = Math.max(reach, Math.hypot(position[3 * v] - centre[0], position[3 * v + 1] - centre[1], position[3 * v + 2] - centre[2]));
     return { triangles, vertices, centre, reach };
   });
 }
@@ -175,7 +178,7 @@ function compacted(part, { indices, position }, keepOrder) {
   const [remap, unique] = MeshoptEncoder.reorderMesh(order, !keepOrder, false);
   const attributes = part.attributes.map(({ name, width, values }) => {
     const from = name === 'POSITION' ? position : values, out = new Float32Array(unique * width);
-    for (let v = 0; v < remap.length; v++) if (remap[v] !== UNUSED) out.set(from.subarray(v * width, v * width + width), remap[v] * width);
+    for (let v = 0; v < remap.length; v++) if (remap[v] !== UNUSED) for (let a = 0; a < width; a++) out[remap[v] * width + a] = from[v * width + a];
     return { name, width, values: out };
   });
   return { attributes, indices: order, count: unique };
@@ -307,24 +310,32 @@ function deriveAsset(id, bytes, rules, listed) {
 
 const WIDTHS = { position: ['POSITION', 3], normal: ['NORMAL', 3], grain: ['_GRAIN', 3], occlusion: ['_OCCLUSION', 1], uv: ['TEXCOORD_0', 2] };
 
+function valuesAt(values, corners, width) {
+  const out = new Float32Array(corners.length * width);
+  for (let i = 0; i < corners.length; i++) for (let a = 0; a < width; a++) out[i * width + a] = values[corners[i] * width + a];
+  return out;
+}
+
 function splitByMaterial(level, plans) {
   const { index, groups } = level;
   return new Map(groups.map(({ material, start, count }) => {
     const { seed, laid, grained, mirrored, slide } = plans.get(material), coordinates = laid && coordinatesOf(level, { seed, mirrored, slide });
-    const kept = ['position', 'normal', ...(grained ? ['grain'] : []), ...(level.occlusion ? ['occlusion'] : [])], used = new Map(), lists = Object.fromEntries([...kept, ...(laid ? ['uv'] : [])].map((name) => [name, []])), indices = new Uint32Array(count);
+    const kept = ['position', 'normal', ...(grained ? ['grain'] : []), ...(level.occlusion ? ['occlusion'] : [])], used = new Int32Array((level.position.length / 3) * (laid ? FACES : 1)).fill(-1), corners = new Uint32Array(count), uv = new Float32Array(laid ? count * 2 : 0), indices = new Uint32Array(count);
+    let filled = 0;
     for (let t = 0; t < count; t += 3) {
-      const triangle = index.subarray(start + t, start + t + 3), face = laid ? coordinates(triangle) : null;
-      triangle.forEach((v, k) => {
-        const corner = laid ? v * FACES + face.key : v;
-        if (!used.has(corner)) {
-          used.set(corner, used.size);
-          for (const name of kept) for (let a = 0, width = WIDTHS[name][1]; a < width; a++) lists[name].push(level[name][v * width + a]);
-          if (laid) lists.uv.push(...face.at(v));
+      const face = laid ? coordinates(index.subarray(start + t, start + t + 3)) : null;
+      for (let k = t; k < t + 3; k++) {
+        const v = index[start + k], corner = laid ? v * FACES + face.key : v;
+        if (used[corner] < 0) {
+          if (laid) uv.set(face.at(v), filled * 2);
+          corners[filled] = v;
+          used[corner] = filled++;
         }
-        indices[t + k] = used.get(corner);
-      });
+        indices[k] = used[corner];
+      }
     }
-    return [material, { indices, ...Object.fromEntries(Object.entries(lists).map(([name, list]) => [name, Float32Array.from(list)])) }];
+    const lists = Object.fromEntries(kept.map((name) => [name, valuesAt(level[name], corners.subarray(0, filled), WIDTHS[name][1])]));
+    return [material, { indices, ...lists, ...(laid && { uv: uv.slice(0, filled * 2) }) }];
   }));
 }
 

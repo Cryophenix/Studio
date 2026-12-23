@@ -15,7 +15,7 @@ import { gatherCells, stampOf } from './cells.mjs';
 import { openGlb } from './glb.mjs';
 import { packLight } from './light.mjs';
 import { openMaterials } from './materials.mjs';
-import { picturesOf } from './pictures.mjs';
+import { picturesOf, tidyPictures } from './pictures.mjs';
 import { mirrorsOf } from './mirrors.mjs';
 import { openSets } from './sets.mjs';
 import { ROLE, SHAPES, packShape } from './shapes.mjs';
@@ -36,8 +36,8 @@ const jsonAt = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8
 
 export const folderOf = (path) => path.split('/').join('_');
 
-async function shaped(jobs, threads) {
-  const results = await runPool(SHAPES, ROLE, jobs, Math.min(threads, jobs.length), packShape), failed = results.findIndex((result) => result.error);
+async function shaped(jobs, threads, options) {
+  const results = await runPool(SHAPES, ROLE, jobs, Math.min(threads, jobs.length), packShape, options), failed = results.findIndex((result) => result.error);
   if (failed >= 0) throw new Error(`${jobs[failed].name}: ${results[failed].error}`);
   return results;
 }
@@ -58,21 +58,24 @@ async function packModels(ids, { store, materials, sets, listing, threads }) {
     const stamp = createHash('sha1').update(print).update(JSON.stringify([looks, crystalRow])).digest('hex');
     if (!store.get(`model/${id}`, stamp)) waiting.push({ id, name: id, stamp, file, looks, errors: entry.errors, height: asset?.scaleTo ? asset.size[2] : null, crystals, crystalRow });
   }
-  const made = await shaped(waiting, threads);
+  const made = await shaped(waiting, threads, { handedAtOnce: true });
   made.forEach(({ box, rows, levels, solid }, k) => store.put(`model/${waiting[k].id}`, waiting[k].stamp, [...levels.map(({ bytes }) => bytes), ...(solid ? [solid] : [])], { box, rows,errors: levels.map(({ error }) => mended(error)), triangles: levels.map(({ triangles }) => triangles), isSolid: Boolean(solid) }));
   return waiting.length;
 }
 
 async function packPlace(place, entries, { models, materials, sets, listing, threads, folder }) {
   const started = performance.now(), effects = jsonAt(join(PROJECT.baked, 'places.json'))?.places ?? {};
+  const ids = [...new Set(entries.filter(isProp).map(({ written }) => written.asset))].filter((id) => listing[id]).sort(), modelAt = new Map(ids.map((id, k) => [id, k])), modelling = packModels(ids, { store: models, materials, sets, listing, threads });
+  modelling.catch(() => {});
   const { cells, problems } = await gatherCells(entries, place, { paths: PROJECT, materials, effects, drawnAsset: (id) => Boolean(listing[id]) });
-  const gatheredAt = performance.now(), ids = [...new Set(cells.flatMap(({ pieces }) => pieces.map(({ asset }) => asset)))].sort(), modelAt = new Map(ids.map((id, k) => [id, k]));
-  const madeModels = await packModels(ids, { store: models, materials, sets, listing, threads }), modelsAt = performance.now();
+  const gatheredAt = performance.now(), madeModels = await modelling, modelsAt = performance.now();
   const store = openStore(folder, 'cells'), waiting = [];
   for (const cell of cells) {
     cell.stamp = stampOf(code + LEVEL_ERRORS.join(), cell);
     if (!store.get(`shape/${cell.path}`, cell.stamp)) waiting.push({ name: cell.path, stamp: cell.stamp, parts: cell.parts, walls: cell.walls, crystals: cell.crystals, errors: LEVEL_ERRORS });
   }
+  const weightOf = ({ parts }) => parts.reduce((sum, { indices }) => sum + indices.length, 0), weights = new Map(waiting.map((job) => [job, weightOf(job)]));
+  waiting.sort((a, b) => weights.get(b) - weights.get(a));
   const made = await shaped(waiting, threads);
   made.forEach(({ box, rows, levels, blocks, solid, from }, k) => {
     const levelFacts = (list) => ({ errors: list.map(({ error }) => error), triangles: list.map(({ triangles }) => triangles) });
@@ -187,6 +190,8 @@ export async function packWorlds(paths, options) {
   };
   await packAll(paths);
   await packAll(placesWithoutPacks());
+  const listing = jsonAt(join(PROJECT.baked, 'textures.json'));
+  if (listing && !failures.length) tidyPictures(listing);
   return { failures, remade, said: paths.length ? `${remade.length} of ${paths.length} places packed again` : '' };
 }
 

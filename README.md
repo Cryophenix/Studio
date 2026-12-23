@@ -246,8 +246,11 @@ A game reads files, and either imports `engine/` from its pinned submodule or ow
 
 - A baked model is remade only when what shapes it changes. The bake's own code counts only through `BAKING_CODE` of `pipeline/bake/levels.mjs`: a new file the bake's output depends on goes in that list.
 - The bake hashes a model source, a composed prop's part model or a place input again only when its size or modified time moved.
+- The slow loops of the bake (shade, sky, rays) are C in `pipeline/bake/kernels/`, four rays at a time; after a change there `node pipeline/bake/kernels/build.mjs` makes `kernels.wasm` again, with a clang that knows wasm32 and lld. Commit both.
+- The bakes start one thread for each core, and for each 1.8 GB of the machine's memory at most.
 - Textures are compressed to KTX2 once, about 10 s of one core for a 1K picture, and kept in `<content>/compressed/` under a print of their source: commit that folder with the picture (in LFS when it is large), and a fresh checkout only copies them. `node pipeline/bake/compressed.mjs` makes what is missing; so does the bake.
 - Every picture is stretched into one of the two shapes of `engine/world/format.js`, with a small version beside it, so it fits a layer of a picture array; its true size stands in `compressed/pictures.json`. Colour is ETC1S where that stays 36 dB or more like its source and UASTC elsewhere; normals and orm are always UASTC, since ETC1S mixes channels that have nothing in common. A change of the encoder's settings makes them all again.
+- The pictures of a pack are kept in `<content>/pictures/` in the sizes it holds, under a print of their source and of their settings: commit that folder with the picture (in LFS when it is large), and a fresh checkout only copies them.
 - A material picture is drawn from its PNG when it changed since the bake, when it is not an 8-bit PNG, and when it is a relief.
 - A WebP texture stays WebP, since Node has no WebP decoder: `bake prop` on a model with WebP textures needs Chrome unless `--maps none`.
 - One bake runs at a time on the machine, through `studio-bake.lock` in the system's temp folder. A bake killed hard leaves the lock, and the next bake takes it over once that process is gone.

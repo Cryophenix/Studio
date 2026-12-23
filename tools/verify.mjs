@@ -1,7 +1,7 @@
 import { fork, spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { defaultJobs, jobsFlag } from '../pipeline/bake/pool.mjs';
+import { allJobs, defaultJobs, jobsFlag } from '../pipeline/bake/pool.mjs';
 import { PROJECT, STUDIO, configProblems, projectFolders } from '../config.mjs';
 import { changedSince, touches } from './changed.mjs';
 import { flag, readCommand } from './cli.mjs';
@@ -9,10 +9,10 @@ import { flag, readCommand } from './cli.mjs';
 const posix = (path) => path.split(sep).join('/');
 import { brokenImports } from './imports.mjs';
 import { checkScenes } from '../engine/scene/disk.mjs';
-import { checkPlaceGeometry } from '../engine/scene/places.mjs';
 import { loadEveryPlace } from '../engine/scene/pageload.mjs';
 import { checkCharacters } from '../pipeline/rig/characters.mjs';
 import { shaderPatchStep } from './shaderPatches.mjs';
+import { threadPool } from './threads.mjs';
 import { vfxStep } from './vfxProject.mjs';
 
 const VERIFY = {
@@ -32,7 +32,7 @@ const VERIFY = {
 const TAIL_LINES = 12;
 const BAKE = join(STUDIO, 'pipeline', 'bake', 'bake.mjs');
 const SYNCED = join('.claude', 'hooks', 'fill-studio.mjs');
-const { force = false, jobs = defaultJobs(), changed: since } = readCommand(VERIFY);
+const { force = false, jobs = null, changed: since } = readCommand(VERIFY);
 const failures = [];
 const changesNow = () => {
   if (since === undefined) return null;
@@ -57,7 +57,7 @@ const INPUTS = {
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('engine/scene/'), ...placesModule],
   loader: [contentOf('scenes/'), contentOf('slots.json'), contentOf('materials/'), studioPart('engine/scene/'), studioPart('engine/models/'), studioPart('engine/render/'), studioPart('engine/catalogue/'), ...projectParts([PROJECT.effects]), ...placesModule, ...(PROJECT.props ? [posix(relative(PROJECT.root, PROJECT.props))] : [])],
   rig: [/\.glb$/i, contentOf('assets/'), contentOf('kit/'), studioPart('pipeline/rig/'), studioPart('pipeline/export/'), 'studio.config.mjs', ...projectParts([PROJECT.benchFolder])],
-  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'compressed/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json', 'words.json'].map(contentOf), studioPart('pipeline/bake/'), studioPart('pipeline/world/'), studioPart('engine/world/format.js'), studioPart('pipeline/export/'), studioPart('made/'), studioPart('engine/models/regionWords.js'), studioPart('engine/scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
+  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'compressed/', 'pictures/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json', 'words.json'].map(contentOf), studioPart('pipeline/bake/'), studioPart('pipeline/world/'), studioPart('engine/world/format.js'), studioPart('pipeline/export/'), studioPart('made/'), studioPart('engine/models/regionWords.js'), studioPart('engine/scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const tail = (text) => text.trim().split('\n').slice(-TAIL_LINES).map((line) => `    ${line}`).join('\n');
@@ -108,7 +108,7 @@ function imports() {
 }
 
 async function scenes() {
-  const { problems, warnings, counts } = checkScenes(), own = await checkPlaceGeometry();
+  const { problems, warnings, counts } = checkScenes(), pool = threadPool(1), own = await pool.run(new URL('../engine/scene/places.mjs', import.meta.url), 'checkPlaceGeometry').finally(pool.close);
   problems.push(...own.problems);
   warnings.push(...own.warnings);
   const nodes = counts.reduce((sum, count) => sum + count.nodes, 0), cameras = counts.reduce((sum, count) => sum + count.cameras, 0);
@@ -151,7 +151,7 @@ function rig() {
 }
 
 const bakeRun = () => new Promise((done) => {
-  const waits = goingOn.some(Boolean), child = fork(BAKE, ['--jobs', String(jobs), ...(waits ? ['--beside'] : []), ...(force ? ['--force'] : [])], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, silent: true });
+  const waits = goingOn.some(Boolean), child = fork(BAKE, ['--jobs', String(jobs ?? (waits ? defaultJobs() : allJobs())),...(waits ? ['--beside'] : []), ...(force ? ['--force'] : [])], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, silent: true });
   let result = null, errors = '';
   child.stdout.resume();
   child.stderr.on('data', (text) => { errors += text; });

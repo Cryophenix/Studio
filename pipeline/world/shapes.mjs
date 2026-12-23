@@ -31,6 +31,7 @@ const CALM = 0.01;
 const BAR = 0.6;
 const WEB = 1.8;
 const FLAT = 0.9;
+const SOURCE_ERROR = 0.02;
 const SOLID_ERROR = 0.03;
 const STILL = 255;
 const NORMAL_WEIGHT = 0.03;
@@ -117,6 +118,45 @@ function gathered(parts) {
   return all;
 }
 
+const FIELDS = { positions: 3, normals: 3, uvs: 2, colours: 4, occlusion: 1, materials: 1, locks: 1, origin: 1 };
+
+const takenAt = (mesh, from) => Object.fromEntries(Object.entries(FIELDS).filter(([name]) => mesh[name]).map(([name, width]) => {
+  const values = mesh[name], out = new values.constructor(from.length * width);
+  for (let k = 0; k < from.length; k++) for (let a = 0; a < width; a++) out[k * width + a] = values[from[k] * width + a];
+  return [name, out];
+}));
+
+let at = new Int32Array(0), from = new Uint32Array(0);
+
+function compacted(mesh) {
+  const count = mesh.positions.length / 3, triangles = {};
+  if (at.length < count) [at, from] = [new Int32Array(count).fill(-1), new Uint32Array(count)];
+  let used = 0;
+  for (const [program, list] of Object.entries(mesh.triangles)) {
+    const into = new Uint32Array(list?.length ?? 0);
+    for (let k = 0; k < into.length; k++) {
+      const v = list[k];
+      if (at[v] < 0) {
+        at[v] = used;
+        from[used++] = v;
+      }
+      into[k] = at[v];
+    }
+    triangles[program] = into;
+  }
+  for (let k = 0; k < used; k++) at[from[k]] = -1;
+  return used === count ? mesh : { ...mesh, ...takenAt(mesh, from.subarray(0, used)), triangles };
+}
+
+function putBack(whole, parts) {
+  return compacted({ ...whole, triangles: Object.fromEntries(PROGRAMS.map((program) => {
+    const lists = parts.map(({ triangles, origin }) => [triangles[program] ?? [], origin]), all = new Uint32Array(lists.reduce((sum, [list]) => sum + list.length, 0));
+    let next = 0;
+    for (const [list, origin] of lists) for (let k = 0; k < list.length; k++) all[next++] = origin[list[k]];
+    return [program, all];
+  })) });
+}
+
 function boxOf({ positions }) {
   const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length; i++) {
@@ -197,7 +237,7 @@ function packed(chain) {
     const triangles = trianglesOf(mesh);
     if (levels.length && !triangles) break;
     if (levels.length && triangles > levels.at(-1).triangles * KEPT_OF) continue;
-    levels.push({ bytes: encodeMesh(mesh, MeshoptEncoder), error, triangles });
+    levels.push({ bytes: encodeMesh(compacted(mesh), MeshoptEncoder), error, triangles });
   }
   return levels;
 }
@@ -248,29 +288,42 @@ function packModel({ file, looks, errors, height, crystals, crystalRow }) {
   return { box, rows: rowsOf(meshes[0].mesh), levels: packed(fartherOf(meshes.map(({ mesh, error }) => ({ mesh, error: error * diagonal })), diagonal)), solid: solidOf(meshes.at(-1).mesh) };
 }
 
+const numbered = (mesh) => ({ ...mesh, origin: Uint32Array.from({ length: mesh.positions.length / 3 }, (_, v) => v) });
+
 function blocksOf(whole, { metres, triangles: least }) {
   const box = boxOf(whole), parts = metres.map((wide, a) => Math.max(1, Math.round((box[a + 3] - box[a]) / wide)));
-  if (trianglesOf(whole) < least || parts.every((n) => n === 1)) return [whole];
-  const count = whole.positions.length / 3, P = whole.positions, same = MeshoptSimplifier.generatePositionRemap(P, 3), owner = new Int32Array(count).fill(-1), locks = whole.locks?.slice() ?? new Uint8Array(count), lists = new Map();
-  for (const program of PROGRAMS) for (let t = 0, list = whole.triangles[program]; t < list.length; t += 3) {
-    const [x, y, z] = [0, 1, 2].map((a) => Math.min(parts[a] - 1, Math.max(0, Math.floor((((P[list[t] * 3 + a] + P[list[t + 1] * 3 + a] + P[list[t + 2] * 3 + a]) / 3 - box[a]) / (box[a + 3] - box[a] || 1)) * parts[a])))), block = x + parts[0] * (y + parts[1] * z);
-    const own = lists.get(block) ?? lists.set(block, Object.fromEntries(PROGRAMS.map((name) => [name, []]))).get(block);
-    for (let k = 0; k < 3; k++) {
-      const v = same[list[t + k]];
-      own[program].push(list[t + k]);
-      if (owner[v] < 0) owner[v] = block;
-      else if (owner[v] !== block) locks[v] = LOCKED;
+  if (trianglesOf(whole) < least || parts.every((n) => n === 1)) return [numbered(whole)];
+  const count = whole.positions.length / 3, P = whole.positions, same = MeshoptSimplifier.generatePositionRemap(P, 3), owner = new Int32Array(count).fill(-1), shared = whole.locks?.slice() ?? new Uint8Array(count), most = parts[0] * parts[1] * parts[2], locks = new Uint8Array(count);
+  const blockOf = (a, b, c) => {
+    let block = 0;
+    for (let axis = 2; axis >= 0; axis--) {
+      const share = ((P[a * 3 + axis] + P[b * 3 + axis] + P[c * 3 + axis]) / 3 - box[axis]) / (box[axis + 3] - box[axis] || 1);
+      block = block * parts[axis] + Math.min(parts[axis] - 1, Math.max(0, Math.floor(share * parts[axis])));
+    }
+    return block;
+  };
+  const lists = Array.from({ length: most }, () => ({}));
+  for (const program of PROGRAMS) {
+    const list = whole.triangles[program], blocks = new Uint32Array(list.length / 3), sizes = new Uint32Array(most);
+    for (let t = 0; t < blocks.length; t++) {
+      const block = blocks[t] = blockOf(list[t * 3], list[t * 3 + 1], list[t * 3 + 2]);
+      sizes[block] += 3;
+      for (let k = 0; k < 3; k++) {
+        const v = same[list[t * 3 + k]];
+        if (owner[v] < 0) owner[v] = block;
+        else if (owner[v] !== block) shared[v] = LOCKED;
+      }
+    }
+    lists.forEach((own, block) => { own[program] = new Uint32Array(sizes[block]); });
+    sizes.fill(0);
+    for (let t = 0; t < blocks.length; t++) {
+      const block = blocks[t], own = lists[block][program];
+      for (let k = 0; k < 3; k++) own[sizes[block]++] = list[t * 3 + k];
     }
   }
-  return [...lists.values()].map((own) => {
-    const at = new Map(), triangles = Object.fromEntries(PROGRAMS.map((name) => [name, Uint32Array.from(own[name], (v) => at.get(v) ?? at.set(v, at.size).get(v))])), from = [...at.keys()];
-    const taken = (values, width) => {
-      const out = new values.constructor(from.length * width);
-      from.forEach((v, k) => { for (let a = 0; a < width; a++) out[k * width + a] = values[v * width + a]; });
-      return out;
-    };
-    return { positions: taken(whole.positions, 3), normals: taken(whole.normals, 3), uvs: taken(whole.uvs, 2), colours: taken(whole.colours, 4), occlusion: taken(whole.occlusion, 1), materials: taken(whole.materials, 1), locks: Uint8Array.from(from, (v) => locks[same[v]]), triangles };
-  });
+  for (let v = 0; v < count; v++) locks[v] = shared[same[v]];
+  const locked = numbered({ ...whole, locks });
+  return lists.filter((triangles) => PROGRAMS.some((program) => triangles[program].length)).map((triangles) => compacted({ ...locked, triangles }));
 }
 
 function withoutWebs(before, after) {
@@ -303,28 +356,32 @@ function withoutWebs(before, after) {
   return { ...after, triangles: { ...after.triangles, surface: Uint32Array.from([...rest, ...kept]) } };
 }
 
-function levelsOf(whole, errors) {
+function chainOf(whole, errors) {
   const chain = [];
   let mesh = whole;
   for (const error of errors) {
-    mesh = error > PART_ERROR ? withoutWebs(mesh, simplified(mesh, error)) : simplified(mesh, error);
-    chain.push({ mesh: error > FAR ? foldedFar(mesh) : mesh, error });
+    mesh = compacted(error > PART_ERROR ? withoutWebs(mesh, simplified(mesh, error)) : simplified(mesh, error));
+    chain.push({ mesh, error });
   }
-  return packed(chain);
+  return chain;
 }
 
+const levelsOf = (chain) => packed(chain.map(({ mesh, error }) => ({ mesh: error > FAR ? foldedFar(mesh) : mesh, error })));
+const sourceOf = (chain) => chain.findLast(({ error }) => error <= SOURCE_ERROR).mesh;
+
 function blockLevels(block, errors) {
-  const parts = blocksOf(block, PART), entry = (mesh, own) => ({ box: boxOf(mesh), rows: rowsOf(mesh), levels: levelsOf(mesh, own), parts: 0 });
-  if (parts.length === 1) return [entry(block, errors)];
-  return [{ ...entry(block, errors.filter((error) => error >= PART_ERROR)), parts: parts.length }, ...parts.map((part) => entry(part, errors.filter((error) => error <= PART_ERROR)))];
+  const parts = blocksOf(block, PART), chains = parts.map((part) => chainOf(part, parts.length === 1 ? errors : errors.filter((error) => error <= PART_ERROR))), entry = (mesh, chain) => ({ box: boxOf(mesh), rows: rowsOf(mesh), levels: levelsOf(chain), parts: 0 });
+  const source = putBack(block, chains.map(sourceOf)), entries = parts.map((part, k) => entry(part, chains[k]));
+  return { source, entries: parts.length === 1 ? entries : [{ ...entry(block, chainOf(source, errors.filter((error) => error >= PART_ERROR))), parts: parts.length }, ...entries] };
 }
 
 function packCell({ parts, walls, crystals, errors }) {
   const whole = gathered([...parts, ...crystals.map((crystal) => crystalPart(crystal, crystal.row))]), split = whole.positions.length ? blocksOf(whole, BLOCK) : [], isSplit = split.length > 1 || (split.length && trianglesOf(whole) > BLOCK.triangles && blocksOf(whole, PART).length > 1);
-  const levels = split.length && !isSplit ? levelsOf(whole, errors) : [], blocks = isSplit ? split.flatMap((mesh) => blockLevels(mesh, errors)) : [];
-  const { surface, water } = whole.triangles, coarse = surface.length ? MeshoptSimplifier.simplify(surface, whole.positions, 3, 0, SOLID_ERROR, ['ErrorAbsolute', 'Prune', 'Permissive'])[0] : surface;
-  const stood = Object.entries({ surface: coarse, water }).map(([program, indices]) => ({ program, row: 0, positions: whole.positions, normals: whole.normals, uvs: whole.uvs, indices }));
-  return { box: whole.positions.length ? boxOf(whole) : null, rows: rowsOf(whole), levels, blocks, solid: solidOf(gathered([...stood, ...walls])), from: trianglesOf(whole) };
+  const chain = split.length && !isSplit ? chainOf(whole, errors) : [], blocks = isSplit ? split.map((mesh) => blockLevels(mesh, errors)) : [];
+  const source = isSplit ? putBack(whole, blocks.map(({ source: one }) => one)) : chain.length ? sourceOf(chain) : whole, { surface, water } = source.triangles;
+  const coarse = surface.length ? MeshoptSimplifier.simplify(surface, source.positions, 3, 0, SOLID_ERROR, ['ErrorAbsolute', 'Prune', 'Permissive'])[0] : surface;
+  const stood = Object.entries({ surface: coarse, water }).map(([program, indices]) => ({ program, row: 0, positions: source.positions, normals: source.normals, uvs: source.uvs, indices }));
+  return { box: whole.positions.length ? boxOf(whole) : null, rows: rowsOf(whole), levels: chain.length ? levelsOf(chain) : [], blocks: blocks.flatMap(({ entries }) => entries), solid: solidOf(gathered([...stood, ...walls])), from: trianglesOf(whole) };
 }
 
 export const packShape = (job) => (job.file ? packModel(job) : packCell(job));
