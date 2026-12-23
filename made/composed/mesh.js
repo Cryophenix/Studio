@@ -1,16 +1,27 @@
 import { bakeOcclusion, carriedOcclusion } from '../../pipeline/bake/made/lantern.js';
-import { add, at, cross, determinant, dot, length, normalMatrix, normalOf, sub, triangulate, unit } from './space.js';
+import { add, at, cross, determinant, dot, length, mul, normalMatrix, normalOf, seedWith, sub, triangulate, unit } from './space.js';
+
+const UNGIVEN = [NaN, NaN];
+const empty = () => ({ pos: [], nrm: [], grn: [], uv: [], cut: [], idx: [] });
+const cornerOf = (s, i) => ({ p: s.pos.slice(3 * i, 3 * i + 3), n: s.nrm.slice(3 * i, 3 * i + 3), g: s.grn.slice(3 * i, 3 * i + 3), uv: s.uv.slice(2 * i, 2 * i + 2), cut: s.cut[i] });
 
 export class Mesh {
-  constructor() { this.parts = {}; }
+  constructor() { Object.assign(this, { parts: {}, cut: 0, begun: 0, placed: 0 }); }
 
-  part(m) { return (this.parts[m] ??= { pos: [], nrm: [], grn: [], idx: [] }); }
+  part(m) { return (this.parts[m] ??= empty()); }
 
-  vert(m, p, n, g = p) {
+  begin(seed = ++this.begun) {
+    this.cut = seedWith(seed, 0);
+    return this;
+  }
+
+  vert(m, p, n, g = p, uv = null, cut = this.cut) {
     const q = this.part(m);
     q.pos.push(p[0], p[1], p[2]);
     q.nrm.push(n[0], n[1], n[2]);
     q.grn.push(g[0], g[1], g[2]);
+    q.uv.push(...(uv ?? UNGIVEN));
+    q.cut.push(cut);
     return q.pos.length / 3 - 1;
   }
 
@@ -22,19 +33,19 @@ export class Mesh {
     if (dot(f, ns) < 0) q.idx.push(a, c, b); else q.idx.push(a, b, c);
   }
 
-  quad(m, corners, n, grains = corners) {
-    const ids = corners.map((p, i) => this.vert(m, p, n, grains[i]));
+  quad(m, corners, n, grains = corners, uvs = null) {
+    const ids = corners.map((p, i) => this.vert(m, p, n, grains[i], uvs?.[i]));
     this.tri(m, ids[0], ids[1], ids[2]);
     this.tri(m, ids[0], ids[2], ids[3]);
   }
 
-  polygon(m, points, n, triangles, grains = points) {
-    const ids = points.map((p, i) => this.vert(m, p, n, grains[i]));
+  polygon(m, points, n, triangles, grains = points, uvs = null) {
+    const ids = points.map((p, i) => this.vert(m, p, n, grains[i], uvs?.[i]));
     for (const [a, b, c] of triangles) this.tri(m, ids[a], ids[b], ids[c]);
   }
 
-  grid(m, P, N, G = P) {
-    const ids = P.map((row, i) => row.map((p, j) => this.vert(m, p, N[i][j], G[i][j])));
+  grid(m, P, N, G = P, UV = null) {
+    const ids = P.map((row, i) => row.map((p, j) => this.vert(m, p, N[i][j], G[i][j], UV?.[i][j])));
     for (let i = 0; i + 1 < ids.length; i++) {
       for (let j = 0; j + 1 < ids[i].length; j++) {
         this.tri(m, ids[i][j], ids[i + 1][j], ids[i + 1][j + 1]);
@@ -43,46 +54,43 @@ export class Mesh {
     }
   }
 
-  place(other, matrix, grain = null) {
-    const rows = normalMatrix(matrix), flip = determinant(matrix) < 0;
+  place(other, matrix, { grain = null, seed = ++this.placed } = {}) {
+    const rows = normalMatrix(matrix), size = determinant(matrix), flip = size < 0, grown = Math.cbrt(Math.abs(size)), k = Math.abs(grown - 1) < 1e-9 ? 1 : grown;
     for (const [m, s] of Object.entries(other.parts)) {
       const q = this.part(m), base = q.pos.length / 3;
       for (let i = 0; i < s.pos.length; i += 3) {
         q.pos.push(...at(matrix, [s.pos[i], s.pos[i + 1], s.pos[i + 2]]));
         q.nrm.push(...normalOf(rows, [s.nrm[i], s.nrm[i + 1], s.nrm[i + 2]]).map((v) => (flip ? -v : v)));
-        const g = [s.grn[i], s.grn[i + 1], s.grn[i + 2]];
+        const g = mul([s.grn[i], s.grn[i + 1], s.grn[i + 2]], k);
         q.grn.push(...(grain ? grain(g) : g));
       }
+      for (const v of s.uv) q.uv.push(v * k);
+      for (const cut of s.cut) q.cut.push(seedWith(seed, cut));
       for (let t = 0; t < s.idx.length; t += 3) q.idx.push(base + s.idx[t], base + s.idx[t + (flip ? 2 : 1)], base + s.idx[t + (flip ? 1 : 2)]);
     }
     return this;
   }
 
-  regrain(grain) {
-    for (const s of Object.values(this.parts)) {
-      for (let i = 0; i < s.grn.length; i += 3) s.grn.splice(i, 3, ...grain([s.grn[i], s.grn[i + 1], s.grn[i + 2]]));
+  fans(m, polygons) {
+    for (const polygon of polygons) {
+      const ids = polygon.map(({ p, n, g, uv, cut }) => this.vert(m, p, unit(n), g, uv, cut));
+      for (let k = 1; k + 1 < ids.length; k++) this.part(m).idx.push(ids[0], ids[k], ids[k + 1]);
     }
-    return this;
   }
 
   band(to, axis, low, high) {
     for (const from of Object.keys(this.parts).filter((m) => m !== to)) {
-      const s = this.parts[from], corner = (i) => ({ p: s.pos.slice(3 * i, 3 * i + 3), n: s.nrm.slice(3 * i, 3 * i + 3), g: s.grn.slice(3 * i, 3 * i + 3) });
-      const kept = [], inside = [];
+      const s = this.parts[from], kept = [], inside = [];
       for (let t = 0; t < s.idx.length; t += 3) {
-        const triangle = [0, 1, 2].map((k) => corner(s.idx[t + k]));
-        const between = clipped(clipped(triangle, axis, low, 1), axis, high, -1);
-        if (between.length < 3) { kept.push(triangle); continue; }
-        inside.push(between);
+        const triangle = [0, 1, 2].map((k) => cornerOf(s, s.idx[t + k]));
+        const banded = clipped(clipped(triangle, axis, low, 1), axis, high, -1);
+        if (banded.length < 3) { kept.push(triangle); continue; }
+        inside.push(banded);
         for (const piece of [clipped(triangle, axis, low, -1), clipped(triangle, axis, high, 1)]) if (piece.length >= 3) kept.push(piece);
       }
-      this.parts[from] = { pos: [], nrm: [], grn: [], idx: [] };
-      for (const [m, pieces] of [[from, kept], [to, inside]]) {
-        for (const piece of pieces) {
-          const ids = piece.map(({ p, n, g }) => this.vert(m, p, unit(n), g));
-          for (let k = 1; k + 1 < ids.length; k++) this.part(m).idx.push(ids[0], ids[k], ids[k + 1]);
-        }
-      }
+      this.parts[from] = empty();
+      this.fans(from, kept);
+      this.fans(to, inside);
     }
     return this;
   }
@@ -93,10 +101,9 @@ export class Mesh {
     const lines = cell > 0 ? [a, b].flatMap((k, j) => Array.from({ length: Math.max(0, Math.floor((high[j] - low[j]) / cell)) }, (_, i) => [k, low[j] + (i + 1) * cell])) : [];
     const edges = pieces.map((piece) => piece.map((u, i) => { const v = piece[(i + 1) % 3]; return (p) => (v[0] - u[0]) * (p[b] - u[1]) - (v[1] - u[1]) * (p[a] - u[0]); }));
     for (const from of Object.keys(this.parts).filter((m) => m !== to && (!on || m === on))) {
-      const s = this.parts[from], corner = (i) => ({ p: s.pos.slice(3 * i, 3 * i + 3), n: s.nrm.slice(3 * i, 3 * i + 3), g: s.grn.slice(3 * i, 3 * i + 3) });
-      const kept = [], inside = [];
+      const s = this.parts[from], kept = [], inside = [];
       for (let t = 0; t < s.idx.length; t += 3) {
-        const triangle = [0, 1, 2].map((k) => corner(s.idx[t + k]));
+        const triangle = [0, 1, 2].map((k) => cornerOf(s, s.idx[t + k]));
         const n = triangle.reduce((sum, c) => add(sum, c.n), [0, 0, 0]), centre = triangle.reduce((sum, c) => add(sum, c.p), [0, 0, 0]).map((v) => v / 3);
         const apart = [a, b].some((k, j) => triangle.every((c) => c.p[k] < low[j]) || triangle.every((c) => c.p[k] > high[j]));
         if (apart || n[axis] * sign < FACING * length(n) || (over !== null && (centre[axis] - over) * sign < 0)) { kept.push(triangle); continue; }
@@ -120,13 +127,9 @@ export class Mesh {
         }
         kept.push(...rest);
       }
-      this.parts[from] = { pos: [], nrm: [], grn: [], idx: [] };
-      for (const [m, polygons] of [[from, kept], [to, inside]]) {
-        for (const polygon of polygons) {
-          const ids = polygon.map(({ p, n, g }) => this.vert(m, p, unit(n), g));
-          for (let k = 1; k + 1 < ids.length; k++) this.part(m).idx.push(ids[0], ids[k], ids[k + 1]);
-        }
-      }
+      this.parts[from] = empty();
+      this.fans(from, kept);
+      this.fans(to, inside);
     }
     return this;
   }
@@ -137,13 +140,15 @@ export class Mesh {
     const names = Object.keys(this.parts).filter((m) => this.parts[m].idx.length);
     let nv = 0, ni = 0;
     for (const m of names) { nv += this.parts[m].pos.length; ni += this.parts[m].idx.length; }
-    const position = new Float32Array(nv), normal = new Float32Array(nv), grain = new Float32Array(nv), index = new Uint32Array(ni), groups = [];
+    const position = new Float32Array(nv), normal = new Float32Array(nv), grain = new Float32Array(nv), uv = new Float32Array((nv / 3) * 2), cut = new Uint32Array(nv / 3), index = new Uint32Array(ni), groups = [];
     let ov = 0, oi = 0;
     for (const m of names) {
       const s = this.parts[m];
       position.set(s.pos, ov);
       normal.set(s.nrm, ov);
       grain.set(s.grn, ov);
+      uv.set(s.uv, (ov / 3) * 2);
+      cut.set(s.cut, ov / 3);
       for (let k = 0; k < s.idx.length; k++) index[oi + k] = s.idx[k] + ov / 3;
       groups.push({ material: m, start: oi, count: s.idx.length });
       ov += s.pos.length;
@@ -152,11 +157,12 @@ export class Mesh {
     const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < position.length; i += 3) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], position[i + k]); max[k] = Math.max(max[k], position[i + k]); }
     const occlusion = finer ? carriedOcclusion(position, normal, index, groups, finer, reach) : bakeOcclusion(position, normal, index, groups.map((g) => ({ ...g, material: words[g.material] })), reach);
-    return { position, normal, grain, index, occlusion, groups, triangles: ni / 3, bounds: { min, max } };
+    return { position, normal, grain, uv, cut, index, occlusion, groups, triangles: ni / 3, bounds: { min, max } };
   }
 }
 
 const mixed = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
+const between = (a, b, t) => ({ p: mixed(a.p, b.p, t), n: mixed(a.n, b.n, t), g: mixed(a.g, b.g, t), uv: mixed(a.uv, b.uv, t), cut: a.cut });
 const ACROSS = [[1, 2], [0, 2], [0, 1]];
 const FACING = 0.2;
 
@@ -166,7 +172,7 @@ function halves(polygon, side) {
     const b = polygon[(i + 1) % polygon.length], da = side(a.p), db = side(b.p);
     (da >= 0 ? front : back).push(a);
     if ((da >= 0) !== (db >= 0)) {
-      const t = da / (da - db), cut = { p: mixed(a.p, b.p, t), n: mixed(a.n, b.n, t), g: mixed(a.g, b.g, t) };
+      const cut = between(a, b, da / (da - db));
       front.push(cut);
       back.push(cut);
     }
@@ -179,10 +185,7 @@ function clipped(polygon, axis, level, keep) {
   polygon.forEach((a, i) => {
     const b = polygon[(i + 1) % polygon.length], da = (a.p[axis] - level) * keep, db = (b.p[axis] - level) * keep;
     if (da >= 0) out.push(a);
-    if ((da >= 0) !== (db >= 0)) {
-      const t = da / (da - db);
-      out.push({ p: mixed(a.p, b.p, t), n: mixed(a.n, b.n, t), g: mixed(a.g, b.g, t) });
-    }
+    if ((da >= 0) !== (db >= 0)) out.push(between(a, b, da / (da - db)));
   });
   return out;
 }

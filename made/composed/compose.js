@@ -1,7 +1,7 @@
 import { Mesh } from './mesh.js';
 import { BUILDERS, outlineOf } from './parts.js';
 import { FINISHES, REGION_WORDS } from '../../engine/models/regionWords.js';
-import { IDENTITY, add, at, moved, scaled, seedOf, seeded, then, turned } from './space.js';
+import { IDENTITY, add, at, moved, scaled, seedOf, seedWith, seeded, then, turned } from './space.js';
 import { grownCrystal } from '../crystals/grown.mjs';
 
 const LEVELS = [0, 1, 2];
@@ -16,7 +16,7 @@ const LOG = { along: 4, across: [0.08, 0.3] };
 function regionsOf(materials, where) {
   if (!materials || typeof materials !== 'object') throw new Error(`${where}: "materials" names each material key and its region word`);
   return Object.fromEntries(Object.entries(materials).map(([key, spec]) => {
-    const region = typeof spec === 'string' ? { material: spec } : { material: spec.region, ...(spec.colour && { colour: spec.colour }), ...(spec.roughness !== undefined && { roughness: spec.roughness }), ...(spec.finish && { finish: spec.finish }), ...(spec.figure && { figure: spec.figure }) };
+    const region = typeof spec === 'string' ? { material: spec } : { material: spec.region, ...(spec.colour && { colour: spec.colour }), ...(spec.roughness !== undefined && { roughness: spec.roughness }), ...(spec.finish && { finish: spec.finish }), ...(spec.set && { set: spec.set }), ...(spec.figure && { figure: spec.figure }) };
     if (!REGION_WORDS[region.material]) throw new Error(`${where}: material ${key} is ${JSON.stringify(region.material)}, not one of ${Object.keys(REGION_WORDS).join(', ')}`);
     if (region.finish && !FINISHES[region.finish]) throw new Error(`${where}: material ${key} has finish ${JSON.stringify(region.finish)}, not one of ${Object.keys(FINISHES).join(', ')}`);
     if (region.figure && region.finish !== 'damask') throw new Error(`${where}: material ${key} has a figure colour, which only a damask finish weaves`);
@@ -74,20 +74,25 @@ function printAll(mesh, prints, q, materials, where) {
   }
 }
 
-function placeAll(target, entries, matrix, q, context, trail) {
+function logOf(seed) {
+  const random = seeded(seed), across = () => (random() < 0.5 ? -1 : 1) * (LOG.across[0] + random() * (LOG.across[1] - LOG.across[0]));
+  return [random() * LOG.along, across(), across()];
+}
+
+function placeAll(target, entries, matrix, q, context, trail, own) {
   entries.forEach((entry, n) => {
-    const where = `${trail}.parts[${n}]${entry.name ? ` (${entry.name})` : ''}`;
+    const where = `${trail}.parts[${n}]${entry.name ? ` (${entry.name})` : ''}`, seedAt = (copy) => seedWith(seedWith(own, n), copy);
     if (entry.upto !== undefined && q > entry.upto) return;
     const copies = copiesOf(entry).map((local) => then(local, matrix));
     if (entry.kind === 'group' && entry.prints) {
       const inner = new Mesh();
-      placeAll(inner, entry.parts ?? [], IDENTITY, q, context, where);
+      placeAll(inner, entry.parts ?? [], IDENTITY, q, context, where, 0);
       printAll(inner, entry.prints, q, context.materials, where);
-      for (const copy of copies) target.place(inner, copy);
+      copies.forEach((copy, c) => target.place(inner, copy, { seed: seedAt(c) }));
       return;
     }
     if (entry.kind === 'group') {
-      for (const copy of copies) placeAll(target, entry.parts ?? [], copy, q, context, where);
+      copies.forEach((copy, c) => placeAll(target, entry.parts ?? [], copy, q, context, where, seedAt(c)));
       return;
     }
     const builder = BUILDERS[entry.kind];
@@ -100,10 +105,10 @@ function placeAll(target, entries, matrix, q, context, trail) {
       part.band(material, 'xyz'.indexOf(axis), from, to);
     }
     printAll(part, entry.prints ?? [], q, context.materials, where);
-    for (const copy of copies) {
-      const random = context.random, log = [random() * LOG.along, (random() < 0.5 ? -1 : 1) * (LOG.across[0] + random() * (LOG.across[1] - LOG.across[0])), (random() < 0.5 ? -1 : 1) * (LOG.across[0] + random() * (LOG.across[1] - LOG.across[0]))];
-      target.place(part, copy, (g) => add(g, log));
-    }
+    copies.forEach((copy, c) => {
+      const seed = seedAt(c), log = logOf(seed);
+      target.place(part, copy, { seed, grain: (g) => add(g, log) });
+    });
   });
 }
 
@@ -125,7 +130,7 @@ export function composed(id, description, trianglesOf) {
   const levels = [];
   for (const q of LEVELS) {
     const mesh = new Mesh();
-    placeAll(mesh, description.parts ?? [], front, q, { materials: regions, trianglesOf, random: seeded(seedOf(id)) }, file);
+    placeAll(mesh, description.parts ?? [], front, q, { materials: regions, trianglesOf }, file, seedOf(id));
     levels.push(mesh.finish(OCCLUSION_REACH, words, levels[0]));
   }
   const crystals = (description.crystals ?? []).map((crystal, n) => crystalIn(crystal, front, `${file}: crystals[${n}]`));

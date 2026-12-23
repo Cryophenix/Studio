@@ -1,5 +1,6 @@
 import { Mesh } from './mesh.js';
 import { TAU, lerp } from './space.js';
+import { BACK, girths, travelled } from './unroll.js';
 
 const DETAIL = [1, 0.6, 0.35];
 const SPLINE = 10;
@@ -103,14 +104,19 @@ export function painted({ profile, material, paint, motifs = [], repeat = 3, cel
   };
   const values = rows.map((_, i) => Array.from({ length: around + 1 }, (_, k) => (k === around ? null : sample(k, i))));
   values.forEach((row) => { row[around] = row[0]; });
+  const down = travelled(rows.map(({ r, y }) => [r, y])), girth = girths(rows.map(({ r }) => r), down), seam = Math.round(((BACK - phase) / TAU) * around);
+  const unrolled = ({ s, a }, k) => {
+    const i = Math.min(rows.length - 2, Math.floor(s)), [along, r] = lerp([down[i], girth[i], 0], [down[i + 1], girth[i + 1], 0], s - i);
+    return [along, r * TAU * (((((k - seam) % around) + around) % around + a - k) / around - 0.5)];
+  };
   const surface = ({ s, a }) => {
     const i = Math.min(rows.length - 2, Math.floor(s)), t = s - i, r = rows[i].r + (rows[i + 1].r - rows[i].r) * t, y = rows[i].y + (rows[i + 1].y - rows[i].y) * t;
     const n = lerp([...rows[i].n, 0], [...rows[i + 1].n, 0], t), angle = phase + (a / around) * TAU, l = Math.hypot(n[0], n[1]) || 1;
     return { p: [r * Math.cos(angle), y, r * Math.sin(angle)], n: [(n[0] / l) * Math.cos(angle), n[1] / l, (n[0] / l) * Math.sin(angle)] };
   };
-  const emit = (polygon, m) => {
+  const emit = (polygon, m, column) => {
     if (polygon.length < 3) return;
-    const made = polygon.map(surface), ids = made.map(({ p, n }) => mesh.vert(m, p, n, [p[1], p[0], p[2]]));
+    const ids = polygon.map((point) => { const { p, n } = surface(point); return mesh.vert(m, p, n, [p[1], p[0], p[2]], unrolled(point, column)); });
     for (let k = 1; k + 1 < ids.length; k++) mesh.tri(m, ids[0], ids[k], ids[k + 1]);
   };
   for (let i = 0; i + 1 < rows.length; i++) {
@@ -118,8 +124,8 @@ export function painted({ profile, material, paint, motifs = [], repeat = 3, cel
       const corner = (di, dk) => ({ s: i + di, a: k + dk, v: values[i + di][k + dk] });
       for (const triangle of [[corner(0, 0), corner(1, 0), corner(1, 1)], [corner(0, 0), corner(1, 1), corner(0, 1)]]) {
         const [blue, white] = cut(triangle, 0);
-        emit(blue, paint);
-        emit(white, material);
+        emit(blue, paint, k);
+        emit(white, material, k);
       }
     }
   }

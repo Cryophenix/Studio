@@ -62,6 +62,12 @@ export function seedOf(text) {
   return h >>> 0;
 }
 
+export function seedWith(seed, inner) {
+  let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ inner;
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  return (h ^ (h >>> 13)) >>> 0;
+}
+
 export function signedArea(points) {
   let sum = 0;
   points.forEach((p, i) => { const q = points[(i + 1) % points.length]; sum += p[0] * q[1] - q[0] * p[1]; });

@@ -1,6 +1,7 @@
 import { Mesh, smoothNormals } from './mesh.js';
 import { lathe, plate, steps, tube } from './parts.js';
 import { IDENTITY, TAU, add, cross, dot, lerp, moved, mul, sub, unit } from './space.js';
+import { anglesFrom, hung, travelled, tubeRows, undersideOf } from './unroll.js';
 
 const DENSITY = [1, 0.5, 0.25];
 
@@ -44,22 +45,21 @@ function rope({ path, radius, strands = 3, lay = 0.1, depth = 0.22, sides = 12, 
   const tangents = line.map((_, i) => unit(sub(line[closed ? (i + 1) % count : Math.min(count - 1, i + 1)], line[closed ? (i - 1 + count) % count : Math.max(0, i - 1)])));
   let side = unit(cross(tangents[0], Math.abs(tangents[0][1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
   const frames = tangents.map((t) => { side = unit(sub(side, mul(t, dot(side, t)))); return [side, cross(side, t)]; });
-  const lengths = [0];
-  for (let i = 1; i < count; i++) lengths.push(lengths[i - 1] + Math.hypot(...sub(line[i], line[i - 1])));
+  const lengths = travelled(closed ? [...line, line[0]] : line), middle = count >> 1;
   const rows = closed ? [...line.keys(), 0] : [...line.keys()];
-  const around = Array.from({ length: n + 1 }, (_, k) => (k / n) * TAU);
+  const around = anglesFrom(undersideOf(frames[middle], tangents[middle]), n);
   const P = rows.map((i, r) => {
-    const s = r === rows.length - 1 && closed ? lengths[count - 1] + Math.hypot(...sub(line[0], line[count - 1])) : lengths[i], [u, v] = frames[i];
+    const s = lengths[r], [u, v] = frames[i];
     return around.map((a) => {
       const phase = (strands * (a - (TAU * s) / lay)) / 2, rr = grooved ? radius * (1 - depth * (1 - Math.abs(Math.cos(phase)))) : radius;
       return add(line[i], add(mul(u, rr * Math.cos(a)), mul(v, rr * Math.sin(a))));
     });
   });
-  const G = rows.map((i) => around.map((a) => [lengths[i], radius * Math.cos(a), radius * Math.sin(a)]));
+  const G = rows.map((_, r) => around.map((a) => [lengths[r], radius * Math.cos(a), radius * Math.sin(a)]));
   mesh.grid(material, P, smoothNormals(P, { closedU: true, outward: (p) => sub(p, line[0]) }).map((row, r) => row.map((nn, j) => {
     const centre = line[rows[r]], out = sub(P[r][j], centre);
     return dot(nn, out) < 0 ? mul(nn, -1) : nn;
-  })), G);
+  })), G, tubeRows(rows.map(() => radius), lengths, around));
   if (!closed && caps) {
     for (const [i, sign] of [[0, -1], [count - 1, 1]]) {
       const ring = P[i].slice(0, n), triangles = Array.from({ length: n - 2 }, (_, k) => [0, k + 1, k + 2]);
@@ -76,8 +76,8 @@ function canopy({ size: [w, d], rise, sag = 1.3, rows = 10, across = 12, thickne
     const r = corners[(k + 1) % 4], out = unit([p[0] + r[0], 0, p[1] + r[1]]);
     const surface = (drop) => Array.from({ length: R + 1 }, (_, i) => Array.from({ length: C + 1 }, (_, j) => sub(over(p[0] + ((r[0] - p[0]) * j) / C, p[1] + ((r[1] - p[1]) * j) / C, i / R), [0, drop, 0])));
     const top = surface(0), under = surface(thickness), rim = [top[0], under[0]];
-    mesh.grid(material, top, smoothNormals(top, { outward: () => [0, 1, 0] }));
-    mesh.grid(material, under, smoothNormals(under, { outward: () => [0, -1, 0] }));
+    mesh.grid(material, top, smoothNormals(top, { outward: () => [0, 1, 0] }), top, hung(top, -1, -1));
+    mesh.grid(material, under, smoothNormals(under, { outward: () => [0, -1, 0] }), under, hung(under, 1, -1));
     mesh.grid(material, rim, rim.map((row) => row.map(() => out)));
   });
   if (piping) {

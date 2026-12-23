@@ -2,6 +2,7 @@ import { Mesh, smoothNormals } from './mesh.js';
 import { IDENTITY, TAU, add, cross, dot, lerp, moved, mul, seeded, signedArea, sub, sub2, triangulate, turned, unit, unit2 } from './space.js';
 import { GOODS } from './goods.js';
 import { painted } from './painted.js';
+import { anglesFrom, anglesFromBack, hung, travelled, tubeRows, turnedZones, undersideOf } from './unroll.js';
 
 const SHARP = Math.cos(35 * (Math.PI / 180));
 const DETAIL = [1, 0.6, 0.35];
@@ -87,28 +88,26 @@ function rowRuns(rows) {
 }
 
 export function lathe({ profile, sides = 16, material, turn = 0 }, q) {
-  const mesh = new Mesh(), n = steps(sides, q, 4), around = Array.from({ length: n + 1 }, (_, k) => turn + (k / n) * TAU);
-  for (const run of rowRuns(profileRows(profile))) {
-    const P = run.map(({ p: [r, y] }) => around.map((a) => [r * Math.cos(a), y, r * Math.sin(a)]));
-    const N = run.map(({ n: [nr, ny] }) => around.map((a) => [nr * Math.cos(a), ny, nr * Math.sin(a)]));
-    mesh.grid(material, P, N, P.map((row) => row.map(([x, y, z]) => [y, x, z])));
+  const mesh = new Mesh(), around = anglesFromBack(steps(sides, q, 4), turn);
+  for (const { rows, unrolled } of turnedZones(rowRuns(profileRows(profile)))) {
+    const P = rows.map(({ p: [r, y] }) => around.map((a) => [r * Math.cos(a), y, r * Math.sin(a)]));
+    const N = rows.map(({ n: [nr, ny] }) => around.map((a) => [nr * Math.cos(a), ny, nr * Math.sin(a)]));
+    mesh.grid(material, P, N, P.map((row) => row.map(([x, y, z]) => [y, x, z])), unrolled(around));
   }
   return mesh;
 }
 
 function fluted({ from, to, radius, top = radius, count = 16, depth = 0.008, share = 0.72, fade = 0.04, material }, q) {
-  const mesh = new Mesh(), per = q === 0 ? 6 : q === 1 ? 4 : 0, n = per ? count * per : steps(24, q, 8);
+  const mesh = new Mesh(), per = q === 0 ? 6 : q === 1 ? 4 : 0, around = anglesFromBack(per ? count * per : steps(24, q, 8), 0);
   const heights = per ? [from, from + fade, to - fade, to] : [from, to], depthAt = per ? [0, 1, 1, 0] : [0, 0];
   const cut = (a) => {
     const u = ((((a / TAU) * count) % 1) + 1) % 1, d = Math.abs(u - 0.5) / (share / 2);
     return d < 1 ? Math.sqrt(1 - d * d) : 0;
   };
-  const P = heights.map((y, i) => {
-    const r = radius + ((top - radius) * (y - from)) / (to - from);
-    return Array.from({ length: n + 1 }, (_, k) => { const a = (k / n) * TAU, rr = r - depth * depthAt[i] * cut(a); return [rr * Math.cos(a), y, rr * Math.sin(a)]; });
-  });
+  const radii = heights.map((y) => radius + ((top - radius) * (y - from)) / (to - from));
+  const P = heights.map((y, i) => around.map((a) => { const rr = radii[i] - depth * depthAt[i] * cut(a); return [rr * Math.cos(a), y, rr * Math.sin(a)]; }));
   const N = smoothNormals(P, { closedU: true, outward: ([x, , z]) => [x, 0, z] });
-  mesh.grid(material, P, N, P.map((row) => row.map(([x, y, z]) => [y, x, z])));
+  mesh.grid(material, P, N, P.map((row) => row.map(([x, y, z]) => [y, x, z])), tubeRows(radii, heights, around));
   return mesh;
 }
 
@@ -124,15 +123,20 @@ export function sweep({ path, profile, closed = false, caps = true, material }) 
     return { m, n: unit2([before[0] + after[0], before[1] + after[1]]), smooth: c >= SHARP };
   };
   const joints = Array.from({ length: count }, (_, k) => mitre(k));
-  const runs = rowRuns(profileRows(profile)), lengths = [0];
-  for (let k = 0; k < segments; k++) lengths.push(lengths[k] + Math.hypot(...sub2(path[(k + 1) % count], path[k])));
+  const runs = rowRuns(profileRows(profile)), lengths = travelled(closed ? [...path, path[0]] : path);
+  const girth = travelled(runs.flat().map(({ p }) => p)), firsts = runs.map((_, i) => runs.slice(0, i).reduce((sum, run) => sum + run.length, 0));
   for (let k = 0; k < segments; k++) {
-    const ends = [k, (k + 1) % count].map((j, e) => ({ at: path[j], m: joints[j].m, n: joints[j].smooth ? joints[j].n : outs[k], along: lengths[k + e] }));
-    for (const run of runs) {
+    const way = unit2(sub2(path[(k + 1) % count], path[k]));
+    const ends = [k, (k + 1) % count].map((j, e) => {
+      const { m, n, smooth } = joints[j];
+      return { at: path[j], m, n: smooth ? n : outs[k], along: lengths[k + e], lean: smooth ? 0 : m[0] * way[0] + m[1] * way[1] };
+    });
+    for (const [r, run] of runs.entries()) {
       const P = run.map(({ p: [u, v] }) => ends.map(({ at, m }) => [at[0] + m[0] * u, v, at[1] + m[1] * u]));
       const N = run.map(({ n: [nu, nv] }) => ends.map(({ n }) => unit([n[0] * nu, nv, n[1] * nu])));
       const G = run.map(({ p: [u, v] }) => ends.map(({ along }) => [along, u, v]));
-      mesh.grid(material, P, N, G);
+      const UV = run.map(({ p: [u] }, i) => ends.map(({ along, lean }) => [along + lean * u, girth[firsts[r] + i]]));
+      mesh.grid(material, P, N, G, UV);
     }
   }
   if (!closed && caps) {
@@ -176,18 +180,17 @@ export function tube({ path, radius, closed = false, caps = true, sides = 10, sm
     side = up ? unit(cross(t, up)) : unit(sub(side, mul(t, dot(side, t))));
     return [side, cross(side, t)];
   });
-  const lengths = [0];
-  for (let i = 1; i < count; i++) lengths.push(lengths[i - 1] + Math.hypot(...sub(line[i], line[i - 1])));
+  const lengths = travelled(closed ? [...line, line[0]] : line), middle = count >> 1;
   const rows = closed ? [...line.keys(), 0] : [...line.keys()];
-  const around = Array.from({ length: n + 1 }, (_, k) => (k / n) * TAU);
+  const around = anglesFrom(undersideOf(frames[middle], tangents[middle]), n), radii = rows.map((i) => interpolated(radius, lengths[i] / (lengths[count - 1] || 1)));
   const P = [], N = [], G = [];
   rows.forEach((i, r) => {
-    const rr = interpolated(radius, lengths[i] / (lengths[count - 1] || 1)), [s, u] = frames[i];
+    const rr = radii[r], [s, u] = frames[i];
     P.push(around.map((a) => add(line[i], add(mul(s, rr * Math.cos(a)), mul(u, rr * squash * Math.sin(a))))));
     N.push(around.map((a) => unit(add(mul(s, Math.cos(a) * squash), mul(u, Math.sin(a))))));
-    G.push(around.map((a) => [r === rows.length - 1 && closed ? lengths[count - 1] + Math.hypot(...sub(line[0], line[count - 1])) : lengths[i], rr * Math.cos(a), rr * squash * Math.sin(a)]));
+    G.push(around.map((a) => [lengths[r], rr * Math.cos(a), rr * squash * Math.sin(a)]));
   });
-  mesh.grid(material, P, N, G);
+  mesh.grid(material, P, N, G, tubeRows(radii, lengths, around, squash));
   if (!closed && caps) {
     for (const [i, sign] of [[0, -1], [count - 1, 1]]) {
       const row = P[i].slice(0, n), triangles = Array.from({ length: n - 2 }, (_, k) => [0, k + 1, k + 2]);
@@ -221,8 +224,13 @@ function resampled(outline, spacing) {
   });
 }
 
+function fromBack(outline) {
+  const first = outline.reduce((best, p, i) => (p[1] < outline[best][1] - 1e-9 ? i : best), 0);
+  return [...outline.slice(first), ...outline.slice(0, first)];
+}
+
 export function cushion({ height, edge = 0.02, crown = 0.02, bottom = true, piping = null, bends = 4, domes: rings = 5, spacing = 0.12, material, ...shape }, q) {
-  const mesh = new Mesh(), outline = resampled(shaped(shape, q), spacing / DETAIL[q]), centre = outline.reduce((s, p) => [s[0] + p[0] / outline.length, s[1] + p[1] / outline.length], [0, 0]);
+  const mesh = new Mesh(), outline = fromBack(resampled(shaped(shape, q), spacing / DETAIL[q])), centre = outline.reduce((s, p) => [s[0] + p[0] / outline.length, s[1] + p[1] / outline.length], [0, 0]);
   const e = Math.min(edge, height * 0.9), ring = [...outline, outline[0]];
   const inward = ring.map((p) => unit2(sub2(centre, p)));
   const rows = [[0, 0], [0, height - e]];
@@ -234,8 +242,10 @@ export function cushion({ height, edge = 0.02, crown = 0.02, bottom = true, pipi
     const s = k / domes, rise = crown * (2 * s - s * s);
     P.push(lip.map(([x, , z]) => [x + (centre[0] - x) * s, height + rise, z + (centre[1] - z) * s]));
   }
-  const middle = [centre[0], height * 0.4, centre[1]];
-  mesh.grid(material, P, smoothNormals(P, { closedU: true, outward: (p) => sub(p, middle) }));
+  const middle = [centre[0], height * 0.4, centre[1]], N = smoothNormals(P, { closedU: true, outward: (p) => sub(p, middle) });
+  const turns = 1 + (bend >> 1), run = travelled(ring), up = travelled(rows), sides = P.slice(0, turns + 1);
+  mesh.grid(material, sides, N.slice(0, turns + 1), sides, sides.map((_, i) => run.map((u) => [u, -up[i]])));
+  mesh.grid(material, P.slice(turns), N.slice(turns));
   if (bottom) mesh.polygon(material, outline.map(([x, z]) => [x, 0, z]), [0, -1, 0], triangulate(outline));
   if (piping) {
     const a = Math.PI / 4, inset = e * (1 - Math.cos(a)), y = height - e + e * Math.sin(a);
@@ -247,10 +257,12 @@ export function cushion({ height, edge = 0.02, crown = 0.02, bottom = true, pipi
 
 export function plate({ outline, thickness = 0.003, rise = 0, bevel = 0, back = false, material, ...shape }, q) {
   const mesh = new Mesh(), points = outline ?? shaped(shape, q), n = points.length, centre = points.reduce((s, p) => [s[0] + p[0] / n, s[1] + p[1] / n], [0, 0]);
-  const outward = signedArea(points) > 0 ? 1 : -1;
+  const outward = signedArea(points) > 0 ? 1 : -1, lowest = points.reduce((best, p, i) => (p[1] < points[best][1] ? i : best), 0), run = travelled([...points, points[0]]);
   points.forEach((p, i) => {
     const r = points[(i + 1) % n], d = unit2(sub2(r, p)), normal = [d[1] * outward, -d[0] * outward, 0];
-    mesh.quad(material, [[p[0], p[1], 0], [r[0], r[1], 0], [r[0], r[1], thickness], [p[0], p[1], thickness]], normal);
+    const from = run[i] - run[lowest] + (i < lowest ? run[n] : 0), to = from + run[i + 1] - run[i];
+    const corners = [[p[0], p[1], 0], [r[0], r[1], 0], [r[0], r[1], thickness], [p[0], p[1], thickness]];
+    mesh.quad(material, corners, normal, corners, [[from, 0], [to, 0], [to, thickness], [from, thickness]]);
   });
   const top = bevel > 0 ? points.map((p) => { const t = unit2(sub2(centre, p)); return [p[0] + t[0] * bevel, p[1] + t[1] * bevel]; }) : points;
   if (bevel > 0) {
@@ -289,8 +301,8 @@ export function drape({ height, widths, shifts = [[0, 0], [1, 0]], depths = [[0,
     });
   });
   const front = surface(thickness / 2), back = surface(-thickness / 2);
-  mesh.grid(material, front, smoothNormals(front, { outward: () => [0, 0, 1] }));
-  mesh.grid(material, back, smoothNormals(back, { outward: () => [0, 0, -1] }));
+  mesh.grid(material, front, smoothNormals(front, { outward: () => [0, 0, 1] }), front, hung(front));
+  mesh.grid(material, back, smoothNormals(back, { outward: () => [0, 0, -1] }), back, hung(back, -1));
   const edge = (rows, normal) => mesh.grid(material, rows, rows.map((row) => row.map(() => normal)));
   edge([front[down], back[down]], [0, -1, 0]);
   edge([front.map((row) => row[0]), back.map((row) => row[0])], [-1, 0, 0]);
@@ -449,13 +461,13 @@ const within = (random, [low, high]) => low + random() * (high - low);
 export function row({ from, to, width = [0.02, 0.05], height = [0.75, 1], depth = [0.85, 1], gap = 0.001, bevel = 0.001, materials, trim = null, seed = 1, grain = 'y' }, q) {
   const mesh = new Mesh(), random = seeded(seed), lo = from.map((v, k) => Math.min(v, to[k])), hi = from.map((v, k) => Math.max(v, to[k]));
   const [, h, d] = hi.map((v, k) => v - lo[k]);
-  for (let x = lo[0]; ;) {
+  for (let x = lo[0], nth = 0; ;) {
     const w = within(random, width), tall = h * within(random, height), deep = d * within(random, depth), material = materials[Math.floor(random() * materials.length)];
     if (x + w > hi[0]) break;
     const front = hi[2];
-    mesh.place(block({ from: [x, lo[1], front - deep], to: [x + w, lo[1] + tall, front], bevel, grain, hide: ['-y', '-z'], material }, q), IDENTITY);
+    mesh.place(block({ from: [x, lo[1], front - deep], to: [x + w, lo[1] + tall, front], bevel, grain, hide: ['-y', '-z'], material }, q), IDENTITY, { seed: ++nth });
     if (trim && q < 2) {
-      for (const at of [0.12, 0.84]) mesh.place(block({ from: [x + w * 0.04, lo[1] + tall * at, front], to: [x + w * 0.96, lo[1] + tall * at + Math.min(0.012, tall * 0.05), front + 0.0012], hide: ['-x', '+x', '-y', '+y', '-z'], material: trim }, q), IDENTITY);
+      for (const at of [0.12, 0.84]) mesh.place(block({ from: [x + w * 0.04, lo[1] + tall * at, front], to: [x + w * 0.96, lo[1] + tall * at + Math.min(0.012, tall * 0.05), front + 0.0012], hide: ['-x', '+x', '-y', '+y', '-z'], material: trim }, q), IDENTITY, { seed: nth });
     }
     x += w + gap;
   }
