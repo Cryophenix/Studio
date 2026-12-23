@@ -29,15 +29,19 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   and the tree of those nodes, each naming its GLB, into <out>/nodes/<path>.tree.json`,
     flags: [flag('--force', 'remakes every model, changed or not'), jobsFlag()],
   });
-  await underBakeLock(() => bakeAsked(args, { force, jobs }));
+  if (process.send) {
+    process.on('disconnect', () => process.exit(1));
+    process.channel.unref();
+  }
+  await underBakeLock(() => bakeAsked(args, { force, jobs }), process.send ? (waiting) => process.send({ waiting }) : console.log);
 }
 
 async function bakeAsked(args, { force, jobs }) {
   if (!args.length) {
     const { failures, remade, said } = await bakeAll(console.log, { force, jobs });
     for (const failure of failures) console.error(failure);
-    process.send?.({ remade, said });
-    if (failures.length) process.exit(1);
+    process.send?.({ failures, remade, said });
+    if (failures.length) process.exitCode = 1;
     return;
   }
   const { bakeNodes, nodeAssets } = await import('./nodes.mjs');

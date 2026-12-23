@@ -1,10 +1,8 @@
-import { spawnSync } from 'node:child_process';
+import { fork, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { bakeAll } from '../pipeline/bake/bake.mjs';
 import { defaultJobs, jobsFlag } from '../pipeline/bake/pool.mjs';
 import { PROJECT, STUDIO, configProblems, projectFolders } from '../config.mjs';
-import { underBakeLock } from './bakeLock.mjs';
 import { changedSince, touches } from './changed.mjs';
 import { flag, readCommand } from './cli.mjs';
 
@@ -19,11 +17,11 @@ import { vfxStep } from './vfxProject.mjs';
 
 const VERIFY = {
   name: 'verify',
-  usage: 'usage: studio verify [flags]\n  checks the project config, the Claude copies, the imports of the Studio and of the project\'s pages, the scenes and their cameras, the shader patches, every character against the Studio skeleton, bakes, then runs the project\'s own checks (verify in studio.config.mjs); last line verify: ok or what failed',
+  usage: 'usage: studio verify [flags]\n  runs the project\'s own preparation (prepare in studio.config.mjs) and stops there if it fails, then checks the project config, the Claude copies, the imports of the Studio and of the project\'s pages, the scenes and their cameras, the shader patches, every character against the Studio skeleton, bakes, then runs the project\'s own checks (verify in studio.config.mjs); last line verify: ok or what failed',
   flags: [
     flag('--force', 'bakes every model, changed or not'),
     jobsFlag(),
-    flag('--changed <git ref>', 'runs only the checks whose inputs changed since that commit (committed, staged, unstaged and new files); a project check written as a plain command runs on any change, one written { run, inputs } only when its inputs changed'),
+    flag('--changed <git ref>', 'runs only the checks whose inputs changed since that commit (committed, staged, unstaged and new files); a project check or preparation written as a plain command runs on any change, one written { run, inputs } only when its inputs changed'),
   ],
   check: (options) => {
     if (options.args.length) throw new Error(`takes no ${options.args.join(' ')}`);
@@ -32,17 +30,20 @@ const VERIFY = {
 };
 
 const TAIL_LINES = 12;
+const BAKE = join(STUDIO, 'pipeline', 'bake', 'bake.mjs');
 const SYNCED = join('.claude', 'hooks', 'fill-studio.mjs');
 const { force = false, jobs = defaultJobs(), changed: since } = readCommand(VERIFY);
 const failures = [];
-const changes = since === undefined ? null : (() => {
+const changesNow = () => {
+  if (since === undefined) return null;
   try {
     return changedSince(PROJECT.root, since, { studio: STUDIO, out: PROJECT.out });
   } catch (error) {
     console.error(`verify: --changed ${since}: ${error.message}`);
     process.exit(1);
   }
-})();
+};
+let changes = changesNow();
 const contentOf = (folder) => posix(relative(PROJECT.root, join(PROJECT.content, folder)));
 const studioPart = (folder) => posix(relative(PROJECT.root, join(STUDIO, folder)));
 const projectParts = (folders) => folders.filter(Boolean).map((folder) => `${posix(relative(PROJECT.root, folder))}/`);
@@ -141,15 +142,42 @@ function rig() {
   };
 }
 
+const bakeRun = () => new Promise((done) => {
+  const child = fork(BAKE, ['--jobs', String(jobs), ...(force ? ['--force'] : [])], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, silent: true });
+  let result = null, errors = '';
+  child.stdout.resume();
+  child.stderr.on('data', (text) => { errors += text; });
+  child.on('message', (message) => {
+    if (message.waiting) console.log(message.waiting);
+    else result = message;
+  });
+  child.on('close', (code, signal) => done(result ?? { failures: [`the bake stopped (${signal ?? `exit ${code}`})`, ...plain(errors).split('\n').slice(-TAIL_LINES)], remade: [], said: '' }));
+});
+
 async function bake() {
-  const { failures: failed, remade, said } = await underBakeLock(() => bakeAll(() => {}, { force, jobs }));
+  const { failures: failed, remade, said } = await bakeRun();
   return { ok: !failed.length, said: [remade?.length ? `remade ${remade.length} models` : 'no model changed', said, failed.length && `${failed.length} failed`].filter(Boolean).join('; '), detail: failed.map((failure) => `    ${failure}`).join('\n') };
 }
 
 const projectCheck = (command) => () => finished(spawnSync(command, { cwd: PROJECT.root, shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 
+async function projectSteps(commands) {
+  for (const one of commands) {
+    const command = typeof one === 'string' ? one : one.run;
+    await step(command, projectCheck(command), typeof one === 'string' ? [/./] : one.inputs);
+  }
+}
+
+function finish() {
+  console.log(failures.length ? `verify: FAILED ${failures.join(', ')} (${seconds(Date.now() - began)})` : `verify: ok (${seconds(Date.now() - began)})`);
+  process.exit(failures.length ? 1 : 0);
+}
+
 const began = Date.now();
 if (changes) console.log(`changed since ${since}: ${changes.length ? `${changes.length} files` : 'nothing'}`);
+await projectSteps(PROJECT.config.prepare);
+if (failures.length) finish();
+if (PROJECT.config.prepare.length) changes = changesNow();
 await step('config', config);
 await step('forbid', forbid, [/./]);
 if (PROJECT.root !== STUDIO && existsSync(join(PROJECT.root, SYNCED))) await step('claude', claude);
@@ -160,9 +188,5 @@ await step('shaders', shaderPatchStep);
 if (PROJECT.vfx) await step('vfx', vfxStep);
 await step('rig', rig);
 await step('bake', bake);
-for (const check of PROJECT.config.verify) {
-  const command = typeof check === 'string' ? check : check.run;
-  await step(command, projectCheck(command), typeof check === 'string' ? [/./] : check.inputs);
-}
-console.log(failures.length ? `verify: FAILED ${failures.join(', ')} (${seconds(Date.now() - began)})` : `verify: ok (${seconds(Date.now() - began)})`);
-process.exit(failures.length ? 1 : 0);
+await projectSteps(PROJECT.config.verify);
+finish();

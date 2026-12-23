@@ -6,7 +6,7 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
-const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, study: {}, shots: {}, vfx: {}, models: {} };
+const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], prepare: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, study: {}, shots: {}, vfx: {}, models: {} };
 const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'arena', 'props', 'places', 'effects', 'features', 'profiles', 'makers', 'plan'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
@@ -20,7 +20,8 @@ const VFX_PICTURE_KEYS = ['tone', 'exposure', 'bloom', 'soft'];
 const MODELS_KEYS = ['title'];
 const PLAN_KEYS = ['rows'];
 const PLAN_FILE = 'plan.json';
-const VERIFY_KEYS = ['run', 'inputs'];
+const COMMAND_LISTS = ['prepare', 'verify'];
+const COMMAND_KEYS = ['run', 'inputs'];
 const VIRTUAL = 'virtual:studio-';
 const VIRTUAL_ID = `\0${VIRTUAL}`;
 const AT = '@@';
@@ -137,10 +138,10 @@ export async function configProblems(root = projectRoot()) {
   const unknownIn = (name, value, known) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).filter((key) => !known.includes(key)).map((key) => `${FILE}: ${name} has an unknown key ${key} (known: ${known.join(', ')})`) : []);
   problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('study', written.study, STUDY_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS), ...unknownIn('shots', written.shots, SHOTS_KEYS), ...unknownIn('vfx',written.vfx, VFX_KEYS), ...unknownIn('models', written.models, MODELS_KEYS), ...unknownIn('plan', written.plan, PLAN_KEYS), ...unknownIn('vfx.picture', written.vfx?.picture, VFX_PICTURE_KEYS));
   if (written.forbid !== undefined && !(Array.isArray(written.forbid) && written.forbid.every((pattern) => typeof pattern === 'string' && pattern))) problems.push(`${FILE}: forbid is a list of patterns (extended regular expressions, as git grep -E reads them)`);
-  for (const [n, check] of (written.verify ?? []).entries()) {
+  for (const [name, check] of COMMAND_LISTS.flatMap((list) => (written[list] ?? []).map((one, n) => [`${list}[${n}]`, one]))) {
     if (typeof check === 'string') continue;
-    problems.push(...unknownIn(`verify[${n}]`, check, VERIFY_KEYS));
-    if (typeof check?.run !== 'string' || !Array.isArray(check.inputs)) problems.push(`${FILE}: verify[${n}] is a command, or { run: '<command>', inputs: ['<path from the root>', ...] }`);
+    problems.push(...unknownIn(name, check, COMMAND_KEYS));
+    if (typeof check?.run !== 'string' || !Array.isArray(check.inputs)) problems.push(`${FILE}: ${name} is a command, or { run: '<command>', inputs: ['<path from the root>', ...] }`);
   }
   for (const [name, page] of Object.entries(written.pages ?? {})) {
     problems.push(...unknownIn(`pages.${name}`, page, PAGE_KEYS), ...unknownIn(`pages.${name}.hooks`, page.hooks, PAGE_HOOKS));
