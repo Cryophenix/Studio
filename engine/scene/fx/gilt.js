@@ -1,4 +1,4 @@
-import { LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
+import { NoColorSpace, SRGBColorSpace } from 'three';
 import { after, patched } from '../../render/kit.js';
 
 const ID = 'fx_gilt_';
@@ -9,18 +9,10 @@ const GILT_LAYERS = ['glass', 'clear', 'windows'];
 
 let MAPS = null;
 
-async function mapOf(file, colorSpace) {
-  const response = await fetch(new URL(file, MATERIALS));
-  if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
-  const texture = new Texture(await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
-  Object.assign(texture, { colorSpace, flipY: false, wrapS: RepeatWrapping, wrapT: RepeatWrapping, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
-  return texture;
-}
-
 async function mapsOf() {
-  const note = await (await fetch(new URL(`${SET}.json`, MATERIALS))).json();
-  const [colour, normal, orm] = await Promise.all([mapOf(`${SET}.png`, SRGBColorSpace), mapOf(note.normal, NoColorSpace), mapOf(note.orm, NoColorSpace)]);
-  return { colour, normal, orm };
+  const [{ materialPicture }, note] = await Promise.all([import('../../models/textures.js'), fetch(new URL(`${SET}.json`, MATERIALS)).then((response) => response.json())]);
+  const [colour, normal, orm] = await Promise.all([materialPicture(`${SET}.png`, SRGBColorSpace), materialPicture(note.normal, NoColorSpace), materialPicture(note.orm, NoColorSpace)]);
+  return { colour: colour.texture, normal: normal.texture, orm: orm.texture };
 }
 
 const HEAD = `

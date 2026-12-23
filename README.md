@@ -212,7 +212,9 @@ A game reads files, and either imports `engine/` from its pinned submodule or ow
 
 - A baked model is remade only when what shapes it changes. The bake's own code counts only through `BAKING_CODE` of `pipeline/bake/levels.mjs`: a new file the bake's output depends on goes in that list.
 - The bake hashes a model source, a composed prop's part model or a place input again only when its size or modified time moved.
-- Textures are compressed to KTX2 the first time (minutes), then kept. A WebP texture stays WebP, since Node has no WebP decoder: `bake prop` on a model with WebP textures needs Chrome unless `--maps none`.
+- Textures are compressed to KTX2 (UASTC) the first time, about 3 s of one core for a 1K picture and 12 s for a 2K one, then kept: the models' pictures at 1K at most, a material set's colour, normal and orm pictures at their own size. A change of the encoder's settings in `pipeline/bake/compressed.mjs` makes them all again.
+- A material picture is drawn from its PNG when it changed since the bake, when it is not an 8-bit PNG with sides in fours, and when it is a relief.
+- A WebP texture stays WebP, since Node has no WebP decoder: `bake prop` on a model with WebP textures needs Chrome unless `--maps none`.
 - One bake runs at a time on the machine, through `studio-bake.lock` in the system's temp folder. A bake killed hard leaves the lock, and the next bake takes it over once that process is gone.
 - Heavy models are always in the main checkout. A worktree reads the models the main checkout has; `worktree-ready` leaves `<content>/assets/` as LFS pointers.
 - Lamps and banners are makers, never catalogue models.

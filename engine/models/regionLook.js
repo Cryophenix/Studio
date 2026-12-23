@@ -1,4 +1,4 @@
-import { Color, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, Vector3, Vector4 } from 'three';
+import { Color, DoubleSide, MeshStandardMaterial, NoColorSpace, SRGBColorSpace, Vector3, Vector4 } from 'three';
 import { describeSurface, patchMaterial } from '../scene/surfacechain.js';
 import { cutOf, vertexMean } from './laying.js';
 import { drawn } from '../render/switches.js';
@@ -9,7 +9,7 @@ import { CELL_HASH, after, forEachLight, patched } from '../render/kit.js';
 
 const HERE = import.meta.url;
 const MATERIALS = new URL('../../api/props/file/materials/', HERE);
-const MEAN_SIZE = 32;
+const LEAST_MEAN = 1e-3;
 const BUMP = 0.6;
 const ID = 'region_';
 const WOOD = { rings: 260, streaks: 160, pores: 900 };
@@ -24,38 +24,20 @@ const PIECE_WORDS = { marble: 'Marble' };
 
 const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
-async function bitmapOf(file) {
-  const response = await fetch(new URL(file, MATERIALS));
-  if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
-  return createImageBitmap(await response.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-}
-
-function textureOf(image, colorSpace) {
-  return Object.assign(new Texture(image), { colorSpace, flipY: false, wrapS: RepeatWrapping, wrapT: RepeatWrapping, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
-}
-
-function meanOf(image, linear) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = MEAN_SIZE;
-  const g = canvas.getContext('2d', { willReadFrequently: true });
-  g.drawImage(image, 0, 0, MEAN_SIZE, MEAN_SIZE);
-  const pixels = g.getImageData(0, 0, MEAN_SIZE, MEAN_SIZE).data, sum = [0, 0, 0];
-  for (let i = 0; i < pixels.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += linear ? toLinear(pixels[i + k] / 255) : pixels[i + k] / 255;
-  return new Vector3(...sum.map((v) => Math.max(v / (pixels.length / 4), 1e-3)));
-}
+const divisorOf = (picture) => (picture ? new Vector3(...picture.mean.map((v) => Math.max(v, LEAST_MEAN))) : new Vector3(1, 1, 1));
 
 const sets = new Map();
 function setOf(name) {
   if (!sets.has(name)) {
     sets.set(name, (async () => {
-      const note = await (await fetch(new URL(`${name}.json`, MATERIALS))).json();
-      const [colour, normal, orm, relief] = await Promise.all([bitmapOf(`${name}.png`), ...[note.normal, note.orm, note.relief].map((file) => (file ? bitmapOf(file) : null))]);
+      const [{ materialPicture }, note] = await Promise.all([import('./textures.js'), fetch(new URL(`${name}.json`, MATERIALS)).then((response) => response.json())]);
+      const [colour, normal, orm, relief] = await Promise.all([materialPicture(`${name}.png`, SRGBColorSpace), ...[note.normal, note.orm, note.relief].map((file) => (file ? materialPicture(file, NoColorSpace) : null))]);
       return {
         tile: note.tile || 1,
-        colour: textureOf(colour, SRGBColorSpace), mean: meanOf(colour, true),
-        normal: normal && textureOf(normal, NoColorSpace),
-        orm: orm && textureOf(orm, NoColorSpace), ormMean: orm ? meanOf(orm, false) : new Vector3(1, 1, 1),
-        relief: relief && textureOf(relief, NoColorSpace),
+        colour: colour.texture, mean: divisorOf(colour),
+        normal: normal && normal.texture,
+        orm: orm && orm.texture, ormMean: divisorOf(orm),
+        relief: relief && relief.texture,
       };
     })().catch((error) => {
       console.warn(`material ${name} did not load: its regions are drawn in their flat colour`, error);

@@ -8,12 +8,14 @@ import { placePictureFile, placesListing } from '../scenes/pictures.mjs';
 import { WORDS } from '../../engine/models/regionWords.js';
 import { writeVariant } from '../../engine/catalogue/variant.mjs';
 import { changeCollection, readCollections } from '../../pipeline/collections.mjs';
+import { statPrint } from '../../pipeline/bake/inputs.mjs';
 
 const TYPES = { '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2' };
 const LFS_TYPES = new Set(['.png', '.jpg', '.jpeg', '.webp', '.glb']);
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const MOST = 64 * 1024;
 const BATCHES = join('props-pass', 'batches.json');
+const TEXTURES = 'textures.json';
 export const PROPOSALS = 'proposals';
 const ROUTES = 'api/props/regions, variant, listing, collections, picture/<id>, places, place-picture/<camera path>, baked/<file> or file/<path under the content folder>';
 
@@ -72,11 +74,21 @@ function serveFile(res, paths, path) {
   streamFile(res, chosen, type, 'no-cache');
 }
 
+function texturesListing(paths, file) {
+  const { materials = {}, ...listed } = JSON.parse(readFileSync(file, 'utf8'));
+  const asBaked = ([picture, { source }]) => {
+    const now = wholeFile(paths, join('materials', picture));
+    return now && statPrint(now, source).print === source.print;
+  };
+  return { ...listed, materials: Object.fromEntries(Object.entries(materials).filter(asBaked)) };
+}
+
 function serveBaked(res, paths, path) {
   const file = join(paths.baked, normalize(decodeURIComponent(path)));
   const type = TYPES[extname(file).toLowerCase()];
   if (!file.startsWith(paths.baked + sep) || !type) return reply(res, 400, { error: 'only baked models, pictures and listings' });
   if (!existsSync(file)) return reply(res, 404, { error: `nothing baked as ${path}: studio bake` });
+  if (file === join(paths.baked, TEXTURES)) return reply(res, 200, texturesListing(paths, file));
   streamFile(res, file, type, 'no-cache');
 }
 
