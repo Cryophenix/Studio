@@ -151,7 +151,6 @@ function simplified(mesh, error, { loose = LOOSE } = {}) {
   return { ...mesh, triangles: { ...mesh.triangles, surface, ...(glass && { glass }) } };
 }
 
-// what lies on another material is lifted by what the level may be wrong by, else the two would cross
 function lifted(mesh, error) {
   const { positions, normals, materials, triangles: { surface } } = mesh, areas = new Map(), P = positions;
   for (let t = 0; t < surface.length; t += 3) {
@@ -165,7 +164,6 @@ function lifted(mesh, error) {
   return { ...mesh, positions: out };
 }
 
-// few corners cannot hold the dark of a fold: each goes to the mean of its material as the level gets coarser
 function meansOf({ materials, occlusion }) {
   const sums = new Map();
   materials.forEach((row, v) => {
@@ -188,7 +186,6 @@ function solidOf(mesh) {
   return encodeSolid({ positions: mesh.positions, wet, indices }, MeshoptEncoder);
 }
 
-// far away panes, water and flames hide what is behind them: they are drawn with the walls
 function foldedFar(mesh) {
   const { surface, leaves, glass, water, flame } = mesh.triangles;
   return { ...mesh, triangles: { leaves: leaves ?? new Uint32Array(0), surface: Uint32Array.from([surface, glass, water, flame].flatMap((list) => [...(list ?? [])])) } };
@@ -221,7 +218,6 @@ function modelPart({ positions, normals: given, uvs, colours, occlusion, indices
   return { program, row, positions, normals, uvs: uvBy === 1 ? uvs : uvs.map((v) => v * uvBy), colours: painted, occlusion: open, indices };
 }
 
-// a plant thins its leaves, anything else loses its shape by steps, until a few triangles are left
 function fartherOf(chain, diagonal) {
   const { mesh } = chain[0], whole = trianglesOf(mesh);
   if ((mesh.triangles.leaves?.length ?? 0) / 3 > whole * LEAFY) return [chain[0], ...thinnedLevels(mesh, diagonal, simplified)];
@@ -252,7 +248,6 @@ function packModel({ file, looks, errors, height, crystals, crystalRow }) {
   return { box, rows: rowsOf(meshes[0].mesh), levels: packed(fartherOf(meshes.map(({ mesh, error }) => ({ mesh, error: error * diagonal })), diagonal)), solid: solidOf(meshes.at(-1).mesh) };
 }
 
-// a mesh cut in blocks; the points two of them share stay where they are
 function blocksOf(whole, { metres, triangles: least }) {
   const box = boxOf(whole), parts = metres.map((wide, a) => Math.max(1, Math.round((box[a + 3] - box[a]) / wide)));
   if (trianglesOf(whole) < least || parts.every((n) => n === 1)) return [whole];
@@ -278,7 +273,6 @@ function blocksOf(whole, { metres, triangles: least }) {
   });
 }
 
-// simplified, a ring or a lattice may close into a wall: its triangles get much wider. It goes, and an inlay, whose faces all look one way, stays as it was
 function withoutWebs(before, after) {
   const { surface } = before.triangles, P = before.positions, same = MeshoptSimplifier.generatePositionRemap(P, 3), up = Uint32Array.from(same);
   const top = (v) => {
@@ -319,7 +313,6 @@ function levelsOf(whole, errors) {
   return packed(chain);
 }
 
-// far away a block is drawn as one, close by as the parts that follow it
 function blockLevels(block, errors) {
   const parts = blocksOf(block, PART), entry = (mesh, own) => ({ box: boxOf(mesh), rows: rowsOf(mesh), levels: levelsOf(mesh, own), parts: 0 });
   if (parts.length === 1) return [entry(block, errors)];

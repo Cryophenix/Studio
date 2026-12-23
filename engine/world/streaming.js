@@ -12,7 +12,6 @@ const MOVED = 1;
 const TURNED = 0.25;
 const BUDGET = { least: 5, most: 40, share: 0.3 };
 const KEPT_BYTES = 48 * 1024 * 1024;
-// what the card may let go of stays here as it came, a tenth of its size there, so nothing is fetched twice
 const KEPT_PACKED = /^(cell|model)\//;
 const AWAY_OF_RANK = 1000;
 const SMALL_PICTURE = { height: 128, metres: 1.5 };
@@ -22,7 +21,6 @@ const NAMES = new TextDecoder();
 const between = (value, low, high) => Math.max(low - value, 0, value - high);
 const awayFrom = ([x, h, y], [x0, h0, y0, x1, h1, y1]) => Math.hypot(between(x, x0, x1), between(h, h0, h1), between(y, y0, y1));
 
-// the coarsest level whose fault stays under `most` metres
 const levelFor = (levels, most) => {
   for (let k = levels.length - 1; k > 0; k--) if (levels[k][3] <= most) return k;
   return 0;
@@ -35,7 +33,6 @@ function allRound(index) {
   return ([x, height, y]) => [...sight.from([x, y, height])].map(([path, away]) => [index.cellAt.get(path), away]);
 }
 
-// the four sides of the part of the picture a doorway leaves, as planes that look inwards
 function sidesOf(view, [x0, y0, x1, y1]) {
   const row = (r) => [view[r], view[4 + r], view[8 + r], view[12 + r]], [x, y, , w] = [0, 1, 2, 3].map(row);
   return [[x, x0, 1], [x, x1, -1], [y, y0, 1], [y, y1, -1]].map(([axis, share, sign]) => {

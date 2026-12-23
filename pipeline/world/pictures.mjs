@@ -25,7 +25,6 @@ function decoded(bytes) {
 
 const shapeOf = ({ tile: [wide, tall] }) => (wide / tall >= WIDE ? 1 : 0);
 
-// the see-through part takes the colours around it, so that a small copy of the picture does not darken (push and pull, Gortler et al. 1996)
 function filled({ width, height, pixels }) {
   const levels = [{ w: width, h: height, sums: Float32Array.from(pixels, (v, i) => ((i & 3) === 3 ? (v > CLEAR ? v / 255 : 0) : v * (pixels[i | 3] > CLEAR ? pixels[i | 3] / 255 : 0))) }];
   while (levels.at(-1).w > 1 || levels.at(-1).h > 1) {

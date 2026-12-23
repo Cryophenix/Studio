@@ -9,7 +9,6 @@ let drawing = null;
 
 const rounded = (value, k = 10) => Math.round(value * k) / k;
 
-// a frame and a script count for the mark that comes next after they start, also when the browser tells of them later
 function weigh() {
   let since = 0;
   for (const mark of Object.values(marks)) {

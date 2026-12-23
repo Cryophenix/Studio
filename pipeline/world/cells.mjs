@@ -104,7 +104,6 @@ function compact({ program, row, positions, normals, uvs, colours, occlusion }, 
 
 const standing = (mesh) => ({ program: 'surface', row: 0, positions: mesh.positions, normals: mesh.normals ?? new Float32Array(mesh.positions.length), uvs: new Float32Array(mesh.positions.length / 3 * 2), indices: mesh.indices });
 
-// a room under a glass roof opens upwards: the plan of the glass over it, at the height where the glass begins
 function roofed(rooms, cells) {
   const lit = new Map();
   for (const { parts } of cells) for (const { program, positions, indices } of parts) if (program === 'glass') for (let t = 0; t < indices.length; t += 3) {

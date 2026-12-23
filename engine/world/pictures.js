@@ -13,7 +13,6 @@ export class Pictures {
     this.uniforms = {};
     const layers = [0, 0], rough = [0, 0];
     this.layers = [];
-    // the sets with every picture come first, so the arrays of the other kinds stop after them
     for (const [k, set] of [...sets.entries()].sort(([, a], [, b]) => isFull(b) - isFull(a))) {
       const layer = layers[set.shape]++;
       set.layer = layer + (set.shape ? WIDE : 0);

@@ -35,14 +35,12 @@ function cardsOf({ positions, materials, triangles: { leaves } }) {
   return [...found.values()].filter(({ area }) => area > 0).map(({ corners, area, middle }) => ({ corners, area, middle: middle.map((sum) => sum / area), row: materials[corners[0]] }));
 }
 
-// a petal of many triangles as one or two
 function flatOf(corners, positions) {
   if (corners.length <= FLAT) return corners;
   const flat = MeshoptSimplifier.simplify(Uint32Array.from(corners), positions, 3, FLAT, 1, [])[0];
   return flat.length ? [...flat] : corners;
 }
 
-// fewer and larger cards that cover as much as all did, of each material by itself so that a flower keeps its head (Cook et al. 2007, "Stochastic Simplification of Aggregate Detail"), the large ones kept more often
 export function thinnedLevels(mesh, diagonal, simplified) {
   const found = cardsOf(mesh), most = Math.max(BRANCHED.corners, (BRANCHED.times * mesh.triangles.leaves.length) / Math.max(1, found.length)), cards = found.filter(({ corners }) => corners.length <= most), branches = Uint32Array.from(found.filter(({ corners }) => corners.length > most).flatMap(({ corners }) => corners));
   if (!cards.length) return [];
