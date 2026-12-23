@@ -10,6 +10,7 @@ import shell from 'virtual:studio-shell';
 import { PLACES, projectUrl } from '../../engine/shared/project.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
 import { arenaAsked, arenaIn, arenaRow } from '../../engine/shared/arena.js';
+import { socketsFrom } from '../../engine/models/sockets.js';
 import { choice, settingsMenu, toggle } from '../shell/settings.js';
 import { reportFor } from './ask.js';
 import { countRows, countsOf, glbParts, hasSkeleton, kindWords, textureRows } from './counts.js';
@@ -923,7 +924,10 @@ async function open(path, dropped = null) {
       return loaded(bytes, name, url);
     };
     const [data, motion] = await Promise.all([body(), clipFile && gltfLoader().loadAsync(projectUrl(clipFile))]);
-    if (motion) data.gltf.animations.push(...motion.animations);
+    if (motion) {
+      data.gltf.animations.push(...motion.animations);
+      socketsFrom(motion.scene, data.gltf.scene);
+    }
     return data;
   };
   let made;
