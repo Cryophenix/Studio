@@ -611,7 +611,7 @@ export function regionMaterial(region) {
       const loaded = set && drawn('textures') ? await setOf(set) : null, masked = Boolean(chosen && loaded?.orm);
       if (laid) coordinated(material);
       if (loaded) (laid ? laidOver : textured)(material, loaded);
-      if (drawn('textures') && (grain || (finish && laid))) grained(material, word, { finish, figure, noisy: grain, masked });
+      if (drawn('textures') && (grain || own.figured || (finish && chosen))) grained(material, word, { finish, figure, noisy: grain, masked });
       lit(material, REGION_WORDS[word]);
       if (shaded) occluded(material);
       if (look && drawn('looks')) lookMaterial(material, look);
