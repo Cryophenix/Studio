@@ -6,6 +6,7 @@ const SLOT_KEYS = ['parts', 'set'];
 const SWAP_KEYS = ['to', 'tile', 'map', 'shuffle', 'cut', 'colour'];
 const CUT_KEYS = ['rows', 'columns', 'stagger', 'margin'];
 const COLOURS = ['mesh', 'own'];
+const SLIDES = ['along', 'none'];
 
 const nodeModule = (name) => import(/* @vite-ignore */ name);
 
@@ -64,7 +65,7 @@ const CUT = '"cut": { "rows", "columns", "stagger"?: 0 to 1, "margin"?: 0 to 0.5
 
 function layProblems(where, { tile, map, shuffle, cut, colour }) {
   const problems = [];
-  if (tile !== undefined && !(Number.isFinite(tile) && tile > 0)) problems.push(`${where}: tile is the metres one picture covers, above 0`);
+  if (tile !== undefined && !(Number.isFinite(tile) && tile > 0)) problems.push(`${where}: tile is the metres the picture's width covers, above 0`);
   if (map !== undefined && map !== 'uv') problems.push(`${where}: map is "uv" (the mesh's own texture coordinates) or absent (world tiling)`);
   if (shuffle !== undefined && shuffle !== true) problems.push(`${where}: shuffle is true or absent`);
   if (colour !== undefined && !COLOURS.includes(colour)) problems.push(`${where}: colour is ${COLOURS.map((one) => `"${one}"`).join(' or ')}, or absent (the set's own colour)`);
@@ -94,6 +95,7 @@ export function slotProblems() {
   }
   for (const [set, note] of Object.entries(read.notes ?? {})) {
     if (note.veins !== undefined && !(Number.isFinite(note.veins) && note.veins > 0)) problems.push(`materials/${set}.json: veins is the power the darks of the colour are raised to, above 0`);
+    if (note.slide !== undefined && !SLIDES.includes(note.slide)) problems.push(`materials/${set}.json: slide is ${SLIDES.map((one) => `"${one}"`).join(' or ')}, or absent (a prop's cuts and copies slide it both ways)`);
     if (note.relief === undefined) continue;
     if (typeof note.relief !== 'string' || !note.relief.endsWith('.png')) problems.push(`materials/${set}.json: relief is the name of a PNG beside it, its height in the red channel`);
     else if (!read.files.includes(note.relief)) problems.push(`materials/${set}.json: no relief picture materials/${note.relief}`);

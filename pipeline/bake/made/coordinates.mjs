@@ -8,7 +8,8 @@ const TIE = 1.0001;
 // the axes of u and v for a face looking along x, y, z; v runs down a wall and towards the viewer on a top
 const ACROSS = [[2, 1, -1], [0, 2, 1], [0, 1, -1]];
 // no both: mirrored twice is turned, and a grain or a pile may not turn
-const SIDES = [[1, 1], [-1, 1], [1, -1]];
+const SIDES = { both: [[1, 1], [-1, 1], [1, -1]], along: [[1, 1], [-1, 1]], none: [[1, 1]] };
+const SPANS = { both: [SPAN, SPAN], along: [SPAN, 0], none: [0, 0] };
 
 function facingAxis(space, [a, b, c]) {
   const e = [0, 1, 2].map((k) => space[3 * b + k] - space[3 * a + k]), f = [0, 1, 2].map((k) => space[3 * c + k] - space[3 * a + k]);
@@ -26,11 +27,11 @@ function projected(space, [a, b, c]) {
   return { key: axis * 2 + (way > 0 ? 1 : 0), at: (i) => [way * space[3 * i + u], down * space[3 * i + v]] };
 }
 
-export function coordinatesOf({ position, grain, uv, cut }, { seed, mirrored }) {
-  const space = grain ?? position, from = seedOf(seed), cuts = new Map();
+export function coordinatesOf({ position, grain, uv, cut }, { seed, mirrored, slide = 'both' }) {
+  const space = grain ?? position, from = seedOf(seed), cuts = new Map(), sides = SIDES[slide], spans = SPANS[slide];
   const cutOf = (piece) => {
     if (!cuts.has(piece)) {
-      const random = seeded(seedWith(from, piece)), shift = [random() * SPAN, random() * SPAN], side = SIDES[mirrored ? Math.floor(random() * SIDES.length) : 0];
+      const random = seeded(seedWith(from, piece)), shift = spans.map((span) => random() * span), side = sides[mirrored ? Math.floor(random() * sides.length) : 0];
       cuts.set(piece, ([u, v]) => [side[0] * u + shift[0], side[1] * v + shift[1]]);
     }
     return cuts.get(piece);

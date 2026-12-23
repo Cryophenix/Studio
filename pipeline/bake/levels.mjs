@@ -189,10 +189,11 @@ function pictures() {
   const file = join(DESIGN, 'words.json'), folder = join(DESIGN, 'materials'), chosen = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}, problems = setProblems(chosen);
   if (problems.length) throw new Error(`words.json: ${problems.join('; ')}`);
   const notes = new Set(existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5)) : []);
-  return (picturesRead = { chosen, held: (name) => notes.has(name) });
+  const slides = new Map([...notes].map((name) => [name, JSON.parse(readFileSync(join(folder, `${name}.json`), 'utf8')).slide]));
+  return (picturesRead = { chosen, held: (name) => notes.has(name), slideOf: (name) => slides.get(name) });
 }
 
-const answerOf = ({ set, chosen }) => (chosen ? `${set}, chosen` : set);
+const answerOf = ({ set, chosen }) => (set ? `${set}${chosen ? ', chosen' : ''}${pictures().slideOf(set) ? `, slides ${pictures().slideOf(set)}` : ''}` : set);
 const setsHold = (sets = []) => sets.every(({ answer, ...region }) => answerOf(setFor(region, pictures().chosen, pictures().held)) === answer);
 
 function byRegions(id, json, parts, asked) {
@@ -311,7 +312,7 @@ const WIDTHS = { position: ['POSITION', 3], normal: ['NORMAL', 3], grain: ['_GRA
 function splitByMaterial(level, plans) {
   const { index, groups } = level;
   return new Map(groups.map(({ material, start, count }) => {
-    const { seed, laid, grained, mirrored } = plans.get(material), coordinates = laid && coordinatesOf(level, { seed, mirrored });
+    const { seed, laid, grained, mirrored, slide } = plans.get(material), coordinates = laid && coordinatesOf(level, { seed, mirrored, slide });
     const kept = ['position', 'normal', ...(grained ? ['grain'] : []), ...(level.occlusion ? ['occlusion'] : [])], used = new Map(), lists = Object.fromEntries([...kept, ...(laid ? ['uv'] : [])].map((name) => [name, []])), indices = new Uint32Array(count);
     for (let t = 0; t < count; t += 3) {
       const triangle = index.subarray(start + t, start + t + 3), face = laid ? coordinates(triangle) : null;
@@ -343,7 +344,7 @@ function madeAsset(id, { levels, errors, regions, ownLight = false }, make) {
     const picture = pictureOf({ material, colour, set, ...(roughness !== undefined && { roughness }), ...(given.grained && levels[0].grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(occluded && { occluded }), ...(ownLight && { ownLight }) });
     const { grained: noisy, ...region } = picture.region, figured = Boolean(FINISHES[finish]?.figured), grained = Boolean(noisy && !region.chosen && !figured), laid = Boolean(region.set || figured);
     asked.push(picture.asked);
-    return [name, { seed: `${id}/${name}`, laid, grained, mirrored: !REGION_WORDS[material]?.oneWay, region: { ...region, ...(grained && { grained }), ...(laid && { laid }) } }];
+    return [name, { seed: `${id}/${name}`, laid, grained, mirrored: !REGION_WORDS[material]?.oneWay, slide: pictures().slideOf(region.set), region: { ...region, ...(grained && { grained }), ...(laid && { laid }) } }];
   }));
   const split = levels.map((level) => splitByMaterial(level, plans)), names = [...split[0].keys()], pack = meshoptPacker(make.bits);
   const geometryOf = ({ indices, ...lists }) => compacted({ attributes: Object.entries(lists).map(([name, values]) => ({ name: WIDTHS[name][0], width: WIDTHS[name][1], values })) }, { indices, position: lists.position }, false);

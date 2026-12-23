@@ -32,7 +32,7 @@ export async function dressSlots(object, asset, piece = false) {
     jobs.push((async () => {
       if (chosen.cut) {
         const tile = await setTile(chosen);
-        for (const geometry of shapes) laySlabs(geometry, chosen, tile, salt);
+        if (tile) for (const geometry of shapes) laySlabs(geometry, chosen, tile, salt);
       }
       await slotMaterial(material, chosen, { salt, piece, flat: asset === ANY, colours: shapes.map((geometry) => geometry.attributes.color).filter(Boolean).map(({ array, itemSize }) => ({ values: array, width: itemSize })) });
     })());

@@ -1,6 +1,6 @@
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { MeshStandardMaterial, REVISION, ShaderLib, Texture, Vector3 } from 'three';
+import { MeshStandardMaterial, REVISION, ShaderLib, Texture, Vector2, Vector3 } from 'three';
 import { PROJECT, STUDIO } from '../config.mjs';
 import { FEATURES, PROJECT_SOURCE } from '../engine/render/features.js';
 import { importAsVite } from './asVite.mjs';
@@ -17,7 +17,7 @@ const FACTS = [{}, { layer: 'glass' }, { layer: 'windows' }, { region: 'gilt' },
 const WATERS = [{}, { foam: true, clear: true }, { bed: true }];
 const RAISED = { normal: true, orm: true };
 const LAYS = [[{ map: 'uv' }, {}], [{ shuffle: true }, RAISED], [{ cut: { rows: 4, columns: 2 } }, {}], [{ cut: { rows: 4, columns: 2, stagger: 0.5, margin: 0.05 }, shuffle: true }, { ...RAISED, relief: true }], [{}, { relief: true }]];
-const setLike = (maps) => ({ colour: null, normal: maps.normal ? {} : null, orm: maps.orm ? {} : null, relief: maps.relief ? {} : null, mean: new Vector3(1, 1, 1), ormMean: new Vector3(1, 1, 1), tile: 1 });
+const setLike = (maps) => ({ colour: null, normal: maps.normal ? {} : null, orm: maps.orm ? {} : null, relief: maps.relief ? {} : null, mean: new Vector3(1, 1, 1), ormMean: new Vector3(1, 1, 1), tile: new Vector2(1, 1) });
 
 const fresh = () => ({ vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {}, defines: {} });
 
@@ -43,11 +43,11 @@ async function regionCases() {
   }));
 }
 
-function laidCase(maps) {
+function laidCase(laying, maps) {
   const material = new MeshStandardMaterial();
-  coordinated(material);
+  coordinated(material, laying);
   laidOver(material, { ...setLike(maps), veins: 1 });
-  return [`laid ${JSON.stringify(maps)}`, (shader) => material.onBeforeCompile(shader, null)];
+  return [`laid ${laying} ${JSON.stringify(maps)}`, (shader) => material.onBeforeCompile(shader, null)];
 }
 
 async function pieceCase() {
@@ -87,7 +87,7 @@ export async function shaderPatchStep() {
   const effects = await effectCases();
   const slots = LAYS.map(([chosen, maps]) => [`slot ${JSON.stringify({ ...chosen, ...maps })}`, (shader) => layPatch(setLike(maps), chosen, 0).patch(shader)]);
   const channels = [['g', true], [null, true]].map(([pick, data]) => [`models channel ${pick ?? 'raw'}`, (shader) => channelPatch(pick, data)({ ...shader, fragmentShader: ShaderLib.basic.fragmentShader })]);
-  const cases = [...(await regionCases()), laidCase({}), laidCase(RAISED), await pieceCase(), ...channels,...WATERS.map((options) => [`water ${JSON.stringify(options)}`, (shader) => waterMaterial(options).onBeforeCompile(shader, null)]), ...slots, ...effects.cases];
+  const cases = [...(await regionCases()), laidCase('both', {}), ...['both', 'along', 'none', 'piece'].map((laying) => laidCase(laying, RAISED)), await pieceCase(), ...channels,...WATERS.map((options) => [`water ${JSON.stringify(options)}`, (shader) => waterMaterial(options).onBeforeCompile(shader, null)]), ...slots, ...effects.cases];
   const results = cases.map(([name, patch]) => tried(name, patch)), problems = results.filter((result) => result.problem);
   const browser = [...effects.unread, ...new Set(results.filter((result) => result.browser).map((result) => result.name.split(' ').slice(0, 2).join(' ')))];
   const checked = results.length - results.filter((result) => result.browser).length;

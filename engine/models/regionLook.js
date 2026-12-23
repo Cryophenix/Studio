@@ -1,4 +1,4 @@
-import { Color, DoubleSide, MeshStandardMaterial, NoColorSpace, SRGBColorSpace, Vector3, Vector4 } from 'three';
+import { Color, DoubleSide, MeshStandardMaterial, NoColorSpace, SRGBColorSpace, Vector2, Vector3, Vector4 } from 'three';
 import { describeSurface, patchMaterial } from '../scene/surfacechain.js';
 import { cutOf, vertexMean } from './laying.js';
 import { drawn } from '../render/switches.js';
@@ -27,6 +27,8 @@ const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 
 const divisorOf = (picture) => (picture ? new Vector3(...picture.mean.map((v) => Math.max(v, LEAST_MEAN))) : new Vector3(1, 1, 1));
 
+const tileOf = (wide, { width, height }) => new Vector2(wide, (wide * height) / width);
+
 const sets = new Map();
 function setOf(name) {
   if (!sets.has(name)) {
@@ -34,7 +36,7 @@ function setOf(name) {
       const [{ materialPicture }, note] = await Promise.all([import('./textures.js'), fetch(new URL(`${name}.json`, MATERIALS)).then((response) => response.json())]);
       const [colour, normal, orm, relief] = await Promise.all([materialPicture(`${name}.png`, SRGBColorSpace), ...[note.normal, note.orm, note.relief].map((file) => (file ? materialPicture(file, NoColorSpace) : null))]);
       return {
-        tile: note.tile || 1, veins: note.veins ?? 1,
+        tile: tileOf(note.tile || 1, colour.texture.image), veins: note.veins ?? 1, slide: note.slide ?? 'both',
         colour: colour.texture, mean: divisorOf(colour),
         normal: normal && normal.texture,
         orm: orm && orm.texture, ormMean: divisorOf(orm),
@@ -69,15 +71,15 @@ uniform sampler2D ${ID}normal;
 uniform sampler2D ${ID}orm;
 uniform vec3 ${ID}mean;
 uniform vec3 ${ID}ormMean;
-uniform float ${ID}tile;
+uniform vec2 ${ID}tile;
 uniform float ${ID}bump;
 uniform float ${ID}veins;
 varying vec3 ${ID}at;
 varying vec3 ${ID}facing;
 vec3 ${ID}weights;
 vec4 ${ID}sample(sampler2D map) {
-  vec3 p = ${ID}at / ${ID}tile;
-  return texture2D(map, p.zy) * ${ID}weights.x + texture2D(map, p.xz) * ${ID}weights.y + texture2D(map, p.xy) * ${ID}weights.z;
+  vec3 p = ${ID}at;
+  return texture2D(map, p.zy / ${ID}tile) * ${ID}weights.x + texture2D(map, p.xz / ${ID}tile) * ${ID}weights.y + texture2D(map, p.xy / ${ID}tile) * ${ID}weights.z;
 }`;
 
 const COLOUR = `
@@ -97,8 +99,8 @@ const ROUGHNESS = `
 
 const NORMAL = `
 {
-  vec3 p = ${ID}at / ${ID}tile;
-  vec2 tx = texture2D(${ID}normal, p.zy).xy * 2.0 - 1.0, ty = texture2D(${ID}normal, p.xz).xy * 2.0 - 1.0, tz = texture2D(${ID}normal, p.xy).xy * 2.0 - 1.0;
+  vec3 p = ${ID}at;
+  vec2 tx = texture2D(${ID}normal, p.zy / ${ID}tile).xy * 2.0 - 1.0, ty = texture2D(${ID}normal, p.xz / ${ID}tile).xy * 2.0 - 1.0, tz = texture2D(${ID}normal, p.xy / ${ID}tile).xy * 2.0 - 1.0;
   // green points up the picture, v runs down it: the slope along v is -green, whichever way the face looks
   vec3 tilt = vec3(0.0, -tx.y, tx.x) * ${ID}weights.x + vec3(ty.x, 0.0, -ty.y) * ${ID}weights.y + vec3(tz.x, -tz.y, 0.0) * ${ID}weights.z;
   vec3 nW = normalize(transformNormalByInverseViewMatrix(normal, viewMatrix) + tilt * ${ID}bump);
@@ -126,12 +128,15 @@ const UV_HEAD = `
 varying vec2 ${ID}uv;
 #endif`;
 
-const copyUv = (grown) => `
+const copyUv = (grown, ways = 'vec2(1.0)') => `
 {
   mat4 placed = ${ID}placed();
-  ${ID}uv = uv * ${grown} + ${ID}shift(placed) * ${COPY_SPAN.toFixed(1)};
+  ${ID}uv = uv * ${grown} + ${ID}shift(placed) * ${ways} * ${COPY_SPAN.toFixed(1)};
 }`;
 const PROP_UV = copyUv('pow(abs(determinant(mat3(placed))), 1.0 / 3.0)');
+const ALONG_UV = copyUv('1.0', 'vec2(1.0, 0.0)');
+const FIXED_UV = `
+${ID}uv = uv;`;
 // a piece runs u across its width and v up its height, in tiles: the copy's own stretch is taken out of both
 const PIECE_GROWN = 'vec2(length(placed[0].xyz), length(placed[1].xyz))';
 const PIECE_UV = copyUv(`${PIECE_GROWN} * ${PIECE_TILE.toFixed(1)}`);
@@ -153,7 +158,7 @@ uniform sampler2D ${ID}normal;
 uniform sampler2D ${ID}orm;
 uniform vec3 ${ID}mean;
 uniform vec3 ${ID}ormMean;
-uniform float ${ID}tile;
+uniform vec2 ${ID}tile;
 uniform float ${ID}bump;
 uniform float ${ID}veins;
 vec2 ${ID}spot = vec2(0.0);
@@ -172,7 +177,7 @@ roughnessFactor = clamp(roughnessFactor * ${ID}rom.g / ${ID}ormMean.g, 0.04, 1.0
 
 const LAID_NORMAL = `
 {
-  vec2 spotDx = dFdx(${ID}spot), spotDy = dFdy(${ID}spot);${tiltBy('spotDx', 'spotDy', `texture2D(${ID}normal, ${ID}spot)`)}
+  vec2 metresDx = dFdx(${ID}uv), metresDy = dFdy(${ID}uv);${tiltBy('metresDx', 'metresDy', `texture2D(${ID}normal, ${ID}spot)`)}
 }`;
 
 const LAID_OPEN = `
@@ -180,10 +185,12 @@ reflectedLight.indirectDiffuse *= ${ID}rom.r;`;
 
 const setUniforms = (set) => Object.fromEntries(Object.entries({ colour: set.colour, normal: set.normal, orm: set.orm, mean: set.mean, ormMean: set.ormMean, tile: set.tile, bump: BUMP, veins: set.veins }).map(([name, value]) => [`${ID}${name}`, { value }]));
 
-export function coordinated(material, coordinates = PROP_UV) {
+const LAYINGS = { both: PROP_UV, along: ALONG_UV, none: FIXED_UV, piece: PIECE_UV };
+
+export function coordinated(material, laying) {
   patchMaterial(material, 'coordinates', (shader) => {
-    shader.vertexShader = patched(shader.vertexShader, after('common', UV_HEAD + COPY_HEAD), after('begin_vertex', coordinates));
-  }, `coordinates|${coordinates === PROP_UV ? 'prop' : 'piece'}`);
+    shader.vertexShader = patched(shader.vertexShader, after('common', UV_HEAD + COPY_HEAD), after('begin_vertex', LAYINGS[laying]));
+  }, `coordinates|${laying}`);
 }
 
 export function laidOver(material, set) {
@@ -474,7 +481,7 @@ uniform sampler2D ${ID}normal;
 uniform sampler2D ${ID}orm;
 uniform vec3 ${ID}mean;
 uniform vec3 ${ID}ormMean;
-uniform float ${ID}tile;
+uniform vec2 ${ID}tile;
 uniform float ${ID}bump;
 uniform float ${ID}salt;
 varying vec3 ${ID}at;
@@ -541,16 +548,18 @@ const layColour = ({ uv, cut, shuffle }) => `
 const LAY_ROUGHNESS = `
 roughnessFactor = clamp(roughnessFactor * fxSlotSample(${ID}orm, fxSlotUv).g / ${ID}ormMean.g, 0.04, 1.0);`;
 
-const LAY_NORMAL = tiltBy('fxSlotUvDx', 'fxSlotUvDy', `fxSlotSample(${ID}normal, fxSlotUv)`);
+const LAY_NORMAL = tiltBy(`(fxSlotUvDx * ${ID}tile)`, `(fxSlotUvDy * ${ID}tile)`, `fxSlotSample(${ID}normal, fxSlotUv)`);
 
 const isLaid = (chosen, set) => Boolean(chosen.map === 'uv' || chosen.shuffle || chosen.cut || set.relief);
+
+const chosenTile = ({ tile }, chosen) => (chosen.tile ? new Vector2(chosen.tile, (chosen.tile * tile.y) / tile.x) : tile);
 
 export function layPatch(set, chosen, salt) {
   const shape = { uv: chosen.map === 'uv', cut: Boolean(chosen.cut), shuffle: Boolean(chosen.shuffle), relief: Boolean(set.relief), normal: Boolean(set.normal), orm: Boolean(set.orm) };
   const cut = chosen.cut && cutOf(chosen.cut);
   const uniforms = {
     [`${ID}colour`]: set.colour, [`${ID}normal`]: set.normal, [`${ID}orm`]: set.orm, [`${ID}relief`]: set.relief,
-    [`${ID}mean`]: set.mean, [`${ID}ormMean`]: set.ormMean, [`${ID}tile`]: chosen.tile ?? set.tile, [`${ID}bump`]: BUMP, [`${ID}salt`]: salt,
+    [`${ID}mean`]: set.mean, [`${ID}ormMean`]: set.ormMean, [`${ID}tile`]: chosenTile(set, chosen), [`${ID}bump`]: BUMP, [`${ID}salt`]: salt,
     ...(cut && { [`${ID}grid`]: new Vector4(cut.rows, cut.columns, cut.stagger, cut.margin) }),
   };
   const key = `slot|${Object.entries(shape).filter(([, on]) => on).map(([name]) => name).join(',')}`;
@@ -569,7 +578,10 @@ export function layPatch(set, chosen, salt) {
 
 const slotted = new WeakSet();
 
-export const setTile = async (chosen) => chosen.tile ?? (await setOf(chosen.set))?.tile ?? 1;
+export async function setTile(chosen) {
+  const set = await setOf(chosen.set);
+  return set && chosenTile(set, chosen);
+}
 
 export async function slotMaterial(material, chosen, { salt = 0, colours = [], flat = false, piece = false } = {}) {
   if (slotted.has(material)) return;
@@ -584,13 +596,13 @@ export async function slotMaterial(material, chosen, { salt = 0, colours = [], f
     material.vertexColors = false;
     material.color.setRGB(set.mean.x, set.mean.y, set.mean.z);
   }
-  const plain = { ...set, tile: chosen.tile ?? set.tile, veins: 1 };
+  const plain = { ...set, tile: chosenTile(set, chosen), veins: 1 };
   if (flat || isLaid(chosen, set)) {
     const laid = layPatch(set, chosen, salt);
     describeSurface(material, laid.facts);
     patchMaterial(material, 'regions', laid.patch, laid.key);
   } else if (piece) {
-    coordinated(material, PIECE_UV);
+    coordinated(material, 'piece');
     laidOver(material, plain);
   } else textured(material, plain);
   material.needsUpdate = true;
@@ -609,7 +621,7 @@ export function regionMaterial(region) {
       const material = new MeshStandardMaterial({ name: `region ${word}`, color: new Color().setRGB(...colour.map((v) => v / 255), SRGBColorSpace), roughness: rough, metalness: own.metalness ?? metalness });
       material.userData.region = { material: word, colour: region.colour ?? null, ...(region.roughness !== undefined && { roughness: rough }), ...(grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(shaded && { occluded: true }), ...(ownLight && { ownLight: true }), set, chosen, ...(laid && { laid: true }) };
       const loaded = set && drawn('textures') ? await setOf(set) : null, masked = Boolean(chosen && loaded?.orm);
-      if (laid) coordinated(material);
+      if (laid) coordinated(material, loaded?.slide ?? 'both');
       if (loaded) (laid ? laidOver : textured)(material, loaded);
       if (drawn('textures') && (grain || own.figured || (finish && chosen))) grained(material, word, { finish, figure, noisy: grain, masked });
       lit(material, REGION_WORDS[word]);

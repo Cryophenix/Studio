@@ -30,8 +30,8 @@ export function slabCuts(positions, seeds, given, tile, salt) {
       }
     }
     const row = Math.floor(random() * rows), column = Math.floor(random() * columns), wide = 1 / columns, tall = 1 / rows;
-    const u = (column + (row % 2) * stagger + margin) * wide + random() * Math.max(0, wide * (1 - 2 * margin) - (high[0] - low[0]) / tile);
-    const w = (row + margin) * tall + random() * Math.max(0, tall * (1 - 2 * margin) - (high[1] - low[1]) / tile);
+    const u = (column + (row % 2) * stagger + margin) * wide + random() * Math.max(0, wide * (1 - 2 * margin) - (high[0] - low[0]) / tile.x);
+    const w = (row + margin) * tall + random() * Math.max(0, tall * (1 - 2 * margin) - (high[1] - low[1]) / tile.y);
     for (const v of points) {
       cut.set([low[0], low[1], u, w], v * 4);
       turn[v] = quarter + 1;
