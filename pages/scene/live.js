@@ -8,7 +8,8 @@ import { nameOf as placeName, placeAt } from '../../engine/scene/nodes.js';
 import { ARRIVALS, arrived, countArrivalsOf } from '../../engine/shared/arrival.js';
 import { countDrawnFrame, drawnWaitsSettled, jumpedForShot, startDrawing } from '../../engine/shared/shot.js';
 import { addressPart, featuresReady, fromAddress as featuresFrom, onFeaturesChange, reloadWanted } from '../../engine/render/registry.js';
-import { drawn, profileInHash, reloadNeeded } from '../../engine/render/switches.js';
+import { guardLimits } from '../../engine/render/guard.js';
+import { addressWithProfile, currentProfile, drawn, profileInHash, profiles, reloadNeeded } from '../../engine/render/switches.js';
 import { jumped } from '../../engine/render/frame.js';
 import { createCameraMode } from './cameramode.js';
 import { effectSettings } from './fxsettings.js';
@@ -73,7 +74,12 @@ const studio = createStudio($('view'), {
 countArrivalsOf({ gl: studio.renderer.getContext(), programs: () => studio.renderer.info.programs.length });
 if (!shot && !perf) meters = createMeters(studio);
 
-guard = guardFrames(studio.renderer, $('guard'), { off: navigator.webdriver || shot || Boolean(perf) });
+const labelOf = (name) => profiles().find((profile) => profile.name === name)?.label ?? name;
+const lighterThan = (name) => {
+  const at = guardLimits.ladder.indexOf(name), next = at < 0 ? guardLimits.offLadder : guardLimits.ladder[at + 1];
+  return next ? { label: labelOf(next), address: addressWithProfile(next) } : null;
+};
+guard = guardFrames(studio.renderer.getContext(), $('guard'), { off: navigator.webdriver || shot || Boolean(perf), label: labelOf(currentProfile()), lighter: lighterThan(currentProfile()), where: 'Effects' });
 
 let settling = 0;
 async function settle() {

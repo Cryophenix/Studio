@@ -1,8 +1,11 @@
 import { Governor } from '../../engine/world/governor.js';
 import { TIERS, tierFor } from '../../engine/world/tiers.js';
 import { Tour, tourLine } from '../../engine/world/tour.js';
+import { frameCap, frameCaps, onFrameCap, setFrameCap } from '../../engine/render/pace.js';
+import { guardFrames } from './guard.js';
 
 const CHOICE = 'studio-world-tier';
+const STEPPED = 'stepped';
 const SAID_EVERY_MS = 500;
 const TITLES = { '': 'Automatic', weak: 'Light', middle: 'Middle', strong: 'Full' };
 
@@ -16,7 +19,15 @@ const kept = () => {
 
 export function chosenTier(asked, card) {
   const own = asked.has('shot') ? '' : kept(), named = asked.get('tier') ?? own;
-  return { name: TIERS[named] ? named : asked.has('shot') ? 'strong' : tierFor(card), isHeld: Boolean(TIERS[named]) || asked.has('shot') };
+  return { name: TIERS[named] ? named : asked.has('shot') ? 'strong' : tierFor(card), isHeld: (Boolean(TIERS[named]) && !asked.has(STEPPED)) || asked.has('shot') };
+}
+
+function lighterThan(name) {
+  const names = Object.keys(TIERS), next = names[names.indexOf(name) - 1], address = new URL(location.href);
+  if (!next) return null;
+  address.searchParams.set('tier', next);
+  address.searchParams.set(STEPPED, '1');
+  return { label: TIERS[next].label, address };
 }
 
 function made(tag, words, ...children) {
@@ -25,15 +36,17 @@ function made(tag, words, ...children) {
   return element;
 }
 
-export function createPacing({ world, isHeld, asked, panel, stops, stand, stopped }) {
+export function createPacing({ world, isHeld, asked, panel, alarm, stops, stand, stopped }) {
   const { canvas, context } = world, governor = new Governor(world, { pixels: canvas.width * canvas.height, held: isHeld });
   const line = made('p', { className: 'soft' }), report = made('p', { hidden: true }), copy = made('button', { type: 'button', textContent: 'Copy', hidden: true });
-  let tour = null, saidAt = 0, opened = false;
+  const guard = guardFrames(context.gl, alarm, { off: navigator.webdriver || asked.has('shot'), label: world.tier.label, lighter: lighterThan(world.name), where: 'Settings', timed: (ms) => governor.timed(ms) });
+  let tour = null, saidAt = 0, opened = false, drewAt = null;
+  document.addEventListener('visibilitychange', () => { drewAt = null; });
 
   function finished(facts) {
     tour = null;
     stopped();
-    report.textContent = tourLine(facts, { choice: governor.line, card: context.card, width: canvas.width, height: canvas.height });
+    report.textContent = tourLine(facts, { choice: governor.line, card: context.card, width: canvas.width, height: canvas.height, cap: frameCap() });
     report.hidden = copy.hidden = false;
     window.studioTour = { ...facts, line: report.textContent, step: governor.at };
   }
@@ -47,13 +60,17 @@ export function createPacing({ world, isHeld, asked, panel, stops, stand, stoppe
       if (choice.value) localStorage.setItem(CHOICE, choice.value);
       else localStorage.removeItem(CHOICE);
       const next = new URL(location.href);
-      next.searchParams.delete('tier');
+      for (const word of ['tier', STEPPED]) next.searchParams.delete(word);
       location.replace(next);
       location.reload();
     } }, ...Object.entries(TITLES).map(([value, textContent]) => made('option', { value, textContent })));
     choice.value = asked.get('tier') ?? kept();
     copy.onclick = () => navigator.clipboard.writeText(report.textContent).then(() => { copy.textContent = 'Copied'; });
-    panel.append(made('h2', { textContent: 'Settings' }), made('label', { className: 'meter' }, 'Drawing', choice), line, ...(stops?.length ? [made('button', { type: 'button', textContent: 'Tour of 30 seconds', onclick: start })] : []), report, copy);
+    const cap = made('select', { ariaLabel: 'Frames a second', onchange() { setFrameCap(Number(cap.value)); } }, ...frameCaps().map((fps) => made('option', { value: String(fps), textContent: String(fps) })));
+    const showCap = () => { cap.value = String(frameCap()); };
+    showCap();
+    onFrameCap(showCap);
+    panel.append(made('h2', { textContent: 'Settings' }), made('label', { className: 'meter' }, 'Drawing', choice), made('label', { className: 'meter' }, 'Frames a second', cap), line, ...(stops?.length ? [made('button', { type: 'button', textContent: 'Tour of 30 seconds', onclick: start })] : []), report, copy);
     panel.hidden = false;
   }
 
@@ -64,9 +81,12 @@ export function createPacing({ world, isHeld, asked, panel, stops, stand, stoppe
       opened = true;
     },
     move: (now) => { tour?.frame(now); },
-    before: () => governor.begin(),
-    after(now, drawn) {
-      governor.end(now, drawn);
+    before: () => guard.begin(true),
+    after(now, drawn, { alone = false } = {}) {
+      const elapsedMs = drawn && drewAt !== null ? now - drewAt : 0;
+      drewAt = drawn ? now : null;
+      guard.end(drawn, { elapsedMs, settled: elapsedMs > 0 });
+      governor.end(now, drawn && !alone);
       if (now - saidAt < SAID_EVERY_MS) return;
       saidAt = now;
       line.textContent = governor.line;

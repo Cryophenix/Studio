@@ -40,4 +40,4 @@ export class Tour {
   }
 }
 
-export const tourLine = ({ frames, seconds, mean, worst }, { choice, card, width, height }) => `Tour: ${mean.toFixed(1)} frames a second, worst 1% ${worst.toFixed(1)}, ${frames} frames in ${seconds.toFixed(1)} s; ${choice}; window ${width} by ${height}; ${card}`;
+export const tourLine = ({ frames, seconds, mean, worst }, { choice, card, width, height, cap }) => `Tour: ${mean.toFixed(1)} frames a second of at most ${cap}, worst 1% ${worst.toFixed(1)}, ${frames} frames in ${seconds.toFixed(1)} s; ${choice}; window ${width} by ${height}; ${card}`;

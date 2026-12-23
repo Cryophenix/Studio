@@ -1,5 +1,6 @@
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { arrived as mark, countArrivalsOf } from '../../engine/shared/arrival.js';
+import { paceFrames, slowly } from '../../engine/render/pace.js';
 import { countDrawnFrame, jumpedForShot, startDrawing } from '../../engine/shared/shot.js';
 import { readIndex } from '../../engine/world/format.js';
 import { contextOf } from '../../engine/world/gl.js';
@@ -23,6 +24,7 @@ const LONGEST_STEP = 0.1;
 const MOST_DOTS = 2;
 const ALL_TILES = 16;
 const TURN_A_FRAME = 1.5 / 57.3;
+const MOVING = ['water'];
 const TYPING = 'input,textarea,select,[contenteditable]';
 const MARKS = { [STAGE.seen]: 'seen complete', [STAGE.near]: 'all loaded' };
 
@@ -91,7 +93,7 @@ export async function openPacked({ url, found, covers }, asked) {
   const feet = onFoot(canvas, walker, { moved, touched: () => { for (const leave of left) leave(); }, active: () => walks, ignored: TYPING, arrowsTaken: () => Boolean(cameras?.active()) });
 
   const pacing = createPacing({
-    world, isHeld, asked, panel: $('meters'), stops: index.tour,
+    world, isHeld, asked, panel: $('meters'), alarm: $('guard'), stops: index.tour,
     stand({ x, y, level, heading, pitch }) {
       walks = false;
       walker.place(x, y, level, heading / DEG, pitch / DEG);
@@ -135,8 +137,9 @@ export async function openPacked({ url, found, covers }, asked) {
     return performance.now() - started;
   };
 
+  const flows = (now) => !shot && MOVING.some((name) => world.main.programs[name].size) && slowly('water', now);
+
   function frame(now) {
-    requestAnimationFrame(frame);
     const frameMs = now - last, isMoving = walks && feet.walk(Math.min(LONGEST_STEP, frameMs / 1000));
     if (last === drawnAt) drawnMs = frameMs;
     last = now;
@@ -148,10 +151,11 @@ export async function openPacked({ url, found, covers }, asked) {
     if (streaming.tick(frameMs)) arrivedNew = true;
     if (arrivedNew && now - drawnAt > Math.max(REDRAW_MS, drawnMs * REDRAW_SHARE)) dirty = true;
     walking.tick();
-    if (!begun && !(streaming.stage > STAGE.first && world.ready)) return;
-    if (!dirty && !isMoving && world.settled) {
+    if (!begun && !(streaming.stage > STAGE.first && world.ready)) return false;
+    const alone = !dirty && !isMoving && world.settled;
+    if (alone && !flows(now)) {
       pacing.after(now, false);
-      return;
+      return false;
     }
     const whole = !begun || (!walks && !pacing.touring) || drawnOnce.length;
     begun = true;
@@ -164,8 +168,9 @@ export async function openPacked({ url, found, covers }, asked) {
       script.push(world.facts.ms);
       finished.push(untilFinished(started));
     }
-    pacing.after(now, true);
+    pacing.after(now, true, { alone });
     for (const done of drawnOnce.splice(0)) done();
+    return true;
   }
 
   const standAtView = ({ at: [x, y], z, yaw, pitch, lens: own = null }) => standAt({ x, y, level: z - BODY.eye, heading: yaw / DEG, pitch: pitch / DEG, lens: own }).catch(say);
@@ -208,6 +213,6 @@ export async function openPacked({ url, found, covers }, asked) {
   window.studioSpend = () => ({ frame: { ...world.facts, ease: world.ease, tier: world.name, finishedLeast: Math.min(...finished), finishedMean: meanOf(finished), scriptMean: meanOf(script), scriptMost: Math.max(...script) } });
   $('walk').hidden = true;
   startDrawing();
-  requestAnimationFrame(frame);
+  paceFrames(frame);
   fromAddress().catch(say);
 }
