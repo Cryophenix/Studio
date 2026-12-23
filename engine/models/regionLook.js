@@ -3,7 +3,7 @@ import { describeSurface, patchMaterial } from '../scene/surfacechain.js';
 import { cutOf, vertexMean } from './laying.js';
 import { drawn } from '../render/switches.js';
 import { TILE as PIECE_TILE } from '../../made/pieces/surface.js';
-import { FINISHES, REGION_WORDS, drawnColour, rgbOf, setFor } from './regionWords.js';
+import { FINISHES, REGION_WORDS, drawnColour, rgbOf, setFor, slideFor } from './regionWords.js';
 import { lookMaterial } from './looks.js';
 import { glaze } from '../scene/glass.js';
 import { CELL_HASH, after, forEachLight, patched } from '../render/kit.js';
@@ -36,7 +36,7 @@ function setOf(name) {
       const [{ materialPicture }, note] = await Promise.all([import('./textures.js'), fetch(new URL(`${name}.json`, MATERIALS)).then((response) => response.json())]);
       const [colour, normal, orm, relief] = await Promise.all([materialPicture(`${name}.png`, SRGBColorSpace), ...[note.normal, note.orm, note.relief].map((file) => (file ? materialPicture(file, NoColorSpace) : null))]);
       return {
-        tile: tileOf(note.tile || 1, colour.texture.image), veins: note.veins ?? 1, slide: note.slide ?? 'both',
+        tile: tileOf(note.tile || 1, colour.texture.image), veins: note.veins ?? 1, slide: note.slide,
         colour: colour.texture, mean: divisorOf(colour),
         normal: normal && normal.texture,
         orm: orm && orm.texture, ormMean: divisorOf(orm),
@@ -614,14 +614,14 @@ export function regionMaterial(region) {
   const word = REGION_WORDS[region.material] ? region.material : 'paint', { roughness, metalness, look } = REGION_WORDS[word];
   const finish = FINISHES[region.finish] ? region.finish : null, own = finish ? FINISHES[finish] : {}, figure = finish === 'damask' ? region.figure ?? null : null;
   const { set, chosen } = region.chosen === undefined ? setFor(region, {}, () => true) : region, laid = Boolean(region.laid);
-  const colour = (!chosen && own.colour) || drawnColour({ material: word, colour: region.colour, set: chosen }), shaded = Boolean(region.occluded), ownLight = Boolean(region.ownLight), grain = Boolean(region.grained);
-  const rough = region.roughness ?? own.roughness ?? roughness, key = `${word}|${colour.join(',')}|${shaded}|${ownLight}|${grain}|${rough}|${finish}|${figure}|${set}|${chosen}|${laid}`;
+  const colour = (!chosen && own.colour) || drawnColour({ material: word, colour: region.colour, set: chosen, finish }), shaded = Boolean(region.occluded), ownLight = Boolean(region.ownLight), grain = Boolean(region.grained);
+  const rough = region.roughness ?? own.roughness ?? roughness, key = `${word}|${colour.join(',')}|${shaded}|${ownLight}|${grain}|${rough}|${finish}|${figure}|${set}|${chosen}|${laid}|${region.slide}`;
   if (!made.has(key)) {
     made.set(key, (async () => {
       const material = new MeshStandardMaterial({ name: `region ${word}`, color: new Color().setRGB(...colour.map((v) => v / 255), SRGBColorSpace), roughness: rough, metalness: own.metalness ?? metalness });
-      material.userData.region = { material: word, colour: region.colour ?? null, ...(region.roughness !== undefined && { roughness: rough }), ...(grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(shaded && { occluded: true }), ...(ownLight && { ownLight: true }), set, chosen, ...(laid && { laid: true }) };
+      material.userData.region = { material: word, colour: region.colour ?? null, ...(region.roughness !== undefined && { roughness: rough }), ...(grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(shaded && { occluded: true }), ...(ownLight && { ownLight: true }), set, chosen, ...(laid && { laid: true }), ...(region.slide && { slide: region.slide }) };
       const loaded = set && drawn('textures') ? await setOf(set) : null, masked = Boolean(chosen && loaded?.orm);
-      if (laid) coordinated(material, loaded?.slide ?? 'both');
+      if (laid) coordinated(material, slideFor(region, loaded?.slide));
       if (loaded) (laid ? laidOver : textured)(material, loaded);
       if (drawn('textures') && (grain || own.figured || (finish && chosen))) grained(material, word, { finish, figure, noisy: grain, masked });
       lit(material, REGION_WORDS[word]);

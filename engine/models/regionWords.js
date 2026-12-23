@@ -39,10 +39,21 @@ export const WILDCARDS = WORDS.filter((word) => !REGION_WORDS[word].like);
 export const hexOf = ([r, g, b]) => `#${[r, g, b].map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')}`;
 export const rgbOf = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
 
-export function drawnColour({ material, colour, set }) {
+export function drawnColour({ material, colour, set, finish }) {
   const word = REGION_WORDS[material] ?? REGION_WORDS.paint;
   if ((word.own || set) && colour) return rgbOf(colour);
-  return word.colour ?? word.like ?? (colour ? rgbOf(colour) : [200, 200, 200]);
+  return FINISHES[finish]?.colour ?? word.colour ?? word.like ?? (colour ? rgbOf(colour) : [200, 200, 200]);
+}
+
+// the colour a region has a say in: it tints the set it names itself; else only a word that takes a colour, under a finish that brings none, so a set chosen for the whole project changes no colour
+export const ownColour = ({ material, colour, finish, set }, held) => ((set && held(set)) || (REGION_WORDS[material]?.own && !FINISHES[finish]?.colour) ? colour ?? null : null);
+
+export const SLIDES = ['along', 'none'];
+
+// how a region's cuts and copies move its picture: its own word, else its set's note, else both ways
+export function slideFor({ slide }, noted) {
+  if (slide !== undefined && !SLIDES.includes(slide)) throw new Error(`a region's slide is ${SLIDES.map((one) => `"${one}"`).join(' or ')}, or absent (its set's note says it), not ${JSON.stringify(slide)}`);
+  return slide ?? noted ?? 'both';
 }
 
 export function setProblems(chosen) {
@@ -53,13 +64,13 @@ export function setProblems(chosen) {
   ]);
 }
 
-// the first set a region asks for that exists: its own, the project's for its finish, the project's for its word; else the word's default, which leaves the noise of a grained wood or a leafed gilt alone
-export function setFor({ material, finish, set, grained }, chosen, held) {
-  const word = REGION_WORDS[material] ?? REGION_WORDS.paint, own = FINISHES[finish] ?? {}, asked = [set, chosen[finish], own.figured || own.plain ? null : chosen[material]];
-  const found = asked.find((name) => name && held(name));
-  if (found) return { set: found, chosen: true };
-  const noisy = grained && (material === 'wood' || own.plain);
-  return { set: !noisy && word.set && held(word.set) ? word.set : null, chosen: false };
+// the first set a region asks for that exists: its own, the project's for its finish, the project's for its word; else the word's default, which leaves the noise of a grained wood or a leafed gilt alone. A region that names the set it would get anyway chooses nothing, unless it also tints it with a colour it would otherwise have no say in
+export function setFor({ material, colour, finish, set, grained }, chosen, held) {
+  const word = REGION_WORDS[material] ?? REGION_WORDS.paint, own = FINISHES[finish] ?? {}, asked = [chosen[finish], own.figured || own.plain ? null : chosen[material]];
+  const found = asked.find((name) => name && held(name)), noisy = grained && (material === 'wood' || own.plain);
+  const anyway = found ? { set: found, chosen: true } : { set: !noisy && word.set && held(word.set) ? word.set : null, chosen: false };
+  const tints = Boolean(colour) && !ownColour({ material, colour, finish }, held);
+  return !set || !held(set) || (set === anyway.set && !tints) ? anyway : { set, chosen: true };
 }
 
 export function regionLabels(text) {

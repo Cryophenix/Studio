@@ -15,7 +15,7 @@ import { catalogueAt, modelOf, regionsListing } from '../../engine/catalogue/fil
 import { codePrint, contentPrint, filesPrint, packageFile, statPrint } from './inputs.mjs';
 import { geometryPrint, glbParts } from '../../tools/regions/mesh.mjs';
 import { meshoptPacker, readable, readGlb, readModel, viewBytes, writeGlb } from '../export/glb.mjs';
-import { drawnColour, drawnGroups, FINISHES, regionLabels, REGION_WORDS, setFor, setProblems } from '../../engine/models/regionWords.js';
+import { drawnColour, drawnGroups, FINISHES, ownColour, regionLabels, REGION_WORDS, setFor, setProblems, slideFor } from '../../engine/models/regionWords.js';
 import { FACES, coordinatesOf } from './made/coordinates.mjs';
 import { CODE_KINDS } from '../../engine/catalogue/source.mjs';
 import { isMainThread } from 'node:worker_threads';
@@ -333,18 +333,18 @@ function splitByMaterial(level, plans) {
 const nothing = (part) => ({ ...Object.fromEntries(Object.keys(part).map((name) => [name, new Float32Array(3 * (WIDTHS[name]?.[1] ?? 0)).fill(name === 'occlusion' ? 1 : 0)])), normal: Float32Array.from([0, 1, 0, 0, 1, 0, 0, 1, 0]), indices: Uint32Array.from([0, 1, 2]) });
 
 function pictureOf({ material, colour = null, set, ...region }) {
-  const { chosen, held } = pictures(), picture = setFor({ material, set, ...region }, chosen, held);
-  return { region: { material, colour: REGION_WORDS[material]?.own || held(set) ? colour : null, ...region, ...picture }, asked: { material, ...(region.finish && { finish: region.finish }), ...(set && { set }), ...(region.grained && { grained: true }), answer: answerOf(picture) } };
+  const { chosen, held } = pictures(), picture = setFor({ material, colour, set, ...region }, chosen, held);
+  return { region: { material, colour: ownColour({ material, colour, set, ...region }, held), ...region, ...picture }, asked: { material, ...(colour && { colour }), ...(region.finish && { finish: region.finish }), ...(set && { set }), ...(region.grained && { grained: true }), answer: answerOf(picture) } };
 }
 
 function madeAsset(id, { levels, errors, regions, ownLight = false }, make) {
   const occluded = Boolean(levels[0].occlusion), asked = [];
   const plans = new Map(Object.keys(regions).map((name) => {
-    const given = typeof regions[name] === 'string' ? { material: regions[name] } : regions[name], { material, colour, roughness, finish, figure, set } = given;
-    const picture = pictureOf({ material, colour, set, ...(roughness !== undefined && { roughness }), ...(given.grained && levels[0].grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(occluded && { occluded }), ...(ownLight && { ownLight }) });
+    const given = typeof regions[name] === 'string' ? { material: regions[name] } : regions[name], { material, colour, roughness, finish, figure, set, slide } = given;
+    const picture = pictureOf({ material, colour, set, ...(roughness !== undefined && { roughness }), ...(given.grained && levels[0].grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(slide !== undefined && { slide }), ...(occluded && { occluded }), ...(ownLight && { ownLight }) });
     const { grained: noisy, ...region } = picture.region, figured = Boolean(FINISHES[finish]?.figured), grained = Boolean(noisy && !region.chosen && !figured), laid = Boolean(region.set || figured);
     asked.push(picture.asked);
-    return [name, { seed: `${id}/${name}`, laid, grained, mirrored: !REGION_WORDS[material]?.oneWay, slide: pictures().slideOf(region.set), region: { ...region, ...(grained && { grained }), ...(laid && { laid }) } }];
+    return [name, { seed: `${id}/${name}`, laid, grained, mirrored: !REGION_WORDS[material]?.oneWay, slide: slideFor(given, pictures().slideOf(region.set)), region: { ...region, ...(grained && { grained }), ...(laid && { laid }) } }];
   }));
   const split = levels.map((level) => splitByMaterial(level, plans)), names = [...split[0].keys()], pack = meshoptPacker(make.bits);
   const geometryOf = ({ indices, ...lists }) => compacted({ attributes: Object.entries(lists).map(([name, values]) => ({ name: WIDTHS[name][0], width: WIDTHS[name][1], values })) }, { indices, position: lists.position }, false);

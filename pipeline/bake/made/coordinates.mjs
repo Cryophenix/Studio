@@ -27,7 +27,7 @@ function projected(space, [a, b, c]) {
   return { key: axis * 2 + (way > 0 ? 1 : 0), at: (i) => [way * space[3 * i + u], down * space[3 * i + v]] };
 }
 
-export function coordinatesOf({ position, grain, uv, cut }, { seed, mirrored, slide = 'both' }) {
+export function coordinatesOf({ position, grain, uv, cut }, { seed, mirrored, slide }) {
   const space = grain ?? position, from = seedOf(seed), cuts = new Map(), sides = SIDES[slide], spans = SPANS[slide];
   const cutOf = (piece) => {
     if (!cuts.has(piece)) {

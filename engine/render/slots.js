@@ -1,4 +1,5 @@
 import { FEATURES } from './features.js';
+import { SLIDES } from '../models/regionWords.js';
 
 const HERE = import.meta.url;
 export const ANY = '*';
@@ -6,7 +7,6 @@ const SLOT_KEYS = ['parts', 'set'];
 const SWAP_KEYS = ['to', 'tile', 'map', 'shuffle', 'cut', 'colour'];
 const CUT_KEYS = ['rows', 'columns', 'stagger', 'margin'];
 const COLOURS = ['mesh', 'own'];
-const SLIDES = ['along', 'none'];
 
 const nodeModule = (name) => import(/* @vite-ignore */ name);
 
