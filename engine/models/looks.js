@@ -149,7 +149,7 @@ export function dress(object, asset) {
   });
   for (const [material, word] of looks) {
     if (!word) continue;
-    if (!LOOK_FRAGMENTS[word]) {
+    if (!Object.hasOwn(LOOK_FRAGMENTS, word)) {
       console.warn(`unknown look ${word}: ${material.name || 'this part'} is drawn as it is`);
       continue;
     }
