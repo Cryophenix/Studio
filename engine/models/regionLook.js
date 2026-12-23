@@ -5,7 +5,7 @@ import { drawn } from '../render/switches.js';
 import { FINISHES, REGION_WORDS, drawnColour, rgbOf } from './regionWords.js';
 import { lookMaterial } from './looks.js';
 import { glaze } from '../scene/glass.js';
-import { CELL_HASH, after, patched } from '../render/kit.js';
+import { CELL_HASH, after, forEachLight, patched } from '../render/kit.js';
 
 const HERE = import.meta.url;
 const MATERIALS = new URL('../../api/props/file/materials/', HERE);
@@ -14,10 +14,10 @@ const BUMP = 0.6;
 const ID = 'region_';
 const WOOD = { rings: 260, streaks: 160, pores: 900 };
 const CAVITY = { metal: ['0.66', '0.5', '0.3'], matte: ['0.5', '0.5', '0.5'] };
-const SATIN = { lobe: 2.0, tightness: 7, rim: 0.45 };
+const SATIN = { lobe: 2.0, tightness: 7, rim: 0.45, sky: 0.35 };
 const WATERED = { rate: 150, waver: 0.05, depth: 0.14 };
 const DAMASK = { repeat: 0.16, ground: 0.3, threadMetal: 0.65 };
-const VELVET = { body: 0.72, lift: 1.9, rim: 2.2 };
+const VELVET = { body: 0.72, lift: 1.9, rim: 2.2, sky: 0.3 };
 const CRUSHED = { broad: 9, close: 26, depth: 0.26 };
 const LEAF = { squares: 11, around: 1.9 };
 const WEAVE = { row: 0.026, stake: 0.05, gap: 0.28 };
@@ -235,18 +235,53 @@ float ${ID}weave(vec3 g) {
   return ${ID}weaver(g.zy) * f.x + ${ID}weaver(g.xz) * f.y + ${ID}weaver(g.xy) * f.z;
 }`;
 
+const SHEEN_HEAD = `
+vec3 ${ID}sheen;
+float ${ID}rim;`;
+
 const FINISH_LIGHT = `
-  vec3 eye = normalize(vViewPosition), sun = vec3(0.0, 1.0, 0.0), sunColour = vec3(0.0);
-#if NUM_DIR_LIGHTS > 0
-  sun = directionalLights[0].direction;
-  sunColour = directionalLights[0].color;
-#endif
-  float facing = clamp(dot(normal, eye), 0.0, 1.0), lit = clamp(dot(normal, sun), 0.0, 1.0);
+  float facing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
   vec3 lighter = diffuseColor.rgb * 1.5 + 0.03 * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));`;
 
 const SATIN_SHEEN = (amount) => `
-  float halfway = clamp(dot(normal, normalize(sun + eye)), 0.0, 1.0);
-  totalEmissiveRadiance += lighter * sunColour * 0.3183 * (${amount}) * (${SATIN.lobe.toFixed(2)} * pow(halfway, ${SATIN.tightness.toFixed(1)}) * lit + ${SATIN.rim.toFixed(2)} * pow(1.0 - facing, 3.0) * (0.35 + lit));`;
+  ${ID}sheen = lighter * (${amount});
+  ${ID}rim = ${SATIN.rim.toFixed(2)} * pow(1.0 - facing, 3.0);`;
+
+const PILE_SHEEN = (amount) => `
+  ${ID}sheen = lighter * ${VELVET.lift.toFixed(2)} * (${amount}) + 0.02;
+  ${ID}rim = pow(1.0 - facing, ${VELVET.rim.toFixed(1)});`;
+
+const LIT = `
+  float lit = saturate(dot(geometryNormal, directLight.direction));`;
+
+const SKY_SHEEN = (share) => `
+reflectedLight.indirectDiffuse += ${ID}sheen * ${ID}rim * (irradiance + iblIrradiance) * RECIPROCAL_PI * ${share.toFixed(2)};`;
+
+const SATIN_LIGHT = {
+  direct: `${LIT}
+  float halfway = saturate(dot(geometryNormal, normalize(directLight.direction + geometryViewDir)));
+  reflectedLight.directSpecular += ${ID}sheen * directLight.color * RECIPROCAL_PI * (${SATIN.lobe.toFixed(2)} * pow(halfway, ${SATIN.tightness.toFixed(1)}) * lit + ${ID}rim * ${(1 + SATIN.sky).toFixed(2)} * sqrt(lit));`,
+  sky: SKY_SHEEN(SATIN.sky),
+};
+
+const PILE_LIGHT = {
+  direct: `${LIT}
+  reflectedLight.directSpecular += ${ID}sheen * directLight.color * RECIPROCAL_PI * ${ID}rim * sqrt(lit);`,
+  sky: SKY_SHEEN(VELVET.sky),
+};
+
+const LEAF_LIGHT = {
+  sky: `
+#if !defined(USE_ENVMAP) && NUM_HEMI_LIGHTS > 0
+{
+  vec3 bounce = (vec4(reflect(-geometryViewDir, geometryNormal), 0.0) * viewMatrix).xyz;
+  vec3 around = mix(hemisphereLights[0].groundColor * 0.3, hemisphereLights[0].skyColor, smoothstep(-0.1, 0.7, bounce.y));
+  reflectedLight.indirectSpecular += diffuseColor.rgb * around * RECIPROCAL_PI * ${LEAF.around.toFixed(2)} * mix(1.0, 0.6, roughnessFactor);
+}
+#endif`,
+};
+
+const FINISH_LIGHTS = { satin: SATIN_LIGHT, watered: SATIN_LIGHT, damask: SATIN_LIGHT, velvet: PILE_LIGHT, crushed: PILE_LIGHT, leaf: LEAF_LIGHT };
 
 const FINISH_FRAGMENTS = {
   satin: () => `
@@ -283,7 +318,7 @@ const FINISH_FRAGMENTS = {
   ${FINISH_LIGHT}
   float pile = ${ID}fine(${ID}noise(g * 420.0), g.x * 420.0);
   diffuseColor.rgb *= ${VELVET.body.toFixed(2)} + 0.08 * pile;
-  totalEmissiveRadiance += (lighter * ${VELVET.lift.toFixed(2)} + 0.02) * pow(1.0 - facing, ${VELVET.rim.toFixed(1)}) * sunColour * 0.3183 * (0.3 + 0.7 * lit);
+  ${PILE_SHEEN('1.0')}
 }`,
   crushed: () => `
 {
@@ -292,7 +327,7 @@ const FINISH_FRAGMENTS = {
   float pile = ${ID}fine(${ID}noise(g * 420.0), g.x * 420.0);
   float crush = ${ID}noise(g * ${CRUSHED.broad.toFixed(1)}) * 0.6 + ${ID}noise(g * ${CRUSHED.close.toFixed(1)}) * 0.4;
   diffuseColor.rgb *= (${VELVET.body.toFixed(2)} + 0.08 * pile) * (1.0 - ${CRUSHED.depth.toFixed(2)} * 0.5 + ${CRUSHED.depth.toFixed(2)} * crush);
-  totalEmissiveRadiance += (lighter * ${VELVET.lift.toFixed(2)} * (0.6 + 0.8 * crush) + 0.02) * pow(1.0 - facing, ${VELVET.rim.toFixed(1)}) * sunColour * 0.3183 * (0.3 + 0.7 * lit);
+  ${PILE_SHEEN('0.6 + 0.8 * crush')}
 }`,
   weave: () => `
 {
@@ -307,11 +342,6 @@ const FINISH_FRAGMENTS = {
   diffuseColor.rgb *= (0.95 + 0.08 * tone) * mix(0.93, 1.05, burnish);
   metalnessFactor = 1.0;
   roughnessFactor = clamp(roughnessFactor * mix(0.7, 1.5, rub * rub) * mix(1.15, 0.85, burnish), 0.06, 1.0);
-#if !defined(USE_ENVMAP) && NUM_HEMI_LIGHTS > 0
-  vec3 bounce = (vec4(reflect(-normalize(vViewPosition), normal), 0.0) * viewMatrix).xyz;
-  vec3 around = mix(hemisphereLights[0].groundColor * 0.3, hemisphereLights[0].skyColor, smoothstep(-0.1, 0.7, bounce.y));
-  totalEmissiveRadiance += diffuseColor.rgb * around * 0.3183 * ${LEAF.around.toFixed(2)} * mix(1.0, 0.6, roughnessFactor);
-#endif
 }`,
 };
 
@@ -319,7 +349,10 @@ function grained(material, word, finish, figure) {
   const wood = word === 'wood', kind = finish ?? (wood ? 'wood' : 'mottle');
   patchMaterial(material, 'grain', (shader) => {
     shader.vertexShader = patched(shader.vertexShader, after('common', GRAIN_VERTEX[0]), after('begin_vertex', GRAIN_VERTEX[1]));
-    let fragment = patched(shader.fragmentShader, after('common', GRAIN_HEAD + (finish === 'damask' ? FINISH_HEAD : finish === 'weave' ? WEAVE_HEAD : '')));
+    const light = FINISH_LIGHTS[finish];
+    let fragment = patched(shader.fragmentShader, after('common', GRAIN_HEAD + (light?.direct ? SHEEN_HEAD : '') + (finish === 'damask' ? FINISH_HEAD : finish === 'weave' ? WEAVE_HEAD : '')));
+    if (light?.direct) fragment = patched(fragment, forEachLight(`${ID}direct`, light.direct));
+    if (light) fragment = patched(fragment, after('lights_fragment_end', light.sky));
     if (finish) fragment = patched(fragment, after('emissivemap_fragment', FINISH_FRAGMENTS[finish](figure)));
     else fragment = patched(fragment, after('color_fragment', wood ? WOOD_COLOUR : MOTTLE_COLOUR), after('roughnessmap_fragment', wood ? WOOD_ROUGHNESS : MOTTLE_ROUGHNESS));
     shader.fragmentShader = fragment;

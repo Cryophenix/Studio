@@ -12,6 +12,13 @@ export function patched(source, ...swaps) {
 
 export const insertAfter = (src, chunk, code) => patched(src, after(chunk, `\n${code}`));
 
+export const forEachLight = (name, code) => after('lights_physical_pars_fragment', `
+void ${name}(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);${code}
+}
+#undef RE_Direct
+#define RE_Direct ${name}`);
+
 export function rng(seed) {
   let a = seed >>> 0;
   return () => {
