@@ -194,8 +194,9 @@ A game reads files, and either imports `engine/` from its pinned submodule or ow
 - Take `dFdx` and `fwidth` outside any branch, or shots stop repeating. Round a value carried from the vertices before hashing it: the card does not keep it bit for bit across a triangle.
 - The costs in `engine/scene/fx/*.json` were measured in another project, not on the Studio's scenes.
 - A model's parts keep `matrixAutoUpdate` off and always recompute their world matrix when asked: since r185 three.js skips that when only the parent moved.
-- After a jump to a view, `jumped()` must run so walking history (levels, the sun's shadow box) is forgotten, and the shadow map must be drawn again: it keeps the levels of the models it was drawn with.
-- The ground's edge and the sun's shadow box follow the whole scene's box even when one node is isolated, so an isolated view shows the same horizon and shadows.
+- After a jump to a view, `jumped()` must run so walking history (levels, the sun's shadow boxes) is forgotten, and the shadow map must be drawn again: it keeps the levels of the models it was drawn with.
+- The sun effect's fine shadow travels in the slot of three.js's own `SunLight`, which `engine/render/sunshadow.js` turns from a light into a second map of directional light 0: a scene cannot use `SunLight` as well. A shader that reads the sun's shadow by hand calls `sunShadow`, which picks the map.
+- The ground's edge and the plain sun's shadow box follow the whole scene's box even when one node is isolated, so an isolated view shows the same horizon and shadows.
 - Water redraws only while a water mesh was in the last frame; its `speed` and `flow` are read when the material is made.
 - `grade` draws the identity colour table made in code unless the project's effects folder holds `grade/table.png` and a `grade.json` with `"override": true`.
 

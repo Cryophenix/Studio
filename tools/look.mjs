@@ -28,7 +28,7 @@ const VARIANT_COLUMNS = 6;
 export const SWITCH_FLAGS = [
   flag('--stand-ins', 'loads no model and draws the stand-ins (adds -props to --fx)'),
   flag('--lod <off|n>', 'off: the models as delivered, without their lighter versions (adds -levels to --fx); <n>: every model at that level (?lod=)', { as: (text) => need(text, (value) => /^(off|\d+)$/.test(value), 'takes off or a level number') }),
-  flag('--shadow <pixels>', 'the size of the shadow map (?shadow=<size>, and sun.shadowMap when the sun effect is on; default 4096)', { as: numberAs('takes a size in pixels such as 1024', (n) => Number.isInteger(n) && n >= 256) }),
+  flag('--shadow <pixels>', 'the size of the shadow map (?shadow=<size>, and sun.shadowMap, the far one, when the sun effect is on; default 4096)', { as: numberAs('takes a size in pixels such as 1024', (n) => Number.isInteger(n) && n >= 256) }),
   flag('--crystal <full|cheap>', "the grown crystals' material level (?crystal=, default full: seen through, from a copy of the drawn picture)", { as: oneOf('full', 'cheap') }),
   flag('--far <all>', 'draws the geometry effects at every distance (?far=all), for comparing pictures with and without their distance hiding'),
   flag('--set <id.param=number>', 'one feature setting, repeatable', { many: true }),

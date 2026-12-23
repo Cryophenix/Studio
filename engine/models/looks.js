@@ -3,6 +3,7 @@ import { describeSurface, patchMaterial } from '../scene/surfacechain.js';
 import { PANE_ROUGHNESS, REFLECTION, SKY_END, SKY_GLSL, SKY_TINT, skyUniforms } from '../scene/glass.js';
 import { drawn } from '../render/switches.js';
 import { after, forEachLight, patched } from '../render/kit.js';
+import '../render/sunshadow.js';
 
 const ICE = { color: new Color(0.38, 0.6, 0.95), emissive: new Color(0.16, 0.42, 0.92), emissiveIntensity: 0.75, roughness: 0.06, metalness: 0, opacity: 0.88 };
 const FOLIAGE = { wrap: 0.45, through: 0.55, fill: 1, depth: 0.4, farCover: 0.4 };
@@ -24,18 +25,10 @@ const CRYSTAL = { roughness: 0.14, inner: [0.6, 0.82, 1], light: 0.45, sky: [0.2
 
 const SUN_THROUGH = `
 #if NUM_DIR_LIGHTS > 0
-#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
-#endif
 vec3 lookSunThrough(float depth) {
   vec3 colour = directionalLights[0].color;
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-  if (receiveShadow) {
-    DirectionalLightShadow caster = directionalLightShadows[0];
-    vec3 toSun = transformDirectionByInverseViewMatrix(directionalLights[0].direction, viewMatrix);
-    vec4 at = vDirectionalShadowCoord[0] + directionalShadowMatrix[0] * vec4(toSun * (depth + 2.0 * caster.shadowNormalBias), 0.0);
-    colour *= getShadow(directionalShadowMap[0], caster.shadowMapSize, caster.shadowIntensity, caster.shadowBias, caster.shadowRadius, at);
-  }
+  if (receiveShadow) colour *= sunShadow(vDirectionalShadowCoord[0], transformDirectionByInverseViewMatrix(directionalLights[0].direction, viewMatrix), depth);
 #endif
   return colour;
 }

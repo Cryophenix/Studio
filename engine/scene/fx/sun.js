@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { SUN_DIRECTION } from '../sunlight.js';
 import { drawn } from '../../render/switches.js';
+import { NearSun, sizeShadow } from '../../render/sunshadow.js';
 
-const MARGIN = 0.1;
+const FAR = { margin: 0.1, depth: 2.5, normal: 1.5 };
+const NEAR = { margin: 0.25, depth: 1, normal: 1 };
 const SUN_DISTANCE = 1400;
+const FROM_SUN = 10;
 const ACROSS = new THREE.Vector3(0, 1, 0).cross(SUN_DIRECTION).normalize();
 const UP_THE_MAP = SUN_DIRECTION.clone().cross(ACROSS);
 const ENVIRONMENT = ['zenith', 'horizon', 'ground', 'sunColour', 'sunInSky'];
@@ -56,6 +59,10 @@ export default {
     sun.name = 'fx-sun';
     sun.castShadow = drawn('shadows');
     scene.add(sun, sun.target);
+    const nearSun = new NearSun();
+    nearSun.name = 'fx-sun-near';
+    nearSun.castShadow = true;
+    if (drawn('shadows')) scene.add(nearSun, nearSun.target);
 
     const skyLook = skyMaterial();
     const envScene = new THREE.Scene();
@@ -63,19 +70,18 @@ export default {
     const pmrem = new THREE.PMREMGenerator(renderer);
     let lightMap = null;
     let current = { ...params };
-    let placed = null;
+    let farBox = null, nearBox = null;
     let lit = '';
 
     function apply(p) {
-      if (p.shadowReach !== current.shadowReach || p.shadowMap !== current.shadowMap) placed = null;
+      if (drawn('shadows')) {
+        const reversed = renderer.capabilities.reversedDepthBuffer;
+        if (sizeShadow(sun, p.shadowMap, reversed) || p.shadowReach !== current.shadowReach) farBox = null;
+        if (sizeShadow(nearSun, p.nearMap, reversed) || p.nearReach !== current.nearReach) nearBox = null;
+      }
       current = { ...p };
       sun.color.set(p.sunColour);
       sun.intensity = p.sunIntensity;
-      if (sun.shadow.mapSize.x !== p.shadowMap) {
-        sun.shadow.mapSize.set(p.shadowMap, p.shadowMap);
-        sun.shadow.map?.dispose();
-        sun.shadow.map = null;
-      }
       scene.environmentIntensity = p.skyIntensity;
       renderer.toneMappingExposure = p.exposure;
       const sky = JSON.stringify(ENVIRONMENT.map((name) => p[name]));
@@ -92,36 +98,54 @@ export default {
       scene.environment = lightMap.texture;
     }
 
-    const centre = new THREE.Vector3();
-    function follow({ camera }) {
-      const eye = camera.position;
-      const reach = (155 + Math.max(0, eye.y) * 2.9) * current.shadowReach;
-      if (placed && placed.centre.distanceTo(eye) <= placed.reach * MARGIN && reach <= placed.reach && reach * (1 + MARGIN) >= placed.reach) return;
-      const half = reach * (1 + MARGIN), texel = (2 * half) / current.shadowMap;
+    const centre = new THREE.Vector3(), moved = new THREE.Vector3();
+    function place(light, eye, half, behind, offsets) {
+      const texel = (2 * half) / light.shadow.mapSize.x, far = SUN_DISTANCE + behind;
       const snap = (axis) => (Math.round(eye.dot(axis) / texel) * texel - eye.dot(axis));
       centre.copy(eye).addScaledVector(ACROSS, snap(ACROSS)).addScaledVector(UP_THE_MAP, snap(UP_THE_MAP));
-      placed = { centre: eye.clone(), reach };
-      sun.target.position.copy(centre);
-      sun.position.copy(centre).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
-      sun.updateMatrixWorld();
-      sun.target.updateMatrixWorld();
-      Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 10, far: SUN_DISTANCE * 2 });
-      sun.shadow.camera.updateProjectionMatrix();
-      sun.shadow.bias = -(texel * 2.5) / 2790;
-      sun.shadow.normalBias = texel * 1.5;
-      renderer.shadowMap.needsUpdate = true;
+      light.target.position.copy(centre);
+      light.position.copy(centre).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
+      light.updateMatrixWorld();
+      light.target.updateMatrixWorld();
+      Object.assign(light.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: FROM_SUN, far });
+      light.shadow.camera.updateProjectionMatrix();
+      light.shadow.bias = -(texel * offsets.depth) / (far - FROM_SUN);
+      light.shadow.normalBias = texel * offsets.normal;
+      return eye.clone();
     }
 
-    const forget = () => { placed = null; };
+    function followFar(eye) {
+      const reach = (155 + Math.max(0, eye.y) * 2.9) * current.shadowReach;
+      if (farBox && farBox.centre.distanceTo(eye) <= farBox.reach * FAR.margin && reach <= farBox.reach && reach * (1 + FAR.margin) >= farBox.reach) return false;
+      farBox = { centre: place(sun, eye, reach * (1 + FAR.margin), SUN_DISTANCE, FAR), reach };
+      return true;
+    }
+
+    function followNear(eye) {
+      const reach = current.nearReach, half = reach * (1 + NEAR.margin);
+      nearSun.reachFrom(eye, reach);
+      if (nearBox && moved.copy(eye).sub(nearBox).length() <= reach * NEAR.margin) return false;
+      nearBox = place(nearSun, eye, half, half, NEAR);
+      return true;
+    }
+
+    function follow({ camera }) {
+      const asked = renderer.shadowMap.needsUpdate, farMoved = followFar(camera.position), nearMoved = followNear(camera.position);
+      sun.shadow.autoUpdate = asked || farMoved;
+      nearSun.shadow.autoUpdate = asked || nearMoved;
+      renderer.shadowMap.needsUpdate = asked || farMoved || nearMoved;
+    }
+
+    const forget = () => { farBox = nearBox = null; };
     apply(params);
     const shadows = frame.plug('shadows', { before: follow, jumped: forget });
     return {
       update: apply,
       detach() {
         shadows.unplug();
-        scene.remove(sun, sun.target);
-        sun.shadow.map?.dispose();
+        scene.remove(sun, sun.target, nearSun, nearSun.target);
         sun.dispose();
+        nearSun.dispose();
         lightMap?.dispose();
         pmrem.dispose();
         skyLook.dispose();

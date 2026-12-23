@@ -180,7 +180,7 @@ function timeShadows(renderer) {
   shadowMap.render = (lights, scene, camera) => {
     if (!shadowMap.enabled || (!shadowMap.autoUpdate && !shadowMap.needsUpdate) || !lights.length) return drawShadows.call(shadowMap, lights, scene, camera);
     const before = meter.enter('shadows');
-    meter.add(lights.reduce((sum, light) => sum + light.shadow.mapSize.x * light.shadow.mapSize.y, 0));
+    meter.add(lights.filter(({ shadow }) => shadow.autoUpdate || shadow.needsUpdate).reduce((sum, light) => sum + light.shadow.mapSize.x * light.shadow.mapSize.y, 0));
     drawShadows.call(shadowMap, lights, scene, camera);
     arrivedLate('shadows');
     meter.enter(before);
