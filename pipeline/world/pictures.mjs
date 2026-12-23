@@ -51,10 +51,12 @@ function filled({ width, height, pixels }) {
 
 function packPicture({ file, kind, shape, cut }) {
   const image = decoded(readFileSync(file)), [wide, tall] = PICTURE_SHAPES[shape], most = Math.max(image.height, (image.width * tall) / wide);
-  return HEIGHTS.filter((height, k) => !k || height <= most).map((height) => {
-    const width = (height * wide) / tall, sized = fit(image, width, height);
-    return { width, height, bytes: cut && kind === 'colour' ? encodePng(filled({ ...sized, width, height })) : jpeg.encode({ width, height, data: sized.pixels }, QUALITY[kind]).data };
-  });
+  let larger = image;
+  return HEIGHTS.filter((height, k) => !k || height <= most).reverse().map((height) => {
+    const width = (height * wide) / tall;
+    larger = fit(larger, width, height);
+    return { width, height, bytes: cut && kind === 'colour' ? encodePng(filled({ ...larger, width, height })) : jpeg.encode({ width, height, data: larger.pixels }, QUALITY[kind]).data };
+  }).reverse();
 }
 
 export async function picturesOf(ids, notes, { root, pack, threads }) {

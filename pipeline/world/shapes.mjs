@@ -322,8 +322,8 @@ function blockLevels(block, errors) {
 function packCell({ parts, walls, crystals, errors }) {
   const whole = gathered([...parts, ...crystals.map((crystal) => crystalPart(crystal, crystal.row))]), split = whole.positions.length ? blocksOf(whole, BLOCK) : [], isSplit = split.length > 1 || (split.length && trianglesOf(whole) > BLOCK.triangles && blocksOf(whole, PART).length > 1);
   const levels = split.length && !isSplit ? levelsOf(whole, errors) : [], blocks = isSplit ? split.flatMap((mesh) => blockLevels(mesh, errors)) : [];
-  const coarse = whole.positions.length ? simplified(whole, SOLID_ERROR) : null;
-  const stood = coarse ? ['surface', 'water'].map((program) => ({ program, row: 0, positions: coarse.positions, normals: coarse.normals, uvs: coarse.uvs, indices: coarse.triangles[program] })) : [];
+  const { surface, water } = whole.triangles, coarse = surface.length ? MeshoptSimplifier.simplify(surface, whole.positions, 3, 0, SOLID_ERROR, ['ErrorAbsolute', 'Prune', 'Permissive'])[0] : surface;
+  const stood = Object.entries({ surface: coarse, water }).map(([program, indices]) => ({ program, row: 0, positions: whole.positions, normals: whole.normals, uvs: whole.uvs, indices }));
   return { box: whole.positions.length ? boxOf(whole) : null, rows: rowsOf(whole), levels, blocks, solid: solidOf(gathered([...stood, ...walls])), from: trianglesOf(whole) };
 }
 

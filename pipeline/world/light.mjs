@@ -76,12 +76,11 @@ export async function volumes({ module, cells }) {
 
 export async function packLight(cells, { module, store, threads }) {
   if (!module) return 0;
-  const { lightPrint } = await import(pathToFileURL(module).href), prints = new Map(), waiting = [];
+  const { lightPrint } = await import(pathToFileURL(module).href), waiting = [];
   for (const { path, kind, box } of cells) {
-    const place = path.split('/').slice(0, 3).join('/');
-    if (!prints.has(place)) prints.set(place, lightPrint(path));
-    if (!prints.get(place)) continue;
-    const size = gridOf(kind, box), stamp = createHash('sha1').update([code, prints.get(place), box, size].join('|')).digest('hex');
+    const size = gridOf(kind, box), print = lightPrint({ path, kind, box, size });
+    if (!print) continue;
+    const stamp = createHash('sha1').update([code, print, box, size].join('|')).digest('hex');
     if (!store.get(`light/${path}`, stamp)) waiting.push({ path, kind, box, size, stamp });
   }
   if (!waiting.length) return 0;

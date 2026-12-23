@@ -86,8 +86,7 @@ async function packPlace(place, entries, { models, materials, sets, listing, thr
     const placed = store.get(`pieces/${cell.path}`, print) ?? store.put(`pieces/${cell.path}`, print, [pieces, names]);
     return { cell, facts, firstBlock, placed };
   });
-  const mirrors = await mirrorsOf(place, cells, store);
-  return { mirrors, cells: listed, numbers, ids, store, problems, times: { gather: gatheredAt - started, models: modelsAt - gatheredAt, cells: performance.now() - modelsAt }, counts: { cells: waiting.length, models: madeModels } };
+  return { cells: listed, numbers, ids, store, problems, times: { gather: gatheredAt - started, models: modelsAt - gatheredAt, cells: performance.now() - modelsAt }, counts: { cells: waiting.length, models: madeModels } };
 }
 
 const unionOf = (boxes) => boxes.reduce((all, box) => all.map((v, k) => (k < 3 ? Math.min(v, box[k]) : Math.max(v, box[k]))));
@@ -115,13 +114,16 @@ function listPlace(root, place) {
   writeAtomic(file, JSON.stringify(places, null, 1));
 }
 
-export async function packWorld(path, { threads = defaultJobs(), log = console.log } = {}) {
+export async function packWorld(path, { threads = defaultJobs(), log = console.log, prepared = null } = {}) {
   const began = performance.now(), wanted = cleanPath(path), scene = onDisk(openScene(sceneIdOf(wanted))), place = scene.root && onDisk(nodeAt(scene, wanted));
   if (!place) throw new Error(`no node "${path}" in the scenes ${sceneIds().join(', ')}`);
   const entries = onDisk(subtree(scene, place)), root = join(PROJECT.out, 'world'), folder = join(root, folderOf(wanted)), listing = JSON.parse(readFileSync(join(PROJECT.baked, 'models.json'), 'utf8')).models;
   mkdirSync(folder, { recursive: true });
   const sets = openSets(PROJECT), materials = openMaterials(root, sets.notes), models = openStore(root, 'models');
-  const packed = await packPlace(place, entries, { models, materials, sets, listing, threads, folder }), { store, ids, numbers, mirrors } = packed;
+  const packed = await packPlace(place, entries, { models, materials, sets, listing, threads, folder }), { store, ids, numbers } = packed, picturesAt = performance.now();
+  const pictures = await picturesOf(materials.sets, sets.notes, { root, pack: 2, threads }), mirrorsAt = performance.now();
+  await prepared;
+  const mirrors = await mirrorsOf(place, packed.cells.map(({ cell }) => cell), store);
   const table = PROJECT.effects && join(PROJECT.effects, ...GRADE), graded = table && existsSync(table) ? readFileSync(table) : null, print = graded && createHash('sha1').update(graded).digest('hex');
   const grade = graded && (store.get('grade', print) ?? store.put('grade', print, [graded]));
   const modelFacts = ids.map((id) => models.at(`model/${id}`)), modelNumbers = new Map(ids.map((id, k) => [id, k])), boxes = packed.cells.map(({ cell, facts }) => boxOf(cell, facts.box, (asset) => modelFacts[modelNumbers.get(asset)].facts.box));
@@ -154,7 +156,6 @@ export async function packWorld(path, { threads = defaultJobs(), log = console.l
     let at = facts.errors.length;
     facts.blocks.forEach(({ box, rows, errors, parts }, n) => listedModels.push({ id: `${cell.path}#${n}`, box, sets: setsOf(rows), levels: errors.map((error) => [cellPack, ...ranges[at++], error]), solid: null, ...(parts && { parts }) }));
   }
-  const pictures = await picturesOf(materials.sets, sets.notes, { root, pack: 2, threads });
   const tour = jsonAt(join(PROJECT.content, TOURS, `${folderOf(wanted)}.json`));
   const index = writeIndex({ packs: [relative(folder, join(root, models.pack)), store.pack, relative(folder, join(root, pictures.pack))], cells, models: listedModels, materials: materials.rows, sets: pictures.sets, ...(mirrors.facts && { mirrors: mirrors.facts }), ...(tour && { tour }), ...(grade && { grade: [cellPack, ...store.at('grade').ranges[0]] }) });
   const file = join(folder, 'index.json'), before = existsSync(file) ? readFileSync(file, 'utf8') : '';
@@ -164,7 +165,7 @@ export async function packWorld(path, { threads = defaultJobs(), log = console.l
   log(`${wanted}: ${cells.length} cells (${packed.counts.cells} made), ${ids.length} models (${packed.counts.models} made), ${sum(cells.map(({ pieces }) => pieces.count))} pieces, ${materials.rows.length} materials, ${materials.sets.length} sets, index ${(index.length / 1000).toFixed(0)} kB`);
   log(`  cells by level ${[0, 1, 2].map((k) => megabytes(levelSum(cells, k))).join(' / ')} MB, models ${[0, 1, 2].map((k) => megabytes(levelSum(listedModels.slice(0, ids.length), k))).join(' / ')} MB, triangles of the cells ${[0, 1, 2].map((k) => sum(packed.cells.map(({ facts }) => facts.triangles[Math.min(k, facts.triangles.length - 1)] ?? 0))).join(' / ')} from ${sum(packed.cells.map(({ facts }) => facts.from))}`);
   log(`  light ${megabytes(sum(cells.map(({ light }) => light?.range[2] ?? 0)))} MB (${lit} cells made), ${(lightMs / 1000).toFixed(1)} s`);
-  log(`  gather ${(packed.times.gather / 1000).toFixed(1)} s, models ${(packed.times.models / 1000).toFixed(1)} s, cells ${(packed.times.cells / 1000).toFixed(1)} s, in all ${((performance.now() - began) / 1000).toFixed(1)} s`);
+  log(`  gather ${(packed.times.gather / 1000).toFixed(1)} s, models ${(packed.times.models / 1000).toFixed(1)} s, cells ${(packed.times.cells / 1000).toFixed(1)} s, pictures ${((mirrorsAt - picturesAt) / 1000).toFixed(1)} s, in all ${((performance.now() - began) / 1000).toFixed(1)} s`);
   for (const problem of packed.problems.slice(0, 5)) log(`  ${problem}`);
   return index !== before;
 }

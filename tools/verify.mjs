@@ -151,7 +151,7 @@ function rig() {
 }
 
 const bakeRun = () => new Promise((done) => {
-  const child = fork(BAKE, ['--jobs', String(jobs), ...(force ? ['--force'] : [])], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, silent: true });
+  const waits = goingOn.some(Boolean), child = fork(BAKE, ['--jobs', String(jobs), ...(waits ? ['--beside'] : []), ...(force ? ['--force'] : [])], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, silent: true });
   let result = null, errors = '';
   child.stdout.resume();
   child.stderr.on('data', (text) => { errors += text; });
@@ -159,6 +159,7 @@ const bakeRun = () => new Promise((done) => {
     if (message.waiting) console.log(message.waiting);
     else result = message;
   });
+  if (waits) Promise.all(goingOn.map((one) => one?.running)).then(() => child.connected && child.send('prepared'));
   child.on('close', (code, signal) => done(result ?? { failures: [`the bake stopped (${signal ?? `exit ${code}`})`, ...plain(errors).split('\n').slice(-TAIL_LINES)], remade: [], said: '' }));
 });
 
@@ -167,17 +168,26 @@ async function bake() {
   return { ok: !failed.length, said: [remade?.length ? `remade ${remade.length} models` : 'no model changed', said, failed.length && `${failed.length} failed`].filter(Boolean).join('; '), detail: failed.map((failure) => `    ${failure}`).join('\n') };
 }
 
-const projectCheck = (command) => () => new Promise((done) => {
+const projectCheck = (command, ready = null, begin = null) => () => new Promise((done) => {
   const child = spawn(command, { cwd: PROJECT.root, shell: true }), said = ['', ''];
-  [child.stdout, child.stderr].forEach((stream, k) => stream.setEncoding('utf8').on('data', (text) => { said[k] += text; }));
+  [child.stdout, child.stderr].forEach((stream, k) => stream.setEncoding('utf8').on('data', (text) => {
+    said[k] += text;
+    if (ready && said[0].split('\n').includes(ready)) begin();
+  }));
   child.on('error', (error) => done(finished({ status: 1, stdout: said[0], stderr: `${said[1]}${error.message}` })));
   child.on('close', (status) => done(finished({ status, stdout: said[0], stderr: said[1] })));
 });
 
 const projectStep = (one) => {
-  const { run, inputs = [/./] } = typeof one === 'string' ? { run: one } : one;
-  return started(run, projectCheck(run), inputs);
+  const { run, inputs = [/./], ready } = typeof one === 'string' ? { run: one } : one, { promise: begun, resolve: begin } = Promise.withResolvers();
+  return { ...started(run, projectCheck(run, ready, begin), inputs), begun };
 };
+
+async function prepared(one) {
+  const isOver = one.running ? await Promise.race([one.begun.then(() => false), one.running.then(() => true)]) : true;
+  if (isOver) await told(one);
+  return isOver ? null : one;
+}
 
 function finish() {
   console.log(failures.length ? `verify: FAILED ${failures.join(', ')} (${seconds(Date.now() - began)})` : `verify: ok (${seconds(Date.now() - began)})`);
@@ -186,7 +196,8 @@ function finish() {
 
 const began = Date.now();
 if (changes) console.log(`changed since ${since}: ${changes.length ? `${changes.length} files` : 'nothing'}`);
-for (const one of PROJECT.config.prepare) await told(projectStep(one));
+const goingOn = [];
+for (const one of PROJECT.config.prepare) goingOn.push(await prepared(projectStep(one)));
 if (failures.length) finish();
 if (PROJECT.config.prepare.length) changes = changesNow();
 const baking = started('bake', bake), beside = new Map(PROJECT.config.verify.filter((one) => one.beside).map((one) => [one, projectStep(one)]));
@@ -201,4 +212,5 @@ if (PROJECT.vfx) await step('vfx', vfxStep);
 await step('rig', rig);
 await told(baking);
 for (const one of PROJECT.config.verify) await told(beside.get(one) ?? projectStep(one));
+for (const one of goingOn.filter(Boolean)) await told(one);
 finish();

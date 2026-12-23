@@ -21,7 +21,7 @@ const MODELS_KEYS = ['title'];
 const PLAN_KEYS = ['rows'];
 const PLAN_FILE = 'plan.json';
 const COMMAND_LISTS = ['prepare', 'verify'];
-const COMMAND_KEYS = ['run', 'inputs', 'beside'];
+const COMMAND_KEYS = ['run', 'inputs', 'beside', 'ready'];
 const VIRTUAL = 'virtual:studio-';
 const VIRTUAL_ID = `\0${VIRTUAL}`;
 const AT = '@@';
@@ -144,6 +144,7 @@ export async function configProblems(root = projectRoot()) {
     problems.push(...unknownIn(name, check, COMMAND_KEYS));
     if (typeof check?.run !== 'string' || !(check.inputs === undefined || Array.isArray(check.inputs))) problems.push(`${FILE}: ${name} is a command, or { run: '<command>', inputs: ['<path from the root>', ...], beside: true }`);
     if (check?.beside && !name.startsWith('verify')) problems.push(`${FILE}: ${name} cannot run beside the bake, which waits for it`);
+    if (check?.ready !== undefined && !(name.startsWith('prepare') && typeof check.ready === 'string' && check.ready)) problems.push(`${FILE}: ${name}: ready is the line a prepare command prints once the other steps can begin`);
   }
   for (const [name, page] of Object.entries(written.pages ?? {})) {
     problems.push(...unknownIn(`pages.${name}`, page, PAGE_KEYS), ...unknownIn(`pages.${name}.hooks`, page.hooks, PAGE_HOOKS));
