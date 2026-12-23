@@ -36,6 +36,7 @@ async function regionCases() {
   const regions = [
     ...Object.keys(FINISHES).map((finish) => ({ material: 'silk', finish, grained: true, set: null, chosen: false, laid: Boolean(FINISHES[finish].figured) })),
     ...Object.keys(REGION_WORDS).filter((material) => !REGION_WORDS[material].set).map((material) => ({ material, grained: true, occluded: true })),
+    { material: 'wax', occluded: true, glow: { colour: '#ffb040' } },
   ];
   return Promise.all(regions.map(async (region) => {
     const material = await regionMaterial(region);

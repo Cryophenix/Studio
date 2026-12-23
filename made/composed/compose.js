@@ -16,7 +16,7 @@ const LOG = { along: 4, across: [0.08, 0.3] };
 function regionsOf(materials, where) {
   if (!materials || typeof materials !== 'object') throw new Error(`${where}: "materials" names each material key and its region word`);
   return Object.fromEntries(Object.entries(materials).map(([key, spec]) => {
-    const region = typeof spec === 'string' ? { material: spec } : { material: spec.region, ...(spec.colour && { colour: spec.colour }), ...(spec.roughness !== undefined && { roughness: spec.roughness }), ...(spec.finish && { finish: spec.finish }), ...(spec.set && { set: spec.set }), ...(spec.figure && { figure: spec.figure }), ...(spec.slide !== undefined && { slide: spec.slide }) };
+    const region = typeof spec === 'string' ? { material: spec } : { material: spec.region, ...(spec.colour && { colour: spec.colour }), ...(spec.roughness !== undefined && { roughness: spec.roughness }), ...(spec.finish && { finish: spec.finish }), ...(spec.set && { set: spec.set }), ...(spec.figure && { figure: spec.figure }), ...(spec.slide !== undefined && { slide: spec.slide }), ...(spec.glow && { glow: spec.glow }) };
     if (!REGION_WORDS[region.material]) throw new Error(`${where}: material ${key} is ${JSON.stringify(region.material)}, not one of ${Object.keys(REGION_WORDS).join(', ')}`);
     if (region.finish && !FINISHES[region.finish]) throw new Error(`${where}: material ${key} has finish ${JSON.stringify(region.finish)}, not one of ${Object.keys(FINISHES).join(', ')}`);
     if (region.figure && region.finish !== 'damask') throw new Error(`${where}: material ${key} has a figure colour, which only a damask finish weaves`);

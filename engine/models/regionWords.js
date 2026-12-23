@@ -56,6 +56,15 @@ export function slideFor({ slide }, noted) {
   return slide ?? noted ?? 'both';
 }
 
+export const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+
+export function glowFor({ glow }) {
+  if (glow === undefined || glow === null) return null;
+  const { colour, strength = 1 } = glow;
+  if (!/^#[0-9a-f]{6}$/i.test(colour ?? '') || !(strength >= 0 && strength < Infinity)) throw new Error(`a region's glow is { colour: "#rrggbb", strength: a number from 0 }, not ${JSON.stringify(glow)}`);
+  return [...rgbOf(colour).map((v) => toLinear(v / 255)), strength];
+}
+
 export function setProblems(chosen) {
   if (!chosen || typeof chosen !== 'object' || Array.isArray(chosen)) return ['expected { "<region word or finish>": "<material set>" }'];
   return Object.entries(chosen).flatMap(([key, set]) => [

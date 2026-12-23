@@ -3,7 +3,7 @@ import { describeSurface, patchMaterial } from '../scene/surfacechain.js';
 import { cutOf, vertexMean } from './laying.js';
 import { drawn } from '../render/switches.js';
 import { TILE as PIECE_TILE } from '../../made/pieces/surface.js';
-import { FINISHES, REGION_WORDS, drawnColour, rgbOf, setFor, slideFor } from './regionWords.js';
+import { FINISHES, REGION_WORDS, drawnColour, glowFor, rgbOf, setFor, slideFor, toLinear } from './regionWords.js';
 import { lookMaterial } from './looks.js';
 import { glaze } from '../scene/glass.js';
 import { CELL_HASH, after, forEachLight, patched } from '../render/kit.js';
@@ -22,8 +22,6 @@ const CRUSHED = { broad: 9, close: 26, depth: 0.26 };
 const LEAF = { squares: 11, around: 1.9 };
 const WEAVE = { row: 0.026, stake: 0.05, gap: 0.28 };
 const COPY_SPAN = 4;
-
-const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
 const divisorOf = (picture) => (picture ? new Vector3(...picture.mean.map((v) => Math.max(v, LEAST_MEAN))) : new Vector3(1, 1, 1));
 
@@ -452,6 +450,25 @@ function occluded(material) {
   });
 }
 
+const GLASS_HEAD = `
+vec3 ${ID}glass = vec3(1.0);`;
+const GLASS_TINT = `
+${ID}glass = diffuseColor.rgb / max(diffuse, vec3(${LEAST_MEAN}));`;
+
+function glowing(material, { tinted, shaped }) {
+  if (!tinted && !shaped) return;
+  const share = [...(tinted ? [`${ID}glass`] : []), ...(shaped ? [`${ID}occlusion`] : [])].join(' * ');
+  patchMaterial(material, 'glow', (shader) => {
+    if (shaped) shader.vertexShader = patched(shader.vertexShader, after('common', OCCLUDED_VERTEX[0]), after('begin_vertex', OCCLUDED_VERTEX[1]));
+    shader.fragmentShader = patched(shader.fragmentShader,
+      after('common', `${shaped ? `
+varying float ${ID}occlusion;` : ''}${tinted ? GLASS_HEAD : ''}`),
+      after('color_fragment', tinted ? GLASS_TINT : ''),
+      after('emissivemap_fragment', `
+totalEmissiveRadiance += emissive * (${share} - 1.0);`));
+  }, `glow|${tinted ? 'tinted' : ''}|${shaped ? 'shaped' : ''}`);
+}
+
 function lit(material, { glow, clear }) {
   if (glow) Object.assign(material, { emissive: new Color(glow[0], glow[1], glow[2]), emissiveIntensity: glow[3] });
   if (clear) {
@@ -614,18 +631,19 @@ export function regionMaterial(region) {
   const word = REGION_WORDS[region.material] ? region.material : 'paint', { roughness, metalness, look } = REGION_WORDS[word];
   const finish = FINISHES[region.finish] ? region.finish : null, own = finish ? FINISHES[finish] : {}, figure = finish === 'damask' ? region.figure ?? null : null;
   const { set, chosen } = region.chosen === undefined ? setFor(region, {}, () => true) : region, laid = Boolean(region.laid);
-  const colour = (!chosen && own.colour) || drawnColour({ material: word, colour: region.colour, set: chosen, finish }), shaded = Boolean(region.occluded), ownLight = Boolean(region.ownLight), grain = Boolean(region.grained);
-  const rough = region.roughness ?? own.roughness ?? roughness, key = `${word}|${colour.join(',')}|${shaded}|${ownLight}|${grain}|${rough}|${finish}|${figure}|${set}|${chosen}|${laid}|${region.slide}`;
+  const colour = (!chosen && own.colour) || drawnColour({ material: word, colour: region.colour, set: chosen, finish }), shaded = Boolean(region.occluded), ownLight = Boolean(region.ownLight), grain = Boolean(region.grained), ownGlow = glowFor(region);
+  const rough = region.roughness ?? own.roughness ?? roughness, key = `${word}|${colour.join(',')}|${shaded}|${ownLight}|${grain}|${rough}|${finish}|${figure}|${set}|${chosen}|${laid}|${region.slide}|${ownGlow}`;
   if (!made.has(key)) {
     made.set(key, (async () => {
       const material = new MeshStandardMaterial({ name: `region ${word}`, color: new Color().setRGB(...colour.map((v) => v / 255), SRGBColorSpace), roughness: rough, metalness: own.metalness ?? metalness });
-      material.userData.region = { material: word, colour: region.colour ?? null, ...(region.roughness !== undefined && { roughness: rough }), ...(grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(shaded && { occluded: true }), ...(ownLight && { ownLight: true }), set, chosen, ...(laid && { laid: true }), ...(region.slide && { slide: region.slide }) };
+      material.userData.region = { material: word, colour: region.colour ?? null, ...(region.roughness !== undefined && { roughness: rough }), ...(grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(shaded && { occluded: true }), ...(ownLight && { ownLight: true }), set, chosen, ...(laid && { laid: true }), ...(region.slide && { slide: region.slide }), ...(ownGlow && { glow: region.glow }) };
       const loaded = set && drawn('textures') ? await setOf(set) : null, masked = Boolean(chosen && loaded?.orm);
+      if (ownGlow) glowing(material, { tinted: Boolean(loaded), shaped: shaded });
       if (laid) coordinated(material, slideFor(region, loaded?.slide));
       if (loaded) (laid ? laidOver : textured)(material, loaded);
       if (drawn('textures') && (grain || own.figured || (finish && chosen))) grained(material, word, { finish, figure, noisy: grain, masked });
-      lit(material, REGION_WORDS[word]);
-      if (shaded) occluded(material);
+      lit(material, { ...REGION_WORDS[word], ...(ownGlow && { glow: ownGlow }) });
+      if (shaded && !ownGlow) occluded(material);
       if (look && drawn('looks')) lookMaterial(material, look);
       describeSurface(material, { model: true, region: word, ...(look && { look }), ...(ownLight && { ownLight: true }) });
       return material;

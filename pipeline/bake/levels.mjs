@@ -15,7 +15,7 @@ import { catalogueAt, modelOf, regionsListing } from '../../engine/catalogue/fil
 import { codePrint, contentPrint, filesPrint, packageFile, statPrint } from './inputs.mjs';
 import { geometryPrint, glbParts } from '../../tools/regions/mesh.mjs';
 import { meshoptPacker, readable, readGlb, readModel, viewBytes, writeGlb } from '../export/glb.mjs';
-import { drawnColour, drawnGroups, FINISHES, ownColour, regionLabels, REGION_WORDS, setFor, setProblems, slideFor } from '../../engine/models/regionWords.js';
+import { drawnColour, drawnGroups, FINISHES, glowFor, ownColour, regionLabels, REGION_WORDS, setFor, setProblems, slideFor, toLinear } from '../../engine/models/regionWords.js';
 import { FACES, coordinatesOf } from './made/coordinates.mjs';
 import { CODE_KINDS } from '../../engine/catalogue/source.mjs';
 import { isMainThread } from 'node:worker_threads';
@@ -181,8 +181,6 @@ function compacted(part, { indices, position }, keepOrder) {
   return { attributes, indices: order, count: unique };
 }
 
-const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-
 let picturesRead = null;
 function pictures() {
   if (picturesRead) return picturesRead;
@@ -340,8 +338,8 @@ function pictureOf({ material, colour = null, set, ...region }) {
 function madeAsset(id, { levels, errors, regions, ownLight = false }, make) {
   const occluded = Boolean(levels[0].occlusion), asked = [];
   const plans = new Map(Object.keys(regions).map((name) => {
-    const given = typeof regions[name] === 'string' ? { material: regions[name] } : regions[name], { material, colour, roughness, finish, figure, set, slide } = given;
-    const picture = pictureOf({ material, colour, set, ...(roughness !== undefined && { roughness }), ...(given.grained && levels[0].grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(slide !== undefined && { slide }), ...(occluded && { occluded }), ...(ownLight && { ownLight }) });
+    const given = typeof regions[name] === 'string' ? { material: regions[name] } : regions[name], { material, colour, roughness, finish, figure, set, slide, glow } = given, glows = Boolean(glowFor(given));
+    const picture = pictureOf({ material, colour, set, ...(roughness !== undefined && { roughness }), ...(given.grained && levels[0].grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(slide !== undefined && { slide }), ...(glows && { glow }), ...(occluded && { occluded }), ...(ownLight && { ownLight }) });
     const { grained: noisy, ...region } = picture.region, figured = Boolean(FINISHES[finish]?.figured), grained = Boolean(noisy && !region.chosen && !figured), laid = Boolean(region.set || figured);
     asked.push(picture.asked);
     return [name, { seed: `${id}/${name}`, laid, grained, mirrored: !REGION_WORDS[material]?.oneWay, slide: slideFor(given, pictures().slideOf(region.set)), region: { ...region, ...(grained && { grained }), ...(laid && { laid }) } }];
