@@ -1,7 +1,7 @@
 import { FEATURES } from './features.js';
 
 const HERE = import.meta.url;
-const ANY = '*';
+export const ANY = '*';
 const SLOT_KEYS = ['parts', 'set'];
 const SWAP_KEYS = ['to', 'tile', 'map', 'shuffle', 'cut', 'colour'];
 const CUT_KEYS = ['rows', 'columns', 'stagger', 'margin'];
@@ -93,6 +93,7 @@ export function slotProblems() {
     }
   }
   for (const [set, note] of Object.entries(read.notes ?? {})) {
+    if (note.veins !== undefined && !(Number.isFinite(note.veins) && note.veins > 0)) problems.push(`materials/${set}.json: veins is the power the darks of the colour are raised to, above 0`);
     if (note.relief === undefined) continue;
     if (typeof note.relief !== 'string' || !note.relief.endsWith('.png')) problems.push(`materials/${set}.json: relief is the name of a PNG beside it, its height in the red channel`);
     else if (!read.files.includes(note.relief)) problems.push(`materials/${set}.json: no relief picture materials/${note.relief}`);

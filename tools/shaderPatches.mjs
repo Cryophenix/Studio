@@ -1,11 +1,11 @@
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { REVISION, ShaderLib, Vector3 } from 'three';
+import { MeshStandardMaterial, REVISION, ShaderLib, Texture, Vector3 } from 'three';
 import { PROJECT, STUDIO } from '../config.mjs';
 import { FEATURES, PROJECT_SOURCE } from '../engine/render/features.js';
 import { importAsVite } from './asVite.mjs';
 import { readCommand } from './cli.mjs';
-import { layPatch, regionMaterial } from '../engine/models/regionLook.js';
+import { coordinated, laidOver, layPatch, pieceMaterial, regionMaterial } from '../engine/models/regionLook.js';
 import { FINISHES, REGION_WORDS } from '../engine/models/regionWords.js';
 import { waterMaterial } from '../engine/scene/water.js';
 import { scenesOnDisk } from '../engine/scene/disk.mjs';
@@ -34,13 +34,26 @@ function tried(name, patch) {
 
 async function regionCases() {
   const regions = [
-    ...Object.keys(FINISHES).map((finish) => ({ material: 'silk', finish, grained: true })),
+    ...Object.keys(FINISHES).map((finish) => ({ material: 'silk', finish, grained: true, set: null, chosen: false, laid: Boolean(FINISHES[finish].figured) })),
     ...Object.keys(REGION_WORDS).filter((material) => !REGION_WORDS[material].set).map((material) => ({ material, grained: true, occluded: true })),
   ];
   return Promise.all(regions.map(async (region) => {
     const material = await regionMaterial(region);
     return [`region ${region.material}${region.finish ? ` ${region.finish}` : ''}`, (shader) => material.onBeforeCompile(shader, null)];
   }));
+}
+
+function laidCase(maps) {
+  const material = new MeshStandardMaterial();
+  coordinated(material);
+  laidOver(material, { ...setLike(maps), veins: 1 });
+  return [`laid ${JSON.stringify(maps)}`, (shader) => material.onBeforeCompile(shader, null)];
+}
+
+async function pieceCase() {
+  const material = new MeshStandardMaterial({ map: new Texture() });
+  await pieceMaterial(material);
+  return ['piece', (shader) => material.onBeforeCompile(shader, null)];
 }
 
 const codeOf = (note) => (note.codeSource === PROJECT_SOURCE ? resolve(PROJECT.root, note.codeFile) : join(STUDIO, note.codeFile));
@@ -74,7 +87,7 @@ export async function shaderPatchStep() {
   const effects = await effectCases();
   const slots = LAYS.map(([chosen, maps]) => [`slot ${JSON.stringify({ ...chosen, ...maps })}`, (shader) => layPatch(setLike(maps), chosen, 0).patch(shader)]);
   const channels = [['g', true], [null, true]].map(([pick, data]) => [`models channel ${pick ?? 'raw'}`, (shader) => channelPatch(pick, data)({ ...shader, fragmentShader: ShaderLib.basic.fragmentShader })]);
-  const cases = [...(await regionCases()), ...channels,...WATERS.map((options) => [`water ${JSON.stringify(options)}`, (shader) => waterMaterial(options).onBeforeCompile(shader, null)]), ...slots, ...effects.cases];
+  const cases = [...(await regionCases()), laidCase({}), laidCase(RAISED), await pieceCase(), ...channels,...WATERS.map((options) => [`water ${JSON.stringify(options)}`, (shader) => waterMaterial(options).onBeforeCompile(shader, null)]), ...slots, ...effects.cases];
   const results = cases.map(([name, patch]) => tried(name, patch)), problems = results.filter((result) => result.problem);
   const browser = [...effects.unread, ...new Set(results.filter((result) => result.browser).map((result) => result.name.split(' ').slice(0, 2).join(' ')))];
   const checked = results.length - results.filter((result) => result.browser).length;

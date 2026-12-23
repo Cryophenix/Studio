@@ -1,5 +1,5 @@
 export const REGION_WORDS = {
-  marble: { set: 'marble_plain', veins: 3.5, roughness: 0.3, metalness: 0, like: [226, 224, 218], said: ['marble', 'alabaster'] },
+  marble: { set: 'marble_plain', roughness: 0.3, metalness: 0, like: [226, 224, 218], said: ['marble', 'alabaster'] },
   stone: { set: null, roughness: 0.6, metalness: 0, like: [186, 182, 172], said: ['stone', 'granite', 'limestone'] },
   plaster: { set: 'plaster_white', roughness: 0.8, metalness: 0, like: [232, 228, 218], said: ['plaster', 'stucco'] },
   lapis: { set: 'floor_blue', roughness: 0.35, metalness: 0, like: [47, 79, 158], said: ['lapis'] },
@@ -10,11 +10,11 @@ export const REGION_WORDS = {
   silver: { set: 'silver', roughness: 0.3, metalness: 0.75, like: [190, 190, 194], said: ['silver', 'pewter'] },
   iron: { set: null, roughness: 0.5, metalness: 0.6, like: [52, 52, 56], said: ['iron', 'steel', 'wrought'], colour: [96, 96, 100], trim: true },
   wood: { set: 'wood_bench', own: true, roughness: 0.6, metalness: 0, like: [112, 70, 40], said: ['wood', 'wooden', 'oak', 'walnut', 'timber', 'pine', 'mahogany', 'cedar'] },
-  cloth: { set: 'canvas', own: true, roughness: 0.85, metalness: 0, like: null, said: ['cloth', 'wool', 'woollen', 'linen', 'velvet', 'fabric', 'cushion', 'curtain', 'drape', 'tapestry', 'robe', 'canvas', 'coat', 'cloak', 'banner', 'felt', 'mattress', 'blanket', 'pillow', 'quilt', 'bedding', 'costume', 'costumes'], look: 'cloth' },
-  silk: { set: null, own: true, roughness: 0.36, metalness: 0, like: [40, 66, 170], said: ['silk', 'satin', 'damask'], look: 'cloth' },
-  fur: { set: 'canvas', own: true, roughness: 1, metalness: 0, like: [224, 218, 204], said: ['fur', 'fleece', 'ermine'], look: 'cloth' },
+  cloth: { set: 'canvas', own: true, oneWay: true, roughness: 0.85, metalness: 0, like: null, said: ['cloth', 'wool', 'woollen', 'linen', 'velvet', 'fabric', 'cushion', 'curtain', 'drape', 'tapestry', 'robe', 'canvas', 'coat', 'cloak', 'banner', 'felt', 'mattress', 'blanket', 'pillow', 'quilt', 'bedding', 'costume', 'costumes'], look: 'cloth' },
+  silk: { set: null, own: true, oneWay: true, roughness: 0.36, metalness: 0, like: [40, 66, 170], said: ['silk', 'satin', 'damask'], look: 'cloth' },
+  fur: { set: 'canvas', own: true, oneWay: true, roughness: 1, metalness: 0, like: [224, 218, 204], said: ['fur', 'fleece', 'ermine'], look: 'cloth' },
   leather: { set: null, own: true, roughness: 0.55, metalness: 0, like: [84, 52, 32], said: ['leather', 'boots', 'boot', 'belt', 'strap', 'saddle', 'harness'] },
-  paper: { set: null, own: true, roughness: 0.85, metalness: 0, like: [224, 212, 182], said: ['paper', 'parchment', 'ledger', 'book', 'document', 'documents', 'map', 'maps'] },
+  paper: { set: null, own: true, oneWay: true, roughness: 0.85, metalness: 0, like: [224, 212, 182], said: ['paper', 'parchment', 'ledger', 'book', 'document', 'documents', 'map', 'maps'] },
   glass: { set: null, roughness: 0.08, metalness: 0, like: [176, 198, 212], said: ['glass', 'pane', 'panes', 'lens'], colour: [150, 175, 190], clear: true, cast: false },
   wax: { set: null, roughness: 0.42, metalness: 0, like: [243, 234, 214], said: ['wax', 'candle', 'candles'], glow: [1, 0.55, 0.22, 0.22] },
   flame: { set: null, roughness: 1, metalness: 0, like: [255, 196, 120], said: ['flame', 'flames'], look: 'flame', cast: false },
@@ -26,10 +26,10 @@ export const REGION_WORDS = {
 export const FINISHES = {
   satin: { roughness: 0.3 },
   watered: { roughness: 0.3 },
-  damask: { roughness: 0.42 },
+  damask: { roughness: 0.42, figured: true },
   velvet: { roughness: 0.92 },
   crushed: { roughness: 0.92 },
-  weave: { roughness: 0.8 },
+  weave: { roughness: 0.8, figured: true },
   leaf: { roughness: 0.26, metalness: 1, colour: [232, 184, 92], plain: true },
 };
 
@@ -39,10 +39,27 @@ export const WILDCARDS = WORDS.filter((word) => !REGION_WORDS[word].like);
 export const hexOf = ([r, g, b]) => `#${[r, g, b].map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')}`;
 export const rgbOf = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
 
-export function drawnColour({ material, colour }) {
+export function drawnColour({ material, colour, set }) {
   const word = REGION_WORDS[material] ?? REGION_WORDS.paint;
-  if (word.own && colour) return rgbOf(colour);
+  if ((word.own || set) && colour) return rgbOf(colour);
   return word.colour ?? word.like ?? (colour ? rgbOf(colour) : [200, 200, 200]);
+}
+
+export function setProblems(chosen) {
+  if (!chosen || typeof chosen !== 'object' || Array.isArray(chosen)) return ['expected { "<region word or finish>": "<material set>" }'];
+  return Object.entries(chosen).flatMap(([key, set]) => [
+    ...(REGION_WORDS[key] || FINISHES[key] ? [] : [`${key} is neither a region word nor a finish`]),
+    ...(typeof set === 'string' && set ? [] : [`${key} names a material set, not ${JSON.stringify(set)}`]),
+  ]);
+}
+
+// the first set a region asks for that exists: its own, the project's for its finish, the project's for its word; else the word's default, which leaves the noise of a grained wood or a leafed gilt alone
+export function setFor({ material, finish, set, grained }, chosen, held) {
+  const word = REGION_WORDS[material] ?? REGION_WORDS.paint, own = FINISHES[finish] ?? {}, asked = [set, chosen[finish], own.figured || own.plain ? null : chosen[material]];
+  const found = asked.find((name) => name && held(name));
+  if (found) return { set: found, chosen: true };
+  const noisy = grained && (material === 'wood' || own.plain);
+  return { set: !noisy && word.set && held(word.set) ? word.set : null, chosen: false };
 }
 
 export function regionLabels(text) {
@@ -52,13 +69,13 @@ export function regionLabels(text) {
 
 export function drawnGroups(regions) {
   const keys = new Map(), groupOf = regions.map((region) => {
-    const key = `${region.material}|${REGION_WORDS[region.material]?.own ? region.colour : ''}`;
+    const key = `${region.material}|${REGION_WORDS[region.material]?.own || region.set ? region.colour : ''}|${region.set ?? ''}`;
     if (!keys.has(key)) keys.set(key, keys.size);
     return keys.get(key);
   });
   const groups = [...keys.keys()].map((key) => {
     const first = regions[groupOf.indexOf(keys.get(key))];
-    return { material: first.material, colour: REGION_WORDS[first.material]?.own ? first.colour : null };
+    return { material: first.material, colour: REGION_WORDS[first.material]?.own || first.set ? first.colour : null, ...(first.set && { set: first.set }) };
   });
   return { groups, groupOf };
 }

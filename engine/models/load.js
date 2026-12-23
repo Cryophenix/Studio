@@ -7,7 +7,7 @@ import { drawn } from '../render/switches.js';
 import { dress } from './looks.js';
 import { dressSlots } from './slots.js';
 import { TEXTURE_SLOTS, sharingImages, shrink } from './textures.js';
-import { regionMaterial, veinedPiece } from './regionLook.js';
+import { isPiece, pieceMaterial, regionMaterial } from './regionLook.js';
 import { regionLabels } from './regionWords.js';
 
 const MESHOPT_WORKERS = 4;
@@ -109,11 +109,12 @@ async function drawByRegions(scene, parser, file) {
 async function delivered(id, given, version) {
   const asset = await assetOf(id, given);
   const [{ scene, parser }, regions] = await Promise.all([deliveredLoader.loadAsync(modelUrl(id, version)), regionsOf(asset)]);
+  const piece = isPiece(parser.json);
   scene.updateMatrixWorld(true);
   if (regions) await drawByRegions(scene, parser, regions);
   else {
     dress(scene, asset);
-    await dressSlots(scene, id);
+    await dressSlots(scene, id, piece);
   }
   const parts = [], textures = new Set(), pieces = [];
   scene.traverse((object) => {
@@ -122,7 +123,7 @@ async function delivered(id, given, version) {
       for (const slot of TEXTURE_SLOTS) if (material[slot]) textures.add(material[slot]);
       if (!material.userData.region) {
         describeSurface(material, modelFacts(asset));
-        pieces.push(veinedPiece(material));
+        if (piece) pieces.push(pieceMaterial(material));
       }
     }
     parts.push({ geometry: object.geometry, levels: [object.geometry], material: object.material, matrix: object.matrixWorld.clone(), name: object.name });
@@ -134,10 +135,10 @@ async function delivered(id, given, version) {
 
 async function lighter(id, given, entry) {
   const [gltf, asset] = await Promise.all([levelLoader.loadAsync(bakedUrl(`${entry.file}?v=${entry.version}`)), assetOf(id, given)]);
-  const { scene, parser } = gltf;
+  const { scene, parser } = gltf, piece = isPiece(parser.json);
   scene.updateMatrixWorld(true);
   dress(scene, asset);
-  await dressSlots(scene, id);
+  await dressSlots(scene, id, piece);
   const coarser = new Map(gltf.userData.levels.map((part) => [`${part.mesh}/${part.primitive}`, part.levels]));
   const objects = [];
   scene.traverse((object) => { if (object.isMesh && object.geometry.index?.count) objects.push(object); });
@@ -147,7 +148,7 @@ async function lighter(id, given, entry) {
     if (object.material.userData.region && !asset?.painted && drawn('regions')) object.material = await regionMaterial(object.material.userData.region);
     else for (const material of [object.material].flat()) {
       describeSurface(material, modelFacts(asset));
-      await veinedPiece(material);
+      if (piece) await pieceMaterial(material);
     }
     return { geometry: object.geometry, levels: [object.geometry, ...more.map((mesh) => mesh.geometry)], material: object.material, matrix: object.matrixWorld.clone(), name: object.name };
   }));

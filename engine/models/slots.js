@@ -1,6 +1,6 @@
 import { BufferAttribute } from 'three';
 import { drawn } from '../render/switches.js';
-import { setFor, slotOf } from '../render/slots.js';
+import { ANY, setFor, slotOf } from '../render/slots.js';
 import { describeSurface } from '../scene/surfacechain.js';
 import { saltOf, slabCuts } from './laying.js';
 import { setTile, slotMaterial } from './regionLook.js';
@@ -13,7 +13,7 @@ function laySlabs(geometry, chosen, tile, salt) {
   geometry.setAttribute('regionTurn', new BufferAttribute(turn, 1));
 }
 
-export async function dressSlots(object, asset) {
+export async function dressSlots(object, asset, piece = false) {
   const found = new Map();
   object.traverse((node) => {
     if (!node.isMesh) return;
@@ -34,7 +34,7 @@ export async function dressSlots(object, asset) {
         const tile = await setTile(chosen);
         for (const geometry of shapes) laySlabs(geometry, chosen, tile, salt);
       }
-      await slotMaterial(material, chosen, { salt, colours: shapes.map((geometry) => geometry.attributes.color).filter(Boolean).map(({ array, itemSize }) => ({ values: array, width: itemSize })) });
+      await slotMaterial(material, chosen, { salt, piece, flat: asset === ANY, colours: shapes.map((geometry) => geometry.attributes.color).filter(Boolean).map(({ array, itemSize }) => ({ values: array, width: itemSize })) });
     })());
   }
   await Promise.all(jobs);

@@ -15,7 +15,8 @@ import { catalogueAt, modelOf, regionsListing } from '../../engine/catalogue/fil
 import { codePrint, contentPrint, filesPrint, packageFile, statPrint } from './inputs.mjs';
 import { geometryPrint, glbParts } from '../../tools/regions/mesh.mjs';
 import { meshoptPacker, readable, readGlb, readModel, viewBytes, writeGlb } from '../export/glb.mjs';
-import { drawnColour, drawnGroups, FINISHES, regionLabels, REGION_WORDS } from '../../engine/models/regionWords.js';
+import { drawnColour, drawnGroups, FINISHES, regionLabels, REGION_WORDS, setFor, setProblems } from '../../engine/models/regionWords.js';
+import { FACES, coordinatesOf } from './made/coordinates.mjs';
 import { CODE_KINDS } from '../../engine/catalogue/source.mjs';
 import { isMainThread } from 'node:worker_threads';
 import { defaultJobs, runPool, serveJobs, threadsFor } from './pool.mjs';
@@ -36,7 +37,7 @@ const IMAGE_KINDS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'we
 
 const LEVELS_ROLE = 'levels';
 const STUDIO_ROOT = resolve(here, '..', '..');
-const BAKING_CODE = [SELF, ...['pipeline/export/glb.mjs', 'tools/regions/mesh.mjs', 'engine/models/regionWords.js', 'engine/shared/grid.js', 'pipeline/bake/lodrules.js', 'engine/catalogue/piece.js'].map((file) => join(STUDIO_ROOT, file)), packageFile('meshoptimizer'), packageFile('three')];
+const BAKING_CODE = [SELF, ...['pipeline/export/glb.mjs', 'tools/regions/mesh.mjs', 'engine/models/regionWords.js', 'engine/shared/grid.js', 'pipeline/bake/lodrules.js', 'engine/catalogue/piece.js', 'pipeline/bake/made/coordinates.mjs', 'made/composed/space.js'].map((file) => join(STUDIO_ROOT, file)), packageFile('meshoptimizer'), packageFile('three')];
 const bakingPrint = (() => {
   let print = null;
   return () => (print ??= filesPrint(BAKING_CODE));
@@ -182,7 +183,19 @@ function compacted(part, { indices, position }, keepOrder) {
 
 const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
-function byRegions(id, json, parts) {
+let picturesRead = null;
+function pictures() {
+  if (picturesRead) return picturesRead;
+  const file = join(DESIGN, 'words.json'), folder = join(DESIGN, 'materials'), chosen = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}, problems = setProblems(chosen);
+  if (problems.length) throw new Error(`words.json: ${problems.join('; ')}`);
+  const notes = new Set(existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5)) : []);
+  return (picturesRead = { chosen, held: (name) => notes.has(name) });
+}
+
+const answerOf = ({ set, chosen }) => (chosen ? `${set}, chosen` : set);
+const setsHold = (sets = []) => sets.every(({ answer, ...region }) => answerOf(setFor(region, pictures().chosen, pictures().held)) === answer);
+
+function byRegions(id, json, parts, asked) {
   const file = join(REGIONS, `${id}.json`);
   if (!existsSync(file)) return parts;
   const written = JSON.parse(readFileSync(file, 'utf8'));
@@ -190,8 +203,9 @@ function byRegions(id, json, parts) {
   const labels = regionLabels(written.triangles), { groups, groupOf } = drawnGroups(written.regions);
   json.materials ??= [];
   const materials = groups.map((group) => {
-    const { roughness, metalness } = REGION_WORDS[group.material] ?? REGION_WORDS.paint;
-    return json.materials.push({ name: `region ${group.material}`, pbrMetallicRoughness: { baseColorFactor: [...drawnColour(group).map((v) => toLinear(v / 255)), 1], metallicFactor: metalness, roughnessFactor: roughness }, extras: { region: group } }) - 1;
+    const { roughness, metalness } = REGION_WORDS[group.material] ?? REGION_WORDS.paint, picture = pictureOf(group);
+    asked.push(picture.asked);
+    return json.materials.push({ name: `region ${group.material}`, pbrMetallicRoughness: { baseColorFactor: [...drawnColour(picture.region).map((v) => toLinear(v / 255)), 1], metallicFactor: metalness, roughnessFactor: roughness }, extras: { region: picture.region } }) - 1;
   });
   let start = 0;
   return parts.flatMap((part) => {
@@ -215,7 +229,7 @@ function deriveAsset(id, bytes, rules, listed) {
     return { data, file: imageFile(createHash('sha1').update(data).digest('hex').slice(0, 20), image.mimeType), image };
   });
   const delivered = glbParts(gltf);
-  const parts = listed.regions ? byRegions(id, json, delivered) : delivered;
+  const asked = [], parts = listed.regions ? byRegions(id, json, delivered, asked) : delivered;
   if (!parts.length) throw new Error('no triangles');
   const extent = extentOf(parts);
   const tile = matches(id, make.tiles), keepOrder = listed.looks.includes('ice');
@@ -289,49 +303,63 @@ function deriveAsset(id, bytes, rules, listed) {
     buffers: pack.buffers(),
     extras: { ...json.extras, levels },
   };
-  return { glb: writeGlb(out, pack.chunks), images, triangles: counts, errors: errors.map((error) => Number(error.toPrecision(3))), cards: parts.some((part) => part.pieces.some((piece) => isCard(piece))) };
+  return { glb: writeGlb(out, pack.chunks), images, triangles: counts, errors: errors.map((error) => Number(error.toPrecision(3))), cards: parts.some((part) => part.pieces.some((piece) => isCard(piece))), sets: asked };
 }
 
-function splitByMaterial({ position, normal, grain, index, groups, occlusion }) {
+const WIDTHS = { position: ['POSITION', 3], normal: ['NORMAL', 3], grain: ['_GRAIN', 3], occlusion: ['_OCCLUSION', 1], uv: ['TEXCOORD_0', 2] };
+
+function splitByMaterial(level, plans) {
+  const { index, groups } = level;
   return new Map(groups.map(({ material, start, count }) => {
-    const used = new Map(), positions = [], normals = [], grains = [], occluded = [], indices = new Uint32Array(count);
-    for (let k = 0; k < count; k++) {
-      const v = index[start + k];
-      if (!used.has(v)) {
-        used.set(v, used.size);
-        positions.push(position[3 * v], position[3 * v + 1], position[3 * v + 2]);
-        normals.push(normal[3 * v], normal[3 * v + 1], normal[3 * v + 2]);
-        if (grain) grains.push(grain[3 * v], grain[3 * v + 1], grain[3 * v + 2]);
-        if (occlusion) occluded.push(occlusion[v]);
-      }
-      indices[k] = used.get(v);
+    const { seed, laid, grained, mirrored } = plans.get(material), coordinates = laid && coordinatesOf(level, { seed, mirrored });
+    const kept = ['position', 'normal', ...(grained ? ['grain'] : []), ...(level.occlusion ? ['occlusion'] : [])], used = new Map(), lists = Object.fromEntries([...kept, ...(laid ? ['uv'] : [])].map((name) => [name, []])), indices = new Uint32Array(count);
+    for (let t = 0; t < count; t += 3) {
+      const triangle = index.subarray(start + t, start + t + 3), face = laid ? coordinates(triangle) : null;
+      triangle.forEach((v, k) => {
+        const corner = laid ? v * FACES + face.key : v;
+        if (!used.has(corner)) {
+          used.set(corner, used.size);
+          for (const name of kept) for (let a = 0, width = WIDTHS[name][1]; a < width; a++) lists[name].push(level[name][v * width + a]);
+          if (laid) lists.uv.push(...face.at(v));
+        }
+        indices[t + k] = used.get(corner);
+      });
     }
-    return [material, { position: Float32Array.from(positions), normal: Float32Array.from(normals), indices, ...(grain && { grain: Float32Array.from(grains) }), ...(occlusion && { occlusion: Float32Array.from(occluded) }) }];
+    return [material, { indices, ...Object.fromEntries(Object.entries(lists).map(([name, list]) => [name, Float32Array.from(list)])) }];
   }));
 }
 
-const nothing = (occluded, grained) => ({ position: new Float32Array(9), normal: Float32Array.from([0, 1, 0, 0, 1, 0, 0, 1, 0]), indices: Uint32Array.from([0, 1, 2]), ...(grained && { grain: new Float32Array(9) }), ...(occluded && { occlusion: Float32Array.from([1, 1, 1]) }) });
+const nothing = (part) => ({ ...Object.fromEntries(Object.keys(part).map((name) => [name, new Float32Array(3 * (WIDTHS[name]?.[1] ?? 0)).fill(name === 'occlusion' ? 1 : 0)])), normal: Float32Array.from([0, 1, 0, 0, 1, 0, 0, 1, 0]), indices: Uint32Array.from([0, 1, 2]) });
+
+function pictureOf({ material, colour = null, set, ...region }) {
+  const { chosen, held } = pictures(), picture = setFor({ material, set, ...region }, chosen, held);
+  return { region: { material, colour: REGION_WORDS[material]?.own || held(set) ? colour : null, ...region, ...picture }, asked: { material, ...(region.finish && { finish: region.finish }), ...(set && { set }), ...(region.grained && { grained: true }), answer: answerOf(picture) } };
+}
 
 function madeAsset(id, { levels, errors, regions, ownLight = false }, make) {
-  const split = levels.map(splitByMaterial), names = [...split[0].keys()], pack = meshoptPacker(make.bits), occluded = Boolean(levels[0].occlusion);
-  const regionOf = (name) => (typeof regions[name] === 'string' ? { material: regions[name] } : regions[name]);
-  const grainedPart = (name) => Boolean(regionOf(name).grained && levels[0].grain);
-  const geometryOf = ({ position, normal, grain, occlusion, indices }, grained) => compacted({ attributes: [{ name: 'POSITION', width: 3, values: position }, { name: 'NORMAL', width: 3, values: normal }, ...(grained ? [{ name: '_GRAIN', width: 3, values: grain }] : []), ...(occlusion ? [{ name: '_OCCLUSION', width: 1, values: occlusion }] : [])] }, { indices, position }, false);
+  const occluded = Boolean(levels[0].occlusion), asked = [];
+  const plans = new Map(Object.keys(regions).map((name) => {
+    const given = typeof regions[name] === 'string' ? { material: regions[name] } : regions[name], { material, colour, roughness, finish, figure, set } = given;
+    const picture = pictureOf({ material, colour, set, ...(roughness !== undefined && { roughness }), ...(given.grained && levels[0].grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(occluded && { occluded }), ...(ownLight && { ownLight }) });
+    const { grained: noisy, ...region } = picture.region, figured = Boolean(FINISHES[finish]?.figured), grained = Boolean(noisy && !region.chosen && !figured), laid = Boolean(region.set || figured);
+    asked.push(picture.asked);
+    return [name, { seed: `${id}/${name}`, laid, grained, mirrored: !REGION_WORDS[material]?.oneWay, region: { ...region, ...(grained && { grained }), ...(laid && { laid }) } }];
+  }));
+  const split = levels.map((level) => splitByMaterial(level, plans)), names = [...split[0].keys()], pack = meshoptPacker(make.bits);
+  const geometryOf = ({ indices, ...lists }) => compacted({ attributes: Object.entries(lists).map(([name, values]) => ({ name: WIDTHS[name][0], width: WIDTHS[name][1], values })) }, { indices, position: lists.position }, false);
   const materials = names.map((name) => {
-    const { material, colour = null, roughness: own, grained, finish, figure } = regionOf(name), region = { material, colour, ...(own !== undefined && { roughness: own }), ...(grainedPart(name) && { grained }), ...(finish && { finish }), ...(figure && { figure }), ...(occluded && { occluded }), ...(ownLight && { ownLight }) }, { roughness, metalness } = { ...REGION_WORDS[region.material], ...FINISHES[finish] };
-    return { name: `region ${region.material}`, pbrMetallicRoughness: { baseColorFactor: [...(FINISHES[finish]?.colour ?? drawnColour(region)).map((v) => toLinear(v / 255)), 1], metallicFactor: metalness, roughnessFactor: own ?? roughness }, extras: { region } };
+    const { region } = plans.get(name), { roughness, metalness, colour } = { ...REGION_WORDS[region.material], colour: null, ...FINISHES[region.finish] };
+    return { name: `region ${region.material}`, pbrMetallicRoughness: { baseColorFactor: [...((!region.chosen && colour) || drawnColour(region)).map((v) => toLinear(v / 255)), 1], metallicFactor: metalness, roughnessFactor: region.roughness ?? roughness }, extras: { region } };
   });
   const meshes = [], levelled = [], counts = levels.map(() => 0);
   names.forEach((name, m) => {
-    const blank = nothing(occluded, grainedPart(name)), ofLevel = split.map((byName) => byName.get(name) ?? blank);
-    ofLevel.forEach((part, l) => { counts[l] += part === blank ? 0 : part.indices.length / 3; });
-    meshes.push({ name: `${id} ${name}`, primitives: [{ ...pack.geometry(geometryOf(ofLevel[0], grainedPart(name))), material: m }] });
+    split.forEach((byName, l) => { counts[l] += (byName.get(name)?.indices.length ?? 0) / 3; });
+    meshes.push({ name: `${id} ${name}`, primitives: [{ ...pack.geometry(geometryOf(split[0].get(name))), material: m }] });
     levelled.push({ mesh: m, primitive: 0, levels: [] });
   });
   names.forEach((name, m) => {
-    const blank = nothing(occluded, grainedPart(name));
-    for (const part of split.slice(1).map((byName) => byName.get(name) ?? blank)) {
-      levelled[m].levels.push(meshes.push({ name: `${id} ${name} level ${levelled[m].levels.length + 1}`, primitives: [{ ...pack.geometry(geometryOf(part, grainedPart(name))), material: m }] }) - 1);
+    for (const part of split.slice(1).map((byName) => byName.get(name) ?? nothing(split[0].get(name)))) {
+      levelled[m].levels.push(meshes.push({ name: `${id} ${name} level ${levelled[m].levels.length + 1}`, primitives: [{ ...pack.geometry(geometryOf(part)), material: m }] }) - 1);
     }
   });
   const out = {
@@ -348,7 +376,7 @@ function madeAsset(id, { levels, errors, regions, ownLight = false }, make) {
     buffers: pack.buffers(),
     extras: { levels: levelled },
   };
-  return { glb: writeGlb(out, pack.chunks), triangles: counts, errors: errors.map((error) => Number(error.toPrecision(3))) };
+  return { glb: writeGlb(out, pack.chunks), triangles: counts, errors: errors.map((error) => Number(error.toPrecision(3))), sets: asked };
 }
 
 const COMPOSED = join(DESIGN, 'composed');
@@ -401,8 +429,8 @@ function composedProp(plan, { id, model: { size: listed } }, settings, before, f
   if (!existsSync(file)) return false;
   const kept = before.models?.[id], text = readFileSync(file, 'utf8'), parts = partReads(JSON.parse(text), kept?.parts);
   const stamp = `composed/${createHash('sha1').update(text).digest('hex').slice(0, 16)}/${partsPrint(parts)}/${codePrint(COMPOSE_CODE)}/${bakingPrint()}/${JSON.stringify(settings.make.bits)}/${listed}`;
-  if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file))) plan.keep(id, { ...kept, parts });
-  else plan.make(id, { kind: 'composed', id, text, listed, make: settings.make }, ({ glb, triangles, errors }) => ({ file: levelFile(id), stamp, parts, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards: false, bytes: glb.length, images: [] }));
+  if (!force && kept?.stamp === stamp && setsHold(kept.sets) && existsSync(join(OUT, kept.file))) plan.keep(id, { ...kept, parts });
+  else plan.make(id, { kind: 'composed', id, text, listed, make: settings.make }, ({ glb, triangles, errors, sets }) => ({ file: levelFile(id), stamp, sets, parts, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards: false, bytes: glb.length, images: [] }));
   return true;
 }
 
@@ -430,8 +458,8 @@ async function madeModels(plan, made, settings, before, force, failures, wanted)
     const own = maker.defaultPiece(asset.id, asset.size);
     for (const id of [...new Set([own, ...(placed.get(asset.id) ?? [])])].filter((one) => wanted(one) || (one === own && wanted(asset.id)))) {
       const kept = before.models?.[id];
-      if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file))) plan.keep(id, kept);
-      else plan.make(id, { kind: 'made', id, maker: asset.maker, make }, ({ glb, triangles, errors }) => ({ file: levelFile(id), piece: id, stamp, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards: false, bytes: glb.length, images: [] }));
+      if (!force && kept?.stamp === stamp && setsHold(kept.sets) && existsSync(join(OUT, kept.file))) plan.keep(id, kept);
+      else plan.make(id, { kind: 'made', id, maker: asset.maker, make }, ({ glb, triangles, errors, sets }) => ({ file: levelFile(id), piece: id, stamp, sets, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards: false, bytes: glb.length, images: [] }));
     }
     if (wanted(asset.id)) plan.alias(asset.id, own);
   }
@@ -513,6 +541,7 @@ function readSettings() {
 
 export async function bakeLevels(log = console.log, { force = false, jobs = defaultJobs(), only = null } = {}) {
   const began = performance.now();
+  picturesRead = null;
   mkdirSync(OUT, { recursive: true });
   const settings = readSettings();
   const before = existsSync(LISTING) ? JSON.parse(readFileSync(LISTING, 'utf8')) : { models: {} };
@@ -529,8 +558,8 @@ export async function bakeLevels(log = console.log, { force = false, jobs = defa
     }
     const kept = before.models?.[id], rules = rulesFor(settings, id, asset.family), read = statPrint(source, kept?.source);
     const stamp = `${read.print}/${bakingPrint()}/${JSON.stringify(rules.make)}/${JSON.stringify(asset.looks)}/${asset.regions ? contentPrint(join(REGIONS, `${id}.json`)) : ''}`;
-    if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file)) && kept.images.every((file) => existsSync(join(OUT, file)))) plan.keep(id, { ...kept, source: read });
-    else plan.make(id, { kind: 'plain', id, source, rules, listed: { regions: asset.regions, looks: asset.looks } }, ({ glb, images, triangles, errors, cards }) => ({ file: levelFile(id), stamp, source: read, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards, bytes: glb.length, images: [...new Set(images.map((i) => i.file))] }));
+    if (!force && kept?.stamp === stamp && setsHold(kept.sets) && existsSync(join(OUT, kept.file)) && kept.images.every((file) => existsSync(join(OUT, file)))) plan.keep(id, { ...kept, source: read });
+    else plan.make(id, { kind: 'plain', id, source, rules, listed: { regions: asset.regions, looks: asset.looks } }, ({ glb, images, triangles, errors, cards, sets }) => ({ file: levelFile(id), stamp, ...(sets.length && { sets }), source: read, version: createHash('sha1').update(glb).digest('hex').slice(0, 12), triangles, errors, cards, bytes: glb.length, images: [...new Set(images.map((i) => i.file))] }));
   }
   await madeModels(plan, [...catalogueAt(DESIGN)].filter((one) => one.status === 'made' && one.size), settings, before, force, failures, wanted);
   plan.settle(await runPool(SELF, LEVELS_ROLE, plan.jobs, threadsFor(plan.jobs.length, jobs), levelJob), models, failures, remade);
@@ -541,7 +570,8 @@ export async function bakeLevels(log = console.log, { force = false, jobs = defa
   writeAtomic(LISTING, JSON.stringify({ models: only ? { ...before.models, ...models } : models }));
   writeAtomic(REGIONS_LISTING, JSON.stringify(regionsListing(DESIGN)));
   const seconds = ((performance.now() - began) / 1000).toFixed(1);
-  const asDelivered = `${rigged.length ? `; ${rigged.length} rigged, drawn as delivered (${rigged.join(', ')})` : ''}${CODE_KINDS.length ? `; skipped ${CODE_KINDS.length} built in code by the prop source, drawn as built` : ''}`;
+  const { chosen, held } = pictures(), absent = [...new Set([...Object.values(chosen), ...Object.values(models).flatMap((model) => (model.sets ?? []).map(({ set }) => set))])].filter((set) => set && !held(set)).sort();
+  const asDelivered = `${absent.length ? `; asked for and not in materials/ yet: ${absent.join(', ')}` : ''}${rigged.length ? `; ${rigged.length} rigged, drawn as delivered (${rigged.join(', ')})` : ''}${CODE_KINDS.length ? `; skipped ${CODE_KINDS.length} built in code by the prop source, drawn as built` : ''}`;
   log(`levels: ${Object.keys(models).length} models, ${remade.length} remade, ${files.size - new Set(Object.values(models).map((m) => m.file)).size} shared images (${seconds} s)${asDelivered}${remade.length ? `\n  ${remade.join(', ')}` : ''}${grown.length ? `\n  geometry effects: ${grown.join(', ')}` : ''}`);
   return { failures, remade: [...remade, ...grown], said: `${remade.length ? `levels: ${remade.length} of ${Object.keys(models).length} models remade` : `levels unchanged (${Object.keys(models).length} models)`}${grown.length ? `, ${grown.length} geometry effects made` : ''}${asDelivered}` };
 }

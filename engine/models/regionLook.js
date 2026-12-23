@@ -2,7 +2,8 @@ import { Color, DoubleSide, MeshStandardMaterial, NoColorSpace, SRGBColorSpace, 
 import { describeSurface, patchMaterial } from '../scene/surfacechain.js';
 import { cutOf, vertexMean } from './laying.js';
 import { drawn } from '../render/switches.js';
-import { FINISHES, REGION_WORDS, drawnColour, rgbOf } from './regionWords.js';
+import { TILE as PIECE_TILE } from '../../made/pieces/surface.js';
+import { FINISHES, REGION_WORDS, drawnColour, rgbOf, setFor } from './regionWords.js';
 import { lookMaterial } from './looks.js';
 import { glaze } from '../scene/glass.js';
 import { CELL_HASH, after, forEachLight, patched } from '../render/kit.js';
@@ -20,7 +21,7 @@ const VELVET = { body: 0.72, lift: 1.9, rim: 2.2, sky: 0.3 };
 const CRUSHED = { broad: 9, close: 26, depth: 0.26 };
 const LEAF = { squares: 11, around: 1.9 };
 const WEAVE = { row: 0.026, stake: 0.05, gap: 0.28 };
-const PIECE_WORDS = { marble: 'Marble' };
+const COPY_SPAN = 4;
 
 const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
@@ -33,7 +34,7 @@ function setOf(name) {
       const [{ materialPicture }, note] = await Promise.all([import('./textures.js'), fetch(new URL(`${name}.json`, MATERIALS)).then((response) => response.json())]);
       const [colour, normal, orm, relief] = await Promise.all([materialPicture(`${name}.png`, SRGBColorSpace), ...[note.normal, note.orm, note.relief].map((file) => (file ? materialPicture(file, NoColorSpace) : null))]);
       return {
-        tile: note.tile || 1,
+        tile: note.tile || 1, veins: note.veins ?? 1,
         colour: colour.texture, mean: divisorOf(colour),
         normal: normal && normal.texture,
         orm: orm && orm.texture, ormMean: divisorOf(orm),
@@ -104,19 +105,101 @@ const NORMAL = `
   normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
 }`;
 
-const PIECE_VEINS = `
-{
-  vec3 seen = sampledDiffuseColor.rgb / ${ID}pieceMean;
-  diffuseColor.rgb *= pow(min(seen, vec3(1.0)), vec3(${ID}pieceVeins - 1.0));
+// every vertex of a copy hashes the same place, rounded to the millimetre, so the shift is one constant over the copy and from frame to frame
+const COPY_HEAD = `
+${CELL_HASH}
+mat4 ${ID}placed() {
+#ifdef USE_INSTANCING
+  return modelMatrix * instanceMatrix;
+#else
+  return modelMatrix;
+#endif
+}
+vec2 ${ID}shift(mat4 placed) {
+  vec3 spot = floor(placed[3].xyz * 1000.0 + 0.5);
+  return vec2(cellHash(spot), cellHash(spot + 7919.0));
 }`;
 
-function textured(material, set, veins) {
+const UV_HEAD = `
+#ifndef REGION_UV
+#define REGION_UV
+varying vec2 ${ID}uv;
+#endif`;
+
+const copyUv = (grown) => `
+{
+  mat4 placed = ${ID}placed();
+  ${ID}uv = uv * ${grown} + ${ID}shift(placed) * ${COPY_SPAN.toFixed(1)};
+}`;
+const PROP_UV = copyUv('pow(abs(determinant(mat3(placed))), 1.0 / 3.0)');
+// a piece runs u across its width and v up its height, in tiles: the copy's own stretch is taken out of both
+const PIECE_GROWN = 'vec2(length(placed[0].xyz), length(placed[1].xyz))';
+const PIECE_UV = copyUv(`${PIECE_GROWN} * ${PIECE_TILE.toFixed(1)}`);
+
+const tiltBy = (dx, dy, tilt) => `
+{
+  vec3 eyeDx = dFdx(-vViewPosition), eyeDy = dFdy(-vViewPosition);
+  vec3 acrossT = cross(eyeDy, normal), acrossB = cross(normal, eyeDx);
+  vec3 t = acrossT * ${dx}.x + acrossB * ${dy}.x, b = acrossT * ${dx}.y + acrossB * ${dy}.y;
+  float most = max(dot(t, t), dot(b, b));
+  vec2 tilt = ${tilt}.xy * 2.0 - 1.0;
+  // green points up the picture, v runs down it: the slope along v is -green
+  if (most > 0.0) normal = normalize(normal + (t * tilt.x - b * tilt.y) * inversesqrt(most) * ${ID}bump);
+}`;
+
+const LAID_HEAD = `${UV_HEAD}
+uniform sampler2D ${ID}colour;
+uniform sampler2D ${ID}normal;
+uniform sampler2D ${ID}orm;
+uniform vec3 ${ID}mean;
+uniform vec3 ${ID}ormMean;
+uniform float ${ID}tile;
+uniform float ${ID}bump;
+uniform float ${ID}veins;
+vec2 ${ID}spot = vec2(0.0);
+vec3 ${ID}rom = vec3(1.0);`;
+
+const LAID_COLOUR = `
+{
+  ${ID}spot = ${ID}uv / ${ID}tile;
+  vec3 seen = texture2D(${ID}colour, ${ID}spot).rgb / ${ID}mean;
+  diffuseColor.rgb *= pow(min(seen, vec3(1.0)), vec3(${ID}veins)) * max(seen, vec3(1.0));
+}`;
+
+const LAID_ROUGHNESS = `
+${ID}rom = texture2D(${ID}orm, ${ID}spot).rgb;
+roughnessFactor = clamp(roughnessFactor * ${ID}rom.g / ${ID}ormMean.g, 0.04, 1.0);`;
+
+const LAID_NORMAL = `
+{
+  vec2 spotDx = dFdx(${ID}spot), spotDy = dFdy(${ID}spot);${tiltBy('spotDx', 'spotDy', `texture2D(${ID}normal, ${ID}spot)`)}
+}`;
+
+const LAID_OPEN = `
+reflectedLight.indirectDiffuse *= ${ID}rom.r;`;
+
+const setUniforms = (set) => Object.fromEntries(Object.entries({ colour: set.colour, normal: set.normal, orm: set.orm, mean: set.mean, ormMean: set.ormMean, tile: set.tile, bump: BUMP, veins: set.veins }).map(([name, value]) => [`${ID}${name}`, { value }]));
+
+export function coordinated(material, coordinates = PROP_UV) {
+  patchMaterial(material, 'coordinates', (shader) => {
+    shader.vertexShader = patched(shader.vertexShader, after('common', UV_HEAD + COPY_HEAD), after('begin_vertex', coordinates));
+  }, `coordinates|${coordinates === PROP_UV ? 'prop' : 'piece'}`);
+}
+
+export function laidOver(material, set) {
+  patchMaterial(material, 'regions', (shader) => {
+    Object.assign(shader.uniforms, setUniforms(set));
+    let fragment = patched(shader.fragmentShader, after('common', LAID_HEAD), after('color_fragment', LAID_COLOUR));
+    if (set.orm) fragment = patched(fragment, after('roughnessmap_fragment', LAID_ROUGHNESS), after('aomap_fragment', LAID_OPEN));
+    if (set.normal) fragment = patched(fragment, after('normal_fragment_maps', LAID_NORMAL));
+    shader.fragmentShader = fragment;
+  }, `laid|${set.normal ? 1 : 0}|${set.orm ? 1 : 0}`);
+}
+
+function textured(material, set) {
   const key = `regions|${set.normal ? 1 : 0}|${set.orm ? 1 : 0}`;
   patchMaterial(material, 'regions', (shader) => {
-    Object.assign(shader.uniforms, {
-      [`${ID}colour`]: { value: set.colour }, [`${ID}normal`]: { value: set.normal }, [`${ID}orm`]: { value: set.orm },
-      [`${ID}mean`]: { value: set.mean }, [`${ID}ormMean`]: { value: set.ormMean }, [`${ID}tile`]: { value: set.tile }, [`${ID}bump`]: { value: BUMP }, [`${ID}veins`]: { value: veins },
-    });
+    Object.assign(shader.uniforms, setUniforms(set));
     shader.vertexShader = patched(shader.vertexShader, after('common', VERTEX_HEAD), after('begin_vertex', VERTEX_BODY));
     let fragment = patched(shader.fragmentShader, after('common', FRAGMENT_HEAD), after('color_fragment', COLOUR));
     if (set.orm) fragment = patched(fragment, after('roughnessmap_fragment', ROUGHNESS));
@@ -147,6 +230,12 @@ float ${ID}noise(vec3 p) {
 float ${ID}fine(float value, float rate) {
   return mix(value, 0.5, clamp(fwidth(rate) * 1.2 - 0.2, 0.0, 1.0));
 }`;
+
+const EVEN_HEAD = `
+const vec3 ${ID}grain = vec3(0.0);
+float ${ID}hash(vec3 p) { return 0.5; }
+float ${ID}noise(vec3 p) { return 0.5; }
+float ${ID}fine(float value, float rate) { return 0.5; }`;
 
 const WOOD_COLOUR = `
 {
@@ -193,12 +282,7 @@ float ${ID}motif(vec2 p) {
   float frame = smoothstep(0.016 + w, 0.016 - w, abs(a.x + a.y - 0.47 + 0.05 * sin(a.y * 12.566)));
   return mix(clamp(max(max(flower, leaves), frame), 0.0, 1.0), 0.08, smoothstep(0.15, 0.5, w));
 }
-float ${ID}pattern(vec3 g) {
-  vec3 f = abs(normalize(cross(dFdx(g), dFdy(g)) + 1e-9));
-  f = f * f * f * f;
-  f /= max(f.x + f.y + f.z, 1e-4);
-  return ${ID}motif(g.yz) * f.x + ${ID}motif(g.xz) * f.y + ${ID}motif(g.xy) * f.z;
-}`;
+`;
 
 const WEAVE_HEAD = `
 float ${ID}weaver(vec2 p) {
@@ -209,12 +293,7 @@ float ${ID}weaver(vec2 p) {
   float w = fwidth(row) + fwidth(p.x / ${WEAVE.stake.toFixed(3)});
   return mix(pow(roundness, 0.6) * bulge, 0.62, smoothstep(0.2, 0.6, w));
 }
-float ${ID}weave(vec3 g) {
-  vec3 f = abs(normalize(cross(dFdx(g), dFdy(g)) + 1e-9));
-  f = f * f * f * f;
-  f /= max(f.x + f.y + f.z, 1e-4);
-  return ${ID}weaver(g.zy) * f.x + ${ID}weaver(g.xz) * f.y + ${ID}weaver(g.xy) * f.z;
-}`;
+`;
 
 const SHEEN_HEAD = `
 vec3 ${ID}sheen;
@@ -283,10 +362,9 @@ const FINISH_FRAGMENTS = {
   diffuseColor.rgb *= (0.7 + 0.07 * thread) * (1.0 - ${WATERED.depth.toFixed(2)} * 0.5 + ${WATERED.depth.toFixed(2)} * watered);
   ${SATIN_SHEEN('(0.75 + 0.5 * watered)')}
 }`,
-  damask: (figure) => `
+  damask: (figure, masked) => `
 {
-  vec3 g = ${ID}grain;
-  float figured = ${ID}pattern(g);
+  float figured = ${masked ? `${ID}rom.b` : `${ID}motif(vec2(${ID}uv.x, -${ID}uv.y))`};
   ${figure ? `diffuseColor.rgb = mix(diffuseColor.rgb, ${glslColour(figure)}, figured);
   metalnessFactor = mix(metalnessFactor, ${DAMASK.threadMetal.toFixed(2)}, figured);` : `diffuseColor.rgb *= mix(0.8, 1.06, figured);`}
   roughnessFactor = mix(roughnessFactor * 1.3, roughnessFactor * 0.6, figured);
@@ -310,9 +388,9 @@ const FINISH_FRAGMENTS = {
   diffuseColor.rgb *= (${VELVET.body.toFixed(2)} + 0.08 * pile) * (1.0 - ${CRUSHED.depth.toFixed(2)} * 0.5 + ${CRUSHED.depth.toFixed(2)} * crush);
   ${PILE_SHEEN('0.6 + 0.8 * crush')}
 }`,
-  weave: () => `
+  weave: (figure, masked) => masked ? '' : `
 {
-  float woven = ${ID}weave(${ID}grain);
+  float woven = ${ID}weaver(${ID}uv.yx);
   diffuseColor.rgb *= mix(${WEAVE.gap.toFixed(2)}, 1.18, woven);
   roughnessFactor = clamp(roughnessFactor * mix(1.2, 0.85, woven), 0.04, 1.0);
 }`,
@@ -326,18 +404,20 @@ const FINISH_FRAGMENTS = {
 }`,
 };
 
-function grained(material, word, finish, figure) {
+const FIGURE_HEADS = { damask: UV_HEAD + FINISH_HEAD, weave: UV_HEAD + WEAVE_HEAD };
+
+function grained(material, word, { finish, figure, noisy, masked }) {
   const wood = word === 'wood', kind = finish ?? (wood ? 'wood' : 'mottle');
   patchMaterial(material, 'grain', (shader) => {
-    shader.vertexShader = patched(shader.vertexShader, after('common', GRAIN_VERTEX[0]), after('begin_vertex', GRAIN_VERTEX[1]));
+    if (noisy) shader.vertexShader = patched(shader.vertexShader, after('common', GRAIN_VERTEX[0]), after('begin_vertex', GRAIN_VERTEX[1]));
     const light = FINISH_LIGHTS[finish];
-    let fragment = patched(shader.fragmentShader, after('common', GRAIN_HEAD + (light?.direct ? SHEEN_HEAD : '') + (finish === 'damask' ? FINISH_HEAD : finish === 'weave' ? WEAVE_HEAD : '')));
+    let fragment = patched(shader.fragmentShader, after('common', (noisy ? GRAIN_HEAD : EVEN_HEAD) + (light?.direct ? SHEEN_HEAD : '') + (masked ? '' : FIGURE_HEADS[finish] ?? '')));
     if (light?.direct) fragment = patched(fragment, forEachLight(`${ID}direct`, light.direct));
     if (light) fragment = patched(fragment, after('lights_fragment_end', light.sky));
-    if (finish) fragment = patched(fragment, after('emissivemap_fragment', FINISH_FRAGMENTS[finish](figure)));
+    if (finish) fragment = patched(fragment, after('emissivemap_fragment', FINISH_FRAGMENTS[finish](figure, masked)));
     else fragment = patched(fragment, after('color_fragment', wood ? WOOD_COLOUR : MOTTLE_COLOUR), after('roughnessmap_fragment', wood ? WOOD_ROUGHNESS : MOTTLE_ROUGHNESS));
     shader.fragmentShader = fragment;
-  }, `grain|${kind}|${figure ?? ''}`);
+  }, `grain|${kind}|${figure ?? ''}|${noisy ? 'noise' : 'even'}|${masked ? 'masked' : ''}`);
 }
 
 const OCCLUDED_VERTEX = [`
@@ -461,17 +541,9 @@ const layColour = ({ uv, cut, shuffle }) => `
 const LAY_ROUGHNESS = `
 roughnessFactor = clamp(roughnessFactor * fxSlotSample(${ID}orm, fxSlotUv).g / ${ID}ormMean.g, 0.04, 1.0);`;
 
-const LAY_NORMAL = `
-{
-  vec3 eyeDx = dFdx(-vViewPosition), eyeDy = dFdy(-vViewPosition);
-  vec3 acrossT = cross(eyeDy, normal), acrossB = cross(normal, eyeDx);
-  vec3 t = acrossT * fxSlotUvDx.x + acrossB * fxSlotUvDy.x, b = acrossT * fxSlotUvDx.y + acrossB * fxSlotUvDy.y;
-  float most = max(dot(t, t), dot(b, b));
-  vec2 tilt = fxSlotSample(${ID}normal, fxSlotUv).xy * 2.0 - 1.0;
-  if (most > 0.0) normal = normalize(normal + (t * tilt.x - b * tilt.y) * inversesqrt(most) * ${ID}bump);
-}`;
+const LAY_NORMAL = tiltBy('fxSlotUvDx', 'fxSlotUvDy', `fxSlotSample(${ID}normal, fxSlotUv)`);
 
-export const isLaid = (chosen, set) => Boolean(chosen.map === 'uv' || chosen.shuffle || chosen.cut || set.relief);
+const isLaid = (chosen, set) => Boolean(chosen.map === 'uv' || chosen.shuffle || chosen.cut || set.relief);
 
 export function layPatch(set, chosen, salt) {
   const shape = { uv: chosen.map === 'uv', cut: Boolean(chosen.cut), shuffle: Boolean(chosen.shuffle), relief: Boolean(set.relief), normal: Boolean(set.normal), orm: Boolean(set.orm) };
@@ -499,7 +571,7 @@ const slotted = new WeakSet();
 
 export const setTile = async (chosen) => chosen.tile ?? (await setOf(chosen.set))?.tile ?? 1;
 
-export async function slotMaterial(material, chosen, { salt = 0, colours = [] } = {}) {
+export async function slotMaterial(material, chosen, { salt = 0, colours = [], flat = false, piece = false } = {}) {
   if (slotted.has(material)) return;
   slotted.add(material);
   const set = await setOf(chosen.set);
@@ -512,28 +584,34 @@ export async function slotMaterial(material, chosen, { salt = 0, colours = [] } 
     material.vertexColors = false;
     material.color.setRGB(set.mean.x, set.mean.y, set.mean.z);
   }
-  if (isLaid(chosen, set)) {
+  const plain = { ...set, tile: chosen.tile ?? set.tile, veins: 1 };
+  if (flat || isLaid(chosen, set)) {
     const laid = layPatch(set, chosen, salt);
     describeSurface(material, laid.facts);
     patchMaterial(material, 'regions', laid.patch, laid.key);
-  } else textured(material, { ...set, tile: chosen.tile ?? set.tile }, 1);
+  } else if (piece) {
+    coordinated(material, PIECE_UV);
+    laidOver(material, plain);
+  } else textured(material, plain);
   material.needsUpdate = true;
 }
 
 const made = new Map();
 
 export function regionMaterial(region) {
-  const word = REGION_WORDS[region.material] ? region.material : 'paint', { set, roughness, metalness, look } = REGION_WORDS[word];
+  const word = REGION_WORDS[region.material] ? region.material : 'paint', { roughness, metalness, look } = REGION_WORDS[word];
   const finish = FINISHES[region.finish] ? region.finish : null, own = finish ? FINISHES[finish] : {}, figure = finish === 'damask' ? region.figure ?? null : null;
-  const colour = own.colour ?? drawnColour({ material: word, colour: region.colour }), shaded = Boolean(region.occluded), ownLight = Boolean(region.ownLight), grain = Boolean(region.grained);
-  const rough = region.roughness ?? own.roughness ?? roughness, key = `${word}|${colour.join(',')}|${shaded}|${ownLight}|${grain}|${rough}|${finish}|${figure}`;
+  const { set, chosen } = region.chosen === undefined ? setFor(region, {}, () => true) : region, laid = Boolean(region.laid);
+  const colour = (!chosen && own.colour) || drawnColour({ material: word, colour: region.colour, set: chosen }), shaded = Boolean(region.occluded), ownLight = Boolean(region.ownLight), grain = Boolean(region.grained);
+  const rough = region.roughness ?? own.roughness ?? roughness, key = `${word}|${colour.join(',')}|${shaded}|${ownLight}|${grain}|${rough}|${finish}|${figure}|${set}|${chosen}|${laid}`;
   if (!made.has(key)) {
     made.set(key, (async () => {
       const material = new MeshStandardMaterial({ name: `region ${word}`, color: new Color().setRGB(...colour.map((v) => v / 255), SRGBColorSpace), roughness: rough, metalness: own.metalness ?? metalness });
-      material.userData.region = { material: word, colour: region.colour ?? null, ...(region.roughness !== undefined && { roughness: rough }), ...(grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(shaded && { occluded: true }), ...(ownLight && { ownLight: true }) };
-      const loaded = set && drawn('textures') && !(grain && (word === 'wood' || own.plain)) ? await setOf(set) : null;
-      if (loaded) textured(material, loaded, REGION_WORDS[word].veins ?? 1);
-      if (grain && drawn('textures')) grained(material, word, finish, figure);
+      material.userData.region = { material: word, colour: region.colour ?? null, ...(region.roughness !== undefined && { roughness: rough }), ...(grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(shaded && { occluded: true }), ...(ownLight && { ownLight: true }), set, chosen, ...(laid && { laid: true }) };
+      const loaded = set && drawn('textures') ? await setOf(set) : null, masked = Boolean(chosen && loaded?.orm);
+      if (laid) coordinated(material);
+      if (loaded) (laid ? laidOver : textured)(material, loaded);
+      if (drawn('textures') && (grain || (finish && laid))) grained(material, word, { finish, figure, noisy: grain, masked });
       lit(material, REGION_WORDS[word]);
       if (shaded) occluded(material);
       if (look && drawn('looks')) lookMaterial(material, look);
@@ -544,18 +622,35 @@ export function regionMaterial(region) {
   return made.get(key);
 }
 
-export async function veinedPiece(material) {
-  const word = Object.keys(PIECE_WORDS).find((name) => PIECE_WORDS[name] === material.name);
-  const veins = REGION_WORDS[word]?.veins;
-  if (!veins || !material.map || !drawn('textures')) return;
-  const set = await setOf(REGION_WORDS[word].set);
-  if (!set) return;
-  patchMaterial(material, 'veins', (shader) => {
-    Object.assign(shader.uniforms, { [`${ID}pieceMean`]: { value: set.mean }, [`${ID}pieceVeins`]: { value: veins } });
+const PIECE_UVS = { USE_MAP: 'vMapUv', USE_ROUGHNESSMAP: 'vRoughnessMapUv', USE_METALNESSMAP: 'vMetalnessMapUv', USE_AOMAP: 'vAoMapUv', USE_NORMALMAP: 'vNormalMapUv' };
+const PIECE_COPY = `
+{
+  mat4 placed = ${ID}placed();
+  vec2 grown = ${PIECE_GROWN}, shift = ${ID}shift(placed);${Object.entries(PIECE_UVS).map(([on, at]) => `
+#ifdef ${on}
+  ${at} = ${at} * grown + shift;
+#endif`).join('')}
+}`;
+const PIECE_VEINS = `
+{
+  vec3 seen = sampledDiffuseColor.rgb / ${ID}pieceMean;
+  diffuseColor.rgb *= pow(min(seen, vec3(1.0)), vec3(${ID}pieceVeins - 1.0));
+}`;
+
+// a piece's texture coordinates are metres over PIECE_TILE: its GLB says so in its generator, "... pieces", which the levels keep before their comma
+export const isPiece = (json) => /\bpieces$/.test((json.asset?.generator ?? '').split(',')[0]);
+
+export async function pieceMaterial(material) {
+  if (!material.map || !drawn('textures')) return;
+  const set = material.name === 'Marble' ? await setOf(REGION_WORDS.marble.set) : null, veined = Boolean(set && set.veins !== 1);
+  patchMaterial(material, 'piece', (shader) => {
+    shader.vertexShader = patched(shader.vertexShader, after('common', COPY_HEAD), after('uv_vertex', PIECE_COPY));
+    if (!veined) return;
+    Object.assign(shader.uniforms, { [`${ID}pieceMean`]: { value: set.mean }, [`${ID}pieceVeins`]: { value: set.veins } });
     shader.fragmentShader = patched(shader.fragmentShader,
       after('common', `
 uniform vec3 ${ID}pieceMean;
 uniform float ${ID}pieceVeins;`),
       after('map_fragment', PIECE_VEINS));
-  }, 'veins');
+  }, `piece|${veined ? 'veined' : ''}`);
 }
