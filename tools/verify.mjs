@@ -1,4 +1,4 @@
-import { fork, spawnSync } from 'node:child_process';
+import { fork, spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { defaultJobs, jobsFlag } from '../pipeline/bake/pool.mjs';
@@ -57,27 +57,35 @@ const INPUTS = {
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('engine/scene/'), ...placesModule],
   loader: [contentOf('scenes/'), contentOf('slots.json'), contentOf('materials/'), studioPart('engine/scene/'), studioPart('engine/models/'), studioPart('engine/render/'), studioPart('engine/catalogue/'), ...projectParts([PROJECT.effects]), ...placesModule, ...(PROJECT.props ? [posix(relative(PROJECT.root, PROJECT.props))] : [])],
   rig: [/\.glb$/i, contentOf('assets/'), contentOf('kit/'), studioPart('pipeline/rig/'), studioPart('pipeline/export/'), 'studio.config.mjs', ...projectParts([PROJECT.benchFolder])],
-  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json', 'words.json'].map(contentOf), studioPart('pipeline/bake/'), studioPart('pipeline/export/'), studioPart('made/'), studioPart('engine/models/regionWords.js'), studioPart('engine/scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
+  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'compressed/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json', 'words.json'].map(contentOf), studioPart('pipeline/bake/'), studioPart('pipeline/world/'), studioPart('engine/world/format.js'), studioPart('pipeline/export/'), studioPart('made/'), studioPart('engine/models/regionWords.js'), studioPart('engine/scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const tail = (text) => text.trim().split('\n').slice(-TAIL_LINES).map((line) => `    ${line}`).join('\n');
 const plain = (text) => (text ?? '').replace(/\x1b\[[0-9;]*m/g, '').trim();
 const lastLine = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean).at(-1);
 
-async function step(name, run, inputs = INPUTS[name]) {
-  if (changes && !touches(changes, inputs)) {
+async function timed(run) {
+  const began = Date.now(), result = await run();
+  return { ...result, took: Date.now() - began };
+}
+
+const started = (name, run, inputs = INPUTS[name]) => ({ name, running: changes && !touches(changes, inputs) ? null : timed(run) });
+
+async function told({ name, running }) {
+  if (!running) {
     console.log(`skip  ${name.padEnd(9)} ${'-'.padStart(7)}  nothing it reads changed since ${since}`);
     return;
   }
-  const began = Date.now();
-  const { ok, said, detail, warnings } = await run();
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name.padEnd(9)} ${seconds(Date.now() - began).padStart(7)}  ${said}`);
+  const { ok, said, detail, warnings, took } = await running;
+  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name.padEnd(9)} ${seconds(took).padStart(7)}  ${said}`);
   if (warnings) console.log(warnings);
   if (!ok) {
     if (detail) console.log(detail);
     failures.push(name);
   }
 }
+
+const step = (name, run, inputs) => told(started(name, run, inputs));
 
 async function config() {
   const problems = await configProblems(PROJECT.root);
@@ -159,14 +167,17 @@ async function bake() {
   return { ok: !failed.length, said: [remade?.length ? `remade ${remade.length} models` : 'no model changed', said, failed.length && `${failed.length} failed`].filter(Boolean).join('; '), detail: failed.map((failure) => `    ${failure}`).join('\n') };
 }
 
-const projectCheck = (command) => () => finished(spawnSync(command, { cwd: PROJECT.root, shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
+const projectCheck = (command) => () => new Promise((done) => {
+  const child = spawn(command, { cwd: PROJECT.root, shell: true }), said = ['', ''];
+  [child.stdout, child.stderr].forEach((stream, k) => stream.setEncoding('utf8').on('data', (text) => { said[k] += text; }));
+  child.on('error', (error) => done(finished({ status: 1, stdout: said[0], stderr: `${said[1]}${error.message}` })));
+  child.on('close', (status) => done(finished({ status, stdout: said[0], stderr: said[1] })));
+});
 
-async function projectSteps(commands) {
-  for (const one of commands) {
-    const command = typeof one === 'string' ? one : one.run;
-    await step(command, projectCheck(command), typeof one === 'string' ? [/./] : one.inputs);
-  }
-}
+const projectStep = (one) => {
+  const { run, inputs = [/./] } = typeof one === 'string' ? { run: one } : one;
+  return started(run, projectCheck(run), inputs);
+};
 
 function finish() {
   console.log(failures.length ? `verify: FAILED ${failures.join(', ')} (${seconds(Date.now() - began)})` : `verify: ok (${seconds(Date.now() - began)})`);
@@ -175,9 +186,10 @@ function finish() {
 
 const began = Date.now();
 if (changes) console.log(`changed since ${since}: ${changes.length ? `${changes.length} files` : 'nothing'}`);
-await projectSteps(PROJECT.config.prepare);
+for (const one of PROJECT.config.prepare) await told(projectStep(one));
 if (failures.length) finish();
 if (PROJECT.config.prepare.length) changes = changesNow();
+const baking = started('bake', bake), beside = new Map(PROJECT.config.verify.filter((one) => one.beside).map((one) => [one, projectStep(one)]));
 await step('config', config);
 await step('forbid', forbid, [/./]);
 if (PROJECT.root !== STUDIO && existsSync(join(PROJECT.root, SYNCED))) await step('claude', claude);
@@ -187,6 +199,6 @@ if (!failures.includes('scenes')) await step('loader', loader);
 await step('shaders', shaderPatchStep);
 if (PROJECT.vfx) await step('vfx', vfxStep);
 await step('rig', rig);
-await step('bake', bake);
-await projectSteps(PROJECT.config.verify);
+await told(baking);
+for (const one of PROJECT.config.verify) await told(beside.get(one) ?? projectStep(one));
 finish();

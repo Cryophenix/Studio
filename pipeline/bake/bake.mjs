@@ -8,6 +8,7 @@ import { bakeLevels } from './levels.mjs';
 import { compressTextures } from './compressed.mjs';
 import { bakeFigures } from './figures.mjs';
 import { bakePlaceEffects } from './places.mjs';
+import { packWorlds } from '../world/world.mjs';
 import { flag, readCommand } from '../../tools/cli.mjs';
 import { defaultJobs, jobsFlag } from './pool.mjs';
 
@@ -15,9 +16,10 @@ export async function bakeAll(log = console.log, { force = false, jobs = default
   if (existsSync(PROJECT.baked)) sweepAside(PROJECT.baked);
   const levels = await bakeLevels(log, { force, jobs });
   const places = await bakePlaceEffects(log, { force, jobs });
-  const textures = await compressTextures(log, { threads: jobs });
+  const textures = await compressTextures(log, { threads: jobs, tidy: !levels.failures.length });
   const figures = await bakeFigures(log, { force, jobs });
-  return { failures: [...levels.failures, ...places.failures, ...(textures.failures ?? []), ...figures.failures], remade: [...levels.remade, ...places.grown, ...figures.remade], said: [levels.said, places.said, textures.said, figures.said].filter(Boolean).join('; ') };
+  const packs = levels.failures.length || places.failures.length ? { failures: [], remade: [] } : await packWorlds(PROJECT.config.packed, { threads: jobs, log });
+  return { failures: [...levels.failures, ...places.failures, ...(textures.failures ?? []), ...figures.failures, ...packs.failures], remade: [...levels.remade, ...places.grown, ...figures.remade, ...packs.remade], said: [levels.said, places.said, textures.said, figures.said, packs.said].filter(Boolean).join('; ') };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

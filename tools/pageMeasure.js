@@ -2,6 +2,7 @@
   if (window.studioMeasure) return;
   const TIME_ELAPSED = 0x88bf;
   const DRAWS = { drawArrays: [0, 2, null], drawElements: [0, 1, null], drawArraysInstanced: [0, 2, 3], drawElementsInstanced: [0, 1, 4], drawRangeElements: [0, 3, null] };
+  const MANY = 'WEBGL_multi_draw';
   const CREATES = { createTexture: 'textures', createBuffer: 'buffers', createProgram: 'programs', createFramebuffer: 'framebuffers' };
   const DELETES = { deleteTexture: 'textures', deleteBuffer: 'buffers', deleteProgram: 'programs', deleteFramebuffer: 'framebuffers' };
   const PENDING_FRAMES = 30;
@@ -78,9 +79,26 @@
         }
         if (made) alive[made]++;
         if (gone && args[0]) alive[gone]--;
-        return original.apply(this, args);
+        const answer = original.apply(this, args);
+        return name === 'getExtension' && args[0] === MANY && answer ? countedMany(this, answer) : answer;
       };
     }
+  }
+
+  function countedMany(gl, extension) {
+    if (extension.isCounted) return extension;
+    const instanced = extension.multiDrawElementsInstancedWEBGL.bind(extension);
+    extension.isCounted = true;
+    extension.multiDrawElementsInstancedWEBGL = (mode, counts, countsAt, type, offsets, offsetsAt, copies, copiesAt, size) => {
+      if (state.measuring) {
+        begin(gl);
+        state.frame.calls++;
+        state.frame.draws += size;
+        for (let k = 0; k < size; k++) state.frame.triangles += trianglesOf(gl, mode, counts[countsAt + k]) * copies[copiesAt + k];
+      }
+      return instanced(mode, counts, countsAt, type, offsets, offsetsAt, copies, copiesAt, size);
+    };
+    return extension;
   }
 
   for (const Context of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) if (Context) wrap(Context.prototype);

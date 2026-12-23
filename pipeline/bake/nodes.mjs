@@ -136,8 +136,12 @@ export function propMeshes(props, modelOf) {
   for (const prop of props) {
     const { model } = modelOf(prop.asset);
     if (!model) continue;
-    const matrix = placedMatrix(prop);
-    meshes.push(...modelMeshes({ ...model, parts: model.parts.map((part) => placed(part, matrix)) }, { prop: { asset: prop.asset, path: prop.path } }));
+    const matrix = placedMatrix(prop), given = { asset: prop.asset, path: prop.path };
+    for (const part of model.parts) {
+      const kept = Object.fromEntries(Object.entries(part.attributes).filter(([name]) => name !== 'NORMAL' && !name.startsWith('TEXCOORD') && name !== 'TANGENT'));
+      const [{ normals: _, ...mesh }] = modelMeshes({ ...model, parts: [placed({ ...part, attributes: kept }, matrix)] }, { prop: given });
+      meshes.push(Object.defineProperty(mesh, 'normals', { enumerable: true, get: () => (part.attributes.NORMAL ? placed({ ...part, attributes: { NORMAL: part.attributes.NORMAL } }, matrix).attributes.NORMAL.values : null) }));
+    }
   }
   return meshes;
 }
@@ -149,11 +153,10 @@ export function readersOf(content) {
   return (level) => readers.get(level) ?? readers.set(level, modelReader(content, { level })).get(level);
 }
 
-export function placeEffectMeshes({ f, props: level }, own, props, { content = PROJECT.content, readerOf }) {
-  const meshes = placeMeshes(own);
-  if (!level) return meshes;
-  const handed = props.filter((prop) => !runsOnAsset(f, prop.asset, assetAt(content, assetIdOf(prop.asset))?.family));
-  return [...meshes, ...propMeshes(handed, readerOf(PROP_LEVELS[level]))];
+export function placeEffectMeshes({ f, props: level }, own, props, { content = PROJECT.content, readerOf, made = new Map() }) {
+  const taken = level ? [...new Set(props.map(({ asset }) => asset))].filter((asset) => runsOnAsset(f, asset, assetAt(content, assetIdOf(asset))?.family)) : [], key = JSON.stringify([level, taken]);
+  if (!made.has(key)) made.set(key, [...placeMeshes(own), ...(level ? propMeshes(props.filter(({ asset }) => !taken.includes(asset)), readerOf(PROP_LEVELS[level])) : [])]);
+  return made.get(key);
 }
 
 export async function placeGeometryUnder(entries) {

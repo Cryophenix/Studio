@@ -1,6 +1,6 @@
 import { rng } from '../render/kit.js';
 
-const turned = (turn, x, y) => [[x, y], [-y, x], [-x, -y], [y, -x]][turn];
+export const turned = (turn, x, y) => [[x, y], [-y, x], [-x, -y], [y, -x]][turn];
 
 export function saltOf(name) {
   let h = 0;

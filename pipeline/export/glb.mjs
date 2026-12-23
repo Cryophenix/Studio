@@ -279,27 +279,29 @@ export function placed(part, matrix) {
   ];
   const attributes = {};
   for (const [name, { values, width }] of Object.entries(part.attributes)) {
-    const out = Float32Array.from(values);
+    const out = values instanceof Float32Array ? values.slice() : Float32Array.from(values);
     if (name === 'POSITION') {
       for (let i = 0; i < out.length; i += 3) {
-        const [x, y, z] = [values[i], values[i + 1], values[i + 2]];
+        const x = values[i], y = values[i + 1], z = values[i + 2];
         out[i] = m[0] * x + m[4] * y + m[8] * z + m[12];
         out[i + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
         out[i + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
       }
     } else if (name === 'NORMAL' || name === 'TANGENT') {
-      const r = name === 'NORMAL' ? [inverse[0], inverse[3], inverse[6], inverse[1], inverse[4], inverse[7], inverse[2], inverse[5], inverse[8]] : n;
+      const r = name === 'NORMAL' ? [inverse[0], inverse[3], inverse[6], inverse[1], inverse[4], inverse[7], inverse[2], inverse[5], inverse[8]] : n, side = name === 'NORMAL' && det < 0 ? -1 : 1;
       for (let i = 0; i < out.length; i += width) {
-        const [x, y, z] = [values[i], values[i + 1], values[i + 2]];
-        const v = [r[0] * x + r[3] * y + r[6] * z, r[1] * x + r[4] * y + r[7] * z, r[2] * x + r[5] * y + r[8] * z];
-        const length = (Math.hypot(...v) || 1) * (name === 'NORMAL' && det < 0 ? -1 : 1);
-        out.set(v.map((c) => c / length), i);
+        const x = values[i], y = values[i + 1], z = values[i + 2];
+        const nx = r[0] * x + r[3] * y + r[6] * z, ny = r[1] * x + r[4] * y + r[7] * z, nz = r[2] * x + r[5] * y + r[8] * z;
+        const length = (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1) * side;
+        out[i] = nx / length;
+        out[i + 1] = ny / length;
+        out[i + 2] = nz / length;
         if (width === 4) out[i + 3] = values[i + 3] * Math.sign(det || 1);
       }
     }
     attributes[name] = { values: out, width };
   }
-  const indices = Uint32Array.from(part.indices);
+  const indices = new Uint32Array(part.indices);
   if (det < 0) for (let t = 0; t < indices.length; t += 3) [indices[t + 1], indices[t + 2]] = [indices[t + 2], indices[t + 1]];
   return { ...part, attributes, indices };
 }

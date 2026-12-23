@@ -60,11 +60,11 @@ function pixelsOf(image) {
 async function loadedPicture(name, colorSpace) {
   const entry = compressedLoader && (await compressed).materials?.[name];
   const texture = await compressedTexture(entry, name);
-  if (texture) return { texture: Object.assign(texture, REPEATED, { colorSpace }), mean: entry.mean };
+  if (texture) return { texture: Object.assign(texture, REPEATED, { colorSpace }), size: entry.size, mean: entry.mean };
   const response = await fetch(designFile(`materials/${name}`));
   if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
   const image = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  return { texture: Object.assign(new Texture(image), REPEATED, { colorSpace }), get mean() { return pictureMean(pixelsOf(image), colorSpace === SRGBColorSpace); } };
+  return { texture: Object.assign(new Texture(image), REPEATED, { colorSpace }), size: [image.width, image.height], get mean() { return pictureMean(pixelsOf(image), colorSpace === SRGBColorSpace); } };
 }
 
 const materialPictures = new Map();

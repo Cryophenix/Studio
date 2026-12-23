@@ -2,7 +2,7 @@ import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PROJECT, inProject } from '../../config.mjs';
-import { boundsOf, placeBoxOf, placeDataOf, placeGeometryOf, trianglesOf } from './places.js';
+import { boundsOf, placeBoxOf, placeDataOf, placeGeometryOf, placeMirrorsOf, placeOpeningsOf, trianglesOf } from './places.js';
 import { scenesOnDisk } from './disk.mjs';
 import { holds, padded, placesOf } from './nodes.js';
 import { FEATURES } from '../render/features.js';
@@ -47,6 +47,8 @@ const readerFor = (entry) => (file, range) => {
 export const geometryOnDisk = (entry) => keptOnce(kept.geometry, entry, () => placeGeometryOf(PLACES, entry, readerFor(entry)));
 export const dataOnDisk = (entry) => keptOnce(kept.data, entry, () => placeDataOf(PLACES, entry, readerFor(entry)));
 export const boxOnDisk = (entry) => keptOnce(kept.box, entry, () => placeBoxOf(PLACES, entry, readerFor(entry)));
+export const openingsOnDisk = (entry) => placeOpeningsOf(PLACES, entry, readerFor(entry));
+export const mirrorsOnDisk = (entry) => placeMirrorsOf(PLACES, entry, readerFor(entry));
 export const filesReadFor = (entry) => [...(filesRead.get(entry.path) ?? [])].sort();
 
 const reachOf = (module) => module.reach ?? 0;

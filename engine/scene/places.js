@@ -1,5 +1,6 @@
 import { isProp, levelOf } from './nodes.js';
 import { PLACE_LOOKS } from './placemesh.js';
+import { openingProblem } from './visible.js';
 
 const MATERIAL = { colour: '#b4b0a8', roughness: 0.8, metalness: 0 };
 const loadedData = new Map();
@@ -62,6 +63,22 @@ export async function placeDataOf(module, entry, read) {
   if (given === null || given === undefined) return {};
   if (!isPlain(given)) throw new Error(`the places module: ${entry.path}: placeData returns { <name>: <value> }, or null`);
   return given;
+}
+
+export async function placeOpeningsOf(module, entry, read) {
+  if (isProp(entry) || !module.placeOpenings) return [];
+  const given = (await module.placeOpenings(...askedWith(entry, read))) ?? [];
+  if (!Array.isArray(given)) throw new Error(`the places module: ${entry.path}: placeOpenings returns a list of { between, line, foot, top }, or null`);
+  given.forEach((opening, k) => {
+    const problem = openingProblem(opening);
+    if (problem) throw new Error(`the places module: ${entry.path}: opening ${k}: ${problem}`);
+  });
+  return given;
+}
+
+export async function placeMirrorsOf(module, entry, read) {
+  if (isProp(entry) || !module.placeMirrors) return null;
+  return (await module.placeMirrors(...askedWith(entry, read))) ?? null;
 }
 
 export const drawnMeshes = (meshes) => meshes.filter((mesh) => mesh.drawn);

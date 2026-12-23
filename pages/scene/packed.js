@@ -1,0 +1,213 @@
+import { MeshoptDecoder } from 'meshoptimizer/decoder';
+import { arrived as mark, countArrivalsOf } from '../../engine/shared/arrival.js';
+import { countDrawnFrame, jumpedForShot, startDrawing } from '../../engine/shared/shot.js';
+import { readIndex } from '../../engine/world/format.js';
+import { contextOf } from '../../engine/world/gl.js';
+import { createReader } from '../../engine/world/reading.js';
+import { STAGE, createStreaming } from '../../engine/world/streaming.js';
+import { createWalking } from '../../engine/world/walking.js';
+import { World } from '../../engine/world/world.js';
+import { chosenTier, createPacing } from './pacing.js';
+import { EYE_LENS, onFoot, standingFrom, standingOf } from './onfoot.js';
+import { createWalker } from './walker.js';
+import { BODY } from './body.js';
+import places from 'virtual:studio-places';
+
+const $ = (id) => document.getElementById(id);
+const DEG = 180 / Math.PI;
+const ADDRESS_SETTLES_MS = 400;
+const REDRAW_MS = 250;
+const REDRAW_SHARE = 4;
+const COPIED_MS = 1200;
+const LONGEST_STEP = 0.1;
+const MOST_DOTS = 2;
+const ALL_TILES = 16;
+const TURN_A_FRAME = 1.5 / 57.3;
+const TYPING = 'input,textarea,select,[contenteditable]';
+const MARKS = { [STAGE.seen]: 'seen complete', [STAGE.near]: 'all loaded' };
+
+const titled = (path) => path.split('/').slice(-1)[0].replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
+
+export async function openPacked({ url, found, covers }, asked) {
+  const shot = asked.has('shot'), node = asked.get('node'), status = $('status');
+  if (shot) document.body.classList.add('shot');
+  status.textContent = `Loading ${node}`;
+  const say = (error) => {
+    console.error(error);
+    status.textContent = String(error.message ?? error);
+  };
+
+  const canvas = document.createElement('canvas');
+  $('view').append(canvas);
+  const fit = () => {
+    const dots = Math.min(MOST_DOTS, devicePixelRatio), width = Math.max(1, Math.round(canvas.clientWidth * dots)), height = Math.max(1, Math.round(canvas.clientHeight * dots));
+    if (canvas.width === width && canvas.height === height) return false;
+    Object.assign(canvas, { width, height });
+    return true;
+  };
+  fit();
+  const [index] = await Promise.all([found.text().then(readIndex), MeshoptDecoder.ready]);
+  const { name: tier, isHeld } = chosenTier(asked, contextOf(canvas).card), world = new World(canvas, index, { tier });
+  countArrivalsOf({ gl: world.context.gl, programs: () => world.programCount });
+  if (asked.has('stats')) import('./arrivals.js').then(({ showArrivals }) => showArrivals($('arrivals')));
+  mark('code ready');
+
+  const reader = createReader(index.packs.map((pack) => new URL(pack, url).href)), walking = createWalking(), walker = createWalker(walking.terrain), { at } = walker;
+  let lens = EYE_LENS, dirty = true, begun = false, arrivedNew = false, drawnAt = 0, drawnMs = 0, last = 0, ownHash = location.hash, addressTimer = 0, settling = 0, walks = false, cameras = null, steering = null, turning = null;
+  const waiting = [], drawnOnce = [];
+
+  const reached = (stage) => new Promise((done) => { if (streaming.stage > stage) done(); else waiting.push({ stage, done }); });
+  const frameDrawn = () => new Promise((done) => {
+    drawnOnce.push(done);
+    dirty = true;
+  });
+  const streaming = createStreaming({
+    index, reader, decoder: MeshoptDecoder, drawing: world, walking, failed: say,
+    arrived(stage) {
+      world.castAgain();
+      dirty = true;
+      for (const one of waiting.splice(0)) if (one.stage <= stage) one.done(); else waiting.push(one);
+    },
+  });
+  if (index.grade) reader.read(index.grade).then((bytes) => createImageBitmap(new Blob([bytes]), { colorSpaceConversion: 'none' })).then((table) => {
+    world.picture.graded(table);
+    dirty = true;
+  }, say);
+
+  function writeAddress() {
+    if (location.hash !== ownHash) return;
+    history.replaceState(null, '', `#${standingOf(at, lens)}`);
+    ownHash = location.hash;
+  }
+  function moved() {
+    dirty = true;
+    const here = streaming.placeAt([at.x, at.eye, at.y]);
+    $('where').textContent = [titled(node), here !== null && titled(index.cells[here].path)].filter(Boolean).join(' · ');
+    clearTimeout(addressTimer);
+    addressTimer = setTimeout(writeAddress, ADDRESS_SETTLES_MS);
+  }
+
+  const left = [];
+  const feet = onFoot(canvas, walker, { moved, touched: () => { for (const leave of left) leave(); }, active: () => walks, ignored: TYPING, arrowsTaken: () => Boolean(cameras?.active()) });
+
+  const pacing = createPacing({
+    world, isHeld, asked, panel: $('meters'), stops: index.tour,
+    stand({ x, y, level, heading, pitch }) {
+      walks = false;
+      walker.place(x, y, level, heading / DEG, pitch / DEG);
+      moved();
+    },
+    stopped() { walks = true; },
+  });
+
+  async function standAt({ x, y, level, heading, pitch, lens: asksLens }) {
+    const mine = ++settling;
+    jumpedForShot();
+    lens = asksLens ?? EYE_LENS;
+    walks = false;
+    walker.place(x, y, level ?? 0, heading, pitch);
+    streaming.jump();
+    await reached(STAGE.first);
+    if (mine !== settling) return;
+    if (level === null) walker.alight(x, y);
+    else walker.place(x, y, level, heading, pitch);
+    walks = true;
+    moved();
+    await frameDrawn();
+    status.textContent = '';
+    await mark('first image', { drawn: true });
+    for (const stage of [STAGE.seen, STAGE.near]) {
+      await reached(stage);
+      if (mine !== settling) return;
+      while (!world.settled) await frameDrawn();
+      await frameDrawn();
+      await mark(MARKS[stage], { drawn: true });
+    }
+    if (mine !== settling) return;
+    countDrawnFrame();
+    pacing.ready();
+  }
+
+  const finished = [], script = [], meanOf = (list) => list.reduce((sum, ms) => sum + ms, 0) / list.length;
+  const untilFinished = (started) => {
+    const { gl } = world.context;
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return performance.now() - started;
+  };
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const frameMs = now - last, isMoving = walks && feet.walk(Math.min(LONGEST_STEP, frameMs / 1000));
+    if (last === drawnAt) drawnMs = frameMs;
+    last = now;
+    pacing.move(now);
+    turning?.();
+    if (fit()) dirty = true;
+    world.look({ eye: [at.x, at.eye, at.y], heading: at.heading, pitch: at.pitch, lens });
+    streaming.look(world.looks);
+    if (streaming.tick(frameMs)) arrivedNew = true;
+    if (arrivedNew && now - drawnAt > Math.max(REDRAW_MS, drawnMs * REDRAW_SHARE)) dirty = true;
+    walking.tick();
+    if (!begun && !(streaming.stage > STAGE.first && world.ready)) return;
+    if (!dirty && !isMoving && world.settled) {
+      pacing.after(now, false);
+      return;
+    }
+    const whole = !begun || (!walks && !pacing.touring) || drawnOnce.length;
+    begun = true;
+    dirty = arrivedNew = false;
+    drawnAt = now;
+    pacing.before();
+    const started = performance.now();
+    world.draw({ tiles: whole ? ALL_TILES : 1 });
+    if (turning) {
+      script.push(world.facts.ms);
+      finished.push(untilFinished(started));
+    }
+    pacing.after(now, true);
+    for (const done of drawnOnce.splice(0)) done();
+  }
+
+  const standAtView = ({ at: [x, y], z, yaw, pitch, lens: own = null }) => standAt({ x, y, level: z - BODY.eye, heading: yaw / DEG, pitch: pitch / DEG, lens: own }).catch(say);
+  const steer = () => (steering ??= import('./steering.js').then(({ steerByCameras }) => steerByCameras(asked, covers, { standAtView, onManual: (leave) => left.push(leave) })).then((mode) => (cameras = mode)));
+  async function fromAddress() {
+    ownHash = location.hash;
+    const standing = standingFrom(location.hash.slice(1).split('&')[0]);
+    if (standing) return standAt(standing);
+    if (asked.has('camera') && !shot && (await steer()).active()) return;
+    standAtView((await (await import('./views.js')).openViews(asked)).first);
+  }
+  async function firstCameras(event) {
+    if (cameras || event.target.closest?.(TYPING)) return;
+    event.stopImmediatePropagation();
+    await steer();
+    $('cameras').click();
+  }
+  $('cameras').addEventListener('click', (event) => { firstCameras(event).catch(say); }, true);
+  window.addEventListener('keydown', (event) => { if (event.code === 'KeyC' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) firstCameras(event).catch(say); });
+  $('copyLook').addEventListener('click', async () => {
+    await navigator.clipboard.writeText(`node ${places.studio}bin/studio.mjs look ${standingOf(at, lens)} --scene ${node} --isolate`);
+    $('copyLook').textContent = 'Copied';
+    setTimeout(() => { $('copyLook').textContent = 'Copy look'; }, COPIED_MS);
+  });
+  window.addEventListener('hashchange', () => { fromAddress().catch(say); });
+  import.meta.hot?.on('studio:baked', () => location.reload());
+  window.studioWorld = { world, streaming, index, at };
+  window.studioMoves = {
+    turn: (seconds) => new Promise((done) => {
+      const until = performance.now() + seconds * 1000;
+      turning = () => {
+        walker.turn(TURN_A_FRAME, 0);
+        moved();
+        if (performance.now() < until) return;
+        turning = null;
+        done();
+      };
+    }),
+  };
+  window.studioSpend = () => ({ frame: { ...world.facts, ease: world.ease, tier: world.name, finishedLeast: Math.min(...finished), finishedMean: meanOf(finished), scriptMean: meanOf(script), scriptMost: Math.max(...script) } });
+  $('walk').hidden = true;
+  startDrawing();
+  requestAnimationFrame(frame);
+  fromAddress().catch(say);
+}

@@ -14,7 +14,7 @@ export function wayClear(terrain, x0, y0, x1, y1, feet) {
 }
 
 export function roomAt(terrain, x, y, feet) {
-  return HEIGHTS.every((h) => FEELERS.every(([dx, dy]) => terrain.hit(x, y, x + dx * BODY.radius, y + dy * BODY.radius, feet + h) === 1));
+  return HEIGHTS.every((h) => !terrain.crowded(x, y, feet + h, BODY.radius, FEELERS));
 }
 
 export function pushedOut(terrain, x, y, feet) {

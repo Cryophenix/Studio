@@ -159,6 +159,10 @@ export function crop(image, x0, y0, w, h) {
 
 function covers(from, to) {
   const step = from / to;
+  if (step < 1) return Array.from({ length: to }, (_, k) => {
+    const at = Math.min(from - 1, Math.max(0, (k + 0.5) * step - 0.5)), first = Math.floor(at), rest = at - first;
+    return { first, weights: Float64Array.from(rest ? [1 - rest, rest] : [1]) };
+  });
   return Array.from({ length: to }, (_, k) => {
     const low = k * step;
     const high = Math.min(from, low + step);

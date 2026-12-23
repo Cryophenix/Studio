@@ -5,6 +5,7 @@ import { loadPlace } from '../../engine/scene/loader.js';
 import { CAMERA, NODE } from '../../engine/scene/address.js';
 import { VIEWS, openAddressedPlace } from '../../engine/scene/addressed.js';
 import { nameOf as placeName, placeAt } from '../../engine/scene/nodes.js';
+import { ARRIVALS, arrived, countArrivalsOf } from '../../engine/shared/arrival.js';
 import { countDrawnFrame, drawnWaitsSettled, jumpedForShot, startDrawing } from '../../engine/shared/shot.js';
 import { addressPart, featuresReady, fromAddress as featuresFrom, onFeaturesChange, reloadWanted } from '../../engine/render/registry.js';
 import { drawn, profileInHash, reloadNeeded } from '../../engine/render/switches.js';
@@ -69,6 +70,7 @@ const studio = createStudio($('view'), {
     },
   },
 });
+countArrivalsOf({ gl: studio.renderer.getContext(), programs: () => studio.renderer.info.programs.length });
 if (!shot && !perf) meters = createMeters(studio);
 
 guard = guardFrames(studio.renderer, $('guard'), { off: navigator.webdriver || shot || Boolean(perf) });
@@ -86,6 +88,7 @@ async function settle() {
     await studio.nextFrame();
     if (mine !== settling) return;
   } while (!countDrawnFrame());
+  for (const name of ARRIVALS) await arrived(name, { drawn: true });
   await perf?.afterFrame();
 }
 

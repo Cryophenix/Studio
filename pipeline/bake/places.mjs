@@ -26,7 +26,11 @@ const isPlaceEffectFile = (name) => /^place\.[^/]+\.glb$/.test(name);
 const sha1 = (value) => createHash('sha1').update(JSON.stringify(value)).digest('hex');
 
 const PLACE_CODE = [SELF, ...['pipeline/bake/nodes.mjs', 'engine/scene/places.js', 'engine/scene/nodes.js'].map((file) => join(STUDIO, file))];
-const readsOf = (files) => Object.fromEntries(files.map((file) => [file, statPrint(resolve(PROJECT.root, file))]));
+const printed = new Map();
+const readsOf = (files) => Object.fromEntries(files.map((file) => {
+  printed.set(file, statPrint(resolve(PROJECT.root, file), printed.get(file)));
+  return [file, printed.get(file)];
+}));
 
 function propFiles(props, bakedModels) {
   return [...new Set(props.map((prop) => prop.asset))].sort().map((id) => {
@@ -45,16 +49,34 @@ const placeAt = (() => {
 
 let readerOf = null;
 
-async function placeJob({ path, ids, props }) {
-  const place = placeAt(path), effects = (await effectsForPlace(path)).filter((effect) => ids.includes(effect.f.id));
-  const own = drawnMeshes(await geometryOnDisk(place)), data = await dataOnDisk(place), made = {};
+function shapePrint(meshes, data) {
+  const hash = createHash('sha1').update(JSON.stringify(data));
+  const add = (name, values) => values && hash.update(name).update(new Uint8Array(values.buffer, values.byteOffset, values.byteLength));
+  for (const { positions, normals, indices, name, layer, colours, attributes = {} } of meshes) {
+    hash.update(`${name} ${layer}`);
+    for (const [key, values] of Object.entries({ positions, normals, indices, colours })) add(key, values);
+    for (const [key, { values }] of Object.entries(attributes)) add(key, values);
+  }
+  return hash.digest('hex');
+}
+
+async function placeJob({ path, ids, props, shapes }) {
+  const place = placeAt(path);
+  const own = drawnMeshes(await geometryOnDisk(place)), data = await dataOnDisk(place), shape = shapePrint(own, data), same = ids.filter((id) => shapes[id] === shape), made = {}, handed = new Map();
+  const effects = (await effectsForPlace(path)).filter(({ f }) => ids.includes(f.id) && !same.includes(f.id));
   readerOf ??= readersOf(PROJECT.content);
   for (const effect of effects) {
-    const meshes = placeEffectMeshes(effect, own, props, { readerOf });
+    const meshes = placeEffectMeshes(effect, own, props, { readerOf, made: handed });
     const built = meshes.length ? await builtGeometry(effect, meshes, path, seedOf(path), data, levelOf(place) ?? 0) : null;
     if (built) made[effect.f.id] = built;
   }
-  return { made, inputs: readsOf(filesReadFor(place)) };
+  return { made, same, shape, inputs: readsOf(filesReadFor(place)) };
+}
+
+async function placeJobs(places) {
+  const done = [];
+  for (const place of places) done.push(await placeJob(place).catch((error) => ({ error: error.message })));
+  return done;
 }
 
 export async function bakePlaceEffects(log = console.log, { force = false, jobs = defaultJobs() } = {}) {
@@ -62,7 +84,7 @@ export async function bakePlaceEffects(log = console.log, { force = false, jobs 
   let computed = 0, keptCount = 0;
   const before = existsSync(listing) ? JSON.parse(readFileSync(listing, 'utf8')).places ?? {} : {};
   const modelsFile = join(PROJECT.baked, 'models.json'), bakedModels = existsSync(modelsFile) ? JSON.parse(readFileSync(modelsFile, 'utf8')).models ?? {} : {};
-  const places = {}, planned = [], work = [], readNow = new Map();
+  const places = {}, planned = [], work = new Map(), readNow = new Map();
   const reread = (inputs = {}) => Object.fromEntries(Object.entries(inputs).map(([file, read]) => {
     if (!readNow.has(file)) readNow.set(file, statPrint(resolve(PROJECT.root, file), read));
     return [file, readNow.get(file)];
@@ -74,20 +96,26 @@ export async function bakePlaceEffects(log = console.log, { force = false, jobs 
         const effects = await effectsForPlace(place.path);
         if (!effects.length) continue;
         const props = place.children.filter(isProp).map(placedProp).filter((prop) => !codeKindOf(prop.asset));
-        const keyOf = (effect, inputs) => sha1([stampOf(effect, ''), placesPrint, place.written, levelOf(place), effect.props ? [effect.props, props, propFiles(props, bakedModels)] : null, Object.entries(inputs).map(([file, read]) => [file, read.print])]);
-        const kept = {}, ids = [];
+        const bases = new Map(effects.map((effect) => [effect, sha1([stampOf(effect, ''), placesPrint, place.written, levelOf(place), effect.props ? [effect.props, props, propFiles(props, bakedModels)] : null])]));
+        const keyOf = (effect, inputs) => sha1([bases.get(effect), Object.entries(inputs).map(([file, read]) => [file, read.print])]);
+        const kept = {}, ids = [], shapes = {};
         for (const effect of effects) {
-          const one = before[place.path]?.effects?.[effect.f.id], inputs = reread(one?.inputs);
-          if (!force && one?.key && one.key === keyOf(effect, inputs) && (!one.file || existsSync(join(PROJECT.baked, one.file)))) kept[effect.f.id] = { ...one, inputs };
+          const one = before[place.path]?.effects?.[effect.f.id], inputs = reread(one?.inputs), held = !force && one?.key && (!one.file || existsSync(join(PROJECT.baked, one.file)));
+          if (held && one.key === keyOf(effect, inputs)) kept[effect.f.id] = { ...one, inputs };
           else ids.push(effect.f.id);
+          if (held && one.base === bases.get(effect)) shapes[effect.f.id] = one.shape;
         }
-        planned.push({ place, effects, kept, keyOf, at: ids.length ? work.push({ path: place.path, ids, props }) - 1 : -1 });
+        planned.push({ place, effects, kept, bases, keyOf });
+        if (!ids.length) continue;
+        const likelySame = ids.every((id) => shapes[id]), group = likelySame ? Object.keys(before[place.path].effects[ids[0]].inputs).join() : place.path;
+        if (!work.has(group)) work.set(group, []);
+        work.get(group).push({ path: place.path, ids, props, shapes });
       }
     }
   }
-  const results = await runPool(SELF, PLACES_ROLE, work, threadsFor(work.length, jobs, PLACES_A_WORKER), placeJob);
-  for (const { place, effects, kept, keyOf, at } of planned) {
-    const result = at < 0 ? { made: {}, inputs: {} } : results[at];
+  const groups = [...work.values()], results = new Map((await runPool(SELF, PLACES_ROLE, groups, threadsFor(groups.length, jobs, PLACES_A_WORKER), placeJobs)).flatMap((result, k) => groups[k].map(({ path }, i) => [path, result.error ? result : result[i]])));
+  for (const { place, effects, kept, bases, keyOf } of planned) {
+    const result = results.get(place.path) ?? { made: {}, same: [], inputs: {} };
     if (result.error) {
       failures.push(`place geometry effects of ${place.path}: ${result.error}`);
       continue;
@@ -96,11 +124,13 @@ export async function bakePlaceEffects(log = console.log, { force = false, jobs 
     for (const effect of effects) {
       const id = effect.f.id, built = result.made[id];
       if (kept[id]) { entry.effects[id] = kept[id]; keptCount++; continue; }
+      const print = { key: keyOf(effect, result.inputs), base: bases.get(effect), shape: result.shape, inputs: result.inputs };
+      if (result.same.includes(id)) { entry.effects[id] = { ...before[place.path].effects[id], ...print }; keptCount++; continue; }
       computed++;
-      if (!built) { entry.effects[id] = { key: keyOf(effect, result.inputs), inputs: result.inputs }; continue; }
+      if (!built) { entry.effects[id] = print; continue; }
       const file = placeEffectFile(id, place.path);
       writeAtomic(join(PROJECT.baked, file), built.glb);
-      entry.effects[id] = { file, key: keyOf(effect, result.inputs), inputs: result.inputs, ...(built.attributes.length && { attributes: built.attributes }) };
+      entry.effects[id] = { file, ...print, ...(built.attributes.length && { attributes: built.attributes }) };
       grown.push(`${place.path} ${id}`);
     }
     if (Object.keys(entry.effects).length) places[place.path] = entry;
@@ -112,4 +142,4 @@ export async function bakePlaceEffects(log = console.log, { force = false, jobs 
   return { failures, grown, said: grown.length ? `${grown.length} place geometry effects made` : '' };
 }
 
-serveJobs(PLACES_ROLE, placeJob);
+serveJobs(PLACES_ROLE, placeJobs);

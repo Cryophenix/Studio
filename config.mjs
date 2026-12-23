@@ -6,8 +6,8 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
-const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], prepare: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, study: {}, shots: {}, vfx: {}, models: {} };
-const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'arena', 'props', 'places', 'effects', 'features', 'profiles', 'makers', 'plan'];
+const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], packed: [], prepare: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, study: {}, shots: {}, vfx: {}, models: {} };
+const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'arena', 'props', 'places', 'light', 'effects', 'features', 'profiles', 'makers', 'plan'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
 const STUDY_KEYS = ['folder', 'sam', 'python', 'lock', 'threads', 'tools'];
@@ -21,7 +21,7 @@ const MODELS_KEYS = ['title'];
 const PLAN_KEYS = ['rows'];
 const PLAN_FILE = 'plan.json';
 const COMMAND_LISTS = ['prepare', 'verify'];
-const COMMAND_KEYS = ['run', 'inputs'];
+const COMMAND_KEYS = ['run', 'inputs', 'beside'];
 const VIRTUAL = 'virtual:studio-';
 const VIRTUAL_ID = `\0${VIRTUAL}`;
 const AT = '@@';
@@ -98,6 +98,7 @@ export async function projectPaths(root = projectRoot()) {
     arena: config.arena ? at(config.arena) : null,
     props: config.props ? at(config.props) : null,
     places: config.places ? at(config.places) : null,
+    light: config.light ? at(config.light) : null,
     effects: config.effects ? at(config.effects) : null,
     features: config.features ? at(config.features) : null,
     profiles: config.profiles ? at(config.profiles) : null,
@@ -141,7 +142,8 @@ export async function configProblems(root = projectRoot()) {
   for (const [name, check] of COMMAND_LISTS.flatMap((list) => (written[list] ?? []).map((one, n) => [`${list}[${n}]`, one]))) {
     if (typeof check === 'string') continue;
     problems.push(...unknownIn(name, check, COMMAND_KEYS));
-    if (typeof check?.run !== 'string' || !Array.isArray(check.inputs)) problems.push(`${FILE}: ${name} is a command, or { run: '<command>', inputs: ['<path from the root>', ...] }`);
+    if (typeof check?.run !== 'string' || !(check.inputs === undefined || Array.isArray(check.inputs))) problems.push(`${FILE}: ${name} is a command, or { run: '<command>', inputs: ['<path from the root>', ...], beside: true }`);
+    if (check?.beside && !name.startsWith('verify')) problems.push(`${FILE}: ${name} cannot run beside the bake, which waits for it`);
   }
   for (const [name, page] of Object.entries(written.pages ?? {})) {
     problems.push(...unknownIn(`pages.${name}`, page, PAGE_KEYS), ...unknownIn(`pages.${name}.hooks`, page.hooks, PAGE_HOOKS));
@@ -158,6 +160,7 @@ export async function configProblems(root = projectRoot()) {
     ['arena', written.arena],
     ['props', written.props],
     ['places', written.places],
+    ['light', written.light],
     ['effects', written.effects],
     ['features', written.features],
     ['profiles', written.profiles],

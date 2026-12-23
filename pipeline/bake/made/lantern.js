@@ -97,9 +97,25 @@ export class Geo {
     }
     const bmin = [Infinity, Infinity, Infinity], bmax = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < position.length; i += 3) for (let k = 0; k < 3; k++) { bmin[k] = Math.min(bmin[k], position[i + k]); bmax[k] = Math.max(bmax[k], position[i + k]); }
-    const occlusion = finer ? carriedOcclusion(position, normal, index, groups, finer, reach) : bakeOcclusion(position, normal, index, groups, reach);
-    return { position, normal, index, occlusion, groups, triangles: ni / 3, bounds: { min: bmin, max: bmax } };
+    return occludedWhenAsked({ position, normal, index, groups, triangles: ni / 3, bounds: { min: bmin, max: bmax } }, () => (finer ? carriedOcclusion(position, normal, index, groups, finer, reach) : bakeOcclusion(position, normal, index, groups, reach)));
   }
+}
+
+export function occludedWhenAsked(level, compute) {
+  let bare = null, own = null;
+  Object.defineProperty(level, 'bare', { get: () => (bare ??= compute()) });
+  return Object.defineProperty(level, 'occlusion', { enumerable: true, configurable: true, get: () => own ?? level.bare, set: (values) => { own = values; } });
+}
+
+export function reoccluded(level, change) {
+  const before = Object.getOwnPropertyDescriptor(level, 'occlusion').get;
+  let own = null;
+  const changed = () => {
+    const occlusion = Float32Array.from(before());
+    change(level, occlusion);
+    return occlusion;
+  };
+  return Object.defineProperty(level, 'occlusion', { enumerable: true, configurable: true, get: () => (own ??= changed()), set: (values) => { own = values; } });
 }
 
 const AO_RAYS = (() => {
@@ -155,51 +171,71 @@ export function bakeOcclusion(P, N, I, groups, R) {
   const behind = -R * CULL_SLACK, farthest = (R * (1 + CULL_SLACK)) ** 2;
   const stamp = new Int32Array(nt).fill(-1);
   const eps = R * 0.004;
-  const cand = new Int32Array(nt);
+  const cand = new Int32Array(nt), known = new Map(), rays = AO_RAYS.length, X = new Float64Array(rays), Y = new Float64Array(rays), Z = new Float64Array(rays), nearest = new Float64Array(rays);
+  const homes = new Map(), twins = [];
   for (const v of receivers) {
-    const nx = N[3 * v], ny = N[3 * v + 1], nz = N[3 * v + 2];
-    const ox = P[3 * v] + nx * eps, oy = P[3 * v + 1] + ny * eps, oz = P[3 * v + 2] + nz * eps;
+    const place = `${P[3 * v]},${P[3 * v + 1]},${P[3 * v + 2]},${N[3 * v]},${N[3 * v + 1]},${N[3 * v + 2]}`, same = known.get(place);
+    if (same !== undefined) {
+      twins.push(v, same);
+      continue;
+    }
+    known.set(place, v);
+    const at = [0, 1, 2].map((k) => ci(P[3 * v + k] + N[3 * v + k] * eps)), home = key(...at);
+    if (!homes.has(home)) homes.set(home, { at, held: [] });
+    homes.get(home).held.push(v);
+  }
+  let round = 0;
+  for (const { at: [cx, cy, cz], held } of homes.values()) {
+    const around = [];
+    round++;
+    for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (let z = cz - 1; z <= cz + 1; z++) for (const t of cells.get(key(x, y, z)) ?? []) {
+      if (stamp[t / 3] === round) continue;
+      stamp[t / 3] = round;
+      around.push(t / 3);
+    }
+    for (const v of held) shadeAt(v, around);
+  }
+  for (let i = 0; i < twins.length; i += 2) occ[twins[i]] = occ[twins[i + 1]];
+  return occ;
+
+  function shadeAt(v, around) {
+    const nx = N[3 * v], ny = N[3 * v + 1], nz = N[3 * v + 2], ox = P[3 * v] + nx * eps, oy = P[3 * v + 1] + ny * eps, oz = P[3 * v + 2] + nz * eps;
     let nc = 0;
-    const cx = ci(ox), cy = ci(oy), cz = ci(oz);
-    for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (let z = cz - 1; z <= cz + 1; z++) {
-      const c = cells.get(key(x, y, z));
-      if (c) for (const t of c) {
-        const tt = t / 3;
-        if (stamp[tt] === v) continue;
-        stamp[tt] = v;
-        const e = tt * 9, b = tt * 6;
-        const gx = Math.max(B[b] - ox, 0, ox - B[b + 3]), gy = Math.max(B[b + 1] - oy, 0, oy - B[b + 4]), gz = Math.max(B[b + 2] - oz, 0, oz - B[b + 5]);
-        if (gx * gx + gy * gy + gz * gz > farthest) continue;
-        const d0 = (E[e] - ox) * nx + (E[e + 1] - oy) * ny + (E[e + 2] - oz) * nz;
-        if (d0 < behind && d0 + E[e + 3] * nx + E[e + 4] * ny + E[e + 5] * nz < behind && d0 + E[e + 6] * nx + E[e + 7] * ny + E[e + 8] * nz < behind) continue;
-        cand[nc++] = e;
-      }
+    for (let i = 0; i < around.length; i++) {
+      const e = around[i] * 9, b = around[i] * 6, x0 = B[b] - ox, x1 = ox - B[b + 3], y0 = B[b + 1] - oy, y1 = oy - B[b + 4], z0 = B[b + 2] - oz, z1 = oz - B[b + 5];
+      const gx = x0 > 0 ? x0 : x1 > 0 ? x1 : 0, gy = y0 > 0 ? y0 : y1 > 0 ? y1 : 0, gz = z0 > 0 ? z0 : z1 > 0 ? z1 : 0;
+      if (gx * gx + gy * gy + gz * gz > farthest) continue;
+      const d0 = (E[e] - ox) * nx + (E[e + 1] - oy) * ny + (E[e + 2] - oz) * nz;
+      if (d0 < behind && d0 + E[e + 3] * nx + E[e + 4] * ny + E[e + 5] * nz < behind && d0 + E[e + 6] * nx + E[e + 7] * ny + E[e + 8] * nz < behind) continue;
+      cand[nc++] = e;
     }
     const u = norm(Math.abs(ny) < 0.9 ? cross([nx, ny, nz], UP) : cross([nx, ny, nz], [1, 0, 0])), w = cross([nx, ny, nz], u);
-    let shade = 0;
-    for (const [a, b, c] of AO_RAYS) {
-      const dx = u[0] * a + w[0] * b + nx * c, dy = u[1] * a + w[1] * b + ny * c, dz = u[2] * a + w[2] * b + nz * c;
-      let best = R;
-      for (let j = 0; j < nc; j++) {
-        const e = cand[j];
-        const e1x = E[e + 3], e1y = E[e + 4], e1z = E[e + 5], e2x = E[e + 6], e2y = E[e + 7], e2z = E[e + 8];
-        const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x;
-        const det = e1x * hx + e1y * hy + e1z * hz;
-        if (det > -1e-14 && det < 1e-14) continue;
-        const f = 1 / det, sx = ox - E[e], sy = oy - E[e + 1], sz = oz - E[e + 2];
-        const bu = f * (sx * hx + sy * hy + sz * hz);
-        if (bu < 0 || bu > 1) continue;
-        const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
-        const bv = f * (dx * qx + dy * qy + dz * qz);
-        if (bv < 0 || bu + bv > 1) continue;
-        const tt = f * (e2x * qx + e2y * qy + e2z * qz);
-        if (tt > eps && tt < best) best = tt;
-      }
-      shade += 1 - best / R;
+    for (let k = 0; k < rays; k++) {
+      const [a, b, c] = AO_RAYS[k];
+      X[k] = u[0] * a + w[0] * b + nx * c;
+      Y[k] = u[1] * a + w[1] * b + ny * c;
+      Z[k] = u[2] * a + w[2] * b + nz * c;
+      nearest[k] = R;
     }
-    occ[v] = 1 - shade / AO_RAYS.length;
+    for (let j = 0; j < nc; j++) {
+      const e = cand[j], e1x = E[e + 3], e1y = E[e + 4], e1z = E[e + 5], e2x = E[e + 6], e2y = E[e + 7], e2z = E[e + 8], sx = ox - E[e], sy = oy - E[e + 1], sz = oz - E[e + 2];
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, far = e2x * qx + e2y * qy + e2z * qz, side = far < 0 ? -1 : 1, reached = far * side;
+      const gx = (e2y * e1z - e2z * e1y) * side, gy = (e2z * e1x - e2x * e1z) * side, gz = (e2x * e1y - e2y * e1x) * side;
+      const px = (e2y * sz - e2z * sy) * side, py = (e2z * sx - e2x * sz) * side, pz = (e2x * sy - e2y * sx) * side;
+      const rx = qx * side, ry = qy * side, rz = qz * side;
+      for (let k = 0; k < rays; k++) {
+        const dx = X[k], dy = Y[k], dz = Z[k], det = dx * gx + dy * gy + dz * gz;
+        if (det < 1e-14 || reached >= nearest[k] * det || reached <= eps * det) continue;
+        const bu = dx * px + dy * py + dz * pz;
+        if (bu < 0) continue;
+        const bv = dx * rx + dy * ry + dz * rz;
+        if (bv >= 0 && bu + bv <= det) nearest[k] = reached / det;
+      }
+    }
+    let shade = 0;
+    for (let k = 0; k < rays; k++) shade += 1 - nearest[k] / R;
+    occ[v] = 1 - shade / rays;
   }
-  return occ;
 }
 
 const SAME_SIDE = 0.5;
@@ -244,7 +280,7 @@ export function carriedOcclusion(P, N, I, groups, finer, R) {
         }
       }
     }
-    if (any >= 0) occ[v] = finer.occlusion[facing >= 0 ? facing : any];
+    if (any >= 0) occ[v] = finer.bare[facing >= 0 ? facing : any];
   }
   return occ;
 }

@@ -25,7 +25,7 @@ const COPY_SPAN = 4;
 
 const divisorOf = (picture) => (picture ? new Vector3(...picture.mean.map((v) => Math.max(v, LEAST_MEAN))) : new Vector3(1, 1, 1));
 
-const tileOf = (wide, { width, height }) => new Vector2(wide, (wide * height) / width);
+const tileOf = (wide, [width, height]) => new Vector2(wide, (wide * height) / width);
 
 const sets = new Map();
 function setOf(name) {
@@ -34,7 +34,7 @@ function setOf(name) {
       const [{ materialPicture }, note] = await Promise.all([import('./textures.js'), fetch(new URL(`${name}.json`, MATERIALS)).then((response) => response.json())]);
       const [colour, normal, orm, relief] = await Promise.all([materialPicture(`${name}.png`, SRGBColorSpace), ...[note.normal, note.orm, note.relief].map((file) => (file ? materialPicture(file, NoColorSpace) : null))]);
       return {
-        tile: tileOf(note.tile || 1, colour.texture.image), veins: note.veins ?? 1, slide: note.slide,
+        tile: tileOf(note.tile || 1, colour.size), veins: note.veins ?? 1, slide: note.slide,
         colour: colour.texture, mean: divisorOf(colour),
         normal: normal && normal.texture,
         orm: orm && orm.texture, ormMean: divisorOf(orm),

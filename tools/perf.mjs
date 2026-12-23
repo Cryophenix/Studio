@@ -7,6 +7,7 @@ import { PROJECT } from '../config.mjs';
 import { flag, listOf, millisecondsOf, need, numberAs, readCommand } from './cli.mjs';
 import { fileName, readJson } from './files.mjs';
 import { flatMeasures, overBudget } from './frameStats.mjs';
+import { arrivals } from './arrivals.mjs';
 import { eachOf, perfPages } from './pagePerf.mjs';
 import { ISOLATE_FLAG, SWITCH_FLAGS, fixedWords, fxWords, lightestOf, liveWords, profileOf, switchAddress, switchOptions, viewsOfScene } from './look.mjs';
 import { LIVE, LIVE_HIDDEN_UI } from './sheets.mjs';
@@ -37,6 +38,7 @@ const PERF = {
     flag('--scene <path>', 'a scene of the content\'s scenes, or a place in one by its node path, that the raw views stand in; alone, its cameras'),
     ISOLATE_FLAG,
     flag('--batch', "merges each place's props into one mesh per material as it loads (?batch)"),
+    flag('--arrival', "how the scene page arrives instead of what it costs: starts studio dev twice and times its second first answer, then opens each view there with an empty browser cache at 1280x720 (or --size) and gives time, bytes, files, programs, graphics memory, heap and the longest script at 'code ready', 'first image' (drawn and one can walk), 'seen complete' and 'all loaded': the marks ?stats=1 shows on the page"),
     flag('--profile <a,b>', 'the profiles measured, each on a page of its own, so each has its own bytes fetched and time to a first picture (default plain, or as look picks one for --fx)', { key: 'profiles', as: listOf }),
     flag('--fx <list>', "one more set measured on the first profile's page: its features changed by these words, as look's --fx takes them; words naming features fixed when the page opens apply to every page"),
     flag('--name <name>', 'the run written, <out>/shots/perf-<name>.json (default from the scene or the first view)'),
@@ -318,6 +320,7 @@ function sceneBudget(run, file, log) {
 
 export async function perf(options, log = console.log) {
   if (options.page) return perfPages(options, log);
+  if (options.arrival) return arrivals(options, runName(options), log);
   if (options.walk) return walkPerf(options, log);
   const pages = pagesOf(options);
   const name = runName(options);

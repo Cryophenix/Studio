@@ -132,6 +132,33 @@ export function* creatingTerrain(sources, cellSide = CELL) {
       }
       return nearest;
     },
+
+    crowded(x, y, h, reach, feelers) {
+      const i0 = column(x - reach), i1 = column(x + reach), j0 = row(y - reach), j1 = row(y + reach);
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const cell = j * columns + i;
+          for (let e = start[cell], last = start[cell + 1]; e < last; e++) {
+            const o = list[e] * 9, ah = tri[o + 2], bh = tri[o + 5], ch = tri[o + 8];
+            const a = ah >= h, b = bh >= h, c = ch >= h;
+            if (a === b && b === c) continue;
+            const lone = a === b ? 2 : a === c ? 1 : 0;
+            const l = o + lone * 3, m = o + ((lone + 1) % 3) * 3, n = o + ((lone + 2) % 3) * 3;
+            const s = (h - tri[l + 2]) / (tri[m + 2] - tri[l + 2]), r = (h - tri[l + 2]) / (tri[n + 2] - tri[l + 2]);
+            const px = tri[l] + (tri[m] - tri[l]) * s - x, qx = tri[l] + (tri[n] - tri[l]) * r - x, slack = reach + EDGE * Math.abs(qx - px);
+            if ((px > slack && qx > slack) || (px < -slack && qx < -slack)) continue;
+            const py = tri[l + 1] + (tri[m + 1] - tri[l + 1]) * s - y, qy = tri[l + 1] + (tri[n + 1] - tri[l + 1]) * r - y;
+            for (let f = 0; f < feelers.length; f++) {
+              const rx = feelers[f][0] * reach, ry = feelers[f][1] * reach, sx = qx - px, sy = qy - py, cross = rx * sy - ry * sx;
+              if (Math.abs(cross) < 1e-12) continue;
+              const t = (px * sy - py * sx) / cross, w = (px * ry - py * rx) / cross;
+              if (t >= 0 && t < 1 && w >= -EDGE && w <= 1 + EDGE) return true;
+            }
+          }
+        }
+      }
+      return false;
+    },
   };
   return terrain;
 }

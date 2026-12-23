@@ -121,7 +121,8 @@ function folderPrint(path) {
 
 function dataPrint({ root, paths }) {
   const main = realpathSync(MAIN);
-  const folders = [paths.baked, ...CONTENT_DATA.map((folder) => join(paths.content, folder)), ...(root === main ? [] : FALLBACK_DATA.map((folder) => join(paths.mainContent, folder)))];
+  const world = join(paths.out, 'world'), packed = existsSync(world) ? readdirSync(world, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => join(world, name)) : [];
+  const folders = [paths.baked, ...packed, ...CONTENT_DATA.map((folder) => join(paths.content, folder)), ...(root === main ? [] : FALLBACK_DATA.map((folder) => join(paths.mainContent, folder)))];
   return createHash('sha1').update(folders.map(folderPrint).join('\n')).digest('hex');
 }
 
@@ -302,7 +303,7 @@ async function startService() {
     forgetEdits(checkout.within);
     const plan = planOf(request, checkout);
     const browser = await chrome(plan);
-    const base = await baseOf(checkout, request.path);
+    const base = request.origin ?? (await baseOf(checkout, request.path));
     const began = Date.now();
     const keep = Boolean(request.keep) && !request.measure;
     const server = isProjectPage(checkout, request.path) ? base : null;

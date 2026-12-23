@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, MeshStandardMaterial } from 'three';
 import * as placeModule from 'virtual:studio-place-geometry';
-import { keepPlaceData, layersOf, placeDataOf, placeGeometryOf, trianglesOf } from './places.js';
+import { keepPlaceData, layersOf, placeDataOf, placeGeometryOf, placeOpeningsOf, trianglesOf } from './places.js';
+import { createSight } from './visible.js';
 import { placeGeometryGroups } from './fxgeometry.js';
 import { describeSurface } from './surfacechain.js';
 import { lookMaterial } from './placemesh.js';
@@ -165,6 +166,6 @@ export async function loadPlace(scene, path, { read = fetchSceneFile, geometryOf
   }));
   root.updateMatrixWorld(true);
   keepPlaceData(data);
-  const own = [...geometry.values()].flat();
-  return { root, groups, isolation, place: placeOf(scene, isolation), geometry: { places: [...geometry.values()].filter((meshes) => meshes.length).length, meshes: own.length, triangles: trianglesOf(own), layers: layersOf(own) } };
+  const own = [...geometry.values()].flat(), openings = await Promise.all(isolation.places.map((place) => placeOpeningsOf(placeModule, place, readProjectFile)));
+  return { root, groups, isolation, sight: createSight(isolation.places, openings.flat()), place: placeOf(scene, isolation), geometry: { places: [...geometry.values()].filter((meshes) => meshes.length).length, meshes: own.length, triangles: trianglesOf(own), layers: layersOf(own) } };
 }

@@ -36,6 +36,7 @@ const VERBS = [
   { verb: 'dev', tool: node('vite.mjs'), help: 'the start page and every page with live reload, for people; tools never use it' },
   { verb: 'bake prop', tool: node('tools/bakeProp.mjs'), help: 'one generated model to a light game-ready GLB: welded, cut, maps chosen, textures shrunk, geometry packed' },
   { verb: 'bake', tool: node('pipeline/bake/bake.mjs'), help: "every model's levels of detail and compressed textures into <out>/baked/" },
+  { verb: 'world', tool: node('pipeline/world/world.mjs'), help: 'packs places for the scene page into <out>/world/, only what changed: cells, models, materials, pictures' },
   { verb: 'verify', tool: node('tools/verify.mjs'), help: "checks imports, bakes, runs the project's own checks; last line verify: ok" },
   { verb: 'look', tool: node('tools/look.mjs'), help: 'a labelled contact sheet of named views; --tree lists them' },
   { verb: 'mcp', tool: node('tools/mcp.mjs'), help: 'the Studio as an MCP server over stdio: look, cameras, measure, queue (started by Claude Code from .mcp.json, not by hand)' },

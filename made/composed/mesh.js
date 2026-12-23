@@ -1,4 +1,4 @@
-import { bakeOcclusion, carriedOcclusion } from '../../pipeline/bake/made/lantern.js';
+import { bakeOcclusion, carriedOcclusion, occludedWhenAsked } from '../../pipeline/bake/made/lantern.js';
 import { add, at, cross, determinant, dot, length, mul, normalMatrix, normalOf, seedWith, sub, triangulate, unit } from './space.js';
 
 const UNGIVEN = [NaN, NaN];
@@ -156,8 +156,7 @@ export class Mesh {
     }
     const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < position.length; i += 3) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], position[i + k]); max[k] = Math.max(max[k], position[i + k]); }
-    const occlusion = finer ? carriedOcclusion(position, normal, index, groups, finer, reach) : bakeOcclusion(position, normal, index, groups.map((g) => ({ ...g, material: words[g.material] })), reach);
-    return { position, normal, grain, uv, cut, index, occlusion, groups, triangles: ni / 3, bounds: { min, max } };
+    return occludedWhenAsked({ position, normal, grain, uv, cut, index, groups, triangles: ni / 3, bounds: { min, max } }, () => (finer ? carriedOcclusion(position, normal, index, groups, finer, reach) : bakeOcclusion(position, normal, index, groups.map((g) => ({ ...g, material: words[g.material] })), reach)));
   }
 }
 

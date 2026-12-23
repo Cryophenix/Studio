@@ -53,9 +53,12 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;overflow:hi
 #inspector dt,#inspector .soft{color:var(--soft)}
 #inspector dd{margin:0;font:400 12px/1.5 var(--mono)}
 #inspector ul{margin:0;padding-left:16px}
+#arrivals{left:12px;bottom:12px;margin:0;padding:8px 12px;display:grid;grid-template-columns:auto 1fr;gap:2px 12px}
+#arrivals[hidden]{display:none}
+#arrivals dd{margin:0;font:400 11.5px/1.4 var(--mono)}
 body.shot .top,body.shot #camera,body.shot #cameralist,body.shot #status,body.shot #meters,body.shot #guard,body.shot #inspector{display:none!important}
 </style>
-<script>if (new URLSearchParams(location.search).has('perf')) performance.setResourceTimingBufferSize(100000);</script>
+<script>performance.setResourceTimingBufferSize(100000);</script>
 </head>
 <body>
 <div class="top">
@@ -72,8 +75,9 @@ body.shot .top,body.shot #camera,body.shot #cameralist,body.shot #status,body.sh
   <aside id="inspector" class="float" hidden></aside>
   <div id="status" role="status"></div>
   <div id="guard" class="float" role="alert" hidden><span></span><button type="button" aria-label="Close">&times;</button></div>
+  <dl id="arrivals" class="float" hidden></dl>
 </div>
 <script type="module" src="../shell/shell.js"></script>
-<script type="module" src="./live.js"></script>
+<script type="module" src="./start.js"></script>
 </body>
 </html>
