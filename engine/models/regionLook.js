@@ -117,7 +117,8 @@ const NORMAL = `
 {
   vec3 p = ${ID}at / ${ID}tile;
   vec2 tx = texture2D(${ID}normal, p.zy).xy * 2.0 - 1.0, ty = texture2D(${ID}normal, p.xz).xy * 2.0 - 1.0, tz = texture2D(${ID}normal, p.xy).xy * 2.0 - 1.0;
-  vec3 tilt = vec3(0.0, tx.y, tx.x) * ${ID}weights.x + vec3(ty.x, 0.0, ty.y) * ${ID}weights.y + vec3(tz.x, tz.y, 0.0) * ${ID}weights.z;
+  // green points up the picture, v runs down it: the slope along v is -green, whichever way the face looks
+  vec3 tilt = vec3(0.0, -tx.y, tx.x) * ${ID}weights.x + vec3(ty.x, 0.0, -ty.y) * ${ID}weights.y + vec3(tz.x, -tz.y, 0.0) * ${ID}weights.z;
   vec3 nW = normalize(transformNormalByInverseViewMatrix(normal, viewMatrix) + tilt * ${ID}bump);
   normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
 }`;
@@ -454,7 +455,7 @@ const LAY_NORMAL = `
   vec3 t = acrossT * fxSlotUvDx.x + acrossB * fxSlotUvDy.x, b = acrossT * fxSlotUvDx.y + acrossB * fxSlotUvDy.y;
   float most = max(dot(t, t), dot(b, b));
   vec2 tilt = fxSlotSample(${ID}normal, fxSlotUv).xy * 2.0 - 1.0;
-  if (most > 0.0) normal = normalize(normal + (t * tilt.x + b * tilt.y) * inversesqrt(most) * ${ID}bump);
+  if (most > 0.0) normal = normalize(normal + (t * tilt.x - b * tilt.y) * inversesqrt(most) * ${ID}bump);
 }`;
 
 export const isLaid = (chosen, set) => Boolean(chosen.map === 'uv' || chosen.shuffle || chosen.cut || set.relief);
