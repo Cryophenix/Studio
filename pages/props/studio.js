@@ -16,7 +16,8 @@ const FIT_MARGIN = 1.15;
 const SKY_REACH = 700;
 const CLEAR_GROUND = 4;
 const SMALLEST_RADIUS = 0.6;
-const GROUND = { least: 16, most: 240, share: 3, reach: 40 };
+const GROUND = { least: 16, most: 240, share: 3, reach: 40, cells: 64 };
+const GROUND_ORDER = -2, GRID_ORDER = -1;
 const MAJOR_EVERY = 10;
 const TURN_SPEED = 1.6;
 const RAD = Math.PI / 180;
@@ -37,9 +38,8 @@ function grids(size) {
   const minor = new THREE.GridHelper(size, size, 0x9aa3b0, 0xc4c8cf);
   const major = new THREE.GridHelper(size, size / MAJOR_EVERY, 0x7d8796, 0x7d8796);
   for (const grid of [minor, major]) {
-    grid.material.transparent = true;
-    grid.material.opacity = grid === minor ? 0.55 : 0.8;
-    grid.material.depthWrite = false;
+    Object.assign(grid.material, { opacity: grid === minor ? 0.55 : 0.8, blending: THREE.CustomBlending, blendSrcAlpha: THREE.OneFactor, depthWrite: false });
+    grid.renderOrder = GRID_ORDER;
     group.add(grid);
   }
   major.position.y = 0.002;
@@ -97,8 +97,9 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
   const view = createView(host, [0, 0], { fov: FOV, near: 0.05, far: 2000, tags: 'labels', keep: true, drawing: drawsItself ? () => own?.draw(view.camera, ownNow) : null });
   const { renderer, scene, camera, invalidate } = view;
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xe2dfd8, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, GROUND.cells, GROUND.cells), new THREE.MeshStandardMaterial({ color: 0xe2dfd8, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
   ground.rotation.x = -Math.PI / 2;
+  ground.renderOrder = GROUND_ORDER;
   ground.receiveShadow = true;
   scene.add(ground);
   const arena = arenaIn(scene, renderer, host);

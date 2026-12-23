@@ -6,8 +6,8 @@ import { describeSurface } from './surfacechain.js';
 import { drain } from '../shared/slices.js';
 
 const LOOKS = {
-  ground: { roughness: 0.5, cast: false, offset: true },
-  floor: { roughness: 0.5, cast: false, offset: true },
+  ground: { roughness: 0.5, cast: false },
+  floor: { roughness: 0.5, cast: false },
   solid: { roughness: 0.62, cast: true, rounded: true },
   glass: { roughness: 0.12, cast: true, rounded: true, glass: true, bothSides: true },
   clear: { roughness: 0.12, cast: false, rounded: true, glass: true, clear: true },
@@ -126,7 +126,6 @@ function withLook(material, look, geometry, whole = false) {
   if (look.clear) Object.assign(material, { transparent: true, depthWrite: false, side: DoubleSide });
   if (look.bothSides) Object.assign(material, { side: DoubleSide, shadowSide: BackSide });
   if (look.glass) glaze(material, { clear: look.clear, street: look.street, roofed: Boolean(geometry.attributes.roofed), edged: Boolean(geometry.attributes.paneEdge), whole });
-  if (look.offset) Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   return material;
 }
 
@@ -139,7 +138,7 @@ export function lookMaterial(kind, material, geometry) {
   return { material: withLook(made, look, geometry, true), cast: Boolean(look.cast) };
 }
 
-const effectLook =({ roughness, metalness, cast = true, offset = false }) => ({ roughness, metalness, cast, offset, rounded: true, shaped: true });
+const effectLook = ({ roughness, metalness, cast = true }) => ({ roughness, metalness, cast, rounded: true, shaped: true });
 
 export function* placing(layers, surfaces = null, place = {}) {
   const meshes = [];
