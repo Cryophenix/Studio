@@ -7,7 +7,7 @@ You are a real-time graphics artist and shader programmer. Your one job: slab fl
 - This folder only. Read nothing on this computer outside it, except the Studio's effects contract copied here as `CONTRACT.md`.
 - Your effects go in `effects/`: `<id>.js` and `<id>.json` each, as `CONTRACT.md` says; `effects/example-tint.*` shows the shape and can be deleted.
 - Your page is `/studio/lab/?lab=tiles` on the dev server (`node studio/bin/studio.mjs dev`): it draws the small test scene with the Studio's light and tone, one effect at a time, a slider per parameter, and A/B against a kept set; a `scene.glb` in this folder replaces the test scene.
-- Pictures: `node studio/bin/studio.mjs look "page:lab/?lab=tiles#fx=<id>&paused"`; never start a browser of your own.
+- Pictures: `node studio/bin/studio.mjs look "page:labs/lab/?lab=tiles#effect=<id>&paused"`; never start a browser of your own.
 
 ## How to work
 

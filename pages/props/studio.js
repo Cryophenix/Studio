@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { createView, orbit } from '../../engine/scene/stage.js';
-import { waterMaterial } from '../../engine/scene/water.js';
-import { switches } from '../../engine/render/switches.js';
 import { BODY } from '../scene/body.js';
 import { createWalker } from '../scene/walker.js';
 import { creatingTerrain } from '../scene/terrain.js';
@@ -11,6 +9,9 @@ import { arenaIn } from '../../engine/shared/arena.js';
 import { drain, inSlices } from '../../engine/shared/slices.js';
 
 const FOV = 32;
+const LIGHT = { exposure: 1, sun: { colour: '#fff4e4', intensity: 2.1 }, round: { sky: '#f4f7fc', ground: '#b9b4aa', intensity: 1.9 } };
+const SHADOW = 2048;
+const WATER = { color: 0x2f5f86, roughness: 0.12, metalness: 0 };
 const SUN_DIRECTION = new THREE.Vector3(0.55, 0.85, 0.35).normalize();
 const FIT_MARGIN = 1.15;
 const SKY_REACH = 700;
@@ -48,7 +49,7 @@ function grids(size) {
 }
 
 function waterSheet(scene) {
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), waterMaterial());
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial(WATER));
   sheet.receiveShadow = true;
   scene.add(sheet);
   return sheet;
@@ -94,7 +95,7 @@ function disposeOwned(node) {
 
 export function createStudio(host, { walkButton = null, onWalk = () => {}, onMoved = () => {}, touched = () => {}, arrowsTaken = () => false, frame = {}, drawsItself = false } = {}) {
   let own = null, ownNow = 0;
-  const view = createView(host, [0, 0], { fov: FOV, near: 0.05, far: 2000, tags: 'labels', keep: true, drawing: drawsItself ? () => own?.draw(view.camera, ownNow) : null });
+  const view = createView(host, { light: LIGHT, shadow: SHADOW, fov: FOV, near: 0.05, far: 2000, tags: 'labels', keep: true, drawing: drawsItself ? () => own?.draw(view.camera, ownNow) : null });
   const { renderer, scene, camera, invalidate } = view;
 
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, GROUND.cells, GROUND.cells), new THREE.MeshStandardMaterial({ color: 0xe2dfd8, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
@@ -116,7 +117,7 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
   const walker = createWalker(terrain), at = walker.at;
 
   function moved() {
-    placeCamera(camera, at, view.toWorld);
+    placeCamera(camera, at, (x, y, h) => new THREE.Vector3(x, h, y));
     invalidate();
     onMoved();
   }
@@ -300,7 +301,7 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     walkable = { ...groundSquare(side, grid.position.x, grid.position.z), water: onWater };
     solids = null;
     const reach = Math.max(2, size.length() / 2 + 1);
-    view.shine({ centre, direction: sun, distance: reach * 3, reach, near: 0.1, far: reach * 6, bias: -0.0004, normalBias: (reach / switches.shadow) * 1.5 });
+    view.shine({ centre, direction: sun, distance: reach * 3, reach, near: 0.1, far: reach * 6, bias: -0.0004, normalBias: (reach / SHADOW) * 1.5 });
     staged = { centre, span, floor, gridShown, onWater };
     dressGround();
   }

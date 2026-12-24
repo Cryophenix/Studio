@@ -143,4 +143,4 @@ export function hitsNear(surfaces, point, reach) {
   return hits.sort((a, b) => a.distance - b.distance);
 }
 
-export const setOfSlot = (slot, isOn = () => false) => (slot ? setFor(slot, isOn) : null);
+export const setOfSlot = (slot) => (slot ? setFor(slot) : null);

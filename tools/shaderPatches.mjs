@@ -1,20 +1,11 @@
-import { join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { MeshStandardMaterial, REVISION, ShaderLib, Texture, Vector2, Vector3 } from 'three';
-import { PROJECT, STUDIO } from '../config.mjs';
-import { FEATURES, PROJECT_SOURCE } from '../engine/render/features.js';
-import { importAsVite } from './asVite.mjs';
 import { readCommand } from './cli.mjs';
+import { LOOKS, lookMaterial } from '../engine/models/looks.js';
 import { coordinated, laidOver, layPatch, pieceMaterial, regionMaterial } from '../engine/models/regionLook.js';
 import { FINISHES, REGION_WORDS } from '../engine/models/regionWords.js';
-import { waterMaterial } from '../engine/scene/water.js';
-import { scenesOnDisk } from '../engine/scene/disk.mjs';
-import { placesOf } from '../engine/scene/nodes.js';
-import { dataOnDisk } from '../engine/scene/places.mjs';
 import { channelPatch } from '../pages/models/draw.js';
 
-const FACTS = [{}, { layer: 'glass' }, { layer: 'windows' }, { region: 'gilt' }, { model: true }, { model: true, look: 'stone' }, { place: true }, { show: true }, { slot: 'slot', set: 'set', relief: true }, { slot: 'slot', set: 'set', relief: true, show: true, blocks: true }, { layer: 'floor', slabSeed: true }];
-const WATERS = [{}, { foam: true, clear: true }, { bed: true }];
 const RAISED = { normal: true, orm: true };
 const LAYS = [[{ map: 'uv' }, {}], [{ shuffle: true }, RAISED], [{ cut: { rows: 4, columns: 2 } }, {}], [{ cut: { rows: 4, columns: 2, stagger: 0.5, margin: 0.05 }, shuffle: true }, { ...RAISED, relief: true }], [{}, { relief: true }]];
 const setLike = (maps) => ({ colour: null, normal: maps.normal ? {} : null, orm: maps.orm ? {} : null, relief: maps.relief ? {} : null, mean: new Vector3(1, 1, 1), ormMean: new Vector3(1, 1, 1), tile: new Vector2(1, 1) });
@@ -57,40 +48,18 @@ async function pieceCase() {
   return ['piece', (shader) => material.onBeforeCompile(shader, null)];
 }
 
-const codeOf = (note) => (note.codeSource === PROJECT_SOURCE ? resolve(PROJECT.root, note.codeFile) : join(STUDIO, note.codeFile));
-
-async function placeDataReader() {
-  const byPath = [];
-  for (const { entries } of scenesOnDisk().values()) for (const place of placesOf(entries)) byPath.push([place.path, await dataOnDisk(place)]);
-  return (name) => byPath.filter(([, data]) => name in data).map(([path, data]) => ({ path, value: data[name] }));
-}
-
-const valuesOf = (note) => Object.fromEntries(Object.entries(note.params ?? {}).map(([key, param]) => [key, param.value]));
-
-async function effectCases() {
-  importAsVite();
-  const notes = FEATURES.filter((note) => note.effect && note.family === 'surface');
-  const data = notes.some((note) => note.data) ? await placeDataReader() : null;
-  const loaded = await Promise.all(notes.map(async (note) => {
-    try {
-      const effect = (await import(pathToFileURL(codeOf(note)).href)).default;
-      if (note.data) await effect.load?.(valuesOf(note), { data });
-      return { note, effect };
-    } catch {
-      return { note, effect: null };
-    }
-  }));
-  const cases = loaded.filter(({ effect }) => effect).flatMap(({ note, effect }) => FACTS.map((facts) => [`effect ${note.id} ${JSON.stringify(facts)}`, (shader) => effect.patch(shader, valuesOf(note), facts)]));
-  return { cases, unread: loaded.filter(({ effect }) => !effect).map(({ note }) => note.id) };
+function lookCase(look) {
+  const material = new MeshStandardMaterial({ alphaTest: 0.5 });
+  lookMaterial(material, look);
+  return [`look ${look}`, (shader) => material.onBeforeCompile(shader, null)];
 }
 
 export async function shaderPatchStep() {
-  const effects = await effectCases();
   const slots = LAYS.map(([chosen, maps]) => [`slot ${JSON.stringify({ ...chosen, ...maps })}`, (shader) => layPatch(setLike(maps), chosen, 0).patch(shader)]);
   const channels = [['g', true], [null, true]].map(([pick, data]) => [`models channel ${pick ?? 'raw'}`, (shader) => channelPatch(pick, data)({ ...shader, fragmentShader: ShaderLib.basic.fragmentShader })]);
-  const cases = [...(await regionCases()), laidCase('both', {}), ...['both', 'along', 'none', 'piece'].map((laying) => laidCase(laying, RAISED)), await pieceCase(), ...channels,...WATERS.map((options) => [`water ${JSON.stringify(options)}`, (shader) => waterMaterial(options).onBeforeCompile(shader, null)]), ...slots, ...effects.cases];
+  const cases = [...(await regionCases()), laidCase('both', {}), ...['both', 'along', 'none', 'piece'].map((laying) => laidCase(laying, RAISED)), await pieceCase(), ...LOOKS.map(lookCase), ...channels, ...slots];
   const results = cases.map(([name, patch]) => tried(name, patch)), problems = results.filter((result) => result.problem);
-  const browser = [...effects.unread, ...new Set(results.filter((result) => result.browser).map((result) => result.name.split(' ').slice(0, 2).join(' ')))];
+  const browser = [...new Set(results.filter((result) => result.browser).map((result) => result.name.split(' ').slice(0, 2).join(' ')))];
   const checked = results.length - results.filter((result) => result.browser).length;
   return {
     ok: !problems.length,

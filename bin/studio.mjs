@@ -35,7 +35,7 @@ async function wikiArgs(root, rest) {
 const VERBS = [
   { verb: 'dev', tool: node('vite.mjs'), help: 'the start page and every page with live reload, for people; tools never use it' },
   { verb: 'bake prop', tool: node('tools/bakeProp.mjs'), help: 'one generated model to a light game-ready GLB: welded, cut, maps chosen, textures shrunk, geometry packed' },
-  { verb: 'bake', tool: node('pipeline/bake/bake.mjs'), help: "every model's levels of detail and compressed textures into <out>/baked/" },
+  { verb: 'bake', tool: node('pipeline/bake/bake.mjs'), help: "every model's levels of detail into <out>/baked/ and every place's pack into <out>/world/" },
   { verb: 'world', tool: node('pipeline/world/world.mjs'), help: 'packs places for the scene page into <out>/world/, only what changed: cells, models, materials, pictures' },
   { verb: 'verify', tool: node('tools/verify.mjs'), help: "checks imports, bakes, runs the project's own checks; last line verify: ok" },
   { verb: 'look', tool: node('tools/look.mjs'), help: 'a labelled contact sheet of named views; --tree lists them' },
@@ -88,7 +88,6 @@ const VERBS = [
   { verb: 'rig chains', tool: node('tools/rigChains.mjs'), help: 'tail, hair, coat and sleeve chains added to a character from a short JSON' },
   { verb: 'marks', tool: node('tools/marks.mjs'), help: "each clip's blows, plants, travel, loop, holds and twos into <clip>.marks.json" },
   { verb: 'clips', tool: node('tools/clips.mjs'), help: 'list | merge | distance | teardown: an index of clips, clips into one file, which clip can follow which, the timing figures of one clip' },
-  { verb: 'fx list', tool: node('tools/fx.mjs'), args: async (root, rest) => ['list', ...rest], help: "every feature, effect and profile, the Studio's and the project's, and the problems of their notes" },
   { verb: 'collection', tool: node('tools/collection.mjs'), help: 'list | set | add | remove | drop: the collections of scenes, models, vfx and motions the pages filter by' },
   { verb: 'vfx', tool: node('tools/vfx.mjs'), help: 'VFX on the neutral stage: list; strip (pictures over time with their numbers, a sweep of one setting, the replay proof, a video); budget (peaks against a kept file, a rise fails)' },
   { verb: 'lab serve', tool: node('tools/labServe.mjs'), help: "one lab of <content>/labs/ on a server of its own, on the port given as PORT; the Studio's page starts it when the lab is opened" },

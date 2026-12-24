@@ -5,7 +5,6 @@ import { PROJECT, inProject } from '../../config.mjs';
 import { boundsOf, placeBoxOf, placeDataOf, placeGeometryOf, placeMirrorsOf, placeOpeningsOf, trianglesOf } from './places.js';
 import { scenesOnDisk } from './disk.mjs';
 import { holds, padded, placesOf } from './nodes.js';
-import { FEATURES } from '../render/features.js';
 
 async function moduleOf(paths) {
   if (!paths.places) return {};
@@ -70,7 +69,6 @@ export async function checkPlaceGeometry() {
         const meshes = await geometryOnDisk(place);
         await dataOnDisk(place);
         if (!meshes.length) continue;
-        for (const feature of new Set(meshes.map((mesh) => mesh.feature).filter(Boolean))) if (!FEATURES.some((f) => f.id === feature)) problems.push(`${place.path}: a mesh names the feature ${feature}, which no feature note has`);
         Object.assign(counts, { places: counts.places + 1, meshes: counts.meshes + meshes.length, triangles: counts.triangles + trianglesOf(meshes) });
         const { min, max } = boundsOf(meshes), box = place.written.box;
         if (box && !holds(allowed(place), [min[0], min[2], max[0], max[2]])) warnings.push(`${place.path}: its own geometry runs outside its box`);

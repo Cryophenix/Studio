@@ -1,66 +1,54 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PROJECT, STUDIO } from '../../config.mjs';
-import { FEATURES, PROJECT_SOURCE } from '../../engine/render/features.js';
 import { glbOf } from '../export/glb.mjs';
 import { matches } from './lodrules.js';
 import { codePrint, filesPrint } from './inputs.mjs';
-import { assetIdOf } from '../../engine/catalogue/piece.js';
 
 const UP = [0, 1, 0];
 const TABLE = join(PROJECT.content, 'geometry.json');
-const TARGET_KEYS = ['assets', 'families', 'places'];
+const NOTE_KEYS = ['props', 'values'];
 const PLACE_KEYS = ['glob', 'props'];
 const PROPS_CHOICES = [true, 'coarsest', 'boxes', false];
+const PROPS_SAID = PROPS_CHOICES.map((choice) => JSON.stringify(choice)).join(', ');
 const isPlain = (value) => value && typeof value === 'object' && !Array.isArray(value);
 
-export const geometryFile = (effect, name) => `fx.${effect}.${name.replaceAll('/', '_')}.glb`;
-export const isGeometryFile = (name) => /^fx\.[^/]+\.glb$/.test(name);
-
-const effectFile = (f) => (f.codeSource === PROJECT_SOURCE ? resolve(PROJECT.root, f.codeFile) : join(STUDIO, f.codeFile));
-const valuesOf = (f) => Object.fromEntries(Object.entries(f.params).map(([name, spec]) => [name, spec.value]));
+const makerFile = (id, kind) => join(PROJECT.geometry, `${id}.${kind}`);
+const isMaker = (id) => Boolean(PROJECT.geometry) && ['js', 'json'].every((kind) => existsSync(makerFile(id, kind)));
 
 export function geometryTable() {
   if (!existsSync(TABLE)) return { table: {}, problems: [] };
   const table = JSON.parse(readFileSync(TABLE, 'utf8')), problems = [];
-  if (!isPlain(table)) return { table: {}, problems: ['geometry.json: expected { "<geometry effect>": { "assets"?, "families"?, "places"? } }'] };
-  for (const [id, target] of Object.entries(table)) {
-    const f = FEATURES.find((one) => one.id === id);
-    if (!f || f.family !== 'geometry' || !f.effect) problems.push(`geometry.json: ${id} is no geometry effect`);
-    if (!isPlain(target) || Object.keys(target).some((key) => !TARGET_KEYS.includes(key))) problems.push(`geometry.json: ${id} takes ${TARGET_KEYS.join(', ')}, each a list of globs`);
-    for (const one of isPlain(target) ? [target.places ?? []].flat() : []) {
+  if (!isPlain(table)) return { table: {}, problems: ['geometry.json: expected { "<maker of the geometry folder>": [<glob of places>, ...] }'] };
+  for (const [id, places] of Object.entries(table)) {
+    if (!isMaker(id)) problems.push(`geometry.json: ${id} has no ${id}.js and ${id}.json in the folder geometry of studio.config.mjs`);
+    else {
+      const note = JSON.parse(readFileSync(makerFile(id, 'json'), 'utf8'));
+      if (Object.keys(note).some((key) => !NOTE_KEYS.includes(key)) || !isPlain(note.values) || !PROPS_CHOICES.includes(note.props)) problems.push(`${id}.json: expected { "props": ${PROPS_SAID}, "values": { "<name>": <value> } }`);
+    }
+    for (const one of [places].flat()) {
       if (typeof one === 'string') continue;
-      if (!isPlain(one) || typeof one.glob !== 'string' || Object.keys(one).some((key) => !PLACE_KEYS.includes(key)) || !PROPS_CHOICES.includes(one.props)) problems.push(`geometry.json: ${id} places takes globs or { "glob", "props": ${PROPS_CHOICES.map((choice) => JSON.stringify(choice)).join(', ')} }, not ${JSON.stringify(one)}`);
+      if (!isPlain(one) || typeof one.glob !== 'string' || Object.keys(one).some((key) => !PLACE_KEYS.includes(key)) || !PROPS_CHOICES.includes(one.props)) problems.push(`geometry.json: ${id} takes globs or { "glob", "props": ${PROPS_SAID} }, not ${JSON.stringify(one)}`);
     }
   }
   return { table, problems };
 }
 
 const loaded = new Map();
-async function effectsFor(match) {
-  const { table } = geometryTable();
-  const wanted = Object.entries(table).flatMap(([id, target]) => {
-    const f = FEATURES.find((one) => one.id === id), taken = f && match(target);
-    return taken ? [{ f, props: taken === true ? f.props ?? false : taken.props }] : [];
-  });
-  return Promise.all(wanted.map(async ({ f, props }) => {
-    const file = effectFile(f);
-    if (!loaded.has(file)) loaded.set(file, import(pathToFileURL(file).href).then((module) => module.default));
-    return { f, props, file, code: await loaded.get(file), print: codePrint(file) };
-  }));
+async function makerOf(id) {
+  if (!loaded.has(id)) loaded.set(id, import(pathToFileURL(makerFile(id, 'js')).href).then(({ build }) => ({ id, build, print: codePrint(makerFile(id, 'js')), ...JSON.parse(readFileSync(makerFile(id, 'json'), 'utf8')) })));
+  return loaded.get(id);
 }
 
-const takesAsset = (target, id, family) => matches(assetIdOf(id), target.assets) || Boolean(family && matches(family, target.families));
-const takesPlace = (target, path) => [target.places ?? []].flat().find((one) => matches(path, typeof one === 'string' ? one : one.glob)) ?? false;
-const placeTaken = (target, path) => {
-  const one = takesPlace(target, path);
-  return typeof one === 'string' || !one ? Boolean(one) : one;
-};
-export const effectsForAsset = (id, family) => effectsFor((target) => takesAsset(target, id, family));
-export const effectsForPlace = (path) => effectsFor((target) => placeTaken(target, path));
-export const runsOnAsset = (f, id, family) => Boolean(geometryTable().table[f.id] && takesAsset(geometryTable().table[f.id], id, family));
+export async function makersForPlace(path) {
+  const taken = Object.entries(geometryTable().table).flatMap(([id, places]) => [places].flat().filter((one) => matches(path, one.glob ?? one)).slice(0, 1).map((one) => [id, one.props]));
+  return Promise.all(taken.map(async ([id, props]) => {
+    const maker = await makerOf(id);
+    return { ...maker, props: props ?? maker.props };
+  }));
+}
 
 const ownAttributes = (part) => Object.fromEntries(Object.entries(part.attributes).filter(([name]) => name.startsWith('_')).map(([name, { values, width }]) => [name.slice(1), { values, width }]));
 
@@ -100,13 +88,10 @@ const runnerPrint = (() => {
   let print = null;
   return () => (print ??= filesPrint(RUNNER_CODE));
 })();
-export const stampOf = ({ f, print }, version) => createHash('sha1').update(JSON.stringify([print, runnerPrint(), f.params, version])).digest('hex').slice(0, 16);
+export const stampOf = ({ values, print }) => createHash('sha1').update(JSON.stringify([print, runnerPrint(), values])).digest('hex').slice(0, 16);
 
-export async function builtGeometry({ f, code }, given, name, seed = 1, data = {}, level = 0) {
-  const meshes = code.build({ meshes: given, up: UP, seed, name, data, level }, valuesOf(f));
-  if (!Array.isArray(meshes)) throw new Error(`${f.id}: build must return a list of meshes`);
-  if (!meshes.length) return null;
-  return { glb: await glbOf(modelOfMeshes(`${name} ${f.id}`, meshes), { generator: `studio geometry effect ${f.id}` }), attributes: [...new Set(meshes.flatMap((mesh) => Object.keys(mesh.attributes ?? {})))].sort() };
+export async function builtGeometry({ id, build, values }, given, name, { data = {}, level = 0 } = {}) {
+  const meshes = build({ meshes: given, up: UP, seed: seedOf(name), name, data, level }, values);
+  if (!Array.isArray(meshes)) throw new Error(`${id}: build must return a list of meshes`);
+  return meshes.length ? glbOf(modelOfMeshes(`${name} ${id}`, meshes), { generator: `studio geometry ${id}` }) : null;
 }
-
-export const bakeGeometry = async (...asked) => (await builtGeometry(...asked))?.glb ?? null;

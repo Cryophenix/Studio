@@ -4,6 +4,8 @@ const WHOLE = [-1, -1, 1, 1];
 const LEAST = 0.004;
 const NEAR = 0.05;
 const GROWN = 0.01;
+const WIDE = 4;
+const FARTHEST = 40;
 
 const cornersOf = ({ quad, box }) => (quad
   ? [[quad[0], quad[4], quad[1]], [quad[2], quad[4], quad[3]], [quad[2], quad[5], quad[3]], [quad[0], quad[5], quad[1]]]
@@ -14,8 +16,8 @@ const EDGES = { 4: [[0, 1], [1, 2], [2, 3], [3, 0]], 8: [[0, 1], [2, 3], [4, 5],
 const AT = new Float64Array(24);
 
 const wayOf = (opening) => {
-  const corners = cornersOf(opening);
-  return { to: opening.to, corners, box: [Math.min, Math.max].flatMap((most) => [0, 1, 2].map((a) => most(...corners.map((corner) => corner[a])))) };
+  const corners = cornersOf(opening), box = [Math.min, Math.max].flatMap((most) => [0, 1, 2].map((a) => most(...corners.map((corner) => corner[a]))));
+  return { to: opening.to, corners, box, long: Math.hypot(...[0, 1, 2].map((a) => box[a + 3] - box[a])) };
 };
 
 function rectangle(corners, view, out, to) {
@@ -154,7 +156,7 @@ export class Sight {
         beyond[k] = out;
         rects.set(outside, k * 4);
       }
-      for (const way of this.inwards) if (!way.corners || distanceTo(way.box, ...eye) <= inside) pass(way, outside, 0, DEEPEST - 2, out);
+      for (const way of this.inwards) if (!way.corners || distanceTo(way.box, ...eye) <= Math.max(inside, Math.min(FARTHEST, way.long * WIDE))) pass(way, outside, 0, DEEPEST - 2, out);
       follow();
     }
     return { cell, open };

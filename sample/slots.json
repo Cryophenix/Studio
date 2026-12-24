@@ -1,4 +1,4 @@
 {
-  "wall-stone": { "parts": ["WALL_STONE/Main", "*/court-wall", "*/court-kerb"], "set": "stone_grey" },
-  "court-floor": { "parts": ["*/court-floor"] }
+  "wall-stone": { "parts": ["WALL_STONE/Main", "*/court-wall", "*/court-kerb"], "set": "stone_warm", "tile": 1.2, "shuffle": true, "cut": { "rows": 4, "columns": 2, "stagger": 0.5, "margin": 0.07 } },
+  "court-floor": { "parts": ["*/court-floor"], "set": "stone_grey", "tile": 10, "cut": { "rows": 4, "columns": 2, "stagger": 0.5, "margin": 0.07 } }
 }

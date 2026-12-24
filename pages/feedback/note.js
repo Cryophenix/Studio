@@ -173,7 +173,7 @@ function noteTaker() {
   toast.id = 'noteToast';
   toast.setAttribute('role', 'status');
   document.body.append(dialog, toast);
-  const bar = document.querySelector('.bar');
+  const bar = document.querySelector('.bar') ?? document.querySelector('.top');
   if (bar) {
     const button = document.createElement('button');
     button.id = 'takeNote';

@@ -1,8 +1,5 @@
 import { ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, LoadingManager, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
-import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
-import transcoderScript from 'three/examples/jsm/libs/basis/basis_transcoder.js?url';
-import { drawn } from '../render/switches.js';
-import { bakedUrl, designFile } from '../catalogue/listing.js';
+import { designFile } from '../catalogue/listing.js';
 import { pictureMean } from './pictureMean.js';
 
 const MODEL_TEXTURE_MOST = 1024;
@@ -22,29 +19,6 @@ export function shrink(texture) {
 }
 
 const decodedImages = new Map(), imageLoader = new ImageBitmapLoader();
-const HERE = import.meta.url;
-const TRANSCODER = new URL('./', new URL(transcoderScript, location.href)).href;
-let compressedLoader = null, reader = null;
-const compressed = !drawn('compressed-textures') ? Promise.resolve({}) : fetch(bakedUrl('textures.json')).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-
-export function compressTexturesFor(renderer) {
-  if (!drawn('compressed-textures') || compressedLoader) return;
-  compressedLoader = ktx2For(renderer);
-}
-
-export const ktx2For = (renderer) => (reader ??= new KTX2Loader().setTranscoderPath(TRANSCODER).detectSupport(renderer));
-
-const imageName = (url) => decodeURIComponent(new URL(url, HERE).pathname.split('/').pop());
-
-async function compressedTexture(entry, name) {
-  if (!entry) return null;
-  try {
-    return await compressedLoader.loadAsync(bakedUrl(entry.file));
-  } catch (error) {
-    console.warn(`${entry.file} did not load; ${name} is used as it is`, error);
-    return null;
-  }
-}
 
 const REPEATED = { flipY: false, wrapS: RepeatWrapping, wrapT: RepeatWrapping, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, anisotropy: 8, needsUpdate: true };
 
@@ -58,9 +32,6 @@ function pixelsOf(image) {
 }
 
 async function loadedPicture(name, colorSpace) {
-  const entry = compressedLoader && (await compressed).materials?.[name];
-  const texture = await compressedTexture(entry, name);
-  if (texture) return { texture: Object.assign(texture, REPEATED, { colorSpace }), size: entry.size, mean: entry.mean };
   const response = await fetch(designFile(`materials/${name}`));
   if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
   const image = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
@@ -75,8 +46,6 @@ export function materialPicture(name, colorSpace) {
 }
 
 async function decodedImage(url) {
-  const name = imageName(url), ready = await compressedTexture(compressedLoader && (await compressed).images?.[name], name);
-  if (ready) return ready;
   const texture = new Texture(await imageLoader.loadAsync(url));
   shrink(texture);
   texture.needsUpdate = true;

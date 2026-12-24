@@ -1,12 +1,6 @@
 import { Box3, Group, Matrix4, Mesh } from 'three';
 
-export function grownPart(mesh, part) {
-  if (!part.crystal) return;
-  mesh.customDepthMaterial = part.crystal.shadow;
-  mesh.castShadow = true;
-  mesh.receiveShadow = false;
-  part.crystal.seeThrough?.([mesh]);
-}
+const COPY_READERS_ORDER = -1;
 
 class FixedPart extends Mesh {
   updateWorldMatrix(updateParents, updateChildren) {
@@ -15,12 +9,10 @@ class FixedPart extends Mesh {
 }
 
 export class Model {
-  constructor(id, asset, parts, lighter = null) {
+  constructor(id, asset, parts) {
     this.id = id;
     this.asset = asset;
     this.parts = parts;
-    this.levelled = Boolean(lighter);
-    this.lighter = lighter;
   }
 
   box() {
@@ -38,7 +30,7 @@ export class Model {
     const whole = this.box(), factor = this.asset?.drawnScale?.(whole.max.y - whole.min.y) ?? 1;
     if (factor === 1) return this;
     const by = new Matrix4().makeScale(factor, factor, factor);
-    return new Model(this.id, this.asset, this.parts.map((part) => ({ ...part, matrix: by.clone().multiply(part.matrix) })), this.lighter);
+    return new Model(this.id, this.asset, this.parts.map((part) => ({ ...part, matrix: by.clone().multiply(part.matrix) })));
   }
 
   object(level = 0) {
@@ -47,7 +39,7 @@ export class Model {
       const mesh = new FixedPart(part.levels[Math.min(level, part.levels.length - 1)], part.material);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(part.matrix);
-      grownPart(mesh, part);
+      if (part.crystal) Object.assign(mesh, { customDepthMaterial: part.crystal.shadow, castShadow: true, receiveShadow: false, renderOrder: COPY_READERS_ORDER, onBeforeRender: part.crystal.before });
       object.add(mesh);
     }
     return object;

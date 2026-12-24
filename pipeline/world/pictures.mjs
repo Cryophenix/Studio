@@ -110,6 +110,20 @@ export async function keepPictures(wanted, threads) {
 
 export const picturesOfSets = (notes) => [...notes.values()].flatMap(jobsOf);
 
+const small = new Map();
+
+async function smallOf(note) {
+  const jobs = jobsOf(note).filter(({ kind }) => kind !== 'normal'), { held } = await keepPictures(jobs, 1);
+  return { mean: note.mean, cut: Boolean(note.cut), ...Object.fromEntries(jobs.map(({ kind, key }) => [kind, decoded(held.get(key)[0])])) };
+}
+
+export async function smallPictures(listed) {
+  return Object.fromEntries(await Promise.all(listed.map(async ([number, note]) => {
+    const key = JSON.stringify(note);
+    return [number, await (small.get(key) ?? small.set(key, smallOf(note)).get(key))];
+  })));
+}
+
 export async function picturesOf(ids, notes, { root, pack, threads }) {
   const store = openStore(root, 'pictures'), waiting = new Map();
   const listed = ids.map((id) => {

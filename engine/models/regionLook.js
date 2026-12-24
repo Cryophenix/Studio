@@ -1,11 +1,10 @@
 import { Color, DoubleSide, MeshStandardMaterial, NoColorSpace, SRGBColorSpace, Vector2, Vector3, Vector4 } from 'three';
-import { describeSurface, patchMaterial } from '../scene/surfacechain.js';
 import { cutOf, vertexMean } from './laying.js';
-import { drawn } from '../render/switches.js';
+import { patchMaterial } from './patching.js';
 import { TILE as PIECE_TILE } from '../../made/pieces/surface.js';
 import { FINISHES, REGION_WORDS, drawnColour, glowFor, rgbOf, setFor, slideFor, toLinear } from './regionWords.js';
 import { lookMaterial } from './looks.js';
-import { glaze } from '../scene/glass.js';
+import { glaze } from './glass.js';
 import { CELL_HASH, after, forEachLight, patched } from '../render/kit.js';
 
 const HERE = import.meta.url;
@@ -473,7 +472,7 @@ function lit(material, { glow, clear }) {
   if (glow) Object.assign(material, { emissive: new Color(glow[0], glow[1], glow[2]), emissiveIntensity: glow[3] });
   if (clear) {
     Object.assign(material, { transparent: true, depthWrite: false, side: DoubleSide });
-    glaze(material, { clear: true });
+    glaze(material);
   }
 }
 
@@ -590,7 +589,7 @@ export function layPatch(set, chosen, salt) {
     if (shape.normal) fragment = patched(fragment, after('normal_fragment_maps', LAY_NORMAL));
     shader.fragmentShader = fragment;
   };
-  return { key, uniforms, facts: { ...(shape.relief && { relief: true }), ...(shape.cut && { blocks: true }) }, patch };
+  return { key, uniforms, patch };
 }
 
 const slotted = new WeakSet();
@@ -616,7 +615,6 @@ export async function slotMaterial(material, chosen, { salt = 0, colours = [], f
   const plain = { ...set, tile: chosenTile(set, chosen), veins: 1 };
   if (flat || isLaid(chosen, set)) {
     const laid = layPatch(set, chosen, salt);
-    describeSurface(material, laid.facts);
     patchMaterial(material, 'regions', laid.patch, laid.key);
   } else if (piece) {
     coordinated(material, 'piece');
@@ -637,15 +635,14 @@ export function regionMaterial(region) {
     made.set(key, (async () => {
       const material = new MeshStandardMaterial({ name: `region ${word}`, color: new Color().setRGB(...colour.map((v) => v / 255), SRGBColorSpace), roughness: rough, metalness: own.metalness ?? metalness });
       material.userData.region = { material: word, colour: region.colour ?? null, ...(region.roughness !== undefined && { roughness: rough }), ...(grain && { grained: true }), ...(finish && { finish }), ...(figure && { figure }), ...(shaded && { occluded: true }), ...(ownLight && { ownLight: true }), set, chosen, ...(laid && { laid: true }), ...(region.slide && { slide: region.slide }), ...(ownGlow && { glow: region.glow }) };
-      const loaded = set && drawn('textures') ? await setOf(set) : null, masked = Boolean(chosen && loaded?.orm);
+      const loaded = set ? await setOf(set) : null, masked = Boolean(chosen && loaded?.orm);
       if (ownGlow) glowing(material, { tinted: Boolean(loaded), shaped: shaded });
       if (laid) coordinated(material, slideFor(region, loaded?.slide));
       if (loaded) (laid ? laidOver : textured)(material, loaded);
-      if (drawn('textures') && (grain || own.figured || (finish && chosen))) grained(material, word, { finish, figure, noisy: grain, masked });
+      if (grain || own.figured || (finish && chosen)) grained(material, word, { finish, figure, noisy: grain, masked });
       lit(material, { ...REGION_WORDS[word], ...(ownGlow && { glow: ownGlow }) });
       if (shaded && !ownGlow) occluded(material);
-      if (look && drawn('looks')) lookMaterial(material, look);
-      describeSurface(material, { model: true, region: word, ...(look && { look }), ...(ownLight && { ownLight: true }) });
+      if (look) lookMaterial(material, look);
       return material;
     })());
   }
@@ -671,7 +668,7 @@ const PIECE_VEINS = `
 export const isPiece = (json) => /\bpieces$/.test((json.asset?.generator ?? '').split(',')[0]);
 
 export async function pieceMaterial(material) {
-  if (!material.map || !drawn('textures')) return;
+  if (!material.map) return;
   const set = material.name === 'Marble' ? await setOf(REGION_WORDS.marble.set) : null, veined = Boolean(set && set.veins !== 1);
   patchMaterial(material, 'piece', (shader) => {
     shader.vertexShader = patched(shader.vertexShader, after('common', COPY_HEAD), after('uv_vertex', PIECE_COPY));

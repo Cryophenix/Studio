@@ -10,7 +10,7 @@ import { onDisk, sceneIds, sceneText } from '../../engine/scene/disk.mjs';
 import { codeKindOf } from '../../engine/catalogue/source.mjs';
 import { modelOf } from '../../engine/catalogue/files.mjs';
 import { assetIdOf } from '../../engine/catalogue/piece.js';
-import { bakeGeometry, effectsForPlace, modelMeshes, modelOfMeshes, placeMeshes, runsOnAsset, seedOf } from './geometry.mjs';
+import { builtGeometry, makersForPlace, modelMeshes, modelOfMeshes, placeMeshes } from './geometry.mjs';
 import { dataOnDisk, geometryOnDisk } from '../../engine/scene/places.mjs';
 import { drawnMeshes, layersOf } from '../../engine/scene/places.js';
 import { SCENE_FORMAT, cleanPath, isProp, levelOf, nodeAt, openScene, placedProp, placesOf, sceneIdOf, subtree } from '../../engine/scene/nodes.js';
@@ -153,10 +153,9 @@ export function readersOf(content) {
   return (level) => readers.get(level) ?? readers.set(level, modelReader(content, { level })).get(level);
 }
 
-export function placeEffectMeshes({ f, props: level }, own, props, { content = PROJECT.content, readerOf, made = new Map() }) {
-  const taken = level ? [...new Set(props.map(({ asset }) => asset))].filter((asset) => runsOnAsset(f, asset, assetAt(content, assetIdOf(asset))?.family)) : [], key = JSON.stringify([level, taken]);
-  if (!made.has(key)) made.set(key, [...placeMeshes(own), ...(level ? propMeshes(props.filter(({ asset }) => !taken.includes(asset)), readerOf(PROP_LEVELS[level])) : [])]);
-  return made.get(key);
+export function givenMeshes({ props: level }, own, props, { readerOf, made = new Map() }) {
+  if (!made.has(level)) made.set(level, [...placeMeshes(own), ...(level ? propMeshes(props, readerOf(PROP_LEVELS[level])) : [])]);
+  return made.get(level);
 }
 
 export async function placeGeometryUnder(entries) {
@@ -178,7 +177,7 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
   if (scene.problems.length) throw new Error(`the scene ${scene.id} has problems: ${scene.problems.join('; ')} (studio scene check)`);
   const readerOf = readersOf(content), modelOf = readerOf('finest');
   const treeFile = join(out, `${wanted}.tree.json`);
-  const written = new Map(), effectsOf = new Map(), lines = [], skipped = [], built = [];
+  const written = new Map(), grownOf = new Map(), lines = [], skipped = [], built = [];
   for (const place of placesOf(entries)) {
     const placed = place.children.filter(isProp).map(placedProp), props = placed.filter((prop) => !codeKindOf(prop.asset));
     built.push(...placed.filter((prop) => codeKindOf(prop.asset)));
@@ -194,20 +193,18 @@ export async function bakeNodes(path, { content = PROJECT.content, out = NODES, 
     writeAtomic(file, glb);
     written.set(place.path, posix(relative(dirname(treeFile), file)));
     lines.push(`  ${place.path}: ${props.length - left.length} props, ${own.length ? `${own.length} meshes of its own (${layersOf(own).join(', ')}), ` : ''}${model.parts.length} draws (one per material), ${triangleCount(model)} triangles, ${Math.round(glb.length / 1024)} KB -> ${posix(relative(process.cwd(), file))}`);
-    for (const effect of await effectsForPlace(place.path)) {
-      const meshes = placeEffectMeshes(effect, own, props, { content, readerOf });
-      if (!meshes.length) continue;
-      const extra = await bakeGeometry(effect, meshes, place.path, seedOf(place.path), data, levelOf(place) ?? 0);
+    for (const maker of await makersForPlace(place.path)) {
+      const meshes = givenMeshes(maker, own, props, { readerOf }), extra = meshes.length ? await builtGeometry(maker, meshes, place.path, { data, level: levelOf(place) ?? 0 }) : null;
       if (!extra) continue;
-      const effectFile = join(out, `${place.path}.${effect.f.id}.glb`);
-      writeAtomic(effectFile, extra);
-      effectsOf.set(place.path, { ...effectsOf.get(place.path), [effect.f.id]: posix(relative(dirname(treeFile), effectFile)) });
-      lines.push(`    ${effect.f.id}: ${Math.round(extra.length / 1024)} KB -> ${posix(relative(process.cwd(), effectFile))}`);
+      const extraFile = join(out, `${place.path}.${maker.id}.glb`);
+      writeAtomic(extraFile, extra);
+      grownOf.set(place.path, { ...grownOf.get(place.path), [maker.id]: posix(relative(dirname(treeFile), extraFile)) });
+      lines.push(`    ${maker.id}: ${Math.round(extra.length / 1024)} KB -> ${posix(relative(process.cwd(), extraFile))}`);
     }
   }
   const nodes = entries.map((entry) => {
     const { file: _file, id: nodeId, name, kind, parent, ...kept } = entry.written;
-    return { id: nodeId, ...(name !== undefined && { name }), kind, ...(entry !== top && { parent }), ...kept, ...(written.has(entry.path) && { glb: written.get(entry.path) }), ...(effectsOf.has(entry.path) && { effects: effectsOf.get(entry.path) }) };
+    return { id: nodeId, ...(name !== undefined && { name }), kind, ...(entry !== top && { parent }), ...kept, ...(written.has(entry.path) && { glb: written.get(entry.path) }), ...(grownOf.has(entry.path) && { effects: grownOf.get(entry.path) }) };
   });
   mkdirSync(dirname(treeFile), { recursive: true });
   writeAtomic(treeFile, sceneText({ format: SCENE_FORMAT, nodes }));

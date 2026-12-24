@@ -13,7 +13,7 @@ const CALM_MS = 3000;
 const REFUSED_MS = 30000;
 const PLAIN = { scale: 1, detail: 1, relief: true, soft: true, samples: true };
 const LADDER = [
-  { scale: 0.9 }, { scale: 0.8 }, { detail: 1.4 }, { soft: false }, { scale: 0.7 }, { detail: 2 }, { samples: false }, { scale: 0.6 }, { relief: false }, { detail: 3 }, { scale: 0.5 },
+  { scale: 0.9 }, { scale: 0.8 }, { detail: 1.4 }, { soft: false }, { scale: 0.7 }, { detail: 2 }, { scale: 0.6 }, { relief: false }, { scale: 0.5 }, { samples: false }, { detail: 3 },
 ];
 
 export const stepsFor = (tier) => {

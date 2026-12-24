@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { MATERIAL_COLUMNS, FINISHES as PACKED_FINISHES, SLIDES } from '../../engine/world/format.js';
 import { FINISHES, REGION_WORDS, drawnColour, glowFor, rgbOf, slideFor, toLinear } from '../../engine/models/regionWords.js';
 import { setFor, slotOf } from '../../engine/render/slots.js';
-import { FEATURES, feature } from '../../engine/render/features.js';
 import { TILE as PIECE_TILE } from '../../made/pieces/surface.js';
 import { writeAtomic } from '../../tools/atomic.mjs';
 
@@ -18,8 +17,6 @@ const CLEAR = 0.35;
 
 const linear = (rgb) => rgb.map((v) => toLinear(v / 255));
 const colourOf = (hex) => linear(rgbOf(hex));
-const isOn = (id) => feature(id).default !== false;
-const laidOn = (slot) => Object.assign({}, ...FEATURES.filter(({ laid, slots, default: shown }) => laid && shown !== false && slots?.includes(slot)).map(({ laid, params }) => Object.fromEntries(Object.entries(laid).map(([word, value]) => [word, params[value]?.value ?? value]))));
 const mended = (value) => Number(value.toPrecision(DIGITS));
 
 export function openMaterials(folder, setNotes) {
@@ -55,16 +52,16 @@ export function openMaterials(folder, setNotes) {
   };
 
   const slotted = (slot, given) => {
-    const chosen = slot && setFor(slot, isOn), set = heldSet(chosen?.set);
+    const chosen = slot && setFor(slot), set = heldSet(chosen?.set);
     if (!set) return { row: rowOf(given), tile: null, cut: null, colours: 'mesh' };
-    const { cut } = chosen, colours = chosen.colour ?? 'set', mean = setNotes.get(set).mean;
+    const { tile, shuffle, cut, map, roughness = given.roughness, finish = given.finish, figure, light = 1 } = chosen, colours = chosen.colour ?? 'set', mean = setNotes.get(set).mean;
     const tint = colours === 'mesh' ? given.tint ?? WHITE : colours === 'own' ? mean.map((v) => v * OWN_ROOM) : mean;
-    const { light = 1, figure, ...words } = laidOn(slot), asked = { ...given, set, tile: chosen.tile, veins: 1, tint, shuffle: chosen.shuffle, ...words, ...(figure && { figure: colourOf(figure).map((v, k) => (v * mean[k]) / light) }) };
+    const asked = { ...given, set, tile, veins: 1, tint, shuffle, roughness, finish, ...(figure && { figure: colourOf(figure).map((v, k) => (v * mean[k]) / light) }) };
     return {
       row: rowOf({ ...asked, ...(cut && { rows: cut.rows, columns: cut.columns, stagger: cut.stagger ?? 0 }) }),
       ...(cut && { whole: rowOf(asked), cut }),
-      tile: setNotes.get(set).tile.map((metres, _, [wide]) => (chosen.tile ? metres * (chosen.tile / wide) : metres)),
-      ownUv: chosen.map === 'uv',
+      tile: setNotes.get(set).tile.map((metres, _, [wide]) => (tile ? metres * (tile / wide) : metres)),
+      ownUv: map === 'uv',
       colours,
     };
   };

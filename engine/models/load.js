@@ -1,9 +1,7 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { describeSurface } from '../scene/surfacechain.js';
 import { bakedUrl, catalogue, designFile } from '../catalogue/listing.js';
 import { Model } from './model.js';
-import { drawn } from '../render/switches.js';
 import { dress } from './looks.js';
 import { dressSlots } from './slots.js';
 import { TEXTURE_SLOTS, sharingImages, shrink } from './textures.js';
@@ -13,7 +11,7 @@ import { regionLabels } from './regionWords.js';
 const MESHOPT_WORKERS = 4;
 const WORKER_PATIENCE_MS = 15000;
 
-if (drawn('levels')) MeshoptDecoder.useWorkers(MESHOPT_WORKERS);
+MeshoptDecoder.useWorkers(MESHOPT_WORKERS);
 let workersFailed = false;
 
 async function onMainThread(count, size, source, mode, filter) {
@@ -55,19 +53,18 @@ const loading = new Map();
 export const modelFailures = [];
 
 const modelUrl = (id, version = '') => `${designFile(`assets/${encodeURIComponent(id)}.glb`)}${version ? `?modified=${encodeURIComponent(version)}` : ''}`;
-const lighterVersions = !drawn('levels') ? Promise.resolve({}) : fetch(bakedUrl('models.json')).then((r) => (r.ok ? r.json() : {})).then((listing) => listing.models ?? {}).catch(() => ({}));
+const lighterVersions = fetch(bakedUrl('models.json')).then((r) => (r.ok ? r.json() : {})).then((listing) => listing.models ?? {}).catch(() => ({}));
 
 const assetOf = async (id, given) => given ?? (await catalogue()).get(id);
-const modelFacts = (asset) => ({ model: true, ...(asset?.gilt === false && { gilt: false }), ...(asset?.painted && { painted: true }), ...(asset?.living && { living: true }) });
 
 async function grownParts(asset) {
-  if (!asset?.model.crystals?.length || !drawn('crystals')) return [];
+  if (!asset?.model.crystals?.length) return [];
   const { crystalPart } = await import('../../made/crystals/part.js');
   return asset.model.crystals.map((crystal) => crystalPart(crystal));
 }
 
 async function regionsOf(asset) {
-  if (!asset?.regions || asset.painted || !drawn('regions')) return null;
+  if (!asset?.regions || asset.painted) return null;
   const response = await fetch(`${designFile(`regions/${encodeURIComponent(asset.id)}.json`)}?v=${asset.regions}`);
   if (!response.ok) throw new Error(`regions/${asset.id}.json: HTTP ${response.status}`);
   return response.json();
@@ -121,10 +118,7 @@ async function delivered(id, given, version) {
     if (!object.isMesh) return;
     for (const material of [object.material].flat()) {
       for (const slot of TEXTURE_SLOTS) if (material[slot]) textures.add(material[slot]);
-      if (!material.userData.region) {
-        describeSurface(material, modelFacts(asset));
-        if (piece) pieces.push(pieceMaterial(material));
-      }
+      if (piece && !material.userData.region) pieces.push(pieceMaterial(material));
     }
     parts.push({ geometry: object.geometry, levels: [object.geometry], material: object.material, matrix: object.matrixWorld.clone(), name: object.name });
   });
@@ -145,14 +139,11 @@ async function lighter(id, given, entry) {
   const parts = await Promise.all(objects.map(async (object) => {
     const { meshes, primitives = 0 } = parser.associations.get(object);
     const more = await Promise.all((coarser.get(`${meshes}/${primitives}`) ?? []).map((index) => (index === null ? object : parser.getDependency('mesh', index))));
-    if (object.material.userData.region && !asset?.painted && drawn('regions')) object.material = await regionMaterial(object.material.userData.region);
-    else for (const material of [object.material].flat()) {
-      describeSurface(material, modelFacts(asset));
-      if (piece) await pieceMaterial(material);
-    }
+    if (object.material.userData.region && !asset?.painted) object.material = await regionMaterial(object.material.userData.region);
+    else if (piece) await Promise.all([object.material].flat().map(pieceMaterial));
     return { geometry: object.geometry, levels: [object.geometry, ...more.map((mesh) => mesh.geometry)], material: object.material, matrix: object.matrixWorld.clone(), name: object.name };
   }));
-  return new Model(id, asset, [...parts, ...(await grownParts(asset))], { errors: entry.errors, cards: entry.cards });
+  return new Model(id, asset, [...parts, ...(await grownParts(asset))]);
 }
 
 export const partNames = (part) => [...[part.material].flat().map((material) => material.name), part.name].filter(Boolean).map((name) => name.toLowerCase());

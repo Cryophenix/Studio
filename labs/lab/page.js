@@ -10,10 +10,13 @@ import { PLACES } from '../../engine/shared/project.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
 import { retractablePanel } from '../../engine/shared/panel.js';
 import { createView, orbit } from '../../engine/scene/stage.js';
-import { adoptEffect, featuresReady, paramValues, setParam, showAlone, switchFeature } from '../../engine/render/registry.js';
+import { adoptEffect, featuresReady, framing, paramValues, setParam, showAlone, switchFeature } from './registry.js';
+import { chainSurface } from './surfacechain.js';
 import { SIZE, testScene } from './scene.js';
-import { CAMERA, NODE } from '../../engine/scene/address.js';
 
+const LIGHT = { exposure: 0.95, sky: 0.42, sun: { colour: '#fff3e0', intensity: 3.3 } };
+const SHADOW = 4096;
+const SUN_DIRECTION = new Vector3(-0.45, 0.8, 0.55).normalize();
 const API = '/api/lab';
 const JSON_VALUES = 'json';
 const SPLIT_SETTLE_MS = 250;
@@ -31,12 +34,12 @@ const query = new URLSearchParams(location.search);
 const state = { lab: query.get('lab') ?? labs[0] ?? '', effects: [], effect: hash.get('effect') ?? '', b: hash.get('b') ?? JSON_VALUES, sets: {}, split: hash.has('split'), mask: false };
 
 retractablePanel();
-const view = createView($('view'), [0, 0], { near: 0.05, far: 400 });
+const view = createView($('view'), { light: LIGHT, shadow: SHADOW, near: 0.05, far: 400, framing });
 const controls = orbit(view, { maxPolarAngle: Math.PI / 2 - 0.01 });
 view.camera.position.set(7, 4.5, 9);
 controls.target.set(0, 1.2, -1);
 controls.update();
-view.lightRegion(new Vector3(0, 0, -1), SIZE / 2);
+view.shine({ centre: new Vector3(0, 0, -1), direction: SUN_DIRECTION, distance: SIZE * 3, reach: SIZE, near: 1, far: SIZE * 6, bias: -0.0004, normalBias: (SIZE / SHADOW) * 3 });
 let ready = false;
 view.run(() => {
   const drew = view.draw();
@@ -198,19 +201,13 @@ async function openLab() {
   const brief = ownOf(state.lab, BRIEFS)[0];
   if (brief) $('brief').textContent = (await (await fetch(brief[1])).text()).split('\n').find((line) => line.trim() && !line.startsWith('#')) ?? '';
   const own3d = ownOf(state.lab, SCENES)[0];
-  const place = query.has(NODE) || query.has(CAMERA) ? await (await import('../../engine/scene/addressed.js')).placeStage(query) : null;
-  const scene = place ? place.group : own3d ? (await new GLTFLoader().loadAsync(own3d[1])).scene : testScene();
-  if (!place) scene.traverse((node) => {
+  const scene = own3d ? (await new GLTFLoader().loadAsync(own3d[1])).scene : testScene();
+  scene.traverse((node) => {
     if (!node.isMesh) return;
     node.castShadow = true;
     node.receiveShadow = true;
+    for (const material of [node.material].flat()) chainSurface(material, material.name);
   });
-  const placeView = place && (place.view ?? place.firstView);
-  if (placeView) {
-    view.camera.position.set(...placeView.position);
-    controls.target.set(...placeView.target);
-    controls.update();
-  }
   view.scene.add(scene);
   view.restate();
   await loadSets();

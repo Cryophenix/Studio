@@ -26,8 +26,7 @@ import { STATUS_TITLES, plannedModels } from './cells.js';
 import { retractableList } from '../../engine/shared/sidebar.js';
 import { fadeWeight, inPlace, player } from '../../engine/shared/player.js';
 import { LANE_GUTTER, drawLanes, lanesKept, marksOnTimeline, scrubbing } from '../../engine/shared/timeline.js';
-import { dress, placeView, stage } from '../../engine/figure/stage.js';
-import { CAMERA, NODE } from '../../engine/scene/address.js';
+import { dress, stage } from '../../engine/figure/stage.js';
 
 const KIND_COLOURS = { body: '#5b8fe0', extra: '#e0802c', socket: '#3fbf73', helper: '#a46ee0' };
 const PICKED = '#f2a33a';
@@ -139,8 +138,7 @@ const usualView = element('button', { type: 'button', textContent: 'Back to the 
 const usualRow = element('div', { className: 'actions' }, usualView);
 const firstPortrait = featured(ASKED);
 const portraitStart = firstPortrait && !ASKED.has('file') && (!ASKED.has('item') || ASKED.get('item') === firstPortrait);
-const firstArena = [NODE, CAMERA].some((word) => ASKED.has(word))
-  ? PLAIN_STAGE[0].id : arenaAsked(PLAIN_STAGE, portraitStart ? { usual: PLAIN_STAGE[0].id } : {});
+const firstArena = arenaAsked(PLAIN_STAGE, portraitStart ? { usual: PLAIN_STAGE[0].id } : {});
 const arenaChoice = PICTURE ? null : arenaRow({ own: PLAIN_STAGE, value: firstArena, onPick: showArena });
 let settingsShape = '';
 
@@ -383,7 +381,7 @@ function wholeBox() {
 }
 
 function frame(bounds) {
-  if (!state.root || placeView(camera, controls)) return;
+  if (!state.root) return;
   if (portrait) {
     camera.clearViewOffset();
     camera.zoom = 1;

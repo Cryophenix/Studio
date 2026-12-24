@@ -1,9 +1,7 @@
 import { Color, DoubleSide } from 'three';
-import { describeSurface, patchMaterial } from '../scene/surfacechain.js';
-import { PANE_ROUGHNESS, REFLECTION, SKY_END, SKY_GLSL, SKY_TINT, skyUniforms } from '../scene/glass.js';
-import { drawn } from '../render/switches.js';
+import { PANE_ROUGHNESS, REFLECTION, SKY_GLSL, SKY_TINT, skyUniforms } from './glass.js';
+import { patchMaterial } from './patching.js';
 import { after, forEachLight, patched } from '../render/kit.js';
-import '../render/sunshadow.js';
 
 const ICE = { color: new Color(0.38, 0.6, 0.95), emissive: new Color(0.16, 0.42, 0.92), emissiveIntensity: 0.75, roughness: 0.06, metalness: 0, opacity: 0.88 };
 const FOLIAGE = { wrap: 0.45, through: 0.55, fill: 1, depth: 0.4, farCover: 0.4 };
@@ -24,11 +22,17 @@ const FLAME = { core: [1, 0.86, 0.6], edge: [1, 0.42, 0.1], strength: 8 };
 const CRYSTAL = { roughness: 0.14, inner: [0.6, 0.82, 1], light: 0.45, sky: [0.25, 1.0], tint: [0.8, 0.9, 1], glint: [36, 3] };
 
 const SUN_THROUGH = `
+#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
+#endif
 #if NUM_DIR_LIGHTS > 0
 vec3 lookSunThrough(float depth) {
   vec3 colour = directionalLights[0].color;
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-  if (receiveShadow) colour *= sunShadow(vDirectionalShadowCoord[0], transformDirectionByInverseViewMatrix(directionalLights[0].direction, viewMatrix), depth);
+  DirectionalLightShadow shade = directionalLightShadows[0];
+  vec3 toSun = transformDirectionByInverseViewMatrix(directionalLights[0].direction, viewMatrix);
+  vec4 from = vDirectionalShadowCoord[0] + directionalShadowMatrix[0] * vec4(toSun * (depth + 2.0 * shade.shadowNormalBias), 0.0);
+  if (receiveShadow) colour *= getShadow(directionalShadowMap[0], shade.shadowMapSize, shade.shadowIntensity, shade.shadowBias, shade.shadowRadius, from);
 #endif
   return colour;
 }
@@ -141,7 +145,7 @@ const SETTINGS = {
 };
 
 export function dress(object, asset) {
-  if (!drawn('looks') || !asset?.look || asset.painted) return;
+  if (!asset?.look || asset.painted) return;
   const looks = new Map();
   object.traverse((node) => {
     if (!node.isMesh) return;
@@ -158,10 +162,10 @@ export function dress(object, asset) {
       continue;
     }
     lookMaterial(material, word);
-    describeSurface(material, { look: word });
   }
 }
 
+export const LOOKS = Object.keys(LOOK_FRAGMENTS);
 const CARD_LOOKS = new Set(['foliage', 'blossom', 'crystal']);
 
 export function lookMaterial(material, look) {
@@ -170,7 +174,7 @@ export function lookMaterial(material, look) {
     Object.assign(shader.uniforms, skyUniforms());
     shader.fragmentShader = patched(shader.fragmentShader,
       after('common', `${SKY_GLSL} const bool lookLeaf = ${material.alphaTest > 0};`),
-      after('emissivemap_fragment', LOOK_FRAGMENTS[look])) + SKY_END;
+      after('emissivemap_fragment', LOOK_FRAGMENTS[look]));
     if (SUNLIT[look]) shader.fragmentShader = patched(shader.fragmentShader, after('shadowmap_pars_fragment', SUN_THROUGH), after('lights_fragment_end', SUNLIT[look]));
     if (look === 'crystal') shader.fragmentShader = patched(shader.fragmentShader, after('common', '\nfloat lookGlint;'), forEachLight('lookDirect', GLINT));
     if (CARD_LOOKS.has(look) && material.alphaTest > 0) {

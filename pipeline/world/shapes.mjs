@@ -5,6 +5,7 @@ import { PROGRAMS, encodeMesh, encodeSolid } from '../../engine/world/format.js'
 import { cross } from '../../engine/world/maths.js';
 import { grownCrystal } from '../../made/crystals/grown.mjs';
 import { openGlb, partsOf } from './glb.mjs';
+import { trueErrors } from './outline.mjs';
 import { thinnedLevels } from './thinning.mjs';
 
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
@@ -29,6 +30,7 @@ const FACING = 0.7;
 const STACKED = 4;
 const SAMPLES = 24;
 const TOUCHING = 0.001;
+const TILES = 64;
 const CALM = 0.01;
 const WEB = 1.25;
 const HAIR = 0.5;
@@ -252,18 +254,33 @@ function facesByPart(surface, partOf) {
   return parts;
 }
 
-function layersOf(mesh, reach) {
+function tilesOf(P, surface) {
+  const count = surface.length / 3, across = Math.min(TILES, Math.max(1, Math.ceil(Math.sqrt(count) / 2))), low = [Infinity, Infinity], high = [-Infinity, -Infinity], tiles = new Map();
+  for (const v of surface) for (const k of [0, 1]) {
+    low[k] = Math.min(low[k], P[v * 3 + k * 2]);
+    high[k] = Math.max(high[k], P[v * 3 + k * 2]);
+  }
+  const tileOf = (value, k) => Math.min(across - 1, Math.max(0, Math.floor((value - low[k]) / (high[k] - low[k] || 1) * across)));
+  for (let t = 0; t < count; t++) {
+    const [a, b, c] = [surface[t * 3] * 3, surface[t * 3 + 1] * 3, surface[t * 3 + 2] * 3], [x0, z0, x1, z1] = [tileOf(Math.min(P[a], P[b], P[c]), 0), tileOf(Math.min(P[a + 2], P[b + 2], P[c + 2]), 1), tileOf(Math.max(P[a], P[b], P[c]), 0), tileOf(Math.max(P[a + 2], P[b + 2], P[c + 2]), 1)];
+    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) (tiles.get(i * across + j) ?? tiles.set(i * across + j, []).get(i * across + j)).push(t);
+  }
+  return (x0, z0, x1, z1) => {
+    const met = [];
+    for (let i = tileOf(x0, 0); i <= tileOf(x1, 0); i++) for (let j = tileOf(z0, 1); j <= tileOf(z1, 1); j++) if (tiles.has(i * across + j)) met.push(tiles.get(i * across + j));
+    return met;
+  };
+}
+
+export function layersOf(mesh, reach) {
   const { positions: P, triangles: { surface } } = mesh, partOf = partsWithin(mesh, surface), count = surface.length / 3, F = new Float32Array(count * 9), N = new Float64Array(count * 4), parts = facesByPart(surface, partOf);
   if (parts.length < 2) return { partOf, over: new Map() };
+  const owner = new Array(count);
   for (const part of parts) {
-    const box = part.box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     for (const t of part.faces) {
+      owner[t] = part;
       const a = surface[t * 3] * 3, b = surface[t * 3 + 1] * 3, c = surface[t * 3 + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], f = t * 9, n = t * 4;
-      for (let k = 0; k < 3; k++) {
-        F[f + k] = P[a + k];
-        box[k] = Math.min(box[k], P[a + k], P[b + k], P[c + k]);
-        box[k + 3] = Math.max(box[k + 3], P[a + k], P[b + k], P[c + k]);
-      }
+      for (let k = 0; k < 3; k++) F[f + k] = P[a + k];
       F[f + 3] = ux;
       F[f + 4] = uy;
       F[f + 5] = uz;
@@ -276,18 +293,18 @@ function layersOf(mesh, reach) {
       N[n + 3] = Math.hypot(N[n], N[n + 1], N[n + 2]);
     }
   }
-  const slack = reach * TOUCHING;
+  const slack = reach * TOUCHING, facesAt = tilesOf(P, surface);
   for (const one of parts) {
     for (const s of Array.from(one.faces.filter((t) => N[t * 4 + 3])).sort((a, b) => N[b * 4 + 3] - N[a * 4 + 3]).slice(0, SAMPLES)) {
       const area = N[s * 4 + 3], wx = -N[s * 4] / area, wy = -N[s * 4 + 1] / area, wz = -N[s * 4 + 2] / area, a = surface[s * 3] * 3, b = surface[s * 3 + 1] * 3, c = surface[s * 3 + 2] * 3;
       const x = P[a] + (P[b] - P[a] + (P[c] - P[a])) / 3, y = P[a + 1] + (P[b + 1] - P[a + 1] + (P[c + 1] - P[a + 1])) / 3, z = P[a + 2] + (P[b + 2] - P[a + 2] + (P[c + 2] - P[a + 2])) / 3;
-      const x0 = Math.min(x, x + wx * reach) - slack, x1 = Math.max(x, x + wx * reach) + slack, y0 = Math.min(y, y + wy * reach) - slack, y1 = Math.max(y, y + wy * reach) + slack, z0 = Math.min(z, z + wz * reach) - slack, z1 = Math.max(z, z + wz * reach) + slack;
+      const x0 = Math.min(x, x + wx * reach) - slack, x1 = Math.max(x, x + wx * reach) + slack, z0 = Math.min(z, z + wz * reach) - slack, z1 = Math.max(z, z + wz * reach) + slack;
       let least = reach, nearest = -1, under = null;
-      for (const other of parts) {
-        const { box, faces } = other;
-        if (other === one || box[0] > x1 || box[3] < x0 || box[1] > y1 || box[4] < y0 || box[2] > z1 || box[5] < z0) continue;
+      for (const faces of facesAt(x0, z0, x1, z1)) {
         for (let i = 0; i < faces.length; i++) {
-          const t = faces[i], f = t * 9, ux = F[f + 3], uy = F[f + 4], uz = F[f + 5], vx = F[f + 6], vy = F[f + 7], vz = F[f + 8], hx = wy * vz - wz * vy, hy = wz * vx - wx * vz, hz = wx * vy - wy * vx, det = ux * hx + uy * hy + uz * hz;
+          const t = faces[i], f = t * 9;
+          if (owner[t] === one) continue;
+          const ux = F[f + 3], uy = F[f + 4], uz = F[f + 5], vx = F[f + 6], vy = F[f + 7], vz = F[f + 8], hx = wy * vz - wz * vy, hy = wz * vx - wx * vz, hz = wx * vy - wy * vx, det = ux * hx + uy * hy + uz * hz;
           if (det < 1e-14) continue;
           const sx = x - F[f], sy = y - F[f + 1], sz = z - F[f + 2], p = (sx * hx + sy * hy + sz * hz) / det;
           if (p < 0 || p > 1) continue;
@@ -297,7 +314,7 @@ function layersOf(mesh, reach) {
           if (far < 0 || far > least || (far === least && t >= nearest)) continue;
           least = far;
           nearest = t;
-          under = other;
+          under = owner[t];
         }
       }
       if (!under) continue;
@@ -311,7 +328,7 @@ function layersOf(mesh, reach) {
   return { partOf, over };
 }
 
-function layered(mesh, error, { partOf, over }) {
+export function layered(mesh, error, { partOf, over }) {
   const lifts = new Map(), out = mesh.positions.slice();
   for (let pass = 0; pass < STACKED; pass++) for (const [key, list] of over) for (const [under, gap] of list) {
     const lift = (lifts.get(under) ?? 0) + error - gap;
@@ -407,6 +424,12 @@ function foldedFar(mesh) {
   return { ...mesh, triangles: { leaves: leaves ?? new Uint32Array(0), water: water ?? new Uint32Array(0), surface: Uint32Array.from([surface, glass, flame].flatMap((list) => [...(list ?? [])])) } };
 }
 
+function closedPanes(mesh, panes) {
+  const materials = mesh.materials.slice();
+  for (const v of mesh.triangles.glass ?? []) materials[v] = panes[mesh.materials[v]] ?? mesh.materials[v];
+  return { ...mesh, materials };
+}
+
 function packed(chain) {
   const levels = [];
   for (const { mesh, error } of chain) {
@@ -434,20 +457,20 @@ function modelPart({ positions, normals: given, uvs, colours, occlusion, indices
   return { program, row, positions, normals, uvs: uvBy === 1 ? uvs : uvs.map((v) => v * uvBy), colours: painted, occlusion: open, indices };
 }
 
-function fartherOf(chain, diagonal) {
+function fartherOf(chain, diagonal, box) {
   const { mesh } = chain[0], whole = trianglesOf(mesh);
   if ((mesh.triangles.leaves?.length ?? 0) / 3 > whole * LEAFY) return [chain[0], ...thinnedLevels(mesh, diagonal, simplified)];
   const last = chain.at(-1);
   const means = meansOf(mesh), own = chain.map(({ mesh: one, error }) => ({ mesh: error ? calmed(one, error, means) : one, error }));
-  if (trianglesOf(last.mesh) < FEWEST) return own;
+  if (trianglesOf(last.mesh) < FEWEST) return trueErrors(own, box, diagonal);
   const layers = layersOf(last.mesh, FARTHER.at(-1) * diagonal);
   let far = last.mesh;
-  return [...own, ...FARTHER.map((share) => share * diagonal).filter((error) => error > last.error).map((error) => {
+  return trueErrors([...own, ...FARTHER.map((share) => share * diagonal).filter((error) => error > last.error).map((error) => {
     const next = simplified(far, error, { loose: Infinity });
     far = error > WHOLE_SHARE * diagonal ? next : wholeParts(far, next, error);
     const one = calmed(layered(far, error, layers), error, means);
     return { mesh: error > FAR_SHARE * diagonal ? foldedFar(facedAgain(one)) : facedAgain(one), error };
-  })];
+  })], box, diagonal);
 }
 
 function packModel({ file, looks, errors, height, crystals, crystalRow }) {
@@ -468,7 +491,7 @@ function packModel({ file, looks, errors, height, crystals, crystalRow }) {
     return [{ mesh: { ...gathered([...list, ...grown]), figured }, error }];
   });
   const box = boxOf(meshes[0].mesh), diagonal = Math.hypot(...[0, 1, 2].map((k) => box[k + 3] - box[k]));
-  return { box, rows: rowsOf(meshes[0].mesh), levels: packed(fartherOf(meshes.map(({ mesh, error }) => ({ mesh, error: error * diagonal })), diagonal)), solid: solidOf(meshes.at(-1).mesh) };
+  return { box, rows: rowsOf(meshes[0].mesh), levels: packed(fartherOf(meshes.map(({ mesh, error }) => ({ mesh, error: error * diagonal })), diagonal, box)), solid: solidOf(meshes.at(-1).mesh) };
 }
 
 const numbered = (mesh) => ({ ...mesh, origin: Uint32Array.from({ length: mesh.positions.length / 3 }, (_, v) => v) });
@@ -519,22 +542,22 @@ function chainOf(whole, errors) {
   return chain;
 }
 
-const levelsOf = (chain) => packed(chain.map(({ mesh, error }) => ({ mesh: error > FAR ? foldedFar(facedAgain(mesh)) : mesh, error })));
+const levelsOf = (chain, panes) => packed(chain.map(({ mesh, error }) => ({ mesh: error > FAR ? foldedFar(facedAgain(closedPanes(mesh, panes))) : mesh, error })));
 const sourceOf = (chain) => chain.findLast(({ error }) => error <= SOURCE_ERROR).mesh;
 
-function blockLevels(block, errors) {
-  const parts = blocksOf(block, PART), chains = parts.map((part) => chainOf(part, parts.length === 1 ? errors : errors.filter((error) => error <= PART_ERROR))), entry = (mesh, chain) => ({ box: boxOf(mesh), rows: rowsOf(mesh), levels: levelsOf(chain), parts: 0 });
+function blockLevels(block, errors, panes) {
+  const parts = blocksOf(block, PART), chains = parts.map((part) => chainOf(part, parts.length === 1 ? errors : errors.filter((error) => error <= PART_ERROR))), entry = (mesh, chain) => ({ box: boxOf(mesh), rows: rowsOf(mesh), levels: levelsOf(chain, panes), parts: 0 });
   const source = putBack(block, chains.map(sourceOf)), entries = parts.map((part, k) => entry(part, chains[k]));
   return { source, entries: parts.length === 1 ? entries : [{ ...entry(block, chainOf(source, errors.filter((error) => error >= PART_ERROR))), parts: parts.length }, ...entries] };
 }
 
-function packCell({ parts, walls, crystals, errors }) {
+function packCell({ parts, walls, crystals, errors, panes }) {
   const whole = gathered([...parts, ...crystals.map((crystal) => crystalPart(crystal, crystal.row))]), split = whole.positions.length ? blocksOf(whole, BLOCK) : [], isSplit = split.length > 1 || (split.length && trianglesOf(whole) > BLOCK.triangles && blocksOf(whole, PART).length > 1);
-  const chain = split.length && !isSplit ? chainOf(whole, errors) : [], blocks = isSplit ? split.map((mesh) => blockLevels(mesh, errors)) : [];
+  const chain = split.length && !isSplit ? chainOf(whole, errors) : [], blocks = isSplit ? split.map((mesh) => blockLevels(mesh, errors, panes)) : [];
   const source = isSplit ? putBack(whole, blocks.map(({ source: one }) => one)) : chain.length ? sourceOf(chain) : whole, { surface, water } = source.triangles;
   const coarse = surface.length ? MeshoptSimplifier.simplify(surface, source.positions, 3, 0, SOLID_ERROR, ['ErrorAbsolute', 'Prune', 'Permissive'])[0] : surface;
   const stood = Object.entries({ surface: coarse, water }).map(([program, indices]) => ({ program, row: 0, positions: source.positions, normals: source.normals, uvs: source.uvs, indices }));
-  return { box: whole.positions.length ? boxOf(whole) : null, rows: rowsOf(whole), levels: chain.length ? levelsOf(chain) : [], blocks: blocks.flatMap(({ entries }) => entries), solid: solidOf(gathered([...stood, ...walls])), from: trianglesOf(whole) };
+  return { box: whole.positions.length ? boxOf(whole) : null, rows: rowsOf(whole), levels: chain.length ? levelsOf(chain, panes) : [], blocks: blocks.flatMap(({ entries }) => entries), solid: solidOf(gathered([...stood, ...walls])), from: trianglesOf(whole) };
 }
 
 export const packShape = (job) => (job.file ? packModel(job) : packCell(job));

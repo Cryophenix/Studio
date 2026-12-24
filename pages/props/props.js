@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCatalogue, scaleFigures, seedVariants } from '../../engine/catalogue/index.js';
 import { projectBanners } from '../../engine/catalogue/banners.js';
-import { buildCode, codeKindOf, codeKinds, codeProposals, rolledSeed, sourceFileOf } from '../../engine/catalogue/source.js';
-import { stagedAddress } from '../../engine/catalogue/stage.js';
+import { buildCode, codeKinds, codeProposals, rolledSeed, sourceFileOf } from '../../engine/catalogue/source.js';
 import { PROP, everything, openScene, readAsync } from '../../engine/scene/nodes.js';
 import { askedNode } from '../../engine/scene/address.js';
 import { familyTree, ancestorsOf, assetTags } from './tree.js';
@@ -14,8 +13,6 @@ import { arenaAsked, arenaRow } from '../../engine/shared/arena.js';
 import { settingsMenu, toggle } from '../shell/settings.js';
 import { retractablePanel } from '../../engine/shared/panel.js';
 import { loadModel, partNames } from '../../engine/models/load.js';
-import { switches } from '../../engine/render/switches.js';
-import { featuresReady } from '../../engine/render/registry.js';
 import { WORDS, drawnColour, hexOf } from '../../engine/models/regionWords.js';
 import { REVIEWS, reviewWords } from '../../engine/catalogue/review.js';
 import { standingFrom } from '../scene/onfoot.js';
@@ -25,9 +22,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const query = new URLSearchParams(location.search);
 const SHOT = query.get('shot') === '1';
 const PICTURE = SHOT && query.get('picture') === '1';
-const FULL_PROFILE = 'full';
-const FULL_LOOK = query.get('profile') === FULL_PROFILE;
-const LEVEL = typeof switches.lod === 'number' ? switches.lod : null;
+const LEVEL = /^\d+$/.test(query.get('lod') ?? '') ? Number(query.get('lod')) : null;
 const SIZE_TOLERANCE = 0.1;
 const FOOT_TOLERANCE = { metres: 0.05, share: 0.05 };
 const GAP = { least: 1, share: 0.35 };
@@ -226,8 +221,6 @@ async function show({ camera = 'fit' } = {}) {
   const ticket = ++showing;
   if (!PICTURE) window.propsReady = false;
   const { asset, variant } = state;
-  const staged = stagedAddress(location.href, asset.id, codeKindOf(asset.id)?.stage);
-  if (staged) return location.replace(staged);
   const objects = [], labels = [];
   const standIn = buildVariant(asset, variant), stand = measure(standIn);
   state.suggested = suggestedView(standIn.userData.view) ?? suggestedView(state.catalogue.get(asset.id)?.note.view);
@@ -340,7 +333,6 @@ async function show({ camera = 'fit' } = {}) {
   state.standInBroken = Boolean(standIn.userData.broken);
   renderFacts(facts, stand);
   await Promise.all(objects.map((object) => object.userData.ready));
-  await featuresReady();
   if (ticket !== showing) return;
   if (!PICTURE && (camera?.walk || studio.walking())) await studio.walkFrom(camera?.walk ? standingFrom(camera.walk) : null);
   if (ticket !== showing) return;
@@ -872,12 +864,7 @@ function wire() {
   settingsMenu([
     { title: 'View', rows: [{ label: 'Turntable', title: 'The view turns slowly around the asset; walking stops it', control: turntable }] },
     { title: 'Place', rows: [arenaRow({ own: [WHITE_GRID], value: first, onPick: studio.showArena, kept: ARENA_KEPT })] },
-    { title: 'Look', rows: [{ label: 'Full look', title: 'Draw it as the scene page does in the full profile, every effect on (reloads the page)', control: toggle(FULL_LOOK, (on) => {
-      const url = new URL(location.href);
-      if (on) url.searchParams.set('profile', FULL_PROFILE); else url.searchParams.delete('profile');
-      location.assign(url);
-    }) }] },
-  ], { title: 'How the asset is shown: turning, the arena behind it, the full look' });
+  ], { title: 'How the asset is shown: turning, the arena behind it' });
   studio.showArena(first);
   let pressed = null;
   const canvas = studio.renderer.domElement;

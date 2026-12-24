@@ -43,7 +43,7 @@ const noteOf = (pass, id) => join(SHOTS, `${fileName(`props-${group(pass, 'note'
 const pageOf = (pass) => join(SHOTS, `before-after-${pass}.html`);
 const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-const shot = (pass, when, id) => propShot({ args: [id], assets: [{ id }], views: VIEWS, size: SIZE, name: group(pass, when, id), model: true, compare: null, lods: false, profile: null }, () => {});
+const shot = (pass, when, id) => propShot({ args: [id], assets: [{ id }], views: VIEWS, size: SIZE, name: group(pass, when, id), model: true, compare: null, lods: false }, () => {});
 
 function materialsOf(id) {
   const file = join(DESIGN, 'regions', `${id}.json`);

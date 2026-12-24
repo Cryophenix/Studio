@@ -5,6 +5,7 @@ export const PIECE_WORDS = 6;
 const MET_WORDS = 3;
 const NEAREST = 0.3;
 const JOINS = 3;
+const FOLDS = 2.5;
 const WITHIN = 0.4;
 
 export const awayOf = (distance, radius) => Math.max(distance - radius, distance * WITHIN, NEAREST);
@@ -218,13 +219,16 @@ export class Met {
     return { still, green, all: still + green };
   }
 
-  fill(lists, asked, { most, spare }) {
+  fill(lists, asked, { most, spare, narrow, plantPixels }) {
     const { sorts, picked } = this;
     let calls = 0, count = 0;
     sorts.clear();
     this.each(asked, (held, k, at, kind) => {
-      const levels = this.levels[k], sort = sorts.get(levels) ?? sorts.set(levels, { counts: new Uint32Array(levels.length), to: Uint8Array.from(levels, (_, n) => n) }).get(levels);
+      const levels = this.levels[k], sort = sorts.get(levels) ?? sorts.set(levels, { counts: new Uint32Array(levels.length), to: Uint8Array.from(levels, (_, n) => n), may: new Float64Array(levels.length).fill(Infinity), wide: 0, covers: 0, isOut: false }).get(levels);
       if (!sort.counts[kind]++) calls += held.calls;
+      if (this.green[k]) sort.may[kind] = Math.min(sort.may[kind], plantPixels * this.words[at + 1]);
+      sort.wide = Math.max(sort.wide, this.words[at + 2]);
+      sort.covers += this.words[at + 2] ** 2;
       const pick = picked[count] ??= { k: 0, kind: 0, sort: null };
       pick.k = k;
       pick.kind = kind;
@@ -244,18 +248,42 @@ export class Met {
           fine = k;
         }
         if (!best) break;
-        const { counts, to } = best.sort;
+        const { counts, to, may } = best.sort;
         counts[best.fine] += counts[best.coarse];
         counts[best.coarse] = 0;
+        may[best.fine] = Math.min(may[best.fine], may[best.coarse]);
         to.forEach((level, k) => { if (level === best.coarse) to[k] = best.fine; });
         spare -= best.cost;
         calls -= best.saved;
+      }
+      while (calls > most) {
+        let best = null;
+        for (const [levels, sort] of several) for (let fine = -1, k = 0; k < levels.length; k++) {
+          if (!sort.counts[k]) continue;
+          if (fine >= 0) {
+            const worse = levels[k].error / levels[fine].error;
+            if (worse <= FOLDS && levels[k].error <= sort.may[fine] && (!best || worse < best.worse)) best = { sort, fine, coarse: k, worse, saved: levels[fine].calls };
+          }
+          fine = k;
+        }
+        if (!best) break;
+        const { counts, to, may } = best.sort;
+        counts[best.coarse] += counts[best.fine];
+        counts[best.fine] = 0;
+        may[best.coarse] = Math.min(may[best.coarse], may[best.fine]);
+        to.forEach((level, k) => { if (level === best.fine) to[k] = best.coarse; });
+        calls -= best.saved;
+      }
+      if (calls > most) for (const [levels, sort] of [...sorts].filter(([, { wide }]) => wide < narrow).sort(([, a], [, b]) => a.covers - b.covers)) {
+        sort.isOut = true;
+        sort.counts.forEach((held, k) => { if (held) calls -= levels[k].calls; });
+        if (calls <= most) break;
       }
     }
     lists.begin();
     for (let n = 0; n < count; n++) {
       const { k, kind, sort } = picked[n];
-      lists.add(this.levels[k][sort.to[kind]], this.rows[k], this.words[k * MET_WORDS]);
+      if (!sort.isOut) lists.add(this.levels[k][sort.to[kind]], this.rows[k], this.words[k * MET_WORDS]);
     }
     lists.end();
   }

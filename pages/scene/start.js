@@ -8,10 +8,16 @@ const within = (path, node) => path === node || path.startsWith(`${node}/`);
 
 const answer = await fetch(outUrl('world/places.json'), { cache: 'no-cache' }), packed = Object.entries(isJson(answer) ? await answer.json() : {});
 if (!asked.has('node') && packed.length) asked.set('node', packed[0][0].split('/')[0]);
-const nodes = [asked.get('node'), ...(asked.get('with')?.split(',') ?? [])], places = packed.filter(([path]) => nodes.some((node) => within(path, node) || within(node, path)));
-if (places.length) await openPacked({ shared: outUrl('world/shared.json'), places: places.map(([path, folder]) => ({ path, url: outUrl(`world/${folder}/index.json`) })) }, asked);
-else {
-  const words = `no packed place at ${asked.get('node') ?? 'this address'}: studio bake packs them`;
+const nodes = [asked.get('node'), ...(asked.get('with')?.split(',').filter(Boolean) ?? [])], placesAt = (node) => (node ? packed.filter(([path]) => within(path, node) || within(node, path)) : []);
+const unknown = nodes.filter((node) => !placesAt(node).length);
+if (!unknown.length) {
+  const places = new Map(nodes.flatMap(placesAt));
+  await openPacked({ shared: outUrl('world/shared.json'), places: [...places].map(([path, folder]) => ({ path, url: outUrl(`world/${folder}/index.json`) })) }, asked);
+} else {
+  const words = packed.length ? unknown.map((node) => {
+    const [name] = node.split('/').reverse(), near = packed.map(([path]) => path).filter((path) => path.split('/').includes(name));
+    return `no place is called ${node}${near.length ? `; its whole path is ${near.join(' or ')}` : `; the places are ${packed.map(([path]) => path).join(', ')}`}`;
+  }).join('. ') : 'no place is packed: studio bake packs them';
   document.getElementById('status').textContent = words;
   console.error(words);
 }

@@ -9,7 +9,6 @@ import { assetNoteLines } from '../pages/feedback/lines.mjs';
 import { whereLines } from './inPlace.mjs';
 import { assetsUnder } from '../engine/scene/disk.mjs';
 import { codeKindOf } from '../engine/catalogue/source.mjs';
-import { stagedQuery } from '../engine/catalogue/stage.js';
 
 const DESIGN = PROJECT.content;
 const CONTENT = inProject(PROJECT, DESIGN);
@@ -37,7 +36,6 @@ const PROP_SHOT = {
     flag('--compare', "stand-in and model side by side when <content>/assets/<id>.glb exists (the page's default)", { set: true }),
     flag('--no-compare', 'the stand-in alone', { key: 'compare', set: false }),
     flag('--model', 'the model alone, at full detail, when <content>/assets/<id>.glb exists'),
-    flag('--profile <name>', 'draws with a rendering profile of studio/engine/render/profiles, such as full for the scene page\'s look (default: the page\'s studio light)'),
     flag('--camera <yaw,pitch,distance,x,y,z>', 'one more view from that camera (degrees, metres, the point looked at), repeatable: close-ups of joints and materials', { key: 'cameras', many: true, as: (text) => need(text.split(',').map(Number), (n) => n.length === 6 && n.every(Number.isFinite), 'takes six numbers: yaw,pitch,distance,x,y,z') }),
     flag('--walk <x,z,feet,heading,pitch>', 'one more view at eye height, standing as the walk mode does (?walk=: metres, degrees, heading 0 looks to -z), repeatable', { key: 'walks', many: true, as: (text) => need(text, (t) => t.split(',').length === 5 && t.split(',').every((n) => Number.isFinite(Number(n))), 'takes five numbers: x,z,feet,heading,pitch') }),
     flag('--seed <n>', 'the seed given to every seeded asset built by the prop source (?seed=)', { as: numberAs('takes a whole number from 1', (n) => Number.isInteger(n) && n >= 1) }),
@@ -58,7 +56,7 @@ const PROP_SHOT = {
     }
     const assets = options.args.map((id, k) => ({ id, ...(options.variants?.[k] && { variant: options.variants[k] }) }));
     if (options.model && options.compare !== undefined) throw new Error('--model and --compare or --no-compare exclude each other');
-    return { ...options, assets, compare: options.compare ?? null, lods: options.lods ?? false, model: options.model ?? false, profile: options.profile ?? null, views: options.views ?? (options.lods ? LEVEL_VIEWS : DEFAULT_VIEWS) };
+    return { ...options, assets, compare: options.compare ?? null, lods: options.lods ?? false, model: options.model ?? false, views: options.views ?? (options.lods ? LEVEL_VIEWS : DEFAULT_VIEWS) };
   },
 };
 
@@ -98,9 +96,8 @@ function queryOf(asset, view, compare, level = null, options = {}) {
   query.set('view', view);
   if (compare !== null) query.set('compare', compare ? '1' : '0');
   if (options.model) query.set('model', '1');
-  if (options.profile) query.set('profile', options.profile);
   if (level !== null) query.set('lod', String(level));
-  return stagedQuery(query, codeKindOf(asset.id)?.stage).toString();
+  return query.toString();
 }
 
 function cameraQuery(asset, [yaw, pitch, distance, ...target], options) {

@@ -9,7 +9,7 @@ import { retractablePanel } from '../../engine/shared/panel.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
 import { inPlace, player } from '../../engine/shared/player.js';
 import { drawTimeline, marksOnTimeline, timeAt } from '../../engine/shared/timeline.js';
-import { dress, placeView, stage } from '../../engine/figure/stage.js';
+import { dress, stage } from '../../engine/figure/stage.js';
 import { reportFor } from '../../pages/models/ask.js';
 import { GRAPH_FORMAT, caseOf, graphProblems, isSignal, layersAt, pathSteps, placedSteps, startOf, transitionOf } from '../../pipeline/motion/graph.js';
 
@@ -327,7 +327,6 @@ function everything() {
 }
 
 function frame(root) {
-  if (placeView(camera, controls)) return;
   const box = new Box3().setFromObject(root, true);
   const height = Math.max(0.1, box.max.y - box.min.y), centre = box.getCenter(new Vector3());
   const reach = (height * 1.4) / 2 / Math.tan((FOV * Math.PI) / 360) / Math.min(1, camera.aspect);

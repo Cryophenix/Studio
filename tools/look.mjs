@@ -12,46 +12,15 @@ import { chromePlan, planLines } from './chrome.mjs';
 import { CLOCK_FLAG, MOMENT_FLAG, SEED_FLAG, clockOf, clockWords } from './clock.mjs';
 import { fileName } from './files.mjs';
 import { lookPages, wantsPageJob } from './pageShots.mjs';
-import { flag, listOf, millisecondsOf, need, numberAs, oneOf, readCommand } from './cli.mjs';
+import { flag, millisecondsOf, need, numberAs, readCommand } from './cli.mjs';
 import { LIVE, TIER_FLAG, placeQuery, shootSheets, shotAspect } from './sheets.mjs';
 import { ASSET_VIEW, PAGE_VIEW, cameraLines, liveViews, pageView, placeNamed, saveView } from './views.mjs';
 import { whereLines } from './inPlace.mjs';
 import { assetNoteLines } from '../pages/feedback/lines.mjs';
 import { assetAt } from '../engine/catalogue/files.mjs';
-import { PLAIN, SWITCHES, checkProfile, lightestProfile } from '../engine/render/switches.js';
-import { DEFAULT_ON, FEATURES, GROUPS, PROFILES, everyday, feature, featuresFrom, groupEffects, wordsOf } from '../engine/render/features.js';
 
-const SWITCH_OPTIONS = { show: 'show', far: 'far', lod: 'lod', shadow: 'shadow', crystal: 'crystal' };
-const SHORTHANDS = { standIns: '-props', lodOff: '-levels' };
-const SWITCHED = ['profile', 'fx', 'show', 'standIns', 'lod', 'shadow', 'crystal', 'far', 'set', 'without', 'fxAlone', 'fxMissing', 'fxSteps'];
 const ANY_TIER = /\btier=\w+/;
 const OTHER_TIER = 'tier=weak';
-const VARIANT_COLUMNS = 6;
-
-export const SWITCH_FLAGS = [
-  flag('--stand-ins', 'loads no model and draws the stand-ins (adds -props to --fx)'),
-  flag('--lod <off|n>', 'off: the models as delivered, without their lighter versions (adds -levels to --fx); <n>: every model at that level (?lod=)', { as: (text) => need(text, (value) => /^(off|\d+)$/.test(value), 'takes off or a level number') }),
-  flag('--shadow <pixels>', 'the size of the shadow map (?shadow=<size>, and sun.shadowMap, the far one, when the sun effect is on; default 4096)', { as: numberAs('takes a size in pixels such as 1024', (n) => Number.isInteger(n) && n >= 256) }),
-  flag('--crystal <full|cheap>', "the grown crystals' material level (?crystal=, default full: seen through, from a copy of the drawn picture)", { as: oneOf('full', 'cheap') }),
-  flag('--far <all>', 'draws the geometry effects at every distance (?far=all), for comparing pictures with and without their distance hiding'),
-  flag('--set <id.param=number>', 'one feature setting, repeatable', { many: true }),
-  flag('--without <group|feature,...>', `leaves out every feature of a group (${Object.keys(GROUPS).join(', ')}) or one feature, such as a project's crowd: adds -<feature> to --fx for each`, { as: listOf }),
-];
-
-function withoutWords(names) {
-  return names.flatMap((name) => {
-    const inGroup = FEATURES.filter((f) => f.group === name && !f.always).map((f) => f.id);
-    if (inGroup.length) return inGroup.map((id) => `-${id}`);
-    if (feature(name)) return [`-${name}`];
-    throw new Error(`--without ${name}: no feature group nor feature of that name (groups: ${Object.keys(GROUPS).join(', ')})`);
-  });
-}
-
-export function switchOptions(options) {
-  if (options.lod === 'off') Object.assign(options, { lod: undefined, lodOff: true });
-  if (options.without) Object.assign(options, { fx: [options.fx, ...withoutWords(options.without)].filter(Boolean).join(','), without: undefined });
-  return options;
-}
 
 export function viewsOfScene(options) {
   if (options.scene !== undefined) options.scene = placeNamed(options.scene);
@@ -88,13 +57,6 @@ const LOOK = {
     flag('--scene <path>', 'a scene of the content\'s scenes, or a place in one by its node path, that the raw views and --asset look in; alone, its cameras'),
     ISOLATE_FLAG,
     TIER_FLAG,
-    flag('--profile <name>', 'a named set of drawing switches from studio/engine/render/profiles (?profile=<name>); the flags given beside it win over it; without it, a --fx that adds effects of one group only (stone, frost, light) takes that group\'s profile with only the effects asked'),
-    flag('--fx <list>', 'the features drawn, words applied to those drawn by default (engine/render/features and engine/scene/fx): a,-b | all,-b | none,a | default'),
-    flag('--show <id>', "draws one surface effect's mask"),
-    ...SWITCH_FLAGS,
-    flag('--fx-alone', 'each view as drawn by default, then each feature alone: an effect beside the defaults, a default feature with no other optional one (only those of --fx when given, else every effect)'),
-    flag('--fx-missing', 'each view as drawn by default, then without each feature drawn by default (only those of --fx when given)'),
-    flag('--fx-steps <a,b,c>', 'each view as drawn by default, then adding the listed effects one at a time', { as: listOf }),
     flag('--fresh', "loads the page afresh, whatever the shot service keeps for this checkout: the last pictures before landing use it"),
     flag('--keep', 'for a page: view, leaves the page open in the shot service and shoots on it again while its address, size and files stay the same, with no load; only for steps that leave nothing behind, such as a jump to a frame'),
     flag('--map <words>', "on a page whose map brings its own drawing (window.studioMap), the map's own words, set before the pictures (ages=...&figures&fold=0.4); without it the map is at rest"),
@@ -116,7 +78,7 @@ const LOOK = {
     flag('--every <ms>', 'milliseconds between two --frames (default 41.7, 24 a second); with the page\'s frame hook, the time each frame steps', { as: numberAs('takes milliseconds', (n) => n > 0) }),
     flag('--video <file>', 'joins the --frames into a video with ffmpeg when the machine has it, else says where the frames are'),
     flag('--at <git ref>', 'shoots the same views again from another commit (a temporary worktree of the project, removed after), then says how many pixels differ'),
-    flag('--beside <other>', 'one picture, <name>-beside.png: the sheet as asked on the left, on the right the same sheet under profile:<name>, from at:<git ref>, of another view (asset:<ID>, a camera path, page:...) with the same flags, or a picture file:<path>[#x,y,w,h] (PNG, JPEG or WebP, cropped, fitted to the sheet\'s height)'),
+    flag('--beside <other>', 'one picture, <name>-beside.png: the sheet as asked on the left, on the right the same sheet from at:<git ref>, of another view (asset:<ID>, a camera path, page:...) with the same flags, or a picture file:<path>[#x,y,w,h] (PNG, JPEG or WebP, cropped, fitted to the sheet\'s height)'),
     CLOCK_FLAG,
     MOMENT_FLAG,
     SEED_FLAG,
@@ -126,7 +88,7 @@ const LOOK = {
     flag('--keep-going', "prints the page's errors and warnings instead of failing on its first error"),
     flag('--dry-run', 'prints the browser command, the addresses, the ready signal and the steps, and shoots nothing'),
   ],
-  notes: 'writes one contact sheet to <out>/shots/<name>.png; the drawing switches, --profile to --fx-steps, are for page: views: the scene page has its three tiers and nothing else; a project page with a pages entry in studio.config.mjs, and any --view, --query, --plain, --steps or --frames, goes through the page path: its own ready signal, views and base query',
+  notes: 'writes one contact sheet to <out>/shots/<name>.png; a project page with a pages entry in studio.config.mjs, and any --view, --query, --plain, --steps or --frames, goes through the page path: its own ready signal, views and base query',
   check: checkLook,
 };
 
@@ -138,25 +100,16 @@ function checkLook(options) {
     if (options.args.length !== 1) throw new Error('--save "<path>" takes one x,y,level,heading,pitch[,lens]');
     return { ...options, numbers: options.args[0] };
   }
-  const switched = SWITCHED.filter((name) => options[name] !== undefined && options[name] !== false);
-  if ((switched.length || options.beside?.startsWith(BESIDE_PROFILE)) && !(options.args.length && options.asset === undefined && options.args.every((view) => view.startsWith(PAGE_VIEW)))) throw new Error(`the scene page has three tiers (--tier) and no switches: ${switched.map((name) => `--${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`).join(', ') || '--beside profile:'} is for page: views`);
-  if (options.profile !== undefined) profileOf(options.profile);
-  else if (options.fx && !options.fxAlone && !options.fxMissing && !options.fxSteps && !options.show) Object.assign(options, lightestOf(options.fx));
-  switchOptions(options);
-  if (options.fx !== undefined || options.show !== undefined) checkWords(options);
   if (options.asset !== undefined && !assetAt(PROJECT.content, options.asset)) throw new Error(`--asset: no catalogue/${options.asset}.json in the content folder`);
   options.views = options.asset !== undefined ? [...options.args, `${ASSET_VIEW}${options.asset}`] : viewsOfScene(options);
   if (!options.views.length) throw new Error('give a view');
-  if ([options.fxAlone, options.fxMissing, options.fxSteps].filter(Boolean).length > 1) throw new Error('--fx-alone, --fx-missing and --fx-steps make different sheets: take one');
   if (options.beside !== undefined) {
     if (options.at || options.twice || options.plain || options.frames) throw new Error('--beside makes one picture of two sheets: not with --at, --twice, --plain or --frames');
-    if (options.beside.startsWith(BESIDE_PROFILE)) profileOf(options.beside.slice(BESIDE_PROFILE.length));
     if (options.beside.startsWith(BESIDE_FILE)) besideFile(options.beside);
   }
   return options;
 }
 
-const BESIDE_PROFILE = 'profile:';
 const BESIDE_AT = 'at:';
 const BESIDE_FILE = 'file:';
 
@@ -192,7 +145,6 @@ async function lookBesideFile(options, log) {
 }
 
 function besideOptions(options, other) {
-  if (other.startsWith(BESIDE_PROFILE)) return { label: other, options: { ...options, profile: other.slice(BESIDE_PROFILE.length) } };
   if (other.startsWith(BESIDE_AT)) return { label: other, options, at: other.slice(BESIDE_AT.length) };
   return { label: other, options: { ...options, asset: undefined, views: [other] } };
 }
@@ -206,7 +158,7 @@ async function lookBeside(options, log) {
     copyFileSync(file, kept);
     return kept;
   }), log) : await shootRight(null);
-  const leftLabel = options.profile ? `profile:${options.profile}` : options.asset ? `asset:${options.asset}` : options.views.join(' ');
+  const leftLabel = options.asset ? `asset:${options.asset}` : options.views.join(' ');
   return left.map((sheet, k) => {
     const file = sheet.replace(/\.png$/, '-beside.png');
     writePng(file, picturesSheet([readPng(sheet), ...(others[k] ? [readPng(others[k])] : [])], { labels: [leftLabel, right.label] }));
@@ -216,96 +168,13 @@ async function lookBeside(options, log) {
   });
 }
 
-export const fixedWords = (words) => wordsOf(words).filter((word) => feature(word.replace(/^-/, ''))?.live === false).join(',');
-export const liveWords = (words) => wordsOf(words).filter((word) => feature(word.replace(/^-/, ''))?.live !== false).join(',');
-
-function namedFeatures(words, fallback) {
-  if (!words) return fallback;
-  const named = wordsOf(words).flatMap((word) => (word === 'all' ? FEATURES.filter((f) => f.effect && everyday(f)).map((f) => f.id) : word in GROUPS ? groupEffects(word) : [word]));
-  const unknown = named.filter((id) => !feature(id));
-  if (unknown.length) throw new Error(`no feature ${unknown.join(', ')} in studio/engine/render/features nor studio/engine/scene/fx`);
-  return named;
-}
-
-export const fxWords = (options) => [options.fx, ...Object.entries(SHORTHANDS).filter(([option]) => options[option]).map(([, word]) => word)].filter(Boolean).join(',');
-
-function checkWords(options) {
-  const profileWords = options.profile ? profileOf(options.profile).switches.fx : '';
-  const { problems } = featuresFrom([profileWords, fxWords(options)].filter(Boolean).join(','));
-  if (problems.length) throw new Error(`--fx ${fxWords(options)}: ${problems.join('; ')}`);
-  const surfaces = FEATURES.filter((f) => f.effect && f.family === 'surface').map((f) => f.id);
-  const unshown = wordsOf(options.show).filter((word) => !['all', 'none'].includes(word) && !surfaces.includes(word.replace(/^-/, '')));
-  if (unshown.length) throw new Error(`--show takes surface effects: ${unshown.join(', ')} is not one (${surfaces.join(', ')})`);
-}
-
-export function lightestOf(words) {
-  const { profile, words: fx } = lightestProfile(words, profilesOnDisk());
-  return profile === PLAIN ? {} : { profile, fx, chosen: `profile ${profile}: the lightest that shows --fx ${words}; --profile plain keeps everything drawn by default` };
-}
-
-const profilesOnDisk = () => Object.fromEntries(Object.entries(PROFILES).filter(([name, profile]) => !checkProfile(name, profile).length));
-
-export function profileOf(name) {
-  if (!PROFILES[name]) throw new Error(`no profile "${name}" in studio/engine/render/profiles nor the project's: ${Object.keys(PROFILES).sort().join(', ') || 'none'}`);
-  const problems = checkProfile(name, PROFILES[name]);
-  if (problems.length) throw new Error(`profile ${problems.join('; ')} (studio fx list)`);
-  return PROFILES[name];
-}
-
-const settingsOf = (options) => [...(options.set ?? []), ...(options.shadow ? [`sun.shadowMap=${options.shadow}`] : [])];
-
-function switchWord(name, options) {
-  if (name === 'set') return settingsOf(options).length ? `set=${settingsOf(options).join(';')}` : '';
-  const value = options[SWITCH_OPTIONS[name]];
-  if (value === undefined || value === false) return '';
-  return value === true ? name : `${name}=${value}`;
-}
-
-const defaultDrawn = featuresFrom('').drawn;
-const reloads = (words) => FEATURES.some((f) => !f.live && featuresFrom(words).drawn.has(f.id) !== defaultDrawn.has(f.id));
-
-export function switchAddress(options) {
-  const words = (live) => SWITCHES.filter((spec) => spec.live === live && spec.name !== 'fx').map((spec) => switchWord(spec.name, options)).filter(Boolean);
-  const fx = fxWords(options), fxWord = fx && `fx=${fx}`;
-  const fixed = fx && reloads(fx);
-  return {
-    query: [options.profile && `profile=${options.profile}`, fixed && fxWord, ...words(false)].filter(Boolean).join('&'),
-    hash: [!fixed && fxWord, ...words(true)].filter(Boolean).join('&'),
-  };
-}
-
-const liveQuery = (options) => switchAddress(options).query;
-
-function variantsOf(options) {
-  const asked = { label: '', fx: options.fx, show: options.show };
-  const shown = { label: 'default', fx: 'default' };
-  const alone = (id) => (feature(id).default ? `none,${id}` : id);
-  if (options.fxAlone) return [shown, ...namedFeatures(options.fx, FEATURES.filter((f) => f.effect && everyday(f)).map((f) => f.id)).map((id) => ({ label: id, fx: alone(id) }))];
-  if (options.fxMissing) return [shown, ...namedFeatures(options.fx, DEFAULT_ON.filter((id) => !feature(id).always)).map((id) => ({ label: `-${id}`, fx: `-${id}` }))];
-  if (options.fxSteps) {
-    namedFeatures(options.fxSteps.join(','), []);
-    return [shown, ...options.fxSteps.map((id, k) => ({ label: `+ ${id}`, fx: options.fxSteps.slice(0, k + 1).join(',') }))];
-  }
-  return [asked];
-}
-
-const addressOfVariant = (options, { fx, show }) => switchAddress({ ...options, fx, show });
-
-const withFlags = (address, flags) => (flags ? `${address ? `${address}&` : ''}${flags}` : address);
-const variantName = (name, label) => (label ? `${label} - ${name}` : name);
-
-function shotViews(specs, aspect, options, variants = [{ label: '', fx: options.fx, show: options.show }]) {
-  const { scene, profile, sites, near, isolate } = options;
+function shotViews(specs, aspect, options) {
+  const { scene, sites, near, isolate } = options;
   return specs.flatMap((spec) => {
-    if (spec.startsWith(PAGE_VIEW)) {
-      const page = pageView(spec);
-      if (isNever(PROJECT, page.path)) throw new Error(`${page.path} is a page no tool opens (never in studio.config.mjs)`);
-      return variants.map((variant) => ({ ...page, name: variantName(page.name, variant.label), query: withFlags(withFlags(page.query, profile && `profile=${profile}`), addressOfVariant(options, variant).hash) }));
-    }
-    return liveViews([spec], { aspect, scene, sites, near, isolate }).flatMap((view) => variants.map((variant) => {
-      const { query, hash } = addressOfVariant(options, variant);
-      return { name: variantName(view.name, variant.label), path: LIVE, hash: withFlags(view.hash, hash), query: withFlags(placeQuery(view.node, options.tier), query) };
-    }));
+    if (!spec.startsWith(PAGE_VIEW)) return liveViews([spec], { aspect, scene, sites, near, isolate }).map((view) => ({ name: view.name, path: LIVE, hash: view.hash, query: placeQuery(view.node, options.tier) }));
+    const page = pageView(spec);
+    if (isNever(PROJECT, page.path)) throw new Error(`${page.path} is a page no tool opens (never in studio.config.mjs)`);
+    return [page];
   });
 }
 
@@ -334,7 +203,7 @@ export async function look(options, log = console.log) {
 }
 
 function lookDryRun(options, log) {
-  const views = shotViews(options.views, shotAspect(options), options, variantsOf(options));
+  const views = shotViews(options.views, shotAspect(options), options);
   log(planLines(chromePlan({ gpu: options.gpu ?? Boolean(PROJECT.config.shots.gpu), headed: Boolean(options.headed), shots: PROJECT.config.shots })).join('\n'));
   for (const view of views) log(`  ${view.name}: /${view.path}${view.query ? `?${view.query}` : ''}${view.hash ? `#${view.hash}` : ''}`);
   log(`  ${clockWords(clockOf(options))}`);
@@ -343,16 +212,12 @@ function lookDryRun(options, log) {
 }
 
 async function lookHere(options, log) {
-  if (options.chosen) log(options.chosen);
   if (options.asset !== undefined) for (const line of [...whereLines(options.asset, options.scene), ...assetNoteLines(options.asset)]) log(line);
-  const query = liveQuery(options);
-  const variants = variantsOf(options);
-  if (variants.length > 1 && options.columns === undefined) options = { ...options, columns: Math.min(variants.length, VARIANT_COLUMNS) };
-  const views = shotViews(options.views, shotAspect(options), options, variants);
-  return options.twice ? shootTwice(options, views, query, log) : shootSheets(options, views, query, log);
+  const views = shotViews(options.views, shotAspect(options), options);
+  return options.twice ? shootTwice(options, views, log) : shootSheets(options, views, '', log);
 }
 
-async function shootTwice(options, views, query, log) {
+async function shootTwice(options, views, log) {
   const per = options.per ?? (PROJECT.worktree ? WORKTREE_VIEWS : views.length);
   const name = options.name ?? views[0].name;
   const sheets = [], unsteady = [];
@@ -360,9 +225,9 @@ async function shootTwice(options, views, query, log) {
     const chunk = views.slice(k * per, (k + 1) * per);
     const chunkName = views.length > per ? `${name} ${k + 1}` : name;
     const asked = { ...options, per: chunk.length };
-    for (const file of await shootSheets({ ...asked, name: `${chunkName} switch` }, chunk.slice(0, 1).map((view) => ({ ...view, query: view.query?.replace(ANY_TIER, OTHER_TIER) })), query, () => {})) unlinkSync(file);
-    const [first] = await shootSheets({ ...asked, name: chunkName }, chunk, query, log);
-    const [again] = await shootSheets({ ...asked, name: `${chunkName} again` }, chunk, query, () => {});
+    for (const file of await shootSheets({ ...asked, name: `${chunkName} switch` }, chunk.slice(0, 1).map((view) => ({ ...view, query: view.query?.replace(ANY_TIER, OTHER_TIER) })), '', () => {})) unlinkSync(file);
+    const [first] = await shootSheets({ ...asked, name: chunkName }, chunk, '', log);
+    const [again] = await shootSheets({ ...asked, name: `${chunkName} again` }, chunk, '', () => {});
     const { beyond, largest } = compare(readPng(first), readPng(again));
     if (beyond) unsteady.push(`${basename(first)}: ${beyond} pixels differ the second time (largest ${largest}), see ${basename(again)}`);
     else unlinkSync(again);

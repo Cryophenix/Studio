@@ -1,7 +1,5 @@
 import { BufferAttribute } from 'three';
-import { drawn } from '../render/switches.js';
 import { ANY, setFor, slotOf } from '../render/slots.js';
-import { describeSurface } from '../scene/surfacechain.js';
 import { saltOf, slabCuts } from './laying.js';
 import { setTile, slotMaterial } from './regionLook.js';
 
@@ -25,9 +23,8 @@ export async function dressSlots(object, asset, piece = false) {
   const jobs = [];
   for (const [material, { slot, geometries }] of found) {
     if (!slot) continue;
-    const chosen = setFor(slot, drawn);
-    describeSurface(material, { slot, ...(chosen && { set: chosen.set }) });
-    if (!chosen || !drawn('textures')) continue;
+    const chosen = setFor(slot);
+    if (!chosen) continue;
     const salt = saltOf(slot), shapes = [...geometries];
     jobs.push((async () => {
       if (chosen.cut) {

@@ -134,9 +134,10 @@ float lit(sampler2DShadow map, vec3 at, float texel) {
   return 0.25 * (texture(map, vec3(at.xy + vec2(-a.x, -a.y), at.z)) + texture(map, vec3(at.xy + vec2(a.y, -a.x), at.z)) + texture(map, vec3(at.xy + vec2(a.x, a.y), at.z)) + texture(map, vec3(at.xy + vec2(-a.y, a.x), at.z)));` : 'return texture(map, at);'}
 }
 float sunlit(vec3 world, vec3 n) {
-  vec3 near = (uNearSun * vec4(world + n * 0.02, 1.0)).xyz * 0.5 + 0.5;
+  float drawn = uFarLift.y * distance(world, uEye);
+  vec3 near = (uNearSun * vec4(world + n * (0.02 + drawn), 1.0)).xyz * 0.5 + 0.5;
   if (all(greaterThan(near, vec3(0.005))) && all(lessThan(near, vec3(0.995)))) return lit(uNear, near, uNearTexel);
-  vec3 far = (uFarSun * vec4(world + n * (uFarLift.x + uFarLift.y * distance(world, uEye)), 1.0)).xyz * 0.5 + 0.5;
+  vec3 far = (uFarSun * vec4(world + n * (uFarLift.x + drawn), 1.0)).xyz * 0.5 + 0.5;
   if (any(lessThan(far, vec3(0.0))) || any(greaterThan(far, vec3(1.0)))) return 1.0;
   return lit(uFar, far, uFarTexel);
 }`;

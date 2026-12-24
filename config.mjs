@@ -7,7 +7,7 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
 const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], prepare: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, study: {}, shots: {}, vfx: {}, models: {} };
-const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'arena', 'props', 'places', 'light', 'effects', 'features', 'profiles', 'makers', 'plan'];
+const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'arena', 'props', 'places', 'light', 'daylight', 'geometry', 'makers', 'plan'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
 const STUDY_KEYS = ['folder', 'sam', 'python', 'lock', 'threads', 'tools'];
@@ -99,9 +99,8 @@ export async function projectPaths(root = projectRoot()) {
     props: config.props ? at(config.props) : null,
     places: config.places ? at(config.places) : null,
     light: config.light ? at(config.light) : null,
-    effects: config.effects ? at(config.effects) : null,
-    features: config.features ? at(config.features) : null,
-    profiles: config.profiles ? at(config.profiles) : null,
+    daylight: config.daylight ? at(config.daylight) : null,
+    geometry: config.geometry ? at(config.geometry) : null,
     makers: config.makers ? at(config.makers) : null,
     vfx: config.vfx.effects ? at(config.vfx.effects) : null,
     plan: join(content, PLAN_FILE),
@@ -162,9 +161,8 @@ export async function configProblems(root = projectRoot()) {
     ['props', written.props],
     ['places', written.places],
     ['light', written.light],
-    ['effects', written.effects],
-    ['features', written.features],
-    ['profiles', written.profiles],
+    ['daylight', written.daylight],
+    ['geometry', written.geometry],
     ['makers', written.makers],
     ['bench.folder', written.bench?.folder],
     ['study.folder', written.study?.folder],
@@ -179,11 +177,11 @@ export async function configProblems(root = projectRoot()) {
     ...(written.desks ?? []).map((desk, n) => [`desks[${n}]`, desk]),
   ];
   for (const [name, path] of named) if (path !== undefined && !existsSync(resolve(root, path))) problems.push(`${FILE}: ${name} names ${path}, which does not exist`);
-  if (root === PROJECT.root) problems.push(...(await import('./engine/render/features.js')).NOTE_PROBLEMS, ...(await import('./engine/render/switches.js')).profileProblems(), ...(await import('./pipeline/bake/geometry.mjs')).geometryTable().problems, ...(await import('./engine/render/slots.js')).slotProblems());
+  if (root === PROJECT.root) problems.push(...(await import('./pipeline/bake/geometry.mjs')).geometryTable().problems, ...(await import('./engine/render/slots.js')).slotProblems());
   return problems;
 }
 
-const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, studies: paths.studies, effects: paths.effects, features: paths.features, profiles: paths.profiles, makers: paths.makers, vfx:paths.vfx });
+const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, studies: paths.studies, makers: paths.makers, vfx:paths.vfx });
 
 function filesOf(paths, pattern) {
   const patterns = pattern === '{clips}' ? paths.clips : [pattern];
@@ -445,6 +443,6 @@ export async function projectPlugins(paths = PROJECT) {
 }
 
 export function projectFolders(paths = PROJECT) {
-  const folders = [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, paths.props, paths.places, ...paths.desks].filter(Boolean).map((file) => dirname(file)), ...[paths.effects, paths.makers, paths.vfx].filter(Boolean)])];
+  const folders = [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, paths.props, paths.places, ...paths.desks].filter(Boolean).map((file) => dirname(file)), ...[paths.makers, paths.vfx].filter(Boolean)])];
   return folders.filter((folder) => !folders.some((other) => other !== folder && withinFolder(other, folder)));
 }

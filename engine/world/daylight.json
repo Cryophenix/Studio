@@ -1,0 +1,6 @@
+{
+  "sun": { "colour": "#fff0dc", "strength": 4.6, "inSky": 6 },
+  "sky": { "zenith": "#7aa2e6", "horizon": "#a8c4ec", "ground": "#9aa4b8", "strength": 1 },
+  "fill": { "skyColour": "#a9c2ee", "skyStrength": 0.1, "groundColour": "#ffe9cf", "groundStrength": 1, "sideStrength": 0.8 },
+  "exposure": 0.5
+}

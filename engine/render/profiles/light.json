@@ -1,8 +1,0 @@
-{
-  "label": "Light",
-  "note": "The light and sky effects over the props, without people.",
-  "group": "light",
-  "switches": {
-    "fx": "light"
-  }
-}

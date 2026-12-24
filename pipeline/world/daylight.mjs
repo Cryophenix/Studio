@@ -1,10 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { rgbOf, toLinear } from '../../engine/models/regionWords.js';
 import { SUN_WAY } from '../../engine/world/sun.js';
 
-const OWN = fileURLToPath(new URL('../../engine/scene/fx/', import.meta.url));
+const OWN = new URL('../../engine/world/daylight.json', import.meta.url);
 const FINE = 1200;
 const NORMALS = 300;
 const SIDE_DOWN = -0.35;
@@ -20,11 +19,6 @@ const sphere = (count) => Array.from({ length: count }, (_, k) => {
   return [Math.cos(k * GOLDEN) * wide, y, Math.sin(k * GOLDEN) * wide];
 });
 const smooth = (t) => t * t * (3 - 2 * t);
-
-function effect(name, folder) {
-  const file = [folder, OWN].filter(Boolean).map((from) => join(from, `${name}.json`)).find((one) => existsSync(one));
-  return Object.fromEntries(Object.entries(JSON.parse(readFileSync(file, 'utf8')).params).map(([key, { value }]) => [key, value]));
-}
 
 const WAVES = [() => 1, ([x]) => x, ([, y]) => y, ([, , z]) => z, ([x, y]) => x * y, ([, y, z]) => y * z, ([x, , z]) => x * z, ([x, , z]) => x * x - z * z, ([, y]) => 3 * y * y - 1];
 
@@ -51,15 +45,17 @@ function aroundOf(sky, { skyColour, skyStrength, groundColour, groundStrength, s
   return sums.map((sum, w) => mended(sum.map((v) => v / weights[w])));
 }
 
-export async function lookOf(place, { module = null, effects = null }) {
-  const sun = effect('sun', effects), own = module ? (await import(pathToFileURL(module).href)).lookOf?.(place) : null;
-  const [zenith, horizon, ground, glow] = [linear(sun.zenith, sun.skyIntensity), linear(sun.horizon, sun.skyIntensity), linear(sun.ground, sun.skyIntensity), linear(sun.sunColour, sun.sunInSky * sun.skyIntensity)];
+export const daylightOf = (file) => JSON.parse(readFileSync(file ?? OWN, 'utf8'));
+
+export async function lookOf(place, { module, daylight }) {
+  const { sun, sky: air, fill, exposure } = daylightOf(daylight), own = module ? (await import(pathToFileURL(module).href)).lookOf?.(place) : null;
+  const [zenith, horizon, ground, glow] = [linear(air.zenith, air.strength), linear(air.horizon, air.strength), linear(air.ground, air.strength), linear(sun.colour, sun.inSky * air.strength)];
   const sky = (d) => {
-    const t = d[1] >= 0 ? d[1] ** 0.55 : smooth(Math.min(1, -d[1] / 0.12)), to = d[1] >= 0 ? zenith : ground, s = Math.max(dot(d, SUN_WAY), 0), air = s ** 60 * 0.35 + s ** 6 * 0.06;
-    return horizon.map((v, a) => v + (to[a] - v) * t + glow[a] * air);
+    const t = d[1] >= 0 ? d[1] ** 0.55 : smooth(Math.min(1, -d[1] / 0.12)), to = d[1] >= 0 ? zenith : ground, s = Math.max(dot(d, SUN_WAY), 0), bright = s ** 60 * 0.35 + s ** 6 * 0.06;
+    return horizon.map((v, a) => v + (to[a] - v) * t + glow[a] * bright);
   };
   return {
-    exposure: sun.exposure, sun: mended(linear(sun.sunColour, sun.sunIntensity / Math.PI)), zenith: mended(zenith), horizon: mended(horizon), ground: mended(ground), glow: mended(glow), around: aroundOf(sky, effect('fill-light', effects)),
+    exposure, sun: mended(linear(sun.colour, sun.strength / Math.PI)), zenith: mended(zenith), horizon: mended(horizon), ground: mended(ground), glow: mended(glow), around: aroundOf(sky, fill),
     ...DARK,
     ...(own && { lamp: mended(linear(own.lamp.colour, own.lamp.strength)), reach: own.lamp.reach, ...own.shade, lamps: own.lamps }),
   };

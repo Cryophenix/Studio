@@ -45,15 +45,16 @@ let changes = changesNow();
 const contentOf = (folder) => posix(relative(PROJECT.root, join(PROJECT.content, folder)));
 const studioPart = (folder) => posix(relative(PROJECT.root, join(STUDIO, folder)));
 const projectParts = (folders) => folders.filter(Boolean).map((folder) => `${posix(relative(PROJECT.root, folder))}/`);
-const placesModule = PROJECT.places ? [posix(relative(PROJECT.root, PROJECT.places))] : [];
+const projectFiles = (files) => files.filter(Boolean).map((file) => posix(relative(PROJECT.root, file)));
+const placesModule = projectFiles([PROJECT.places]);
 const INPUTS = {
-  config: ['studio.config.mjs', studioPart('config.mjs'), studioPart('engine/render/'), studioPart('engine/scene/fx/'), contentOf('slots.json'), contentOf('geometry.json'), ...projectParts([PROJECT.effects, PROJECT.features, PROJECT.profiles])],
+  config: ['studio.config.mjs', studioPart('config.mjs'), studioPart('engine/render/slots.js'), studioPart('pipeline/bake/geometry.mjs'), contentOf('slots.json'), contentOf('materials/'), contentOf('geometry.json'), ...projectParts([PROJECT.geometry])],
   claude: ['.claude/', studioPart('claude/')],
   vfx: [studioPart('engine/vfx/'), studioPart('tools/vfxProject.mjs'), 'studio.config.mjs', ...projectParts([PROJECT.vfx])],
   imports: [/\.(m?js|html)$/],
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('engine/scene/'), ...placesModule],
   rig: [/\.glb$/i, contentOf('assets/'), contentOf('kit/'), studioPart('pipeline/rig/'), studioPart('pipeline/export/'), 'studio.config.mjs', ...projectParts([PROJECT.benchFolder])],
-  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'compressed/', 'pictures/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json', 'words.json'].map(contentOf), studioPart('pipeline/bake/'), studioPart('pipeline/world/'), studioPart('engine/world/format.js'), studioPart('pipeline/export/'), studioPart('made/'), studioPart('engine/models/regionWords.js'), studioPart('engine/scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
+  bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'pictures.json', 'pictures/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json', 'slots.json', 'words.json'].map(contentOf), studioPart('pipeline/bake/'), studioPart('pipeline/world/'), studioPart('engine/world/format.js'), studioPart('engine/world/daylight.json'), studioPart('engine/shared/'), studioPart('pipeline/export/'), studioPart('made/'), studioPart('engine/models/regionWords.js'), ...projectParts([PROJECT.makers, PROJECT.geometry]), ...projectFiles([PROJECT.daylight, PROJECT.light]), ...placesModule],
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const tail = (text) => text.trim().split('\n').slice(-TAIL_LINES).map((line) => `    ${line}`).join('\n');

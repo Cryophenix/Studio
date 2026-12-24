@@ -1,10 +1,9 @@
-import { FEATURES } from './features.js';
 import { SLIDES } from '../models/regionWords.js';
+import { FINISHES } from '../world/format.js';
 
 const HERE = import.meta.url;
 export const ANY = '*';
-const SLOT_KEYS = ['parts', 'set'];
-const SWAP_KEYS = ['to', 'tile', 'map', 'shuffle', 'cut', 'colour'];
+const LAY_KEYS = ['set', 'tile', 'map', 'shuffle', 'cut', 'colour', 'roughness', 'finish', 'figure', 'light'];
 const CUT_KEYS = ['rows', 'columns', 'stagger', 'margin'];
 const COLOURS = ['mesh', 'own'];
 
@@ -37,7 +36,6 @@ export const SLOTS = read.table;
 
 const isPlain = (value) => value && typeof value === 'object' && !Array.isArray(value);
 const lower = (text) => String(text ?? '').toLowerCase();
-export const SWAPS = FEATURES.filter((f) => isPlain(f.swap)).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 
 export function slotOf(asset, nodeName, materialName) {
   for (const [slot, { parts = [] }] of Object.entries(SLOTS)) {
@@ -50,48 +48,39 @@ export function slotOf(asset, nodeName, materialName) {
   return null;
 }
 
-export function setFor(slot, isOn) {
-  const swap = SWAPS.filter((f) => f.swap[slot] && isOn(f.id)).pop();
-  if (swap) {
-    const { to, tile = null, ...lay } = swap.swap[slot];
-    return { set: to, tile, by: swap.id, ...lay };
-  }
-  return SLOTS[slot]?.set ? { set: SLOTS[slot].set, tile: null, by: null } : null;
+export function setFor(slot) {
+  const { parts, ...lay } = SLOTS[slot] ?? {};
+  return lay.set ? { tile: null, ...lay } : null;
 }
 
 const isCount = (value) => Number.isInteger(value) && value >= 1;
 const isShare = (value, most) => value === undefined || (Number.isFinite(value) && value >= 0 && value < most);
 const CUT = '"cut": { "rows", "columns", "stagger"?: 0 to 1, "margin"?: 0 to 0.5 }';
 
-function layProblems(where, { tile, map, shuffle, cut, colour }) {
+function layProblems(where, { set, tile, map, shuffle, cut, colour, roughness, finish, figure, light }) {
   const problems = [];
+  if (set === undefined) problems.push(`${where}: how a set is laid needs the set`);
   if (tile !== undefined && !(Number.isFinite(tile) && tile > 0)) problems.push(`${where}: tile is the metres the picture's width covers, above 0`);
   if (map !== undefined && map !== 'uv') problems.push(`${where}: map is "uv" (the mesh's own texture coordinates) or absent (world tiling)`);
   if (shuffle !== undefined && shuffle !== true) problems.push(`${where}: shuffle is true or absent`);
   if (colour !== undefined && !COLOURS.includes(colour)) problems.push(`${where}: colour is ${COLOURS.map((one) => `"${one}"`).join(' or ')}, or absent (the set's own colour)`);
   if (cut !== undefined && (!isPlain(cut) || Object.keys(cut).some((key) => !CUT_KEYS.includes(key)) || !isCount(cut.rows) || !isCount(cut.columns) || !isShare(cut.stagger, 1.0001) || !isShare(cut.margin, 0.5))) problems.push(`${where}: ${CUT}`);
+  if (!isShare(roughness, 1.0001)) problems.push(`${where}: roughness is 0 to 1`);
+  if (finish !== undefined && !FINISHES.includes(finish)) problems.push(`${where}: finish is one of ${FINISHES.join(', ')}`);
+  if (figure !== undefined && !/^#[0-9a-f]{6}$/i.test(figure)) problems.push(`${where}: figure is the "#rrggbb" of the picture's light parts`);
+  if (light !== undefined && !(Number.isFinite(light) && light > 0)) problems.push(`${where}: light is how light the figure's part of the picture is, above 0`);
   return problems;
 }
 
 export function slotProblems() {
   const problems = [], known = read.sets;
-  const setMissing = (set) => known && !known.includes(set);
   if (!isPlain(SLOTS)) return ['slots.json: expected { "<slot>": { "parts": ["<ASSET_ID or *>/<material or node name, or *>"], "set"?: "<material set>" } }'];
   for (const [slot, entry] of Object.entries(SLOTS)) {
-    if (!isPlain(entry) || Object.keys(entry).some((key) => !SLOT_KEYS.includes(key))) problems.push(`slots.json: ${slot} takes ${SLOT_KEYS.join(', ')}`);
-    else if (!Array.isArray(entry.parts) || !entry.parts.every((part) => typeof part === 'string' && part.split('/').length === 2)) problems.push(`slots.json: ${slot}: parts is a list of "<ASSET_ID or *>/<material or node name, or *>"`);
-    if (entry?.set !== undefined && setMissing(entry.set)) problems.push(`slots.json: ${slot}: no material set ${entry.set} (materials/${entry.set}.json)`);
-  }
-  for (const f of SWAPS) {
-    if (f.live !== false) problems.push(`${f.file}: a swap is fixed when the page opens: write "live": false`);
-    for (const [slot, to] of Object.entries(f.swap)) {
-      if (!(slot in SLOTS)) problems.push(`${f.file}: swaps ${slot}, which slots.json does not name`);
-      if (!isPlain(to) || Object.keys(to).some((key) => !SWAP_KEYS.includes(key)) || typeof to.to !== 'string') problems.push(`${f.file}: swap.${slot} is { "to": "<material set>", "tile"?: metres, "map"?: "uv", "shuffle"?: true, ${CUT}?, "colour"?: ${COLOURS.map((one) => `"${one}"`).join(' or ')} }`);
-      else {
-        if (setMissing(to.to)) problems.push(`${f.file}: swap.${slot}: no material set ${to.to} (materials/${to.to}.json)`);
-        problems.push(...layProblems(`${f.file}: swap.${slot}`, to));
-      }
-    }
+    const { parts, ...lay } = isPlain(entry) ? entry : {};
+    if (!isPlain(entry) || Object.keys(lay).some((key) => !LAY_KEYS.includes(key))) problems.push(`slots.json: ${slot} takes parts, ${LAY_KEYS.join(', ')}`);
+    else if (!Array.isArray(parts) || !parts.every((part) => typeof part === 'string' && part.split('/').length === 2)) problems.push(`slots.json: ${slot}: parts is a list of "<ASSET_ID or *>/<material or node name, or *>"`);
+    if (Object.keys(lay).length) problems.push(...layProblems(`slots.json: ${slot}`, lay));
+    if (lay.set !== undefined && known && !known.includes(lay.set)) problems.push(`slots.json: ${slot}: no material set ${lay.set} (materials/${lay.set}.json)`);
   }
   for (const [set, note] of Object.entries(read.notes ?? {})) {
     if (note.veins !== undefined && !(Number.isFinite(note.veins) && note.veins > 0)) problems.push(`materials/${set}.json: veins is the power the darks of the colour are raised to, above 0`);

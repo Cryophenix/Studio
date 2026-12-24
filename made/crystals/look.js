@@ -43,7 +43,6 @@ const ACES_IN = [[0.59719, 0.076, 0.0284], [0.35458, 0.90834, 0.13383], [0.04823
 const ACES_OUT = [[1.60475, -0.10208, -0.00327], [-0.53108, 1.10813, -0.07276], [-0.07367, -0.00605, 1.07602]];
 const COPY_LIGHT = `
 vec3 cCopyLight( vec3 c ) {
-	if ( uCopyDisplay < 0.5 ) return c;
 	c = sRGBTransferEOTF( vec4( c, 1.0 ) ).rgb;
 	#ifdef TONE_MAPPING
 	vec3 y = clamp( ${glslMat3(ACES_OUT)} * c, 0.0, 0.995 );
@@ -82,7 +81,7 @@ uniform float uInner, uInnerRough, uScatter, uRootDeep, uStreaks, uStreakScale, 
 uniform float uCracks, uCrackScale, uCrackDepth, uSparkle, uSparkleScale, uSparkleDensity, uCraze, uCrazeScale, uMilk, uMilkScale, uSpecMax;
 uniform vec3 uFrostColor, uGlowColor, uFacet; uniform float uGlowTint;
 #ifdef CRYSTAL_COPY
-uniform sampler2D uCopy; uniform float uCopyShare, uCopyBend, uCopyDisplay; uniform mat4 projectionMatrix;
+uniform sampler2D uCopy; uniform float uCopyShare, uCopyBend; uniform mat4 projectionMatrix;
 #define cSkyShare ( 1.0 - uCopyShare )
 ${COPY_LIGHT}
 #else
@@ -245,7 +244,7 @@ function uniformsFor(look, on) {
   };
 }
 
-const copyUniforms = (look, copy) => ({ uCopy: copy.texture, uCopyDisplay: copy.display, uCopyShare: { value: look.copy.share }, uCopyBend: { value: look.copy.bend } });
+const copyUniforms = (look, copy) => ({ uCopy: copy, uCopyShare: { value: look.copy.share }, uCopyBend: { value: look.copy.bend } });
 
 export function makeCrystalMaterial(look, opts = {}) {
   const copy = !!opts.copy && !opts.clay;

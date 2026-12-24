@@ -6,7 +6,8 @@ import { MeshoptEncoder } from 'meshoptimizer';
 import { PROJECT } from '../../config.mjs';
 import { flag, readCommand } from '../../tools/cli.mjs';
 import { writeAtomic } from '../../tools/atomic.mjs';
-import { OUTSIDE, encodePieces, writeIndex, writeShared } from '../../engine/world/format.js';
+import { checkoutFile } from '../../tools/files.mjs';
+import { FINISHES, MATERIAL_COLUMNS, OUTSIDE, encodePieces, writeIndex, writeShared } from '../../engine/world/format.js';
 import { assetAt } from '../../engine/catalogue/files.mjs';
 import { onDisk, sceneIds } from '../../engine/scene/disk.mjs';
 import { cleanPath, isProp, nodeAt, openScene, sceneIdOf, subtree } from '../../engine/scene/nodes.js';
@@ -14,12 +15,12 @@ import { geometryOnDisk } from '../../engine/scene/places.mjs';
 import { threadPool } from '../../tools/threads.mjs';
 import { defaultJobs, jobsFlag } from '../bake/pool.mjs';
 import { gatherCells, stampOf, tileOf } from './cells.mjs';
-import { FAR, farSources } from './far.mjs';
+import { FAR, farLooks, farSources } from './far.mjs';
 import { openGlb } from './glb.mjs';
 import { packLight } from './light.mjs';
-import { lookOf } from './daylight.mjs';
+import { daylightOf, lookOf } from './daylight.mjs';
 import { openMaterials } from './materials.mjs';
-import { picturesOf, tidyPictures } from './pictures.mjs';
+import { picturesOf, smallPictures, tidyPictures } from './pictures.mjs';
 import { mirrorsOf } from './mirrors.mjs';
 import { openSets } from './sets.mjs';
 import { SHAPES } from './shapes.mjs';
@@ -27,11 +28,10 @@ import { openStore } from './store.mjs';
 import { WALLS_ERROR, WAYS_CODE, WAYS_FILE, wallsOf } from './ways.mjs';
 
 const LEVEL_ERRORS = [0.002, 0.02, 0.08, 0.2, 0.35];
-const CODE = ['shapes.mjs', 'thinning.mjs', 'glb.mjs', '../../engine/world/format.js'];
+const CODE = ['shapes.mjs', 'thinning.mjs', 'outline.mjs', 'glb.mjs', '../../engine/world/format.js'];
 const NO_NODE = 65535;
 const SHARED = 'shared.json';
 const TOURS = 'tours';
-const GRADE = ['grade', 'table.png'];
 const DIGITS = 4;
 const rounded = (value) => Number(value.toFixed(3));
 const SHORT = 12;
@@ -82,6 +82,11 @@ function modelsWaiting(ids, { models: store, materials, sets, listing, making })
   return waiting;
 }
 
+function panesOf(parts, materials) {
+  const at = (row, name) => materials.rows[row][MATERIAL_COLUMNS.indexOf(name)], rows = [...new Set(parts.filter(({ program }) => program === 'glass').flatMap(({ row }) => (typeof row === 'number' ? [row] : [...new Set(row)])))];
+  return Object.fromEntries(rows.filter((row) => FINISHES[at(row, 'finish')] === 'plain').map((row) => [row, materials.rowOf({ tint: ['tintR', 'tintG', 'tintB'].map((name) => at(row, name)), roughness: at(row, 'roughness'), metalness: at(row, 'metalness'), opacity: at(row, 'opacity'), finish: 'clear' })]));
+}
+
 const handled = (promise) => {
   promise.catch(() => {});
   return promise;
@@ -99,14 +104,14 @@ async function gatherPlace(path, work) {
   for (const cell of cells) {
     cell.stamp = stampOf(code + LEVEL_ERRORS.join(), cell);
     const { parts, walls, crystals } = cell;
-    if (!store.get(`shape/${cell.path}`, cell.stamp)) packing.push(packCell({ name: cell.path, stamp: cell.stamp, parts, walls, crystals, errors: LEVEL_ERRORS }, parts.reduce((sum, { indices }) => sum + indices.length, 0), { store, pool }));
+    if (!store.get(`shape/${cell.path}`, cell.stamp)) packing.push(packCell({ name: cell.path, stamp: cell.stamp, parts, walls, crystals, errors: LEVEL_ERRORS, panes: panesOf(parts, materials) }, parts.reduce((sum, { indices }) => sum + indices.length, 0), { store, pool }));
     for (const field of ['parts', 'walls', 'crystals']) delete cell[field];
   }
   const shapes = handled(Promise.all([...packing, ...ids.map((id) => making.get(id))]));
   return { place, folder, ids, cells, problems, store, shapes, counts: { cells: packing.length, models: waiting.length }, gather: performance.now() - began };
 }
 
-async function finishPlace(gathered, { models, pool, prepared }) {
+async function finishPlace(gathered, { models, pool, prepared, materials, sets }) {
   const { place, ids, cells, store } = gathered, modelAt = new Map(ids.map((id, k) => [id, k]));
   await gathered.shapes;
   const standing = await roomsOpened(place, cells, { models, store, pool });
@@ -121,8 +126,8 @@ async function finishPlace(gathered, { models, pool, prepared }) {
   const boxes = listed.map(({ cell, facts }) => boxOf(cell, facts.box, (asset) => models.at(`model/${asset}`).facts.box)), openings = await openWays({ cells: listed, numbers }, boxes, { store, pool });
   await prepared;
   const mirrors = await mirrorsOf(place, cells, store), lit = await packLight(cells.map(({ path, kind }, k) => ({ path, kind, box: boxes[k] })), { module: PROJECT.light, store, pool });
-  const table = PROJECT.effects && join(PROJECT.effects, ...GRADE), graded = table && existsSync(table) ? readFileSync(table) : null, print = graded && createHash('sha1').update(graded).digest('hex');
-  const hasGrade = Boolean(graded && (store.get('grade', print) ?? store.put('grade', print, [graded]))), far = await farBlocks(listed, { store, models, pool });
+  const { grade } = daylightOf(PROJECT.daylight), graded = grade ? readFileSync(checkoutFile(grade)) : null, print = graded && createHash('sha1').update(graded).digest('hex');
+  const hasGrade = Boolean(graded && (store.get('grade', print) ?? store.put('grade', print, [graded]))), far = await farBlocks(listed, { store, models, pool, materials, sets });
   store.close();
   return { ...gathered, cells: listed, far, boxes, openings, mirrors, hasGrade, counts: { ...gathered.counts, open: standing.length, lit } };
 }
@@ -192,12 +197,16 @@ async function openWays(packed, boxes, { store, pool }) {
   return store.put('ways', print, [], (await pool.run(WAYS_FILE, 'waysThrough', { cells, meshes }, { weight: SOON })).map((found, k) => [...cells[k].openings, ...found])).facts;
 }
 
-async function farBlocks(cells, { store, models, pool }) {
+async function farBlocks(cells, { store, models, pool, materials, sets }) {
   const sources = farSources(cells, models), stores = { cells: store, models }, stamps = [...new Set(sources.map(({ store: held, key }) => `${key}|${stores[held].at(key).stamp}`))];
-  const print = createHash('sha1').update(farCode).update(JSON.stringify([sources, stamps])).digest('hex'), kept = store.get('far', print);
+  const used = [...new Set(sources.filter(({ place }) => place).flatMap(({ key }) => models.at(key).facts.rows))].sort((a, b) => a - b), looks = farLooks(materials, used);
+  const print = createHash('sha1').update(farCode).update(JSON.stringify([sources, stamps, looks])).digest('hex'), kept = store.get('far', print);
   if (!kept) {
+    const numbers = [...new Set(used.map((row) => materials.rows[row][0]))].filter((set) => set >= 0);
+    looks.rows = materials.rows;
+    looks.pictures = await smallPictures(numbers.map((set) => [set, sets.notes.get(materials.sets[set])]));
     const read = new Map(), bytesOf = (held, key, level) => read.get(`${key}/${level}`) ?? read.set(`${key}/${level}`, stores[held].read(key, level)).get(`${key}/${level}`);
-    const made = await pool.run(FAR, 'packFar', { sources: sources.map(({ store: held, key, level, leaves, long, place }) => ({ long, bytes: bytesOf(held, key, level), leaves: leaves.map((one) => bytesOf(held, key, one)), place })) }, { weight: SOON });
+    const made = await pool.run(FAR, 'packFar', { looks, sources: sources.map(({ store: held, key, level, leaves, levels = [], long, isSmall, place }) => ({ long, isSmall, bytes: bytesOf(held, key, level), leaves: leaves.map((one) => bytesOf(held, key, one)), levels: levels.map((one) => bytesOf(held, key, one)), place })) }, { weight: SOON });
     made.parts.forEach((levels, k) => store.put(`far/${k}`, print, levels.map(({ bytes }) => bytes), { box: levels[0].box, rows: levels[0].rows, errors: levels.map(({ error }) => error), triangles: levels.map(({ triangles }) => triangles) }));
     store.put('far', print, [], { count: made.parts.length });
   }
@@ -262,7 +271,7 @@ async function writePlace(packed, { root, models, materials }, log) {
     facts.blocks.forEach(({ box, rows, errors, parts }, n) => listedModels.push({ id: `${cell.path}#${n}`, box, sets: setsOf(rows), levels: errors.map((error) => [cellPack, ...ranges[at++], error]), solid: null, ...(parts && { parts }) }));
   }
   const tour = jsonAt(join(PROJECT.content, TOURS, `${folderOf(place.path)}.json`));
-  const index = writeIndex({ packs: [relative(folder, join(root, models.pack)), store.pack], cells, models: listedModels, look: await lookOf(place.path, { module: PROJECT.light, effects: PROJECT.effects }), ...(mirrors.facts && { mirrors: mirrors.facts }), ...(tour && { tour }), ...(hasGrade && { grade: [cellPack, ...store.at('grade').ranges[0]] }) });
+  const index = writeIndex({ packs: [relative(folder, join(root, models.pack)), store.pack], cells, models: listedModels, look: await lookOf(place.path, { module: PROJECT.light, daylight: PROJECT.daylight }), ...(mirrors.facts && { mirrors: mirrors.facts }), ...(tour && { tour }), ...(hasGrade && { grade: [cellPack, ...store.at('grade').ranges[0]] }) });
   const isNew = writeChanged(join(folder, 'index.json'), index);
   const sum = (list) => list.reduce((all, value) => all + value, 0), megabytes = (bytes) => (bytes / 1e6).toFixed(1), levelSum = (list, k) => sum(list.map(({ levels }) => levels[Math.min(k, levels.length - 1)]?.[2] ?? 0));
   log(`${place.path}: ${cells.length} cells (${packed.counts.cells} made), ${ids.length} models (${packed.counts.models} made), ${sum(cells.map(({ pieces }) => pieces.count))} pieces, ${materials.rows.length} materials, ${materials.sets.length} sets, index ${(index.length / 1000).toFixed(0)} kB`);

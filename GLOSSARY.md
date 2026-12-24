@@ -31,8 +31,8 @@ The words the studio is described in. One word per thing: if the code or a docum
 | **Node** | One entry of a scene's tree: a place or a prop. | `nodes` of a scene file |
 | **Place** | A node that is not a prop (scene, area, building, room, group: its `kind` is a free word). | `kind` |
 | **Place geometry** | A place's own meshes beside its props (its building), given by the project's places module. | `placeGeometry`, `places` in `studio.config.mjs` |
-| **Layer** | A named part of a place geometry (`floor`, `walls`) that effects find it by; each mesh also says whether it is solid for the probes, drawn at all, which Studio look it takes and which feature shows it. | `layer`, `solid`, `drawn`, `look`, `feature` of a place mesh |
-| **Place data** | Named data a project gives for a place (lamps, room boxes), read by its effects. | `placeData`, `data(name)` |
+| **Layer** | A named part of a place geometry (`floor`, `walls`) that slots and geometry makers find it by; each mesh also says whether it is solid for the probes, drawn at all and which Studio look it takes. | `layer`, `solid`, `drawn`, `look` of a place mesh |
+| **Place data** | Named data a project gives for a place (lamps, room boxes), read by the geometry makers and the pack. | `placeData` |
 | **Area** | The kind of place a converted `scene/1` area became. | `kind: "area"` |
 | **Node path** | The chain of ids from a scene's root to a node, the address every page and tool takes. | `yard/court`, `?node=` |
 | **Sub-file** | A file holding one place's subtree, named by that place's `file`, loadable alone. | `<content>/scenes/<scene>/...` |
@@ -47,16 +47,12 @@ The words the studio is described in. One word per thing: if the code or a docum
 
 | Term | Meaning | In the code today |
 |---|---|---|
-| **Feature** | Something the pages can draw, on by default or not. | `engine/render/features/<id>.json` |
-| **Effect** | A feature off by default, in its own two files. | `engine/scene/fx/<id>.js`, `.json`; a project's `effects` folder |
-| **Switch** | One choice about how a page draws, with a name, a default and words the address and the tools use. | `SWITCHES` in `engine/render/switches.js` |
-| **Slot** | A named surface of models, drawn with a material set. | `<content>/slots.json`, `engine/render/slots.js` |
-| **Swap** | A feature note that draws a slot with another material set, laid as it says (texture coordinates, shuffled courses, one stone per slab, the mesh's colour). | `swap` of a feature note: `to`, `tile`, `map`, `shuffle`, `cut`, `colour` |
+| **Effect** | A look an agent tries in a lab, in its own two files; the lab page alone draws it. | `<content>/labs/<name>/effects/<id>.js`, `.json` |
+| **Slot** | A named surface of places and models, drawn with a material set laid as it says (texture coordinates, shuffled courses, one stone per slab, the mesh's colour). | `<content>/slots.json`, `engine/render/slots.js` |
 | **Cut** | The place in a material's picture that one part of a prop, or one slab, takes for itself. | `cut` of a maker's level, `regionCut` |
-| **Relief** | A height map beside a material set's picture, laid like it, that surface effects read on the set's slot. | `relief` of `<content>/materials/<set>.json`, `fxSlotRelief` |
+| **Relief** | A height map beside a material set's picture, laid like it; no page draws from it today. | `relief` of `<content>/materials/<set>.json` |
 | **Slab** | One piece of a floor or wall the geometry tells apart, by the points sharing a seed. | the `slabSeed` attribute |
-| **Geometry effect** | An effect that adds meshes to a model or place at bake time; one may hide layers of a place geometry it replaces. | `family: geometry`, `<content>/geometry.json`, `hides` |
-| **Profile** | A named set of switches, picked with `profile=<name>` or `--profile <name>`; a switch given beside it wins over it. | `engine/render/profiles/<name>.json`; a project's `profiles` folder |
+| **Geometry maker** | Code that adds meshes to a model or place at bake time. | the project's `geometry` folder, `<content>/geometry.json` |
 
 ## VFX
 

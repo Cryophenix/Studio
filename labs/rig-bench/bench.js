@@ -2,7 +2,7 @@ import { PerspectiveCamera, WebGLRenderer } from 'three';
 import { countDrawnFrame, drawnAfter } from '../../engine/shared/shot.js';
 import { NO_BENCH, defaultEntry, entries, motionsFor, ownClip, stem, targetFor } from '../../engine/figure/load.js';
 import { measurePose } from '../../engine/figure/measure.js';
-import { FOV, MARGIN, SIDES, dress, frameOn, placeReady, stage } from '../../engine/figure/stage.js';
+import { FOV, MARGIN, SIDES, dress, frameOn, stage } from '../../engine/figure/stage.js';
 import { MOVES, pose, stand } from '../../engine/figure/stand.js';
 import VIDEOS from 'virtual:studio-urls/{bench}/video/*.mp4';
 
@@ -116,7 +116,7 @@ opening.then((bench) => {
   });
   camera.aspect = viewWidth() / innerHeight;
   camera.updateProjectionMatrix();
-  placeReady().catch(() => null).then(go);
+  go();
 }, (error) => {
   say(String(error.message ?? error));
   window.benchFacts = { error: String(error.message ?? error) };

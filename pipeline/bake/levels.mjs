@@ -8,7 +8,6 @@ import { writeAtomic } from '../../tools/atomic.mjs';
 import { makeRng } from '../../engine/shared/grid.js';
 import { lodProblems, matches, rulesFor, withProjectRules } from './lodrules.js';
 import { makerOf } from './makers.mjs';
-import { bakeGeometry, effectsForAsset, geometryFile, isGeometryFile, modelMeshes, seedOf, stampOf } from './geometry.mjs';
 import { assetIdOf, isPiece } from '../../engine/catalogue/piece.js';
 import { propsOnDisk } from '../../engine/scene/disk.mjs';
 import { catalogueAt, modelOf, regionsListing } from '../../engine/catalogue/files.mjs';
@@ -511,36 +510,6 @@ function levelPlan() {
 
 const sourceOf = (id) => modelOf(PROJECT, id).file;
 
-async function modelGeometry(models, before, force, failures, remade) {
-  const catalogue = catalogueAt(DESIGN);
-  for (const [id, entry] of Object.entries(models)) {
-    if (entry.piece && entry.piece !== id) continue;
-    const effects = await effectsForAsset(id, catalogue.get(assetIdOf(id))?.family);
-    if (!effects.length) continue;
-    const keptEffects = before.models?.[id]?.effects ?? {};
-    entry.effects = {};
-    let model = null;
-    for (const effect of effects) {
-      const stamp = stampOf(effect, entry.version), kept = keptEffects[effect.f.id];
-      if (!force && kept?.stamp === stamp && existsSync(join(OUT, kept.file))) {
-        entry.effects[effect.f.id] = kept;
-        continue;
-      }
-      try {
-        model ??= readModel(join(OUT, entry.file));
-        const glb = await bakeGeometry(effect, modelMeshes(model), id, seedOf(id));
-        if (!glb) continue;
-        const file = geometryFile(effect.f.id, id);
-        writeAtomic(join(OUT, file), glb);
-        entry.effects[effect.f.id] = { file, stamp };
-        remade.push(`${id} ${effect.f.id}`);
-      } catch (error) {
-        failures.push(`${effect.f.id} on ${id}: ${error.message}`);
-      }
-    }
-  }
-}
-
 function readSettings() {
   const studio = JSON.parse(readFileSync(SETTINGS, 'utf8'));
   if (!existsSync(PROJECT_SETTINGS)) return studio;
@@ -573,17 +542,15 @@ export async function bakeLevels(log = console.log, { force = false, jobs = defa
   }
   await madeModels(plan, [...catalogueAt(DESIGN)].filter((one) => one.status === 'made' && one.size), settings, before, force, failures, wanted);
   plan.settle(await runPool(SELF, LEVELS_ROLE, plan.jobs, threadsFor(plan.jobs.length, jobs), levelJob), models, failures, remade);
-  const grown = [];
-  await modelGeometry(models, before, force, failures, grown);
-  const files = new Set([...Object.values(models).flatMap((m) => [m.file, ...m.images, ...Object.values(m.effects ?? {}).map((one) => one.file)])]);
-  if (!only) for (const name of readdirSync(OUT)) if ((/^(model|image)\.[^/]+\.(glb|jpg|png|webp)$/.test(name) || isGeometryFile(name)) && !files.has(name)) rmSync(join(OUT, name), { force: true });
+  const files = new Set(Object.values(models).flatMap((m) => [m.file, ...m.images]));
+  if (!only) for (const name of readdirSync(OUT)) if (/^(model|image)\.[^/]+\.(glb|jpg|png|webp)$/.test(name) && !files.has(name)) rmSync(join(OUT, name), { force: true });
   writeAtomic(LISTING, JSON.stringify({ models: only ? { ...before.models, ...models } : models }));
   writeAtomic(REGIONS_LISTING, JSON.stringify(regionsListing(DESIGN)));
   const seconds = ((performance.now() - began) / 1000).toFixed(1);
   const { chosen, held } = pictures(), absent = [...new Set([...Object.values(chosen), ...Object.values(models).flatMap((model) => (model.sets ?? []).map(({ set }) => set))])].filter((set) => set && !held(set)).sort();
   const asDelivered = `${absent.length ? `; asked for and not in materials/ yet: ${absent.join(', ')}` : ''}${rigged.length ? `; ${rigged.length} rigged, drawn as delivered (${rigged.join(', ')})` : ''}${CODE_KINDS.length ? `; skipped ${CODE_KINDS.length} built in code by the prop source, drawn as built` : ''}`;
-  log(`levels: ${Object.keys(models).length} models, ${remade.length} remade, ${files.size - new Set(Object.values(models).map((m) => m.file)).size} shared images (${seconds} s)${asDelivered}${remade.length ? `\n  ${remade.join(', ')}` : ''}${grown.length ? `\n  geometry effects: ${grown.join(', ')}` : ''}`);
-  return { failures, remade: [...remade, ...grown], said: `${remade.length ? `levels: ${remade.length} of ${Object.keys(models).length} models remade` : `levels unchanged (${Object.keys(models).length} models)`}${grown.length ? `, ${grown.length} geometry effects made` : ''}${asDelivered}` };
+  log(`levels: ${Object.keys(models).length} models, ${remade.length} remade, ${files.size - new Set(Object.values(models).map((m) => m.file)).size} shared images (${seconds} s)${asDelivered}${remade.length ? `\n  ${remade.join(', ')}` : ''}`);
+  return { failures, remade, said: `${remade.length ? `levels: ${remade.length} of ${Object.keys(models).length} models remade` : `levels unchanged (${Object.keys(models).length} models)`}${asDelivered}` };
 }
 
 if (!serveJobs(LEVELS_ROLE, levelJob) && isMainThread && process.argv[1] && resolve(process.argv[1]) === SELF) {
