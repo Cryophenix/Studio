@@ -58,6 +58,12 @@ export function openStore(folder, name) {
       return entry;
     },
     at: (key) => entries[key],
+    read(key, k) {
+      const [at, length] = entries[key].ranges[k], bytes = new Uint8Array(length), from = openSync(join(folder, packOf(number)), 'r');
+      readSync(from, bytes, 0, length, at);
+      closeSync(from);
+      return bytes;
+    },
     put(key, stamp, blobs, facts) {
       used.add(key);
       changed = true;

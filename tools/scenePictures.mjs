@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { PROJECT } from '../config.mjs';
 import { flag, numberAs, readCommand } from './cli.mjs';
 import { GAP, crop, encodePng, readPng } from './png.mjs';
-import { LIVE, LIVE_HIDDEN_UI } from './sheets.mjs';
+import { LIVE, LIVE_HIDDEN_UI, placeQuery } from './sheets.mjs';
 import { shoot } from './shoot.mjs';
 import { ASPECT, asLookView, hashOf } from './views.mjs';
 import { sceneOf } from '../engine/shared/cameras.js';
@@ -37,7 +37,7 @@ function wanted(options) {
 
 async function shootSheetOf(scene, cameras, size, keyOf, n) {
   const reply = await shoot({
-    root: PROJECT.root, path: LIVE, query: `node=${scene}`,
+    root: PROJECT.root, path: LIVE, query: placeQuery(scene),
     views: cameras.map((camera) => ({ name: camera.path, hash: hashOf(asLookView(camera)) })),
     size, cell: size, columns: COLUMNS, labels: false,
     ready: 'drawnFrames', facts: 'shotFacts', hide: LIVE_HIDDEN_UI, sheet: `scene-pictures-${scene}-${n}`, timeoutMs: SCENE_LOAD_MS + PER_VIEW_MS * cameras.length,

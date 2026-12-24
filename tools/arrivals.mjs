@@ -3,19 +3,14 @@ import { readFileSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { PROJECT, STUDIO } from '../config.mjs';
 import { ensureService, freePort } from './browser.mjs';
-import { fileName } from './files.mjs';
 import { writeJsonAtomic } from './atomic.mjs';
-import { switchAddress } from './look.mjs';
-import { LIVE } from './sheets.mjs';
-import { shoot } from './shoot.mjs';
-import { signalsOf } from './signals.mjs';
+import { askScene } from './scenePerf.mjs';
+import { FULL_TIER, LIVE } from './sheets.mjs';
 import { liveViews } from './views.mjs';
 
-const SIZE = [1280, 720];
 const ALL_LOADED = "window.studioArrival?.['all loaded']";
 const ASK_EVERY_MS = 25;
 const SERVER_MOST_MS = 120000;
-const PAGE_MOST_MS = 400000;
 const FACTS = 'arrival.json';
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -51,24 +46,15 @@ export async function arrivals(options, name, log = console.log) {
   const run = { when: new Date().toISOString(), serverMs: server.answeredMs, views: [] };
   const out = join(PROJECT.shots, `arrivals-${name}`);
   try {
-    const [width, height] = options.size ?? SIZE;
     for (const view of liveViews(options.views, { scene: options.scene, isolate: options.isolate })) {
-      for (const profile of options.profiles) {
-        const address = switchAddress({ ...options, profile: profile === 'plain' ? undefined : profile });
-        const sheet = fileName(`${name}-${profile}`, 'arrivals');
-        const reply = await shoot({
-          kind: 'page', root: PROJECT.root, origin: server.origin, path: LIVE, fragment: [view.hash, address.hash].filter(Boolean).join('&'),
-          query: [`node=${view.node}`, address.query, 'stats=1'].filter(Boolean).join('&'),
-          views: [{ name: view.name, query: '' }], size: { width, height, dpr: 1 }, ready: signalsOf(ALL_LOADED), failed: null, hide: '', hooks: {}, frameHook: null, clock: null, tolerant: false, keep: false, fresh: true,
-          steps: [{ action: 'eval', expression: 'window.studioArrival', save: FACTS }], out, sheet, alone: true,
-          browser: { gpu: options.gpu ?? Boolean(PROJECT.config.shots.gpu), headed: Boolean(options.headed), unpaced: false }, timeoutMs: options.timeoutMs ?? PAGE_MOST_MS,
-        });
-        if (reply.errors.length) throw new Error(reply.errors.join(' | '));
-        const marks = JSON.parse(readFileSync(join(out, FACTS), 'utf8'));
-        run.views.push({ name: view.name, profile, gpu: reply.gpu?.renderer ?? null, marks });
-        log(`${view.name}  ${profile}  ${width}x${height}  ${reply.gpu?.renderer ?? ''}`);
-        log(table([['from the navigation', 'time', 'fetched', 'files', 'programs', 'graphics', 'heap', 'longest script since the last', 'slowest frame'], ...Object.entries(marks).map(([mark, facts]) => [mark, ...cells(facts)])]));
-      }
+      const reply = await askScene({
+        node: view.node, hash: view.hash, name: `arrivals-${name}`, out, origin: server.origin, query: 'stats=1', ready: ALL_LOADED,
+        steps: [{ action: 'eval', expression: 'window.studioArrival', save: FACTS }],
+      }, options);
+      const marks = JSON.parse(readFileSync(join(out, FACTS), 'utf8')), tier = options.tier ?? FULL_TIER;
+      run.views.push({ name: view.name, tier, gpu: reply.gpu?.renderer ?? null, marks });
+      log(`${view.name}  tier ${tier}  ${reply.gpu?.renderer ?? ''}`);
+      log(table([['from the navigation', 'time', 'fetched', 'files', 'programs', 'graphics', 'heap', 'longest script since the last', 'slowest frame'], ...Object.entries(marks).map(([mark, facts]) => [mark, ...cells(facts)])]));
     }
   } finally {
     await server.stop();

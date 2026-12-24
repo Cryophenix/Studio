@@ -13,7 +13,7 @@ import { CLOCK_FLAG, MOMENT_FLAG, SEED_FLAG, clockOf, clockWords } from './clock
 import { fileName } from './files.mjs';
 import { lookPages, wantsPageJob } from './pageShots.mjs';
 import { flag, listOf, millisecondsOf, need, numberAs, oneOf, readCommand } from './cli.mjs';
-import { LIVE, shootSheets, shotAspect } from './sheets.mjs';
+import { LIVE, TIER_FLAG, placeQuery, shootSheets, shotAspect } from './sheets.mjs';
 import { ASSET_VIEW, PAGE_VIEW, cameraLines, liveViews, pageView, placeNamed, saveView } from './views.mjs';
 import { whereLines } from './inPlace.mjs';
 import { assetNoteLines } from '../pages/feedback/lines.mjs';
@@ -23,6 +23,9 @@ import { DEFAULT_ON, FEATURES, GROUPS, PROFILES, everyday, feature, featuresFrom
 
 const SWITCH_OPTIONS = { show: 'show', far: 'far', lod: 'lod', shadow: 'shadow', crystal: 'crystal' };
 const SHORTHANDS = { standIns: '-props', lodOff: '-levels' };
+const SWITCHED = ['profile', 'fx', 'show', 'standIns', 'lod', 'shadow', 'crystal', 'far', 'set', 'without', 'fxAlone', 'fxMissing', 'fxSteps'];
+const ANY_TIER = /\btier=\w+/;
+const OTHER_TIER = 'tier=weak';
 const VARIANT_COLUMNS = 6;
 
 export const SWITCH_FLAGS = [
@@ -84,6 +87,7 @@ const LOOK = {
     flag('--near <x,y>', 'with --asset, the copies nearest that plan point', { as: (text) => need(text.split(',').map(Number), (at) => at.length === 2 && at.every(Number.isFinite), 'takes x,y in plan metres') }),
     flag('--scene <path>', 'a scene of the content\'s scenes, or a place in one by its node path, that the raw views and --asset look in; alone, its cameras'),
     ISOLATE_FLAG,
+    TIER_FLAG,
     flag('--profile <name>', 'a named set of drawing switches from studio/engine/render/profiles (?profile=<name>); the flags given beside it win over it; without it, a --fx that adds effects of one group only (stone, frost, light) takes that group\'s profile with only the effects asked'),
     flag('--fx <list>', 'the features drawn, words applied to those drawn by default (engine/render/features and engine/scene/fx): a,-b | all,-b | none,a | default'),
     flag('--show <id>', "draws one surface effect's mask"),
@@ -94,7 +98,7 @@ const LOOK = {
     flag('--fresh', "loads the page afresh, whatever the shot service keeps for this checkout: the last pictures before landing use it"),
     flag('--keep', 'for a page: view, leaves the page open in the shot service and shoots on it again while its address, size and files stay the same, with no load; only for steps that leave nothing behind, such as a jump to a frame'),
     flag('--map <words>', "on a page whose map brings its own drawing (window.studioMap), the map's own words, set before the pictures (ages=...&figures&fold=0.4); without it the map is at rest"),
-    flag('--twice', 'loads the page under another profile (none when --profile is given, else full), then shoots each sheet twice on that kept page and fails with the count of pixels that differ; the second sheet is kept as <name>-again.png only when they differ'),
+    flag('--twice', 'loads the page in the light tier, then shoots each sheet twice on that kept page and fails with the count of pixels that differ; the second sheet is kept as <name>-again.png only when they differ'),
     flag('--save <path>', 'writes one camera (the same five numbers look takes) instead of shooting: its path is the node path of an existing place, and its name last'),
     flag('--tree', 'prints the tree of places and their cameras (or the part under a path) instead of shooting'),
     flag('--note <words>', 'with --save, a note kept with the view'),
@@ -122,7 +126,7 @@ const LOOK = {
     flag('--keep-going', "prints the page's errors and warnings instead of failing on its first error"),
     flag('--dry-run', 'prints the browser command, the addresses, the ready signal and the steps, and shoots nothing'),
   ],
-  notes: 'writes one contact sheet to <out>/shots/<name>.png; a project page with a pages entry in studio.config.mjs, and any --view, --query, --plain, --steps or --frames, goes through the page path: its own ready signal, views and base query',
+  notes: 'writes one contact sheet to <out>/shots/<name>.png; the drawing switches, --profile to --fx-steps, are for page: views: the scene page has its three tiers and nothing else; a project page with a pages entry in studio.config.mjs, and any --view, --query, --plain, --steps or --frames, goes through the page path: its own ready signal, views and base query',
   check: checkLook,
 };
 
@@ -134,6 +138,8 @@ function checkLook(options) {
     if (options.args.length !== 1) throw new Error('--save "<path>" takes one x,y,level,heading,pitch[,lens]');
     return { ...options, numbers: options.args[0] };
   }
+  const switched = SWITCHED.filter((name) => options[name] !== undefined && options[name] !== false);
+  if ((switched.length || options.beside?.startsWith(BESIDE_PROFILE)) && !(options.args.length && options.asset === undefined && options.args.every((view) => view.startsWith(PAGE_VIEW)))) throw new Error(`the scene page has three tiers (--tier) and no switches: ${switched.map((name) => `--${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`).join(', ') || '--beside profile:'} is for page: views`);
   if (options.profile !== undefined) profileOf(options.profile);
   else if (options.fx && !options.fxAlone && !options.fxMissing && !options.fxSteps && !options.show) Object.assign(options, lightestOf(options.fx));
   switchOptions(options);
@@ -298,7 +304,7 @@ function shotViews(specs, aspect, options, variants = [{ label: '', fx: options.
     }
     return liveViews([spec], { aspect, scene, sites, near, isolate }).flatMap((view) => variants.map((variant) => {
       const { query, hash } = addressOfVariant(options, variant);
-      return { name: variantName(view.name, variant.label), path: LIVE, hash: withFlags(view.hash, hash), query: withFlags(`node=${view.node}`, query) };
+      return { name: variantName(view.name, variant.label), path: LIVE, hash: withFlags(view.hash, hash), query: withFlags(placeQuery(view.node, options.tier), query) };
     }));
   });
 }
@@ -349,13 +355,12 @@ async function lookHere(options, log) {
 async function shootTwice(options, views, query, log) {
   const per = options.per ?? (PROJECT.worktree ? WORKTREE_VIEWS : views.length);
   const name = options.name ?? views[0].name;
-  const switched = liveQuery({ ...options, profile: options.profile ? undefined : 'full' });
   const sheets = [], unsteady = [];
   for (let k = 0; k * per < views.length; k++) {
     const chunk = views.slice(k * per, (k + 1) * per);
     const chunkName = views.length > per ? `${name} ${k + 1}` : name;
     const asked = { ...options, per: chunk.length };
-    for (const file of await shootSheets({ ...asked, name: `${chunkName} switch` }, chunk.slice(0, 1).map(({ query: _, ...view }) => view), switched, () => {})) unlinkSync(file);
+    for (const file of await shootSheets({ ...asked, name: `${chunkName} switch` }, chunk.slice(0, 1).map((view) => ({ ...view, query: view.query?.replace(ANY_TIER, OTHER_TIER) })), query, () => {})) unlinkSync(file);
     const [first] = await shootSheets({ ...asked, name: chunkName }, chunk, query, log);
     const [again] = await shootSheets({ ...asked, name: `${chunkName} again` }, chunk, query, () => {});
     const { beyond, largest } = compare(readPng(first), readPng(again));

@@ -46,17 +46,10 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;overflow:hi
 #cameralist.closed{width:auto;border:0;background:none;backdrop-filter:none}
 #cameralist.closed>:not(.reopen){display:none}
 #cameralist.closed .reopen{display:flex;align-items:center;min-height:32px;padding:0 10px;background:var(--float);border-color:var(--edge);border-radius:8px;font:500 12.5px/1 var(--ui)}
-#inspector{left:12px;bottom:12px;width:min(360px,calc(100% - 24px));max-height:50vh;overflow:auto;padding:8px 12px}
-#inspector h2{margin:4px 0;font:600 14px/1.2 var(--mono)}
-#inspector h3{margin:8px 0 2px;font:600 10.5px/1.2 var(--ui);text-transform:uppercase;letter-spacing:.08em;color:var(--soft)}
-#inspector dl{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;margin:0}
-#inspector dt,#inspector .soft{color:var(--soft)}
-#inspector dd{margin:0;font:400 12px/1.5 var(--mono)}
-#inspector ul{margin:0;padding-left:16px}
 #arrivals{left:12px;bottom:12px;margin:0;padding:8px 12px;display:grid;grid-template-columns:auto 1fr;gap:2px 12px}
 #arrivals[hidden]{display:none}
 #arrivals dd{margin:0;font:400 11.5px/1.4 var(--mono)}
-body.shot .top,body.shot #camera,body.shot #cameralist,body.shot #status,body.shot #meters,body.shot #guard,body.shot #inspector{display:none!important}
+body.shot .top,body.shot #camera,body.shot #cameralist,body.shot #status,body.shot #meters,body.shot #guard{display:none!important}
 </style>
 <script>performance.setResourceTimingBufferSize(100000);</script>
 </head>
@@ -64,15 +57,13 @@ body.shot .top,body.shot #camera,body.shot #cameralist,body.shot #status,body.sh
 <div class="top">
     <span id="where" class="title"></span>
     <button id="copyLook" type="button" title="Copies the look command that shoots this view; the address always holds where you stand">Copy look</button>
-    <button id="cameras" type="button" aria-pressed="false" title="Named cameras (C): left and right on the same level, up into an area, down back out, L the panel (map and list, number keys to jump, Enter goes in), [ and ] change the profile; walking or turning leaves them">Cameras</button>
-    <button id="walk" type="button" aria-pressed="false" title="Walk (V): W A S D, Shift to run, F to fly; V again orbits">Walk</button>
+    <button id="cameras" type="button" aria-pressed="false" title="Named cameras (C): left and right on the same level, up into an area, down back out, L the panel (map and list, number keys to jump, Enter goes in); walking or turning leaves them">Cameras</button>
   </div>
 <div class="stage">
   <div id="view"></div>
   <div id="camera" class="float" role="status" hidden></div>
   <nav id="cameralist" class="float" aria-label="Cameras" hidden></nav>
   <aside id="meters" class="float" hidden></aside>
-  <aside id="inspector" class="float" hidden></aside>
   <div id="status" role="status"></div>
   <div id="guard" class="float" role="alert" hidden><span></span><button type="button" aria-label="Close">&times;</button></div>
   <dl id="arrivals" class="float" hidden></dl>

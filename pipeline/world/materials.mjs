@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { MATERIAL_COLUMNS, FINISHES as PACKED_FINISHES, SLIDES } from '../../engine/world/format.js';
 import { FINISHES, REGION_WORDS, drawnColour, glowFor, rgbOf, slideFor, toLinear } from '../../engine/models/regionWords.js';
 import { setFor, slotOf } from '../../engine/render/slots.js';
-import { feature } from '../../engine/render/features.js';
+import { FEATURES, feature } from '../../engine/render/features.js';
 import { TILE as PIECE_TILE } from '../../made/pieces/surface.js';
 import { writeAtomic } from '../../tools/atomic.mjs';
 
@@ -19,6 +19,7 @@ const CLEAR = 0.35;
 const linear = (rgb) => rgb.map((v) => toLinear(v / 255));
 const colourOf = (hex) => linear(rgbOf(hex));
 const isOn = (id) => feature(id).default !== false;
+const laidOn = (slot) => Object.assign({}, ...FEATURES.filter(({ laid, slots, default: shown }) => laid && shown !== false && slots?.includes(slot)).map(({ laid, params }) => Object.fromEntries(Object.entries(laid).map(([word, value]) => [word, params[value]?.value ?? value]))));
 const mended = (value) => Number(value.toPrecision(DIGITS));
 
 export function openMaterials(folder, setNotes) {
@@ -48,6 +49,7 @@ export function openMaterials(folder, setNotes) {
     return {
       program: look === 'flame' ? 'flame' : clear ? 'glass' : 'surface',
       laid: Boolean(region.laid),
+      figured: finish === 'damask',
       row: rowOf({ set, tint, opacity: clear ? CLEAR : 1, figure: finish === 'damask' && region.figure ? colourOf(region.figure) : null, roughness: region.roughness ?? own.roughness ?? roughness, metalness: own.metalness ?? metalness, finish: clear ? 'clear' : finish ?? (look === 'cloth' ? 'cloth' : 'plain'), glow: glowFor(region) ?? (look === 'flame' ? FLAME : glow ?? null), slide: region.laid ? slideFor(region, setNotes.get(set)?.slide) : 'none' }),
     };
   };
@@ -57,7 +59,7 @@ export function openMaterials(folder, setNotes) {
     if (!set) return { row: rowOf(given), tile: null, cut: null, colours: 'mesh' };
     const { cut } = chosen, colours = chosen.colour ?? 'set', mean = setNotes.get(set).mean;
     const tint = colours === 'mesh' ? given.tint ?? WHITE : colours === 'own' ? mean.map((v) => v * OWN_ROOM) : mean;
-    const asked = { ...given, set, tile: chosen.tile, veins: 1, tint, shuffle: chosen.shuffle };
+    const { light = 1, figure, ...words } = laidOn(slot), asked = { ...given, set, tile: chosen.tile, veins: 1, tint, shuffle: chosen.shuffle, ...words, ...(figure && { figure: colourOf(figure).map((v, k) => (v * mean[k]) / light) }) };
     return {
       row: rowOf({ ...asked, ...(cut && { rows: cut.rows, columns: cut.columns, stagger: cut.stagger ?? 0 }) }),
       ...(cut && { whole: rowOf(asked), cut }),
@@ -68,7 +70,7 @@ export function openMaterials(folder, setNotes) {
   };
 
   const ofModel = (material, { asset, id, node, isPiece, set }) => {
-    const { baseColorFactor = [1, 1, 1, 1], roughnessFactor = 1, metallicFactor = 1 } = material.pbrMetallicRoughness ?? {}, look = asset?.painted ? null : asset?.lookFor(node, material.name), given = { tint: baseColorFactor.slice(0, 3), roughness: roughnessFactor, metalness: metallicFactor };
+    const { baseColorFactor = [1, 1, 1, 1], roughnessFactor = 1, metallicFactor = 1 } = material.pbrMetallicRoughness ?? {}, look = asset?.painted ? null : asset?.lookFor(node, material.name), [, rough, metal] = setNotes.get(set)?.ormMean ?? WHITE, given = { tint: baseColorFactor.slice(0, 3), roughness: roughnessFactor * rough, metalness: metallicFactor * metal };
     const slot = slotOf(id, node, material.name);
     if (slot) return { program: 'surface', laid: true, uvBy: isPiece ? PIECE_TILE : 1, ...slotted(slot, { ...given, slide: isPiece ? 'both' : 'none' }) };
     if (look === 'ice') return { program: 'surface', laid: true, row: rowOf({ set, ...given, tint: ICE.tint, roughness: ICE.roughness, metalness: 0, glow: ICE.glow, finish: 'ice' }) };
@@ -76,6 +78,7 @@ export function openMaterials(folder, setNotes) {
     return {
       program: cards ? 'leaves' : 'surface',
       laid: true,
+      figured: Boolean(set) && !cards,
       colours: 'mesh',
       row: rowOf({ set, ...given, tint, ...(cards && { metalness: 0, roughness: CARDS[look] ?? given.roughness, finish: ['blossom', 'crystal'].includes(look) ? look : 'plain' }), ...(look === 'glow' && { finish: 'amber' }) }),
     };

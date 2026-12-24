@@ -338,7 +338,7 @@ function noteTaker() {
     busy = true;
     send.disabled = true;
     try {
-      const marks = context.pointAt ? strokes.map(centreOf).map(([x, y]) => context.pointAt(x / picture.width, y / picture.height) ?? null) : [];
+      const marks = context.pointAt ? await Promise.all(strokes.map(centreOf).map(async ([x, y]) => (await context.pointAt(x / picture.width, y / picture.height)) ?? null)) : [];
       const kept = [crop.x / picture.width, crop.y / picture.height, (crop.x + crop.w) / picture.width, (crop.y + crop.h) / picture.height].map(share);
       const note = {
         text, page, where: context.where, ...context.facts, url: context.url, size: [picture.width, picture.height],

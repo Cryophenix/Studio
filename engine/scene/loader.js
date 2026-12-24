@@ -8,7 +8,7 @@ import { lookMaterial } from './placemesh.js';
 import { drawn } from '../render/switches.js';
 import { projectUrl } from '../shared/project.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { designFile } from '../catalogue/listing.js';
+import { fetchSceneFile } from '../catalogue/listing.js';
 import { isProp, isolationOf, levelOf, placeOf, placedProp, readAsync } from './nodes.js';
 import { buildCode, codeKindOf } from '../catalogue/source.js';
 import { placedMatrix } from '../models/frame.js';
@@ -16,8 +16,6 @@ import { preparingWaterTexture } from './water.js';
 import { inSlices } from '../shared/slices.js';
 
 const DEG = Math.PI / 180;
-
-export const fetchSceneFile = (file) => fetch(designFile(`scenes/${file}`), { cache: 'no-cache' }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
 
 const modelMeshes = async (models) => (await import('../models/placing.js')).modelMeshes(models);
 const dressSlots = async (object, asset) => (await import('../models/slots.js')).dressSlots(object, asset);

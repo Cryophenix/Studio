@@ -2,7 +2,7 @@ import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { arrived as mark, countArrivalsOf } from '../../engine/shared/arrival.js';
 import { paceFrames, slowly } from '../../engine/render/pace.js';
 import { countDrawnFrame, jumpedForShot, startDrawing } from '../../engine/shared/shot.js';
-import { readIndex } from '../../engine/world/format.js';
+import { readWorld } from '../../engine/world/format.js';
 import { contextOf } from '../../engine/world/gl.js';
 import { createReader } from '../../engine/world/reading.js';
 import { STAGE, createStreaming } from '../../engine/world/streaming.js';
@@ -23,14 +23,21 @@ const COPIED_MS = 1200;
 const LONGEST_STEP = 0.1;
 const MOST_DOTS = 2;
 const ALL_TILES = 16;
-const TURN_A_FRAME = 1.5 / 57.3;
+const SHOT_AGES_MS = 1000;
 const MOVING = ['water'];
 const TYPING = 'input,textarea,select,[contenteditable]';
 const MARKS = { [STAGE.seen]: 'seen complete', [STAGE.near]: 'all loaded' };
 
+const rounded = (value) => Math.round(value * 100) / 100;
 const titled = (path) => path.split('/').slice(-1)[0].replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
 
-export async function openPacked({ url, found, covers }, asked) {
+async function readFrom(url) {
+  const answer = await fetch(url, { cache: 'no-cache' });
+  if (!answer.ok) throw new Error(`${url}: HTTP ${answer.status}`);
+  return { url: answer.url, read: await answer.json() };
+}
+
+export async function openPacked({ shared, places: opened }, asked) {
   const shot = asked.has('shot'), node = asked.get('node'), status = $('status');
   if (shot) document.body.classList.add('shot');
   status.textContent = `Loading ${node}`;
@@ -48,14 +55,14 @@ export async function openPacked({ url, found, covers }, asked) {
     return true;
   };
   fit();
-  const [index] = await Promise.all([found.text().then(readIndex), MeshoptDecoder.ready]);
-  const { name: tier, isHeld } = chosenTier(asked, contextOf(canvas).card), world = new World(canvas, index, { tier });
-  countArrivalsOf({ gl: world.context.gl, programs: () => world.programCount });
+  const [tables, ...files] = await Promise.all([readFrom(shared), ...opened.map(({ url }) => readFrom(url)), MeshoptDecoder.ready]), index = readWorld(tables, files.slice(0, -1));
+  const { name: tier, isHeld } = chosenTier(asked, contextOf(canvas).card), world = new World(canvas, index, { tier }), { gl } = world.context;
+  countArrivalsOf({ gl, programs: () => world.programCount });
   if (asked.has('stats')) import('./arrivals.js').then(({ showArrivals }) => showArrivals($('arrivals')));
   mark('code ready');
 
-  const reader = createReader(index.packs.map((pack) => new URL(pack, url).href)), walking = createWalking(), walker = createWalker(walking.terrain), { at } = walker;
-  let lens = EYE_LENS, dirty = true, begun = false, arrivedNew = false, drawnAt = 0, drawnMs = 0, last = 0, ownHash = location.hash, addressTimer = 0, settling = 0, walks = false, cameras = null, steering = null, turning = null;
+  const reader = createReader(index.packs), walking = createWalking(), walker = createWalker(walking.terrain), { at } = walker;
+  let lens = EYE_LENS, dirty = true, begun = false, arrivedNew = false, drawnAt = 0, drawnMs = 0, last = 0, ownHash = location.hash, addressTimer = 0, settling = 0, walks = false, cameras = null, steering = null, timing = null, onCard = null;
   const waiting = [], drawnOnce = [];
 
   const reached = (stage) => new Promise((done) => { if (streaming.stage > stage) done(); else waiting.push({ stage, done }); });
@@ -64,7 +71,7 @@ export async function openPacked({ url, found, covers }, asked) {
     dirty = true;
   });
   const streaming = createStreaming({
-    index, reader, decoder: MeshoptDecoder, drawing: world, walking, failed: say,
+    index, reader, decoder: MeshoptDecoder, drawing: world, walking, exact: shot, failed: say,
     arrived(stage) {
       world.castAgain();
       dirty = true;
@@ -109,6 +116,7 @@ export async function openPacked({ url, found, covers }, asked) {
     walks = false;
     walker.place(x, y, level ?? 0, heading, pitch);
     streaming.jump();
+    world.jump();
     await reached(STAGE.first);
     if (mine !== settling) return;
     if (level === null) walker.alight(x, y);
@@ -126,32 +134,51 @@ export async function openPacked({ url, found, covers }, asked) {
       await mark(MARKS[stage], { drawn: true });
     }
     if (mine !== settling) return;
+    globalThis.shotFacts.drawn = { draws: world.facts.draws, triangles: world.facts.triangles, ease: world.ease };
     countDrawnFrame();
     pacing.ready();
   }
 
-  const finished = [], script = [], meanOf = (list) => list.reduce((sum, ms) => sum + ms, 0) / list.length;
-  const untilFinished = (started) => {
-    const { gl } = world.context;
-    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-    return performance.now() - started;
-  };
+  const timed = (seconds, turn) => new Promise((done) => {
+    const until = performance.now() + seconds * 1000, script = [], whole = [];
+    let draws = 0, triangles = 0;
+    timing = {
+      move() {
+        walker.turn(turn, 0);
+        moved();
+      },
+      drawn(started) {
+        script.push(performance.now() - started);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        whole.push(performance.now() - started);
+        draws = Math.max(draws, world.facts.draws);
+        triangles = Math.max(triangles, world.facts.triangles);
+        if (performance.now() < until) return;
+        timing = null;
+        done({ script, whole, draws, triangles });
+      },
+    };
+  });
 
-  const flows = (now) => !shot && MOVING.some((name) => world.main.programs[name].size) && slowly('water', now);
+  const flows = (now) => !shot && !onCard && streaming.stage > STAGE.near && MOVING.some((name) => world.main.programs[name].size) && slowly('water', now);
 
   function frame(now) {
-    const frameMs = now - last, isMoving = walks && feet.walk(Math.min(LONGEST_STEP, frameMs / 1000));
-    if (last === drawnAt) drawnMs = frameMs;
+    const started = performance.now(), frameMs = now - last, isMoving = walks && feet.walk(Math.min(LONGEST_STEP, frameMs / 1000));
+    if (onCard && gl.getSyncParameter(onCard, gl.SYNC_STATUS) === gl.SIGNALED) {
+      gl.deleteSync(onCard);
+      onCard = null;
+      drawnMs = now - drawnAt;
+    }
     last = now;
     pacing.move(now);
-    turning?.();
-    if (fit()) dirty = true;
+    timing?.move();
+    if (fit() || (shot && (now < drawnAt || now - drawnAt > SHOT_AGES_MS))) dirty = true;
     world.look({ eye: [at.x, at.eye, at.y], heading: at.heading, pitch: at.pitch, lens });
     streaming.look(world.looks);
     if (streaming.tick(frameMs)) arrivedNew = true;
-    if (arrivedNew && now - drawnAt > Math.max(REDRAW_MS, drawnMs * REDRAW_SHARE)) dirty = true;
+    if (arrivedNew && !onCard && now - drawnAt > Math.max(REDRAW_MS, drawnMs * REDRAW_SHARE)) dirty = true;
     walking.tick();
-    if (!begun && !(streaming.stage > STAGE.first && world.ready)) return false;
+    if ((shot || !begun) && !(streaming.stage > (shot ? STAGE.near : STAGE.first) && world.ready)) return false;
     const alone = !dirty && !isMoving && world.settled;
     if (alone && !flows(now)) {
       pacing.after(now, false);
@@ -162,19 +189,16 @@ export async function openPacked({ url, found, covers }, asked) {
     dirty = arrivedNew = false;
     drawnAt = now;
     pacing.before();
-    const started = performance.now();
     world.draw({ tiles: whole ? ALL_TILES : 1 });
-    if (turning) {
-      script.push(world.facts.ms);
-      finished.push(untilFinished(started));
-    }
+    onCard ??= gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    timing?.drawn(started);
     pacing.after(now, true, { alone });
     for (const done of drawnOnce.splice(0)) done();
     return true;
   }
 
   const standAtView = ({ at: [x, y], z, yaw, pitch, lens: own = null }) => standAt({ x, y, level: z - BODY.eye, heading: yaw / DEG, pitch: pitch / DEG, lens: own }).catch(say);
-  const steer = () => (steering ??= import('./steering.js').then(({ steerByCameras }) => steerByCameras(asked, covers, { standAtView, onManual: (leave) => left.push(leave) })).then((mode) => (cameras = mode)));
+  const steer = () => (steering ??= import('./steering.js').then(({ steerByCameras }) => steerByCameras(asked, opened.map(({ path }) => path), { standAtView, onManual: (leave) => left.push(leave) })).then((mode) => (cameras = mode)));
   async function fromAddress() {
     ownHash = location.hash;
     const standing = standingFrom(location.hash.slice(1).split('&')[0]);
@@ -197,21 +221,25 @@ export async function openPacked({ url, found, covers }, asked) {
   });
   window.addEventListener('hashchange', () => { fromAddress().catch(say); });
   import.meta.hot?.on('studio:baked', () => location.reload());
-  window.studioWorld = { world, streaming, index, at };
-  window.studioMoves = {
-    turn: (seconds) => new Promise((done) => {
-      const until = performance.now() + seconds * 1000;
-      turning = () => {
-        walker.turn(TURN_A_FRAME, 0);
-        moved();
-        if (performance.now() < until) return;
-        turning = null;
-        done();
+  const page = { world, streaming, index, at, timed };
+  window.studioWorld = { ...page, measured: async (hash, seconds) => (await import('./measure.js')).measured(page, hash, seconds), toured: async (every) => (await import('./measure.js')).toured(page, every) };
+  window.studioNote = {
+    page: 'live',
+    letGo: feet.letGo,
+    async snapshot() {
+      await frameDrawn();
+      return createImageBitmap(canvas);
+    },
+    seen() {
+      writeAddress();
+      const eye = [at.x, at.eye, at.y], { heading, pitch } = at, stood = { eye, heading, pitch, lens, wide: canvas.width / canvas.height };
+      return {
+        where: $('where').textContent,
+        facts: { view: standingOf(at, lens), eye: { at: [at.x, at.y].map(rounded), height: rounded(at.eye), heading: rounded(heading * DEG), pitch: rounded(pitch * DEG), lens }, tier },
+        pointAt: async (u, v) => (await import('./pointing.js')).createPointing({ index, reader, streaming })(stood)(u, v),
       };
-    }),
+    },
   };
-  window.studioSpend = () => ({ frame: { ...world.facts, ease: world.ease, tier: world.name, finishedLeast: Math.min(...finished), finishedMean: meanOf(finished), scriptMean: meanOf(script), scriptMost: Math.max(...script) } });
-  $('walk').hidden = true;
   startDrawing();
   paceFrames(frame);
   fromAddress().catch(say);

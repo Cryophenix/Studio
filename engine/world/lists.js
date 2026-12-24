@@ -146,17 +146,20 @@ export const asOne = (levels, most) => {
 export class Met {
   constructor() {
     this.size = 0;
+    this.sorts = new Map();
     this.levels = [];
     this.parts = new Uint16Array(4096);
     this.rows = new Uint32Array(4096);
+    this.green = new Uint8Array(4096);
     this.words = new Float32Array(4096 * MET_WORDS);
   }
 
-  add(levels, row, distance, per, width) {
-    if (this.size === this.rows.length) this.parts = doubled(this.parts), this.rows = doubled(this.rows), this.words = doubled(this.words);
+  add(levels, row, distance, per, width, isGreen) {
+    if (this.size === this.rows.length) this.parts = doubled(this.parts), this.rows = doubled(this.rows), this.green = doubled(this.green), this.words = doubled(this.words);
     const at = this.size * MET_WORDS;
     this.levels[this.size] = levels;
     this.parts[this.size] = 0;
+    this.green[this.size] = isGreen;
     this.rows[this.size++] = row;
     this.words[at] = distance;
     this.words[at + 1] = per;
@@ -173,7 +176,7 @@ export class Met {
       for (let p = 0; p < 20 && !out; p += 4) out = cut[p] * (cut[p] > 0 ? box[3] : box[0]) + cut[p + 1] * (cut[p + 1] > 0 ? box[4] : box[1]) + cut[p + 2] * (cut[p + 2] > 0 ? box[5] : box[2]) + cut[p + 3] < 0;
       if (out) continue;
       const far = Math.max(Math.hypot(Math.max(box[0] - ex, 0, ex - box[3]), Math.max(box[1] - ey, 0, ey - box[4]), Math.max(box[2] - ez, 0, ez - box[5])), sight.beyond[cell.k]);
-      this.add(levels, row, far, Math.max(far, 0.5) * metres, Infinity);
+      this.add(levels, row, far, Math.max(far, 0.5) * metres, Infinity, 0);
       const { count, spheres, model, parts, row: first } = pieces;
       let block = -1, until = 0;
       next: for (let k = 0; k < count; k++) {
@@ -185,22 +188,22 @@ export class Met {
           until = k + parts[k] + 1;
         }
         const d = Math.sqrt((x - ex) * (x - ex) + (y - ey) * (y - ey) + (z - ez) * (z - ez)), per = awayOf(d, r) * metres;
-        this.add(models[model[k]].held, first + k, d, per / spheres[at + 4], (r * 2) / per);
+        this.add(models[model[k]].held, first + k, d, per / spheres[at + 4], (r * 2) / per, models[model[k]].green);
       }
     }
   }
 
-  each({ errorPixels, leastPixels, joined }, use) {
+  // leaves and flowers, `green`, may stand coarser than what is built
+  each({ still, green, joined }, use) {
     const { words, levels, parts } = this;
     for (let k = 0; k < this.size; k++) {
-      const at = k * MET_WORDS, most = errorPixels * words[at + 1];
+      const at = k * MET_WORDS, { errorPixels, leastPixels } = this.green[k] ? green : still, most = errorPixels * words[at + 1];
       if (words[at + 2] < leastPixels) continue;
       const few = parts[k];
       if (few && !asOne(levels[k], joined ? most * JOINS : most) && this.hasParts(k)) continue;
-      let kind = levelFor(levels[k], most);
+      const kind = levelFor(levels[k], most);
       if (kind < 0) continue;
-      if (joined && !(kind & 1) && levels[k][kind + 1]) kind++;
-      use(levels[k][kind], k, at);
+      use(levels[k][kind], k, at, kind);
       k += few;
     }
   }
@@ -211,14 +214,46 @@ export class Met {
   }
 
   trianglesAt(asked) {
-    let sum = 0;
-    this.each(asked, (held) => { sum += held.triangles; });
-    return sum;
+    let still = 0, green = 0;
+    this.each(asked, (held, k) => {
+      if (this.green[k]) green += held.triangles;
+      else still += held.triangles;
+    });
+    return { still, green, all: still + green };
   }
 
-  fill(lists, asked) {
+  // over `most` draws, the pieces of one model that stand at several levels share the finer one, those first that cost the fewest triangles for a draw, up to `spare` triangles
+  fill(lists, asked, { most, spare }) {
+    const { sorts } = this;
+    let calls = 0;
+    sorts.clear();
+    this.each(asked, (held, k, at, kind) => {
+      const levels = this.levels[k], sort = sorts.get(levels) ?? sorts.set(levels, { counts: new Uint32Array(levels.length), to: Uint8Array.from(levels, (_, n) => n) }).get(levels);
+      if (!sort.counts[kind]++) calls += Object.keys(held.ranges).length;
+    });
+    if (calls > most) {
+      const several = [...sorts].filter(([, { counts }]) => counts.reduce((sum, count) => sum + (count > 0), 0) > 1);
+      while (calls > most) {
+        let best = null;
+        for (const [levels, sort] of several) for (let fine = -1, k = 0; k < levels.length; k++) {
+          if (!sort.counts[k]) continue;
+          if (fine >= 0) {
+            const cost = sort.counts[k] * (levels[fine].triangles - levels[k].triangles), saved = Object.keys(levels[k].ranges).length;
+            if (cost <= spare && (!best || cost / saved < best.cost / best.saved)) best = { sort, fine, coarse: k, cost, saved };
+          }
+          fine = k;
+        }
+        if (!best) break;
+        const { counts, to } = best.sort;
+        counts[best.fine] += counts[best.coarse];
+        counts[best.coarse] = 0;
+        to.forEach((level, k) => { if (level === best.coarse) to[k] = best.fine; });
+        spare -= best.cost;
+        calls -= best.saved;
+      }
+    }
     lists.begin();
-    this.each(asked, (held, k, at) => lists.add(held, this.rows[k], this.words[at]));
+    this.each(asked, (held, k, at, kind) => lists.add(this.levels[k][sorts.get(this.levels[k]).to[kind]], this.rows[k], this.words[at]));
     lists.end();
   }
 }

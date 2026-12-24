@@ -1,7 +1,6 @@
 import { camerasOf } from '../../engine/shared/cameras.js';
 import { CAMERA } from '../../engine/scene/address.js';
 import { createCameraMap } from './cameramap.js';
-import { addressWithProfile, currentProfile, profiles } from '../../engine/render/switches.js';
 
 const STEPS = { ArrowLeft: -1, ArrowRight: 1 };
 const SHORTCUTS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
@@ -144,11 +143,6 @@ export function createCameraMode(tree, top, { standAtView, steering, plans, here
     if (code === 'ArrowDown' && found !== top && found.parent) return go(remembered.get(found.parent) ?? camerasOf(found.parent)[0] ?? firstCameraBelow(found.parent));
   }
 
-  function nextProfile(by) {
-    const names = profiles().map(({ name }) => name), at = names.indexOf(currentProfile());
-    location.assign(addressWithProfile(names[(at + by + names.length) % names.length]));
-  }
-
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('select, input')) return;
     if (e.code === 'KeyC' && !e.repeat) return current ? leave() : enter();
@@ -157,7 +151,6 @@ export function createCameraMode(tree, top, { standAtView, steering, plans, here
       e.preventDefault();
       if (!e.repeat) step(ENTER.includes(e.code) ? 'ArrowUp' : e.code);
     }
-    if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && !e.repeat) nextProfile(e.code === 'BracketLeft' ? -1 : 1);
     if (list.key(e)) e.preventDefault();
   });
   button.addEventListener('click', () => (current ? leave() : enter()));

@@ -6,9 +6,8 @@ export const MESH_TEXELS = 3;
 export const PIECE_TEXELS = 2;
 export const MATERIAL_TEXELS = 6;
 export const CELL_TEXELS = 6;
-const FIRST_VERTICES = 1 << 18;
-const FIRST_CORNERS = 1 << 20;
-const GROWS = 1.3;
+const CORNERS_OF = 2.5;
+const STEP = 1 << 19;
 const INDEX_BYTES = 4;
 const COLUMN = Object.fromEntries(MATERIAL_COLUMNS.map((name, k) => [name, k]));
 const WHITE = 0xffffff;
@@ -28,10 +27,10 @@ function layAttributes(gl) {
 }
 
 export class Store {
-  constructor(gl) {
+  constructor(gl, vertices) {
     this.gl = gl;
-    this.vertices = new Spans(FIRST_VERTICES);
-    this.corners = new Spans(FIRST_CORNERS);
+    this.vertices = new Spans(vertices);
+    this.corners = new Spans(vertices * CORNERS_OF);
     this.slots = new Spans(1 << 16);
     this.rows = new Spans(1 << 20);
     this.meshes = new Table(gl, 'float', 4096);
@@ -39,8 +38,8 @@ export class Store {
     this.cells = new Table(gl, 'float', 1024);
     this.materials = new Table(gl, 'float', 1024);
     this.vao = gl.createVertexArray();
-    this.vertexBuffer = this.buffer(gl.ARRAY_BUFFER, FIRST_VERTICES * VERTEX.stride);
-    this.indexBuffer = this.buffer(gl.ELEMENT_ARRAY_BUFFER, FIRST_CORNERS * INDEX_BYTES);
+    this.vertexBuffer = this.buffer(gl.ARRAY_BUFFER, this.vertices.size * VERTEX.stride);
+    this.indexBuffer = this.buffer(gl.ELEMENT_ARRAY_BUFFER, this.corners.size * INDEX_BYTES);
     this.bound();
   }
 
@@ -64,7 +63,7 @@ export class Store {
   room(spans, count, name, target, bytes) {
     let at = spans.take(count);
     if (at >= 0) return at;
-    const { gl } = this, held = spans.size, size = Math.ceil(held * GROWS) + count;
+    const { gl } = this, held = spans.size, size = held + Math.max(count, STEP);
     const next = this.buffer(target, size * bytes);
     gl.bindBuffer(gl.COPY_READ_BUFFER, this[name]);
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, next);

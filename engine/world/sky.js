@@ -1,9 +1,12 @@
 import { Program, textureOf } from './gl.js';
 import { SUN_WAY } from './sun.js';
+import { NOISE_SIZE, noiseOf } from '../render/noise.js';
+import { drain } from '../shared/slices.js';
 
 const ROWS = 1024;
 const LOW = Math.asin(-0.03), RISE = Math.PI / 2 - LOW;
-const NOISE = 256;
+const WIDTH = 2048;
+const SEED = 3;
 
 const n = (v) => v.toFixed(7);
 const SCREEN = `#version 300 es
@@ -22,8 +25,8 @@ const float brightness = 1.55, offset = 0.411;
 float fbm(vec2 p, int channel) {
   float sum = 0.0, amplitude = 0.5;
   mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
-  for (int i = 0; i < 5; i++) {
-    sum += amplitude * textureLod(uNoise, p, 0.0)[channel];
+  for (int i = 0; i < 3; i++) {
+    sum += amplitude * texture(uNoise, p)[channel];
     p = turn * p * 2.03 + 0.17;
     amplitude *= 0.5;
   }
@@ -31,8 +34,8 @@ float fbm(vec2 p, int channel) {
 }
 float band(vec2 p, int channel) {
   float sum = 0.0, amplitude = 0.5;
-  for (int i = 0; i < 5; i++) {
-    sum += amplitude * textureLod(uNoise, p, 0.0)[channel];
+  for (int i = 0; i < 3; i++) {
+    sum += amplitude * texture(uNoise, p)[channel];
     p = p * 2.0 + vec2(0.37, 0.61);
     amplitude *= 0.5;
   }
@@ -85,36 +88,19 @@ void main() {
   vec3 c = mix(vec3(0.6373, 0.9400, 1.4182), vec3(1.147, 1.24, 1.395), smoothstep(-0.02, -0.25, d.y));
   if (d.y >= -0.03) c = textureLod(uSky, vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, sqrt((asin(min(d.y, 1.0)) - ${n(LOW)}) / ${n(RISE)})), 0.0).rgb;
   float toward = dot(d, uSunWay);
-  colour = vec4(c * SEEN + vec3(60.0, 54.0, 45.0) * (smoothstep(0.99988, 0.999925, toward) + pow(max(toward, 0.0), 900.0) * 0.06), 1.0);
+  colour = vec4(c * SEEN + vec3(30.0, 27.0, 22.5) * (smoothstep(0.99988, 0.999925, toward) + pow(max(toward, 0.0), 900.0) * 0.06), 1.0);
 }`;
 
-function noise(seed) {
-  const values = new Uint8Array(NOISE * NOISE * 4), lattice = 32;
-  let state = seed;
-  const random = () => {
-    state = Math.imul(state ^ (state >>> 15), state | 1);
-    state ^= state + Math.imul(state ^ (state >>> 7), state | 61);
-    return ((state ^ (state >>> 14)) >>> 0) / 4294967296;
-  };
-  const grid = Float32Array.from({ length: lattice * lattice * 4 }, random), smooth = (t) => t * t * (3 - 2 * t), at = (x, y, c) => grid[((x % lattice) + (y % lattice) * lattice) * 4 + c];
-  for (let y = 0; y < NOISE; y++) for (let x = 0; x < NOISE; x++) {
-    const u = x / NOISE * lattice, v = y / NOISE * lattice, i = Math.floor(u), j = Math.floor(v), s = smooth(u - i), t = smooth(v - j);
-    for (let c = 0; c < 4; c++) values[(x + y * NOISE) * 4 + c] = 255 * ((at(i, j, c) * (1 - s) + at(i + 1, j, c) * s) * (1 - t) + (at(i, j + 1, c) * (1 - s) + at(i + 1, j + 1, c) * s) * t);
-  }
-  return values;
-}
-
 export class Sky {
-  constructor(context, width) {
+  constructor(context) {
     const { gl } = context;
     this.gl = gl;
-    this.width = width;
     this.paint = new Program(context, 'the painting of the sky', screenVertex(), PAINT);
     this.dome = new Program(context, 'the sky', screenVertex('0.9999999'), DOME);
     this.painted = false;
     this.map = textureOf(gl, gl.TEXTURE_2D, { min: gl.LINEAR, mag: gl.LINEAR });
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R11F_G11F_B10F, width, ROWS / (width < 4096 ? 2 : 1));
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R11F_G11F_B10F, WIDTH, ROWS);
   }
 
   get ready() {
@@ -124,11 +110,12 @@ export class Sky {
   prepare() {
     if (this.painted) return;
     this.painted = true;
-    const { gl } = this, frame = gl.createFramebuffer(), grain = textureOf(gl, gl.TEXTURE_2D, { min: gl.LINEAR, mag: gl.LINEAR, wrap: gl.REPEAT });
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NOISE, NOISE, 0, gl.RGBA, gl.UNSIGNED_BYTE, noise(0x51ab3));
+    const { gl } = this, frame = gl.createFramebuffer(), grain = textureOf(gl, gl.TEXTURE_2D, { min: gl.LINEAR_MIPMAP_LINEAR, mag: gl.LINEAR, wrap: gl.REPEAT });
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NOISE_SIZE, NOISE_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, drain(noiseOf(SEED)));
+    gl.generateMipmap(gl.TEXTURE_2D);
     gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.map, 0);
-    gl.viewport(0, 0, this.width, ROWS / (this.width < 4096 ? 2 : 1));
+    gl.viewport(0, 0, WIDTH, ROWS);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     this.paint.use().set('uNoise', grain).set('uSunWay', SUN_WAY);

@@ -17,17 +17,21 @@ const LAYERS = {
   floor: { roughness: 0.5 },
   solid: { roughness: 0.62 },
   glass: { program: 'glass', roughness: 0.12 },
-  clear: { program: 'glass', roughness: 0.12, finish: 'clear', opacity: 0.35 },
+  clear: { program: 'glass', roughness: 0.12, finish: 'dome', opacity: 0.35 },
   windows: { program: 'glass', roughness: 0.12, finish: 'street', opacity: 0.35 },
   panes: { roughness: 0.05, finish: 'rooms', ownUv: true },
   water: { program: 'water', roughness: 0.1, finish: 'water' },
 };
 const GLAZED = { tint: [0.38, 0.49, 0.72], roughness: 0.05, metalness: 0 };
-const BARS = { tint: [1.08, 0.82, 0.44], roughness: 0.27, metalness: 0.92 };
+const BARS = { tint: [1.08, 0.82, 0.44], roughness: 0.27, metalness: 0.92, finish: 'bars' };
 const PANE_BLUE = 0.09;
 const EDGE = 0.3;
 const HEAD = 2.5;
 const SILL = 0.1;
+const ON_EDGE = 0.1;
+const WELL_IN = 0.4;
+const SAME_FLOOR = 0.5;
+const BREATH = 10;
 const LEFT_OUT = ['crowd'];
 const EFFECTS = {
   'snow-caps': { roughness: 0.78, finish: 'snow', tint: [0.905, 0.939, 1] },
@@ -36,7 +40,7 @@ const EFFECTS = {
 };
 const STANDING = { roughness: 0.14, finish: 'crystal', opacity: 1 };
 
-const tileOf = (place, x, y) => `${place}/ground/${Math.floor(x / TILE)},${Math.floor(y / TILE)}`;
+export const tileOf = (place, x, y) => `${place}/ground/${Math.floor(x / TILE)},${Math.floor(y / TILE)}`;
 
 function slabsLaid(mesh, { row, whole, cut, tile }, salt) {
   const seeds = mesh.attributes[SEED].values, laid = laidByWidest(mesh), { cut: cuts, turn } = slabCuts(laid.positions, laid.source.map((v) => seeds[v]), cut, { x: tile[0], y: tile[1] }, salt), rows = new Uint16Array(laid.source.length).fill(row);
@@ -123,6 +127,21 @@ function roofed(rooms, cells) {
   for (const [room, [x0, y0, z0, x1, , z1]] of lit) room.skylight = [x0, y0, z0, x1, y0 + SILL, z1].map((v) => Number(v.toFixed(2)));
 }
 
+const depthIn = ({ box: [x0, z0, x1, z1] }, x, z) => Math.min(x - x0, x1 - x, z - z0, z1 - z);
+
+function standsIn(own, cells, x, z) {
+  const room = own?.kind === 'room' && own.entry.written;
+  if (!room?.box || depthIn(room, x, z) > ON_EDGE) return own;
+  let best = own, deep = WELL_IN;
+  for (const cell of cells) {
+    const other = cell.kind === 'room' && cell.entry?.written;
+    if (!other?.box || Math.abs((other.level ?? 0) - (room.level ?? 0)) > SAME_FLOOR || depthIn(other, x, z) <= deep) continue;
+    best = cell;
+    deep = depthIn(other, x, z);
+  }
+  return best;
+}
+
 export async function gatherCells(entries, place, { paths, materials, effects, drawnAsset }) {
   const cells = new Map(), rooms = new Set(), problems = [];
   const cellAt = (path, kind) => {
@@ -135,8 +154,13 @@ export async function gatherCells(entries, place, { paths, materials, effects, d
   };
   const crystalRow = materials.rowOf(STANDING);
   const ownOf = new Map();
+  let since = performance.now();
   for (const entry of entries) {
     if (isProp(entry)) continue;
+    if (performance.now() - since > BREATH) {
+      await new Promise((done) => { setImmediate(done); });
+      since = performance.now();
+    }
     const own = entry.kind === 'room' || entry.kind === 'shell' ? cellAt(entry.path, entry.kind) : null;
     ownOf.set(entry.path, own ?? ownOf.get(entry.parent?.path) ?? null);
     if (entry.kind === 'room') rooms.add(entry.path);
@@ -163,13 +187,13 @@ export async function gatherCells(entries, place, { paths, materials, effects, d
       continue;
     }
     const { at: [x, y], level = 0, turn, scale: [length, depth, tall] } = placedProp(entry);
-    const cell = ownOf.get(entry.parent.path) ?? cellAt(tileOf(place.path, x, y), 'ground');
+    const cell = standsIn(ownOf.get(entry.parent.path), cells.values(), x, y) ?? cellAt(tileOf(place.path, x, y), 'ground');
     cell.pieces.push({ asset, at: [x, level, y], turn, scale: [length, tall, depth], node: cell.names.length });
     cell.names.push(entry.path);
   }
   roofed([...cells.values()].filter(({ kind, entry }) => kind === 'room' && entry.written.box), cells.values());
   const openings = await openingsOnDisk(place), sideOf = (path) => (rooms.has(path) ? path : null);
-  for (const cell of cells.values()) cell.openings = cell.skylight ? [{ to: null, quad: null, box: cell.skylight }] : [];
+  for (const cell of cells.values()) cell.openings = cell.skylight ? [{ to: null, quad: null, box: cell.skylight, isRoof: true }] : [];
   for (const { between, line, foot, top } of openings) {
     const [one, other] = between.map(sideOf);
     if (one === other) continue;

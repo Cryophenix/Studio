@@ -121,7 +121,7 @@ function folderPrint(path) {
 
 function dataPrint({ root, paths }) {
   const main = realpathSync(MAIN);
-  const world = join(paths.out, 'world'), packed = existsSync(world) ? readdirSync(world, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => join(world, name)) : [];
+  const world = join(paths.out, 'world'), packed = existsSync(world) ? readdirSync(world, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => join(world, name)).concat(world) : [];
   const folders = [paths.baked, ...packed, ...CONTENT_DATA.map((folder) => join(paths.content, folder)), ...(root === main ? [] : FALLBACK_DATA.map((folder) => join(paths.mainContent, folder)))];
   return createHash('sha1').update(folders.map(folderPrint).join('\n')).digest('hex');
 }

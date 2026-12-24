@@ -9,15 +9,13 @@ import { flag, readCommand } from './cli.mjs';
 const posix = (path) => path.split(sep).join('/');
 import { brokenImports } from './imports.mjs';
 import { checkScenes } from '../engine/scene/disk.mjs';
-import { loadEveryPlace } from '../engine/scene/pageload.mjs';
 import { checkCharacters } from '../pipeline/rig/characters.mjs';
-import { shaderPatchStep } from './shaderPatches.mjs';
 import { threadPool } from './threads.mjs';
 import { vfxStep } from './vfxProject.mjs';
 
 const VERIFY = {
   name: 'verify',
-  usage: 'usage: studio verify [flags]\n  runs the project\'s own preparation (prepare in studio.config.mjs) and stops there if it fails, then checks the project config, the Claude copies, the imports of the Studio and of the project\'s pages, the scenes and their cameras, the shader patches, every character against the Studio skeleton, bakes, then runs the project\'s own checks (verify in studio.config.mjs); last line verify: ok or what failed',
+  usage: 'usage: studio verify [flags]\n  runs the project\'s own preparation (prepare in studio.config.mjs) and stops there if it fails, then checks the project config, the Claude copies, the imports of the Studio and of the project\'s pages, the scenes and their cameras, every character against the Studio skeleton, bakes, then runs the project\'s own checks (verify in studio.config.mjs); last line verify: ok or what failed',
   flags: [
     flag('--force', 'bakes every model, changed or not'),
     jobsFlag(),
@@ -50,12 +48,10 @@ const projectParts = (folders) => folders.filter(Boolean).map((folder) => `${pos
 const placesModule = PROJECT.places ? [posix(relative(PROJECT.root, PROJECT.places))] : [];
 const INPUTS = {
   config: ['studio.config.mjs', studioPart('config.mjs'), studioPart('engine/render/'), studioPart('engine/scene/fx/'), contentOf('slots.json'), contentOf('geometry.json'), ...projectParts([PROJECT.effects, PROJECT.features, PROJECT.profiles])],
-  shaders: [studioPart('engine/scene/'), studioPart('engine/render/'), studioPart('engine/models/'), studioPart('tools/shaderPatches.mjs'), contentOf('scenes/'), contentOf('materials/'), ...projectParts([PROJECT.effects]), ...placesModule],
   claude: ['.claude/', studioPart('claude/')],
   vfx: [studioPart('engine/vfx/'), studioPart('tools/vfxProject.mjs'), 'studio.config.mjs', ...projectParts([PROJECT.vfx])],
   imports: [/\.(m?js|html)$/],
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('engine/scene/'), ...placesModule],
-  loader: [contentOf('scenes/'), contentOf('slots.json'), contentOf('materials/'), studioPart('engine/scene/'), studioPart('engine/models/'), studioPart('engine/render/'), studioPart('engine/catalogue/'), ...projectParts([PROJECT.effects]), ...placesModule, ...(PROJECT.props ? [posix(relative(PROJECT.root, PROJECT.props))] : [])],
   rig: [/\.glb$/i, contentOf('assets/'), contentOf('kit/'), studioPart('pipeline/rig/'), studioPart('pipeline/export/'), 'studio.config.mjs', ...projectParts([PROJECT.benchFolder])],
   bake: [...['assets/', 'catalogue/', 'regions/', 'composed/', 'materials/', 'compressed/', 'pictures/', 'plants/', 'kit/', 'scenes/', 'lod.json', 'geometry.json', 'words.json'].map(contentOf), studioPart('pipeline/bake/'), studioPart('pipeline/world/'), studioPart('engine/world/format.js'), studioPart('pipeline/export/'), studioPart('made/'), studioPart('engine/models/regionWords.js'), studioPart('engine/scene/fx/'), ...projectParts([PROJECT.makers, PROJECT.effects]), ...placesModule],
 };
@@ -113,12 +109,6 @@ async function scenes() {
   warnings.push(...own.warnings);
   const nodes = counts.reduce((sum, count) => sum + count.nodes, 0), cameras = counts.reduce((sum, count) => sum + count.cameras, 0);
   return { ok: !problems.length, said: problems.length ? `${problems.length} problems (studio scene check)` : `${counts.length} scenes, ${nodes} nodes, ${cameras} cameras${warnings.length ? `, ${warnings.length} warnings (studio scene check)` : ''}`, detail: problems.map((line) => `    ${line}`).join('\n') };
-}
-
-async function loader() {
-  const { problems, places, importMs, loadMs } = await loadEveryPlace();
-  const cost = `code ${Math.round(importMs)} ms, places ${Math.round(loadMs)} ms`;
-  return { ok: !problems.length, said: problems.length ? `${problems.length} problems in the page's node loader` : `${places} places loaded through the page's node loader, ${cost}`, detail: problems.map((line) => `    ${line}`).join('\n') };
 }
 
 const FORBID_SHOWN = 20;
@@ -206,8 +196,6 @@ await step('forbid', forbid, [/./]);
 if (PROJECT.root !== STUDIO && existsSync(join(PROJECT.root, SYNCED))) await step('claude', claude);
 await step('imports', imports);
 await step('scenes', scenes);
-if (!failures.includes('scenes')) await step('loader', loader);
-await step('shaders', shaderPatchStep);
 if (PROJECT.vfx) await step('vfx', vfxStep);
 await step('rig', rig);
 await told(baking);

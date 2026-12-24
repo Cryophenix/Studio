@@ -1,7 +1,9 @@
 import { rmSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { PROJECT, studioUrl } from '../config.mjs';
+import { TIERS } from '../engine/world/tiers.js';
 import { drawnInSoftware } from './chrome.mjs';
+import { flag, oneOf } from './cli.mjs';
 import { clockOf } from './clock.mjs';
 import { fileName } from './files.mjs';
 import { GAP, contactSheet, crop, readPng, relabel, writePng } from './png.mjs';
@@ -12,6 +14,9 @@ import { ASPECT, ASSET_VIEW, hiddenUi } from './views.mjs';
 const WORKTREE = PROJECT.worktree;
 export const LIVE = `${studioUrl(PROJECT)}pages/scene/`;
 export const LIVE_HIDDEN_UI = '.top,.note,#map,#status,#fx,#guard,#meters{display:none!important}';
+export const FULL_TIER = 'strong';
+export const TIER_FLAG = flag('--tier <name>', `the scene page's tier (${Object.keys(TIERS).join(', ')}; default ${FULL_TIER}, the full one)`, { as: oneOf(...Object.keys(TIERS)) });
+export const placeQuery = (node, tier = FULL_TIER) => `node=${node}&shot&tier=${tier}`;
 const READY = 'drawnFrames';
 const PROPS_READY = 'propsReady';
 const SHEET_WIDTH = 1600;
@@ -105,7 +110,8 @@ async function shootAll(plan) {
 const counted = (counts) => Object.entries(counts ?? {}).map(([kind, n]) => `${kind} ${n}`).join(', ');
 const arrivals = (facts) => (counted(facts?.afterReady) ? `  ARRIVED AFTER READY: ${counted(facts.afterReady)}` : '');
 const thousands = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)} M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} k` : String(n));
-const drawn = (map) => (map ? `  ${thousands(map.triangles)} triangles, ${map.draws} draws` : '');
+const EASED = 1.01;
+const drawn = (counts) => (counts ? `  ${thousands(counts.triangles)} triangles, ${counts.draws} draws${counts.ease > EASED ? `, ${counts.ease.toFixed(1)} times coarser to stay in the tier's triangles` : ''}` : '');
 const loadWords = (load) => `${({
   kept: () => 'page kept: no code changed since its last picture',
   swapped: () => `swapped ${load.parts.join(', ')} in ${(load.ms / 1000).toFixed(1)} s`,
@@ -116,7 +122,7 @@ async function lookSheet(options, wanted, query, log) {
   const began = Date.now();
   const reply = await shootAll(sheetRequests(options, wanted, query));
   for (const load of reply.loads ?? [reply.load].filter(Boolean)) log(loadWords(load));
-  reply.views.forEach((view, i) => log(`${i + 1}  ${view.name}${view.hash ? `  #${view.hash}` : ''}${drawn(view.map)}${arrivals(view.facts)}`));
+  reply.views.forEach((view, i) => log(`${i + 1}  ${view.name}${view.hash ? `  #${view.hash}` : ''}${drawn(view.map ?? view.facts?.drawn)}${arrivals(view.facts)}`));
   if (reply.retried) log(`   tried twice; the first try failed: ${reply.retried}`);
   if (reply.errors.length) throw new Error(reply.errors.join(' | '));
   if (reply.gpu) log(`drawn by ${reply.gpu.renderer}${drawnInSoftware(reply.gpu.renderer) ? ' (software)' : ''}`);

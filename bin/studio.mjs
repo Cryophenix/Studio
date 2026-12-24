@@ -42,7 +42,7 @@ const VERBS = [
   { verb: 'mcp', tool: node('tools/mcp.mjs'), help: 'the Studio as an MCP server over stdio: look, cameras, measure, queue (started by Claude Code from .mcp.json, not by hand)' },
   { verb: 'shots serve', tool: node('tools/service.mjs'), help: 'the shot service; --stop stops it' },
   { verb: 'shots gpu', tool: node('tools/shotsGpu.mjs'), help: "which graphics card and renderer the shot service's Chrome reports; --gpu for the card, --dry-run for the command" },
-  { verb: 'perf', tool: node('tools/perf.mjs'), help: 'scene views: bytes, time to first picture and cost per feature; page: views: frame times, GL counts, GPU time, bench and spend hooks' },
+  { verb: 'perf', tool: node('tools/perf.mjs'), help: 'scene views: draws, triangles, script and frame time, still and turning, the arrival or a tour of the place; page: views: frame times, GL counts, GPU time, bench and spend hooks' },
   { verb: 'same', tool: node('tools/same.mjs'), help: 'compares two pictures; exit 1 when they differ; --sheet writes them side by side' },
   { verb: 'sheet', tool: node('tools/sheet.mjs'), help: 'one contact sheet of pictures already taken' },
   { verb: 'prop-shot', tool: node('tools/propShot.mjs'), help: 'a contact sheet of assets from the props page' },

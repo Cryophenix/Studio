@@ -113,9 +113,13 @@ export const picturesOfSets = (notes) => [...notes.values()].flatMap(jobsOf);
 export async function picturesOf(ids, notes, { root, pack, threads }) {
   const store = openStore(root, 'pictures'), waiting = new Map();
   const listed = ids.map((id) => {
-    const note = notes.get(id), jobs = jobsOf(note);
+    const note = notes.get(id), jobs = jobsOf(note), name = `set/${id}`;
     for (const job of jobs) if (!store.get(job.key, job.key)) waiting.set(job.key, job);
-    return { id, shape: note ? shapeOf(note) : 0, mean: note?.mean ?? [1, 1, 1], ormMean: note?.ormMean ?? [1, 1, 1], keys: jobs.map(({ kind, key }) => [kind, key]) };
+    const facts = note ? { shape: shapeOf(note), mean: note.mean, ormMean: note.ormMean, keys: jobs.map(({ kind, key }) => [kind, key]) } : store.at(name)?.facts ?? { shape: 0, mean: [1, 1, 1], ormMean: [1, 1, 1], keys: [] };
+    const stamp = JSON.stringify(facts);
+    if (!store.get(name, stamp)) store.put(name, stamp, [], facts);
+    for (const [, key] of facts.keys) store.get(key, key);
+    return { id, ...facts };
   });
   const { held, made } = await keepPictures([...waiting.values()], threads);
   for (const [key, job] of waiting) store.put(key, key, held.get(key), sizesOf(job));

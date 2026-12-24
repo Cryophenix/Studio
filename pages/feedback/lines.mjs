@@ -27,14 +27,14 @@ function eyeText(eye, size) {
   return `yaw ${eye.yaw}, pitch ${eye.pitch}, ${eye.distance} m from ${eye.target.join(',')}, lens ${eye.lens}${picture}`;
 }
 
-function againText({ view, size, profile, url }) {
+function againText({ view, size, tier, url }) {
   const scale = Math.min(1, AGAIN_LONGEST_SIDE / Math.max(...size));
   const sized = `--size ${size.map((side) => Math.round(side * scale)).join('x')}`;
   const address = new URL(url);
   if (!view) return `${studioCommand('look')} "page:${address.pathname.slice(1)}${address.search}${address.hash}" ${sized}`;
   const node = address.searchParams.get(NODE);
   const places = node ? [`--scene "${node}"`, ...(node.includes('/') ? ['--isolate'] : [])] : [];
-  return [`${studioCommand('look')} ${view}`, sized, ...(profile ? [`--profile ${profile}`] : []), ...places].join(' ');
+  return [`${studioCommand('look')} ${view}`, sized, ...(tier ? [`--tier ${tier}`] : []), ...places].join(' ');
 }
 
 export function noteLines(note) {

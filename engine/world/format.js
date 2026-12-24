@@ -1,4 +1,4 @@
-export const WORLD_FORMAT = 'world/1';
+export const WORLD_FORMAT = 'world/2';
 
 export const PROGRAMS = ['surface', 'leaves', 'glass', 'water', 'flame'];
 
@@ -20,7 +20,7 @@ export const MATERIAL_COLUMNS = [
   'glowR', 'glowG', 'glowB', 'glow',
   'slide', 'shuffle', 'rows', 'columns',
 ];
-export const FINISHES = ['plain', 'satin', 'watered', 'damask', 'velvet', 'crushed', 'weave', 'leaf', 'cloth', 'ice', 'crystal', 'blossom', 'snow', 'clear', 'street', 'rooms', 'amber', 'water'];
+export const FINISHES = ['plain', 'satin', 'watered', 'damask', 'velvet', 'crushed', 'weave', 'leaf', 'cloth', 'ice', 'crystal', 'blossom', 'snow', 'clear', 'street', 'rooms', 'amber', 'water', 'woven', 'bars', 'dome'];
 export const SLIDES = ['none', 'along', 'both'];
 
 export const PICTURE_SHAPES = [[1024, 1024], [2048, 1024]];
@@ -30,7 +30,7 @@ export const PIECE = { stride: 28, position: 0, model: 12, turn: 14, scale: 16, 
 const TURN_STEPS = 65536;
 const SCALE_STEPS = 1024;
 
-export const CELL_KINDS = ['room', 'shell', 'ground'];
+export const CELL_KINDS = ['room', 'shell', 'ground', 'far'];
 export const OUTSIDE = -1;
 
 const STEPS = 65535;
@@ -39,6 +39,7 @@ const HEAD_WORDS = 3 + PROGRAMS.length + 10;
 const HEAD_BYTES = HEAD_WORDS * 4;
 const SOLID = { stride: 8, words: 10 };
 const LIGHT_STRIDE = 4;
+const LIGHT_HEAD = 24;
 const UNUSED = 0xffffffff;
 
 const aligned = (n) => (n + 3) & ~3;
@@ -250,25 +251,28 @@ export function decodePieces(bytes, count, decoder) {
   });
 }
 
-export function encodeLight({ colour, way }, encoder) {
-  const count = colour.length, one = encoder.encodeVertexBuffer(new Uint8Array(colour.buffer, colour.byteOffset, count * 4), count, LIGHT_STRIDE), other = encoder.encodeVertexBuffer(new Uint8Array(way.buffer, way.byteOffset, count * 4), count, LIGHT_STRIDE);
-  return joined([new Uint32Array([MAGIC, count, one.byteLength, other.byteLength]), one, other]);
+export function encodeLight({ colour, way, nearest }, encoder) {
+  const count = colour.length, one = encoder.encodeVertexBuffer(new Uint8Array(colour.buffer, colour.byteOffset, count * 4), count, LIGHT_STRIDE), other = encoder.encodeVertexBuffer(new Uint8Array(way.buffer, way.byteOffset, count * 4), count, LIGHT_STRIDE), third = encoder.encodeVertexBuffer(new Uint8Array(nearest.buffer, nearest.byteOffset, count * 2), count / 2, LIGHT_STRIDE);
+  return joined([new Uint32Array([MAGIC, count, one.byteLength, other.byteLength, third.byteLength, 0]), one, other, third]);
 }
 
-export function decodeLight(bytes, decoder) {
-  const head = new DataView(bytes.buffer, bytes.byteOffset, 16);
+export function decodeLight(bytes, decoder, lampsFrom) {
+  const head = new DataView(bytes.buffer, bytes.byteOffset, LIGHT_HEAD);
   if (head.getUint32(0, true) !== MAGIC) throw new Error('not a light volume of a world pack');
-  const [count, first, second] = [4, 8, 12].map((at) => head.getUint32(at, true)), colour = new Uint32Array(count), way = new Uint8Array(count * 4), next = 16 + aligned(first);
-  decoder.decodeVertexBuffer(new Uint8Array(colour.buffer), count, LIGHT_STRIDE, bytes.subarray(16, 16 + first));
+  const [count, first, second, third] = [4, 8, 12, 16].map((at) => head.getUint32(at, true)), nearest = new Uint16Array(count), colour = new Uint32Array(count), way = new Uint8Array(count * 4), next = LIGHT_HEAD + aligned(first), last = next + aligned(second);
+  decoder.decodeVertexBuffer(new Uint8Array(colour.buffer), count, LIGHT_STRIDE, bytes.subarray(LIGHT_HEAD, LIGHT_HEAD + first));
   decoder.decodeVertexBuffer(way, count, LIGHT_STRIDE, bytes.subarray(next, next + second));
-  return { colour, way };
+  decoder.decodeVertexBuffer(new Uint8Array(nearest.buffer), count / 2, LIGHT_STRIDE, bytes.subarray(last, last + third));
+  return { colour, way, nearest: lampsFrom ? nearest.map((lamp) => lamp && lamp + lampsFrom) : nearest };
 }
 
 const isRange = (range) => Array.isArray(range) && range.length >= 3 && range.every(Number.isFinite);
 
-export function writeIndex(world) {
-  const problems = [], { packs, cells, models, materials, sets } = world;
-  const checked = (range, what) => { if (!isRange(range) || !packs[range[0]]) problems.push(`${what} has no range in a pack`); };
+const checker = (packs, problems) => (range, what) => { if (!isRange(range) || !packs[range[0]]) problems.push(`${what} has no range in a pack`); };
+const whole = (problems) => { if (problems.length) throw new Error(`the world is not whole: ${problems.join('; ')}`); };
+
+export function writeIndex(place) {
+  const problems = [], { packs, cells, models } = place, checked = checker(packs, problems);
   cells.forEach((cell) => {
     if (!CELL_KINDS.includes(cell.kind)) problems.push(`${cell.path} is a ${cell.kind}: a cell is one of ${CELL_KINDS.join(', ')}`);
     if (cell.box?.length !== 6) problems.push(`${cell.path} has no box [x0, height0, y0, x1, height1, y1]`);
@@ -279,6 +283,12 @@ export function writeIndex(world) {
     if (cell.mirror) checked(cell.mirror.range, `the mirror of ${cell.path}`);
   });
   models.forEach((model) => model.levels.forEach((level, k) => checked(level, `${model.id} level ${k}`)));
+  whole(problems);
+  return JSON.stringify({ format: WORLD_FORMAT, ...place });
+}
+
+export function writeShared(shared) {
+  const problems = [], { packs, materials, sets } = shared, checked = checker(packs, problems);
   materials.forEach((row, k) => { if (row.length !== MATERIAL_COLUMNS.length) problems.push(`material ${k} has ${row.length} numbers, not ${MATERIAL_COLUMNS.length}`); });
   sets.forEach(({ id, shape, pictures }) => {
     if (!PICTURE_SHAPES[shape]) problems.push(`the set ${id} is of shape ${shape}`);
@@ -287,13 +297,42 @@ export function writeIndex(world) {
       sizes.forEach((size, k) => checked(size, `${kind} of the set ${id} size ${k}`));
     }
   });
-  if (problems.length) throw new Error(`the world is not whole: ${problems.join('; ')}`);
-  return JSON.stringify({ format: WORLD_FORMAT, columns: MATERIAL_COLUMNS, ...world });
+  whole(problems);
+  return JSON.stringify({ format: WORLD_FORMAT, columns: MATERIAL_COLUMNS, ...shared });
 }
 
-export function readIndex(text) {
-  const world = typeof text === 'string' ? JSON.parse(text) : text;
-  if (world.format !== WORLD_FORMAT) throw new Error(`the world is written as ${world.format}, this page reads ${WORLD_FORMAT}: pack it again`);
-  if (world.columns.join() !== MATERIAL_COLUMNS.join()) throw new Error('the material rows have other columns than this page reads: pack the world again');
-  return { ...world, cellAt: new Map(world.cells.map((cell, k) => [cell.path, k])), modelAt: new Map(world.models.map((model, k) => [model.id, k])) };
+// each file as { url, read }: its packs are named from its own address, its numbers of packs, models and cells count from its own first
+export function readWorld(shared, places) {
+  for (const { read: { format }, url } of [shared, ...places]) if (format !== WORLD_FORMAT) throw new Error(`${url} is written as ${format}, this page reads ${WORLD_FORMAT}: pack it again`);
+  if (shared.read.columns.join() !== MATERIAL_COLUMNS.join()) throw new Error('the material rows have other columns than this page reads: pack the world again');
+  const packs = [], packAt = new Map(), models = [], modelAt = new Map(), cells = [], tours = [], lamps = [], opened = [];
+  const packsOf = ({ url, read }) => read.packs.map((pack) => {
+    const { href } = new URL(pack, url);
+    if (!packAt.has(href)) packAt.set(href, packs.push(href) - 1);
+    return packAt.get(href);
+  });
+  const pictured = packsOf(shared), sets = shared.read.sets.map((set) => ({ ...set, pictures: Object.fromEntries(Object.entries(set.pictures).map(([kind, sizes]) => [kind, sizes.map(([pack, ...rest]) => [pictured[pack], ...rest])])) }));
+  let mirrors, grade;
+  for (const place of places) {
+    const own = packsOf(place), moved = (range) => range && [own[range[0]], ...range.slice(1)], first = cells.length, { read } = place;
+    const numbers = read.models.map((model) => {
+      if (!modelAt.has(model.id)) modelAt.set(model.id, models.push({ ...model, levels: model.levels.map(moved), solid: moved(model.solid) }) - 1);
+      return modelAt.get(model.id);
+    });
+    for (const cell of read.cells) {
+      cells.push({
+        ...cell, place: opened.length, levels: cell.levels.map(moved), solid: moved(cell.solid), names: moved(cell.names), models: cell.models.map((model) => numbers[model]),
+        openings: cell.openings.map((opening) => (opening.to === OUTSIDE ? opening : { ...opening, to: opening.to + first })),
+        pieces: { ...cell.pieces, range: moved(cell.pieces.range), numbers },
+        ...(cell.light && { light: { ...cell.light, range: moved(cell.light.range), lampsFrom: lamps.length } }), ...(cell.mirror && { mirror: { ...cell.mirror, range: moved(cell.mirror.range) } }),
+      });
+    }
+    const far = read.cells.filter(({ kind }) => kind === 'far');
+    opened.push({ from: first, to: cells.length, far: far.length > 0, box: [0, 1, 2, 3, 4, 5].map((a) => Math[a < 3 ? 'min' : 'max'](...(far.length ? far : read.cells).map(({ box }) => box[a]))) });
+    lamps.push(...read.look.lamps);
+    mirrors ??= read.mirrors;
+    grade ??= moved(read.grade);
+    if (read.tour) tours.push(read.tour);
+  }
+  return { packs, places: opened, cells, models, materials: shared.read.materials, sets, look: { ...places[0].read.look, lamps }, mirrors, grade, tour: tours.length === 1 ? tours[0] : null, cellAt: new Map(cells.map(({ path }, k) => [path, k])), modelAt };
 }

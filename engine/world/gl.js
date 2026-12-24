@@ -55,6 +55,7 @@ export class Program {
       gl.bindTexture(gl[held.sampler], value);
     } else if (typeof value === 'number') gl.uniform1f(held.location, value);
     else if (value.length === 16) gl.uniformMatrix4fv(held.location, false, value);
+    else if (value.length > 16) gl.uniform3fv(held.location, value);
     else gl[`uniform${value.length}fv`](held.location, value);
     return this;
   }
@@ -72,7 +73,7 @@ export class Program {
 }
 
 const SAMPLERS = {
-  0x8b5e: 'TEXTURE_2D', 0x8b5f: 'TEXTURE_3D', 0x8b62: 'TEXTURE_2D', 0x8dc1: 'TEXTURE_2D_ARRAY', 0x8dd2: 'TEXTURE_2D',
+  0x8b5e: 'TEXTURE_2D', 0x8b5f: 'TEXTURE_3D', 0x8b62: 'TEXTURE_2D', 0x8dc1: 'TEXTURE_2D_ARRAY', 0x8dd2: 'TEXTURE_2D', 0x8dd3: 'TEXTURE_3D',
 };
 
 export function textureOf(gl, target, { min = gl.NEAREST, mag = gl.NEAREST, wrap = gl.CLAMP_TO_EDGE, compare = false } = {}) {

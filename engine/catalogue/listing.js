@@ -4,6 +4,7 @@ const HERE = import.meta.url;
 const API = new URL('../../api/props/', HERE);
 
 export const designFile = (path) => new URL(`file/${path}`, API).href;
+export const fetchSceneFile = (file) => fetch(designFile(`scenes/${file}`), { cache: 'no-cache' }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
 export const deskUrl = (path) => new URL(path, API).href;
 export const bakedUrl = (name) => new URL(`baked/${name}`, API).href;
 

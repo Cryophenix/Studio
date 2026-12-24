@@ -18,7 +18,7 @@ export async function bakeAll(log = console.log, { force = false, jobs = default
   const places = await bakePlaceEffects(log, { force, jobs });
   const textures = await compressTextures(log, { threads: jobs, tidy: !levels.failures.length });
   const figures = await bakeFigures(log, { force, jobs });
-  const packs = levels.failures.length || places.failures.length ? { failures: [], remade: [] } : await packWorlds(PROJECT.config.packed, { threads: jobs, log, prepared });
+  const packs = levels.failures.length || places.failures.length ? { failures: [], remade: [] } : await packWorlds(null, { threads: jobs, log, prepared });
   return { failures: [...levels.failures, ...places.failures, ...(textures.failures ?? []), ...figures.failures, ...packs.failures], remade: [...levels.remade, ...places.grown, ...figures.remade, ...packs.remade], said: [levels.said, places.said, textures.said, figures.said, packs.said].filter(Boolean).join('; ') };
 }
 

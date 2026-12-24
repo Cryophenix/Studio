@@ -1,6 +1,6 @@
-import { Program, contextOf } from './gl.js';
+import { Program, Table, contextOf } from './gl.js';
 import { Store } from './store.js';
-import { LightRooms } from './light.js';
+import { LightRooms, bricksIn } from './light.js';
 import { Mirrors } from './mirrors.js';
 import { Pictures } from './pictures.js';
 import { Lists, Met, cast, piecesOf } from './lists.js';
@@ -10,23 +10,30 @@ import { SUN_WAY, Sun } from './sun.js';
 import { Picture } from './picture.js';
 import { TIERS } from './tiers.js';
 import { depthFragment, depthVertex, surfaceFragment, surfaceVertex } from './surface.js';
-import { facing, looking, perspective, times } from './maths.js';
+import { Blocks, bricksOf } from './blocks.js';
+import { boxInside, facing, looking, perspective, sidesOf, times } from './maths.js';
 
 const NEAR = 0.08;
 const FAR = 1500;
-const EXPOSURE = 0.57;
-const SUN = [1.0, 0.8714, 0.7157].map((v) => v * 4.6 / Math.PI);
 const HAZE = [0.4564 * 1.6, 0.6105 * 1.6, 0.8714 * 1.6, 0.00012];
 const HAZE_SUN = [1.6, 1.265, 0.8872, 0];
 const FULL_HEIGHT = 1080;
 const LEAST_GROWS = 0.3;
+const LEAST_STEP = 1.3;
+const LEAST_MOST = 12;
 const TURNS = 8;
 const REFILLS = 4;
 const FEW = 0.5;
-const EASED = 0.99;
-const FULL = 0.85;
+const FINER = 0.85;
 const NEARLY = 0.95;
+const GREEN_FIRST = 4;
+const STILL_FIRST = 2.5;
+const GREEN_MOST = 12;
+const GREEN_LEAST = 0.15;
 const CASTERS = { surface: 'depth', leaves: 'leaf' };
+
+const grownBy = (share) => Math.min(3, Math.max(1.1, share ** 1.2));
+const leastFor = (tier, height) => tier.leastPixels * Math.min(1, height / FULL_HEIGHT);
 
 export class World {
   constructor(canvas, index, { tier = 'strong' } = {}) {
@@ -37,18 +44,19 @@ export class World {
     this.tier = TIERS[tier];
     this.step({ scale: 1, detail: 1, relief: true, soft: true, samples: true });
     const { gl } = this.context, { tier: t } = this;
-    this.store = new Store(gl);
+    this.store = new Store(gl, t.vertices);
     this.pictures = new Pictures(this.context, index.sets, { size: t.pictures, kinds: t.kinds, aniso: t.aniso });
     this.store.writeMaterials(index.materials, index.sets);
-    this.lights = new LightRooms(gl, t.light);
+    this.lights = new LightRooms(gl, t.light, bricksOf(index, bricksIn), Math.max(...index.cells.map(({ light }) => light?.size[1] ?? 0)));
     this.mirrors = new Mirrors(gl, index.mirrors, index.cells.filter(({ mirror }) => mirror).length);
     this.sight = new Sight(index.cells);
-    this.sky = new Sky(this.context, t.sky);
-    this.sun = new Sun(gl, t.shadows);
+    this.sky = new Sky(this.context);
+    this.sun = new Sun(gl, t.shadows, t.near);
     this.picture = new Picture(this.context, t);
-    this.models = index.models.map(() => ({ held: [] }));
+    this.models = index.models.map(() => ({ held: [], green: 0 }));
     this.cells = new Map();
     this.loaded = [];
+    this.blocks = new Blocks(index);
     this.met = new Met();
     this.main = new Lists(gl, 4096);
     this.shade = new Lists(gl, 4096);
@@ -59,8 +67,15 @@ export class World {
       surface: surface('the surface', {}), leaves: surface('the leaves', { cut: true }), glass: surface('the glass', { glass: true }), water: surface('the water', { water: true }),
       depth: new Program(this.context, 'the shadows', depthVertex({ multi }), depthFragment({})), leaf: new Program(this.context, 'the shadows of leaves', depthVertex({ multi, cut: true }), depthFragment({ cut: true })),
     };
+    this.lamps = new Table(gl, 'float', Math.max(1, index.look.lamps.length));
+    index.look.lamps.forEach((lamp, k) => this.lamps.values.set(lamp, k * 4));
+    this.lamps.touched(0, index.look.lamps.length);
+    this.lamps.send();
     this.empty = gl.createVertexArray();
+    this.ease = this.green = this.least = 1;
+    this.joined = false;
     this.stale = true;
+    this.coarser = [1, 1];
     this.facts = { draws: 0, triangles: 0, shadowDraws: 0, shadowTriangles: 0, ms: 0 };
     this.sun.covers(index.cells.map(({ box }) => box));
   }
@@ -71,7 +86,10 @@ export class World {
 
   takeModel(model, level, mesh) {
     const held = this.store.take(mesh);
-    if (held) this.models[model].held[level] = Object.assign(held, { error: this.index.models[model].levels[level][3] });
+    if (held) {
+      this.models[model].held[level] = Object.assign(held, { error: this.index.models[model].levels[level][3] });
+      if (held.ranges.leaves) this.models[model].green = 1;
+    }
     this.stale = true;
   }
 
@@ -105,8 +123,7 @@ export class World {
       return one && Object.assign(one, { error: written.levels[level][3] });
     });
     this.cells.set(k, { k, box: written.box, levels: held, row, count: pieces.length + 1, spot, pieces: piecesOf(pieces, this.index.models, row + 1) });
-    this.loaded = [...this.cells.values()];
-    this.stale = true;
+    this.restand();
     return true;
   }
 
@@ -122,13 +139,22 @@ export class World {
     this.store.givePieces(cell.row, cell.count);
     this.lights.give(cell.spot);
     this.cells.delete(k);
-    this.loaded = [...this.cells.values()];
+    this.restand();
+  }
+
+  restand() {
+    this.loaded = [...this.cells.values()].filter(({ k }) => this.blocks.shows(k));
     this.stale = true;
+  }
+
+  jump() {
+    this.blocks.jump();
   }
 
   castAgain() {
     this.cast = false;
-    this.ease = 1;
+    this.ease = this.green = this.least = 1;
+    this.joined = false;
     this.stale = true;
   }
 
@@ -143,7 +169,7 @@ export class World {
 
   get looks() {
     const { eye, heading, pitch, lens } = this.view, { way, right, up } = facing(heading, pitch), { width, height } = this.canvas;
-    return { eye, heading, pitch, metres: 2 * Math.tan(lens * Math.PI / 360) / height, view: times(perspective(lens, width / height, NEAR, FAR), looking(eye, right, up, way.map((v) => -v))) };
+    return { eye, heading, pitch, least: leastFor(this.tier, height), metres: 2 * Math.tan(lens * Math.PI / 360) / height, view: times(perspective(lens, width / height, NEAR, FAR), looking(eye, right, up, way.map((v) => -v))) };
   }
 
   get programCount() {
@@ -151,12 +177,12 @@ export class World {
   }
 
   get settled() {
-    return this.cast && !this.easing && !this.sun.waiting.length;
+    return this.cast && !this.easing && this.sun.settled;
   }
 
-  drawShadows(view) {
+  drawShadows(view, casts) {
     const { shade, programs, store, multi, pictures } = this, { gl } = this.context;
-    cast(shade, this.loaded, this.models, view, this.tier.casts);
+    cast(shade, this.loaded, this.models, view, casts);
     store.send();
     gl.bindVertexArray(store.vao);
     for (const [list, program] of Object.entries(CASTERS)) {
@@ -168,22 +194,72 @@ export class World {
     this.facts.shadowTriangles += shade.triangles;
   }
 
+  // what stands is drawn as fine as the tier's triangles and draws allow: the green gives way first, then all of it a little, then the green again; in a picture that stands still what gives way after it grew finer stays, `held`
+  settle(height) {
+    const { tier, chosen, met, main } = this, most = tier.triangles / chosen.detail;
+    const by = (ease) => ({ errorPixels: tier.errorPixels * chosen.detail * ease, leastPixels: leastFor(tier, height) * this.least * (chosen.detail * ease) ** LEAST_GROWS });
+    const asked = (ease = this.ease, green = this.green) => ({ still: by(ease), green: by(ease * green), joined: this.joined });
+    let found = met.trianglesAt(asked());
+    for (let turn = 0; turn < TURNS && found.all > most; turn++) {
+      this.held = this.refined;
+      const room = Math.max(most - found.still, most * GREEN_LEAST);
+      const coarsest = this.ease < STILL_FIRST ? GREEN_FIRST : GREEN_MOST;
+      if (found.green > room && this.green < coarsest) this.green = Math.min(coarsest, this.green * grownBy(found.green / room));
+      else this.ease = this.ease < STILL_FIRST ? Math.min(STILL_FIRST, this.ease * grownBy(found.all / most)) : this.ease * grownBy(found.all / most);
+      found = met.trianglesAt(asked());
+    }
+    const fill = () => met.fill(main, asked(), { most: tier.draws, spare: most - found.all });
+    fill();
+    for (let turn = 0; turn < REFILLS && main.calls > tier.draws; turn++) {
+      this.held = this.refined;
+      const over = Math.max(LEAST_STEP, (main.calls / tier.draws) ** 2);
+      if (this.joined && this.least < LEAST_MOST) this.least = Math.min(LEAST_MOST, this.least * over);
+      else if (this.joined) this.ease *= over;
+      this.joined = true;
+      found = met.trianglesAt(asked());
+      fill();
+    }
+    if (main.calls > tier.draws || found.all > most) return true;
+    if (this.held) return false;
+    const was = [this.ease, this.green, this.joined, this.least];
+    if (this.joined && main.calls < tier.draws * FEW) this.joined = false;
+    else if (this.least > 1 && main.calls < tier.draws * NEARLY) this.least = Math.max(1, this.least * FINER);
+    else if (this.green > GREEN_FIRST || (this.ease === 1 && this.green > 1)) this.green = Math.max(1, this.green * FINER);
+    else if (this.ease > 1) this.ease = Math.max(1, this.ease * FINER);
+    else return false;
+    found = met.trianglesAt(asked());
+    if (found.all <= most * NEARLY) fill();
+    if (found.all <= most * NEARLY && main.calls <= tier.draws) return this.refined = true;
+    [this.ease, this.green, this.joined, this.least] = was;
+    found = met.trianglesAt(asked());
+    fill();
+    return false;
+  }
+
   draw({ tiles = 1 } = {}) {
-    const started = performance.now(), { gl } = this.context, { canvas, store, tier, facts, sun, view, chosen } = this, width = canvas.width, height = canvas.height;
+    const started = performance.now(), { gl } = this.context, { canvas, store, tier, facts, sun, view, chosen, index: { look } } = this, width = canvas.width, height = canvas.height;
     const w = Math.max(16, Math.round(width * chosen.scale)), h = Math.max(16, Math.round(height * chosen.scale)), { eye } = view;
     facts.shadowDraws = facts.shadowTriangles = 0;
     this.sky.prepare();
     this.pictures.send();
     gl.bindVertexArray(this.empty);
+    if (this.blocks.choose(eye, (k) => this.cells.has(k), (box) => boxInside(this.sides ??= sidesOf(this.looks.view), box))) {
+      this.restand();
+      this.cast = false;
+    }
+    this.sides = null;
     if (!this.cast) {
       sun.again();
       this.cast = true;
     }
-    sun.drawFar((shape) => this.drawShadows(shape), tiles);
+    sun.follow(eye);
+    if (sun.waitingNear.length) sun.drawNear((shape) => this.drawShadows(shape, tier.near.casts), tiles);
+    if (tiles > 1 || !sun.waitingNear.length) sun.drawFar((shape) => this.drawShadows(shape, tier.casts), tiles);
     const { way, right, up } = facing(view.heading, view.pitch), high = Math.tan(view.lens * Math.PI / 360), wide = high * width / height;
     const whole = times(perspective(view.lens, width / height, NEAR, FAR), looking(eye, right, up, way.map((v) => -v)));
     const key = [...eye, view.heading, view.pitch, view.lens, w, h].join();
-    if (this.stale || key !== this.key) {
+    if (this.stale || this.easing || key !== this.key) {
+      if (this.stale || key !== this.key) this.held = this.refined = false;
       this.stale = false;
       this.key = key;
       this.seen = this.sight.from(eye, whole, { inside: tier.inside });
@@ -197,31 +273,9 @@ export class World {
         cut.set([...way, reach], 16);
         return cut;
       };
-      const metres = 2 * high / h;
-      this.ease ??= 1;
-      this.joined ??= false;
-      const before = this.ease;
-      const most = tier.triangles / chosen.detail;
-      this.met.gather(this.loaded, this.models, this.sight, { planes, eye, metres });
-      const errorAt = (ease) => ({ errorPixels: tier.errorPixels * chosen.detail * ease, leastPixels: tier.leastPixels * Math.min(1, h / FULL_HEIGHT) * (chosen.detail * ease) ** LEAST_GROWS, joined: this.joined });
-      let found = this.met.trianglesAt(errorAt(this.ease));
-      for (let turn = 0; turn < TURNS && found > most; turn++) {
-        this.ease *= Math.min(3, Math.max(1.1, (found / most) ** 1.2));
-        found = this.met.trianglesAt(errorAt(this.ease));
-      }
-      const share = found / most;
-      if (share < FULL && this.ease > 1 && this.main.calls < tier.draws * FULL) {
-        const finer = Math.max(1, this.ease * Math.max(0.9, share ** 0.5));
-        if (this.met.trianglesAt(errorAt(finer)) < most * NEARLY) this.ease = finer;
-      }
-      this.met.fill(this.main, errorAt(this.ease));
-      if (this.main.calls < tier.draws * FEW) this.joined = false;
-      for (let turn = 0; turn < REFILLS && this.main.calls > tier.draws; turn++) {
-        if (this.joined) this.ease *= (this.main.calls / tier.draws) ** 2;
-        this.joined = true;
-        this.met.fill(this.main, errorAt(this.ease));
-      }
-      this.stale = this.easing = this.ease < before * EASED;
+      this.met.gather(this.loaded, this.models, this.sight, { planes, eye, metres: 2 * high / h });
+      this.easing = this.settle(h);
+      if (!this.easing) this.coarser = [this.ease, this.ease * this.green].map((ease) => 2 ** Math.floor(Math.log2(ease)));
     }
     store.send();
     this.picture.fit(w, h, chosen.samples ? tier.samples : 0);
@@ -231,12 +285,14 @@ export class World {
     gl.disable(gl.BLEND);
     gl.bindVertexArray(store.vao);
     const values = {
-      uView: whole, uEye: eye, uTime: (started / 1000) % 3600, uSunWay: SUN_WAY, uSun: SUN, uHaze: HAZE, uHazeSun: HAZE_SUN, uLightSize: this.lights.size, uLight: this.lights.textures[0], uWay: this.lights.textures[1], uMirrors: this.mirrors.texture,
-      uMeshes: store.meshes.texture, uPieces: store.pieces.texture, uCells: store.cells.texture, uMeans: store.materials.texture, ...this.pictures.uniforms, ...sun.uniforms, uKinds: [Number(chosen.relief), Number(chosen.soft)],
+      uView: whole, uEye: eye, uTime: (started / 1000) % 3600, uSunWay: SUN_WAY, uSun: look.sun, uHaze: HAZE, uHazeSun: HAZE_SUN, uLightSize: this.lights.size, uLight: this.lights.textures[0], uWay: this.lights.textures[1], uNearest: this.lights.textures[2], uLamps: this.lamps.texture, uReach: look.reach, uMirrors: this.mirrors.texture,
+      uMeshes: store.meshes.texture, uPieces: store.pieces.texture, uCells: store.cells.texture, uMeans: store.materials.texture, ...this.pictures.uniforms, ...sun.uniforms, uAround: look.around.flat(), uLamp: look.lamp, uShade: [look.floor, look.shiny], uZenith: look.zenith, uHorizon: look.horizon, uGround: look.ground, uSunGlow: look.glow, uKinds: [Number(chosen.relief), Number(chosen.soft)], uEyeCell: this.sight.cellAt(eye), uFarLift: Math.max(0.06, tier.casts.walls * 1.5),
     };
     const pass = (name, list = name) => this.main.draw(this.programs[name].use().setAll(values), list, this.multi);
+    gl.enable(gl.CULL_FACE);
     pass('surface');
     pass('surface', 'flame');
+    gl.disable(gl.CULL_FACE);
     pass('leaves');
     if (this.seen.open) {
       gl.bindVertexArray(this.empty);
@@ -246,11 +302,13 @@ export class World {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
+    gl.enable(gl.CULL_FACE);
     pass('water');
+    gl.disable(gl.CULL_FACE);
     pass('glass');
     gl.depthMask(true);
     gl.bindVertexArray(this.empty);
-    this.picture.show(width, height, EXPOSURE);
+    this.picture.show(width, height, look.exposure);
     facts.draws = this.main.calls + (this.seen.open ? 1 : 0) + 1;
     facts.triangles = this.main.triangles;
     facts.ms = performance.now() - started;

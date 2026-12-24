@@ -46,6 +46,7 @@ export class Mirrors {
 
 export const mirrorGlsl = ({ size, steps, range }) => `
 uniform sampler2DArray uMirrors;
+vec3 met;
 vec3 mirrored(vec3 way, float rough) {
   vec3 low = fMirror.xyz, middle = (low + fHigh.xyz) * 0.5, reach = (fHigh.xyz - low) * 0.5 - 0.05, at = clamp(vWorld - middle, -reach, reach);
   vec3 ends = (sign(way) * reach - at) / (sign(way) * max(abs(way), vec3(1e-4)));
@@ -56,7 +57,8 @@ vec3 mirrored(vec3 way, float rough) {
     float b = dot(at.xz, way.xz), c = dot(at.xz, at.xz) - reach.x * reach.x;
     far = (sqrt(max(b * b - a * c, 0.0)) - b) / a;
   }
-  vec3 to = middle + at + way * min(far, ends.y) - fEye;
+  met = middle + at + way * min(far, ends.y);
+  vec3 to = met - fEye;
   to /= abs(to.x) + abs(to.y) + abs(to.z);
   vec2 lay = to.y >= 0.0 ? to.xz : (1.0 - abs(to.zx)) * vec2(to.x < 0.0 ? -1.0 : 1.0, to.z < 0.0 ? -1.0 : 1.0);
   float edge = ${(0.5 / (size >> (steps.length - 1))).toFixed(6)}, level = ${steps.slice(1).map((step, k) => `clamp((rough - ${steps[k].toFixed(3)}) / ${(step - steps[k]).toFixed(3)}, 0.0, 1.0)`).join(' + ')};

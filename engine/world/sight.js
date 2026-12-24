@@ -13,6 +13,11 @@ const EDGES = { 4: [[0, 1], [1, 2], [2, 3], [3, 0]], 8: [[0, 1], [2, 3], [4, 5],
 
 const AT = new Float64Array(24);
 
+const wayOf = (opening) => {
+  const corners = cornersOf(opening);
+  return { to: opening.to, corners, box: [Math.min, Math.max].flatMap((most) => [0, 1, 2].map((a) => most(...corners.map((corner) => corner[a])))) };
+};
+
 // the part of the picture an opening fills, cut at the plane of the eye
 function rectangle(corners, view, out, to) {
   const count = corners.length;
@@ -50,10 +55,11 @@ export class Sight {
     this.outdoors = cells.flatMap(({ kind }, k) => (kind === 'room' ? [] : [k]));
     this.ways = cells.map(({ kind, openings }) => (kind === 'room' ? openings.map((opening) => {
       if (!opening.quad && !opening.box) return { to: opening.to, corners: null };
-      const corners = cornersOf(opening), low = [0, 1, 2].map((a) => Math.min(...corners.map((c) => c[a]))), high = [0, 1, 2].map((a) => Math.max(...corners.map((c) => c[a])));
-      return { to: opening.to, corners, box: [...low, ...high] };
+      const way = wayOf(opening);
+      return opening.top ? { ...way, above: wayOf({ to: opening.to, box: [...opening.box.slice(0, 4), opening.top, opening.box[5]] }) } : way;
     }) : []));
-    this.inwards = this.ways.flatMap((ways, from) => ways.filter(({ to }) => to < 0).map((way) => ({ ...way, to: from })));
+    this.inwards = this.ways.flatMap((ways, from) => ways.filter(({ to }) => to < 0).map((way) => ({ ...(way.above ?? way), to: from })));
+    this.doorways = this.ways.flatMap((ways, from) => ways.filter(({ corners }) => corners?.length === 4).map(({ to, box }) => ({ from, to, box })));
     this.all = [...this.ways.flat(), ...this.inwards];
     this.all.forEach((way, k) => { way.at = k * 4; });
     this.cuts = new Float32Array(this.all.length * 4);
@@ -128,14 +134,19 @@ export class Sight {
         for (const way of this.ways[k]) pass(way, rects, k * 4, depths[k] + 1, beyond[k]);
       }
     };
-    if (cell >= 0) {
-      seen[cell] = 1;
-      depths[cell] = 0;
-      beyond[cell] = 0;
-      rects.set(WHOLE, cell * 4);
-      waiting.push(cell);
-      follow();
-    } else {
+    const start = (k) => {
+      if (seen[k]) return;
+      seen[k] = 1;
+      depths[k] = 0;
+      beyond[k] = 0;
+      rects.set(WHOLE, k * 4);
+      waiting.push(k);
+    };
+    const within = cell < 0 ? this.doorways.filter(({ box }) => distanceTo(box, ...eye) < BESIDE) : [];
+    if (cell >= 0) start(cell);
+    for (const { from: k, to } of within) for (const room of [k, to]) if (room >= 0) start(room);
+    follow();
+    if (cell < 0 && (!within.length || within.some(({ to }) => to < 0))) {
       open = true;
       out = 0;
       outside.set(WHOLE);
