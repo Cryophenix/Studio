@@ -41,7 +41,7 @@ function dimLight(box, seen = DIM.seen) {
 }
 
 export function createStreaming({ index, reader, decoder, drawing, walking, exact = false, arrived = () => {}, failed = (error) => { throw error; } }) {
-  const { cells, models, sets } = index, around = allRound(index), ahead = new Sight(cells), { tier } = drawing;
+  const { cells, models, sets } = index, around = allRound(index), ahead = new Sight(cells), { tier } = drawing, first = drawing.first ?? tier;
   const wanted = new Map(), held = new Map(), arrivals = [], placed = new Map(), waiting = new Map(), solids = new Map(), standing = new Set(), painted = new Map(), packed = new Map(), opened = new Set();
   let from = null, plannedFrom = null, stage = STAGE.first, stale = true, shows = false, plans = 0, geometry = 0, coarser = drawing.coarser;
 
@@ -71,11 +71,12 @@ export function createStreaming({ index, reader, decoder, drawing, walking, exac
     }, failed);
   }
 
-  const most = (looser, green = 0) => tier.errorPixels * looser * from.metres * (exact ? 1 : coarser[green]);
+  const tierAt = (at) => (at === STAGE.first ? first : tier);
+  const most = (looser, at, green = 0) => tierAt(at).errorPixels * looser * from.metres * (exact ? 1 : coarser[green]);
 
   function wantPictures(set, away, at) {
     for (const [kind, sizes] of Object.entries(sets[set].pictures)) {
-      if (!drawing.pictures.shows(kind)) continue;
+      if (!tierAt(at).kinds.includes(kind)) continue;
       const place = `picture/${set}/${kind}`, enough = sizes.findIndex((size) => size[4] >= drawing.pictures.sizeOf(kind)), full = enough < 0 ? sizes.length - 1 : enough;
       const size = at !== STAGE.first && (exact || away * from.metres < SMALL_PICTURE.metres / SMALL_PICTURE.height) ? full : 0;
       if (painted.get(place) >= size) continue;
@@ -91,7 +92,7 @@ export function createStreaming({ index, reader, decoder, drawing, walking, exac
   }
 
   function wantModels(k, at, planes, looser) {
-    const { spheres, model, parts, count } = placed.get(k).drawn, nearest = new Map(), [ex, ey, ez] = from.eye, least = from.least * looser * from.metres, off = [most(looser), most(looser, 1)], isWhole = exact && at === STAGE.seen;
+    const { spheres, model, parts, count } = placed.get(k).drawn, nearest = new Map(), [ex, ey, ez] = from.eye, least = from.least * looser * from.metres, off = [most(looser, at), most(looser, at, 1)], isWhole = exact && at === STAGE.seen;
     const near = (own, level, away) => {
       const key = `${own}/${level}`;
       if (!(nearest.get(key) <= away)) nearest.set(key, away);
@@ -136,7 +137,7 @@ export function createStreaming({ index, reader, decoder, drawing, walking, exac
   function wantCell(k, away, at, { planes = null, looser = LOOSER[at] } = {}) {
     const cell = cells[k];
     if (cell.levels.length) {
-      const finest = levelFor(cell.levels, most(looser) * away), last = exact && at === STAGE.seen ? cell.levels.length - 1 : finest;
+      const finest = levelFor(cell.levels, most(looser, at) * away), last = exact && at === STAGE.seen ? cell.levels.length - 1 : finest;
       for (let level = finest; level <= last; level++) want(`cell/${k}/${level}`, at, away, cell.levels[level], (bytes) => showLevel(k, level, decodeMesh(bytes, decoder)));
     }
     if (cell.light) want(`light/${k}`, at, away, cell.light.range, (bytes) => { show(k, { light: { ...cell.light, ...decodeLight(bytes, decoder, cell.light.lampsFrom) } }); });

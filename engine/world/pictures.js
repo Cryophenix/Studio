@@ -32,10 +32,6 @@ export class Pictures {
     this.stale = new Map();
   }
 
-  shows(kind) {
-    return Boolean(this.uniforms[KINDS[kind][0]]);
-  }
-
   sizeOf(kind) {
     return kind === 'orm' ? Math.min(this.size, MOST_ORM) : this.size;
   }

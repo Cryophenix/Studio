@@ -64,9 +64,9 @@ export class Picture {
   fit(width, height, samples) {
     const { gl } = this;
     if (this.size[0] === width && this.size[1] === height && this.samples === samples) return;
+    for (const held of [this.colour, this.depth]) if (held) gl[this.samples ? 'deleteRenderbuffer' : 'deleteTexture'](held);
     this.size = [width, height];
     this.samples = samples;
-    for (const texture of [this.colour, this.depth]) if (texture) gl[this.samples ? 'deleteRenderbuffer' : 'deleteTexture'](texture);
     if (this.solved) gl.deleteTexture(this.solved);
     this.frame ??= gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);

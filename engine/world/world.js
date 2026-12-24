@@ -8,7 +8,7 @@ import { Sight } from './sight.js';
 import { Sky } from './sky.js';
 import { SUN_WAY, Sun } from './sun.js';
 import { Picture } from './picture.js';
-import { TIERS } from './tiers.js';
+import { TIERS, firstOf } from './tiers.js';
 import { depthFragment, depthVertex, surfaceFragment, surfaceVertex } from './surface.js';
 import { Blocks, bricksOf } from './blocks.js';
 import { boxInside, facing, looking, perspective, sidesOf, times } from './maths.js';
@@ -37,12 +37,13 @@ const grownBy = (share) => Math.min(3, Math.max(1.1, share ** 1.2));
 const leastFor = (tier, height) => tier.leastPixels * Math.min(1, height / FULL_HEIGHT);
 
 export class World {
-  constructor(canvas, index, { tier = 'strong' } = {}) {
+  constructor(canvas, index, { tier = 'strong', quick = false } = {}) {
     this.context = contextOf(canvas);
     this.canvas = canvas;
     this.index = index;
     this.name = tier;
     this.tier = TIERS[tier];
+    this.first = quick ? firstOf(this.tier) : null;
     this.step({ scale: 1, detail: 1, relief: true, soft: true, samples: true });
     const { gl } = this.context, { tier: t } = this;
     this.store = new Store(gl, t.vertices);
@@ -157,6 +158,10 @@ export class World {
 
   castAgain() {
     this.cast = false;
+    this.easeAgain();
+  }
+
+  easeAgain() {
     this.ease = this.green = this.least = 1;
     this.joined = false;
     this.stale = true;
@@ -173,7 +178,7 @@ export class World {
 
   get looks() {
     const { eye, heading, pitch, lens } = this.view, { way, right, up } = facing(heading, pitch), { width, height } = this.canvas;
-    return { eye, heading, pitch, least: leastFor(this.tier, height), metres: 2 * Math.tan(lens * Math.PI / 360) / height, view: times(perspective(lens, width / height, NEAR, FAR), looking(eye, right, up, way.map((v) => -v))) };
+    return { eye, heading, pitch, least: leastFor(this.first ?? this.tier, height), metres: 2 * Math.tan(lens * Math.PI / 360) / height, view: times(perspective(lens, width / height, NEAR, FAR), looking(eye, right, up, way.map((v) => -v))) };
   }
 
   get programCount() {
@@ -199,7 +204,7 @@ export class World {
   }
 
   settle(height) {
-    const { tier, chosen, met, main } = this, most = tier.triangles / chosen.detail;
+    const { chosen, met, main } = this, tier = this.first ?? this.tier, most = tier.triangles / chosen.detail;
     const by = (ease) => ({ errorPixels: tier.errorPixels * chosen.detail * ease, leastPixels: leastFor(tier, height) * this.least * (chosen.detail * ease) ** LEAST_GROWS });
     const asked = (ease = this.ease, green = this.green) => ({ still: by(ease), green: by(ease * green), joined: this.joined });
     let found = met.trianglesAt(asked());
@@ -241,7 +246,7 @@ export class World {
   }
 
   draw({ tiles = 1 } = {}) {
-    const started = performance.now(), { gl } = this.context, { canvas, store, tier, facts, sun, view, chosen, index: { look } } = this, width = canvas.width, height = canvas.height;
+    const started = performance.now(), { gl } = this.context, { canvas, store, facts, sun, view, chosen, index: { look } } = this, tier = this.first ?? this.tier, width = canvas.width, height = canvas.height;
     const w = Math.max(16, Math.round(width * chosen.scale)), h = Math.max(16, Math.round(height * chosen.scale)), { eye } = view;
     facts.shadowDraws = facts.shadowTriangles = 0;
     this.sky.prepare();
@@ -294,7 +299,7 @@ export class World {
     gl.bindVertexArray(store.vao);
     const values = {
       uView: whole, uEye: eye, uTime: (started / 1000) % 3600, uSunWay: SUN_WAY, uSun: look.sun, uHaze: HAZE, uHazeSun: HAZE_SUN, uLightSize: this.lights.size, uLight: this.lights.textures[0], uWay: this.lights.textures[1], uNearest: this.lights.textures[2], uLamps: this.lamps.texture, uReach: look.reach, uMirrors: this.mirrors.texture,
-      uMeshes: store.meshes.texture, uPieces: store.pieces.texture, uCells: store.cells.texture, uMeans: store.materials.texture, ...this.pictures.uniforms, ...sun.uniforms, uAround: look.around.flat(), uLamp: look.lamp, uShade: [look.floor, look.shiny], uZenith: look.zenith, uHorizon: look.horizon, uGround: look.ground, uSunGlow: look.glow, uKinds: [Number(chosen.relief), Number(chosen.soft)], uEyeCell: this.sight.cellAt(eye), uFarLift: [Math.max(0.06, tier.casts.walls * 1.5), tier.errorPixels * chosen.detail * this.ease * 2 * high / h],
+      uMeshes: store.meshes.texture, uPieces: store.pieces.texture, uCells: store.cells.texture, uMeans: store.materials.texture, ...this.pictures.uniforms, ...sun.uniforms, uAround: look.around.flat(), uLamp: look.lamp, uShade: [look.floor, look.shiny], uZenith: look.zenith, uHorizon: look.horizon, uGround: look.ground, uSunGlow: look.glow, uKinds: [chosen.relief && tier.normals, chosen.soft && tier.soft].map(Number), uEyeCell: this.sight.cellAt(eye), uFarLift: [Math.max(0.06, tier.casts.walls * 1.5), tier.errorPixels * chosen.detail * this.ease * 2 * high / h],
     };
     const pass = (name, list = name) => this.main.draw(this.programs[name].use().setAll(values), list, this.multi);
     gl.enable(gl.CULL_FACE);
@@ -317,6 +322,10 @@ export class World {
     gl.depthMask(true);
     gl.bindVertexArray(this.empty);
     this.picture.show(width, height, look.exposure);
+    if (this.first) {
+      this.first = null;
+      this.easeAgain();
+    }
     facts.draws = this.main.calls + (this.seen.open ? 1 : 0) + 1;
     facts.triangles = this.main.triangles;
     facts.ms = performance.now() - started;

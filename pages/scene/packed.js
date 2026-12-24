@@ -56,13 +56,13 @@ export async function openPacked({ shared, places: opened }, asked) {
   };
   fit();
   const [tables, ...files] = await Promise.all([readFrom(shared), ...opened.map(({ url }) => readFrom(url)), MeshoptDecoder.ready]), index = readWorld(tables, files.slice(0, -1));
-  const { name: tier, isHeld } = chosenTier(asked, contextOf(canvas).card), world = new World(canvas, index, { tier }), { gl } = world.context;
+  const { name: tier, isHeld } = chosenTier(asked, contextOf(canvas).card), world = new World(canvas, index, { tier, quick: !shot }), { gl } = world.context;
   countArrivalsOf({ gl, programs: () => world.programCount });
   if (asked.has('stats')) import('./arrivals.js').then(({ showArrivals }) => showArrivals($('arrivals')));
   mark('code ready');
 
   const reader = createReader(index.packs), walking = createWalking(), walker = createWalker(walking.terrain), { at } = walker;
-  let lens = EYE_LENS, dirty = true, begun = false, arrivedNew = false, drawnAt = 0, drawnMs = 0, last = 0, ownHash = location.hash, addressTimer = 0, settling = 0, walks = false, cameras = null, steering = null, timing = null, onCard = null;
+  let lens = EYE_LENS, dirty = true, begun = false, stands = false, arrivedNew = false, drawnAt = 0, drawnMs = 0, last = 0, ownHash = location.hash, addressTimer = 0, settling = 0, walks = false, cameras = null, steering = null, timing = null, onCard = null;
   const waiting = [], drawnOnce = [];
 
   const reached = (stage) => new Promise((done) => { if (streaming.stage > stage) done(); else waiting.push({ stage, done }); });
@@ -121,7 +121,7 @@ export async function openPacked({ shared, places: opened }, asked) {
     if (mine !== settling) return;
     if (level === null) walker.alight(x, y);
     else walker.place(x, y, level, heading, pitch);
-    walks = true;
+    walks = stands = true;
     moved();
     await frameDrawn();
     status.textContent = '';
@@ -178,7 +178,7 @@ export async function openPacked({ shared, places: opened }, asked) {
     if (streaming.tick(frameMs)) arrivedNew = true;
     if (arrivedNew && !onCard && now - drawnAt > Math.max(REDRAW_MS, drawnMs * REDRAW_SHARE)) dirty = true;
     walking.tick();
-    if ((shot || !begun) && !(streaming.stage > (shot ? STAGE.near : STAGE.first) && world.ready)) return false;
+    if ((shot || !begun) && !(stands && streaming.stage > (shot ? STAGE.near : STAGE.first) && world.ready)) return false;
     const alone = !dirty && !isMoving && world.settled;
     if (alone && !flows(now)) {
       pacing.after(now, false);
