@@ -46,7 +46,6 @@ export class Picture {
     const { gl } = this, values = new Uint8Array(SIDE ** 3 * 4);
     for (let b = 0; b < SIDE; b++) for (let g = 0; g < SIDE; g++) for (let r = 0; r < SIDE; r++) {
       const at = (r + SIDE * (g + SIDE * b)) * 4;
-      // the picture of the table lays its 32 squares of blue out in rows of eight
       if (pixels) values.set(pixels.subarray(((b % 8) * SIDE + r + (Math.floor(b / 8) * SIDE + g) * SIDE * 8) * 4, ((b % 8) * SIDE + r + (Math.floor(b / 8) * SIDE + g) * SIDE * 8) * 4 + 4), at);
       else values.set([r, g, b, SIDE - 1].map((v) => v / (SIDE - 1) * 255), at);
     }

@@ -94,7 +94,7 @@ export class Store {
       ranges[program] = { offset: (first + from) * INDEX_BYTES, count };
       triangles += count / 3;
     }
-    return { slot, base, count: mesh.count, first, corners, ranges, triangles };
+    return { slot, base, count: mesh.count, first, corners, ranges, calls: mesh.draws.length, triangles };
   }
 
   give(held) {

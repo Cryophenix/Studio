@@ -114,7 +114,6 @@ export function waysThrough({ cells, meshes }) {
   return found.map((list, k) => [...[...around[k] ?? []].map((to) => ({ to, quad: null })), ...[...list].filter(([to, { rays }]) => rays >= FEWEST && !around[k].has(to)).map(([to, { box }]) => ({ to, quad: null, box: box.map((v) => Number(v.toFixed(2))) }))]);
 }
 
-// which pieces stand in the open: of the rays from one of their points more than a few meet neither wall nor pane
 export function inTheOpen({ asked, meshes }) {
   const grid = gridOf(meshes), rays = WAYS.filter((_, k) => k % OUT.every === 0);
   return asked.map((points) => points.some((point) => rays.reduce((free, way) => free + (firstHit(grid, point, way, true).cell < 0 ? 1 : 0), 0) / rays.length > OUT.share));

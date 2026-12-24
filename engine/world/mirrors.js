@@ -14,7 +14,6 @@ export class Mirrors {
     this.layers = new Map();
   }
 
-  // the levels stand under each other in one picture, the widest on top
   async decoded(bytes) {
     const blob = new Blob([bytes]);
     let top = 0;

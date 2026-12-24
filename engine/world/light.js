@@ -45,7 +45,6 @@ export class LightRooms {
     });
   }
 
-  // the long ones are laid from the top, the others from the bottom, so that neither breaks up the room of the other
   spot([w, h, d]) {
     const [nx, ny, nz] = this.bricks, { used } = this;
     for (let z = 0; z + d <= nz; z++) for (let up = 0; up + h <= ny; up++) search: for (let x = 0, y = d > LONG ? ny - h - up : up; x + w <= nx; x++) {

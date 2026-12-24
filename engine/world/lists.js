@@ -7,7 +7,6 @@ const NEAREST = 0.3;
 const JOINS = 3;
 const WITHIN = 0.4;
 
-// how far the nearest of a piece is, taken from its middle and its radius: a crown one stands in is still some way off
 export const awayOf = (distance, radius) => Math.max(distance - radius, distance * WITHIN, NEAREST);
 
 export function piecesOf(pieces, models, row) {
@@ -125,7 +124,6 @@ const doubled = (held) => {
   return next;
 };
 
-// the coarsest level whose fault stays under `most` metres
 const levelFor = (levels, most) => {
   let found = -1;
   for (let k = 0; k < levels.length; k++) if (levels[k]) {
@@ -136,17 +134,16 @@ const levelFor = (levels, most) => {
   return found;
 };
 
-// a block far enough for its own finest level is drawn as one, else the parts after it are
 export const asOne = (levels, most) => {
   const first = levels.findIndex(Boolean);
   return first >= 0 && levels[first].error <= most;
 };
 
-// what the eye can meet: its row, its levels, its distance, the metres a pixel covers there and its width
 export class Met {
   constructor() {
     this.size = 0;
     this.sorts = new Map();
+    this.picked = [];
     this.levels = [];
     this.parts = new Uint16Array(4096);
     this.rows = new Uint32Array(4096);
@@ -193,7 +190,6 @@ export class Met {
     }
   }
 
-  // leaves and flowers, `green`, may stand coarser than what is built
   each({ still, green, joined }, use) {
     const { words, levels, parts } = this;
     for (let k = 0; k < this.size; k++) {
@@ -222,23 +218,27 @@ export class Met {
     return { still, green, all: still + green };
   }
 
-  // over `most` draws, the pieces of one model that stand at several levels share the finer one, those first that cost the fewest triangles for a draw, up to `spare` triangles
   fill(lists, asked, { most, spare }) {
-    const { sorts } = this;
-    let calls = 0;
+    const { sorts, picked } = this;
+    let calls = 0, count = 0;
     sorts.clear();
     this.each(asked, (held, k, at, kind) => {
       const levels = this.levels[k], sort = sorts.get(levels) ?? sorts.set(levels, { counts: new Uint32Array(levels.length), to: Uint8Array.from(levels, (_, n) => n) }).get(levels);
-      if (!sort.counts[kind]++) calls += Object.keys(held.ranges).length;
+      if (!sort.counts[kind]++) calls += held.calls;
+      const pick = picked[count] ??= { k: 0, kind: 0, sort: null };
+      pick.k = k;
+      pick.kind = kind;
+      pick.sort = sort;
+      count++;
     });
     if (calls > most) {
-      const several = [...sorts].filter(([, { counts }]) => counts.reduce((sum, count) => sum + (count > 0), 0) > 1);
+      const several = [...sorts].filter(([, { counts }]) => { let kinds = 0; for (const count of counts) if (count) kinds++; return kinds > 1; });
       while (calls > most) {
         let best = null;
         for (const [levels, sort] of several) for (let fine = -1, k = 0; k < levels.length; k++) {
           if (!sort.counts[k]) continue;
           if (fine >= 0) {
-            const cost = sort.counts[k] * (levels[fine].triangles - levels[k].triangles), saved = Object.keys(levels[k].ranges).length;
+            const cost = sort.counts[k] * (levels[fine].triangles - levels[k].triangles), saved = levels[k].calls;
             if (cost <= spare && (!best || cost / saved < best.cost / best.saved)) best = { sort, fine, coarse: k, cost, saved };
           }
           fine = k;
@@ -253,7 +253,10 @@ export class Met {
       }
     }
     lists.begin();
-    this.each(asked, (held, k, at, kind) => lists.add(this.levels[k][sorts.get(this.levels[k]).to[kind]], this.rows[k], this.words[at]));
+    for (let n = 0; n < count; n++) {
+      const { k, kind, sort } = picked[n];
+      lists.add(this.levels[k][sort.to[kind]], this.rows[k], this.words[k * MET_WORDS]);
+    }
     lists.end();
   }
 }

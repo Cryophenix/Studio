@@ -126,8 +126,8 @@ float shine(vec3 n, vec3 eye, vec3 way, float rough) {
 export const SHADOW_GLSL = (soft) => `
 uniform sampler2DShadow uFar, uNear;
 uniform mat4 uFarSun, uNearSun;
-uniform float uFarTexel, uNearTexel, uFarLift;
-uniform vec2 uKinds;
+uniform float uFarTexel, uNearTexel;
+uniform vec2 uKinds, uFarLift;
 float lit(sampler2DShadow map, vec3 at, float texel) {
   ${soft ? `if (uKinds.y < 0.5) return texture(map, at);
   vec2 a = vec2(0.5, 1.5) * texel;
@@ -136,7 +136,7 @@ float lit(sampler2DShadow map, vec3 at, float texel) {
 float sunlit(vec3 world, vec3 n) {
   vec3 near = (uNearSun * vec4(world + n * 0.02, 1.0)).xyz * 0.5 + 0.5;
   if (all(greaterThan(near, vec3(0.005))) && all(lessThan(near, vec3(0.995)))) return lit(uNear, near, uNearTexel);
-  vec3 far = (uFarSun * vec4(world + n * uFarLift, 1.0)).xyz * 0.5 + 0.5;
+  vec3 far = (uFarSun * vec4(world + n * (uFarLift.x + uFarLift.y * distance(world, uEye)), 1.0)).xyz * 0.5 + 0.5;
   if (any(lessThan(far, vec3(0.0))) || any(greaterThan(far, vec3(1.0)))) return 1.0;
   return lit(uFar, far, uFarTexel);
 }`;
@@ -299,30 +299,26 @@ void main() {
   if (sun > 0.0 && toward > 0.0) out_ += uSun * toward * sun * shine(n, eye, uSunWay, rough) * base;
   out_ += glow * open;
   if (${finishIs('bars')}) out_ += skyFlat(bounce) * paint * 0.7;
-  ${cut || glass || water ? '' : `if (${finishIs('water')}) out_ = mix(vec3(0.8) * (fill + lamp + uSun * max(toward, 0.0) * sun), out_, mix(0.86, 1.0, pow(1.0 - facing, 3.0)));`}
   float most = max(paint.r, max(paint.g, paint.b));
   if (${finishIs('amber')}) out_ += pow(paint / max(most, 1e-3), vec3(2.0)) * smoothstep(0.15, 0.5, (most - min(paint.r, min(paint.g, paint.b))) / max(most, 1e-3)) * smoothstep(0.06, 0.25, most) * (1.0 - metal) * 1.6;
   if (${finishIs('blossom')}) out_ += paint * uSun * sun * 0.28 * smoothstep(0.55, 0.85, most);
   if (${finishIs('ice')} || ${finishIs('crystal')}) out_ += (paint * vec3(0.27, 0.37, 0.45) + skyFlat(bounce) * mix(0.1, 0.5, pow(1.0 - facing, 2.0))) * min(1.0, glare * 1.7);
   if (${finishIs('rooms')}) out_ = mix(vec3(0.05, 0.045, 0.05) + 0.12 * vec3(1.0, 0.6, 0.28) * smoothstep(0.7, 1.0, fract(sin(dot(floor(vWorld / 3.1), vec3(12.9, 78.2, 37.7))) * 43758.5)), skyFlat(bounce), mix(0.25, 0.9, pow(1.0 - facing, 2.0)));
-  ${cut || glass || water ? '' : `if (${finishIs('clear')} || ${finishIs('dome')} || ${finishIs('street')}) {
-    vec3 above = skyFlat(bounce);
-    out_ = mix(paint * sky * 0.6, mix(above, vec3(dot(above, vec3(0.33))), 0.6), mix(0.2, 0.7, pow(1.0 - facing, 2.0)));
-    if (${finishIs('street')}) out_ *= vec3(0.4, 0.5, 0.76);
-  }`}
+  ${cut || glass || water ? '' : `if (${finishIs('water')}) out_ = mix(vec3(0.8) * (fill + lamp + uSun * max(toward, 0.0) * sun), out_, mix(0.86, 1.0, pow(1.0 - facing, 3.0)));`}
   ${water ? 'float solid = flat_ ? mix(0.86, 1.0, pow(1.0 - facing, 3.0)) : mix(0.4, 0.95, fall);' : ''}
-  ${glass ? `float edge = pow(1.0 - facing, 2.0), solid = 1.0;
-  if (${finishIs('crystal')}) solid = mix(0.82, 1.0, edge);
-  else {
-  float share = mix(0.28, 0.85, edge);
-  vec3 above = skyFlat(bounce);
-  bool isStreet = ${finishIs('street')}, isDome = ${finishIs('dome')} && vNormal.y > -0.5, isOutside = gl_FrontFacing;
-  if (isDome) above = mix(above, vec3(0.8, 0.81, 0.84), 0.5 * (1.0 - smoothstep(-0.05, 0.32, bounce.y)));
-  if (isDome && isOutside) out_ += (vec3(0.03, 0.05, 0.09) - lit_) * 0.7 * (1.0 - share);
-  out_ += (above * vec3(0.78, 0.88, 1.0) - lit_) * share;
-  if (isStreet && isOutside) out_ *= vec3(0.4, 0.5, 0.76);
-  solid = !isOutside || !(isStreet || isDome) ? mix(0.16, 0.7, edge) : isStreet ? mix(0.7, 0.92, edge) : mix(0.9, 1.0, edge);
-  }` : ''}
+  ${cut || water ? '' : `float edge = pow(1.0 - facing, 2.0)${glass ? ', solid = 1.0' : ''};
+  ${glass ? `if (${finishIs('crystal')}) solid = mix(0.82, 1.0, edge);
+  else` : `if (${finishIs('clear')} || ${finishIs('dome')} || ${finishIs('street')})`} {
+    float share = mix(0.28, 0.85, edge);
+    vec3 above = skyFlat(bounce);
+    bool isStreet = ${finishIs('street')}, isDome = ${finishIs('dome')} && vNormal.y > -0.5, isOutside = gl_FrontFacing;
+    if (isDome) above = mix(above, vec3(0.8, 0.81, 0.84), 0.5 * (1.0 - smoothstep(-0.05, 0.32, bounce.y)));
+    if (isDome && isOutside) out_ += (vec3(0.03, 0.05, 0.09) - lit_) * 0.7 * (1.0 - share);
+    out_ += (above * vec3(0.78, 0.88, 1.0) - lit_) * share;
+    if (isStreet && isOutside) out_ *= vec3(0.4, 0.5, 0.76);
+    ${glass ? '' : 'float '}solid = !isOutside || !(isStreet || isDome) ? mix(0.16, 0.7, edge) : isStreet ? mix(0.7, 0.92, edge) : mix(0.9, 1.0, edge);
+    ${glass ? '' : 'out_ = mix(isStreet || isDome ? vec3(0.04) : 0.55 * (sky + uSun * max(toward, 0.0) * sun), out_, solid);'}
+  }`}
   colour = vec4(hazed(out_, vWorld), ${glass || water ? 'solid' : '1.0'});
 }`;
 

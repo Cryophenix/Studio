@@ -301,7 +301,6 @@ export function writeShared(shared) {
   return JSON.stringify({ format: WORLD_FORMAT, columns: MATERIAL_COLUMNS, ...shared });
 }
 
-// each file as { url, read }: its packs are named from its own address, its numbers of packs, models and cells count from its own first
 export function readWorld(shared, places) {
   for (const { read: { format }, url } of [shared, ...places]) if (format !== WORLD_FORMAT) throw new Error(`${url} is written as ${format}, this page reads ${WORLD_FORMAT}: pack it again`);
   if (shared.read.columns.join() !== MATERIAL_COLUMNS.join()) throw new Error('the material rows have other columns than this page reads: pack the world again');

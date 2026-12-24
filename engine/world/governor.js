@@ -29,7 +29,6 @@ export const stepsFor = (tier) => {
 const middleOf = (values) => values.slice().sort((a, b) => a - b)[values.length >> 1];
 
 const HICCUPS = 2;
-// the mean without the longest few: a frame missed now and then is no reason to move, every third one is
 const calmMean = (values) => values.slice().sort((a, b) => a - b).slice(0, -HICCUPS).reduce((sum, v) => sum + v, 0) / (values.length - HICCUPS);
 
 export class Governor {
@@ -67,7 +66,6 @@ export class Governor {
     this.card.push(ms);
   }
 
-  // `now` is the frame's own time; a frame that was not drawn breaks the row, for a still page draws nothing
   end(now, drawn) {
     const gap = this.last === null ? Infinity : now - this.last;
     this.last = drawn ? now : null;

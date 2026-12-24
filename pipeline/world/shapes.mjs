@@ -25,7 +25,7 @@ const PART_ERROR = 0.08;
 const FAR = 0.15;
 const FAR_SHARE = 0.05;
 const LOCKED = 1;
-const LIFTED = 1.5;
+const FACING = 0.7;
 const STACKED = 4;
 const SAMPLES = 24;
 const TOUCHING = 0.001;
@@ -314,8 +314,8 @@ function layersOf(mesh, reach) {
 function layered(mesh, error, { partOf, over }) {
   const lifts = new Map(), out = mesh.positions.slice();
   for (let pass = 0; pass < STACKED; pass++) for (const [key, list] of over) for (const [under, gap] of list) {
-    const lift = (lifts.get(under) ?? 0) + error * LIFTED - gap;
-    if (gap < error * LIFTED && lift > (lifts.get(key) ?? 0)) lifts.set(key, Math.min(lift, error * LIFTED * STACKED));
+    const lift = (lifts.get(under) ?? 0) + error - gap;
+    if (gap < error && lift > (lifts.get(key) ?? 0)) lifts.set(key, Math.min(lift, error));
   }
   if (!lifts.size) return mesh;
   for (const v of new Set(mesh.triangles.surface)) {
@@ -384,9 +384,27 @@ function solidOf(mesh) {
   return encodeSolid({ positions: mesh.positions, wet, indices }, MeshoptEncoder);
 }
 
+export function facedAgain(mesh) {
+  const { positions: P, normals: N, triangles: { surface } } = mesh, indices = surface.slice(), count = P.length / 3, extra = [], turned = [];
+  for (let t = 0; t < surface.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => surface[t + k] * 3), n = cross([0, 1, 2].map((k) => P[b + k] - P[a + k]), [0, 1, 2].map((k) => P[c + k] - P[a + k])), long = Math.hypot(...n);
+    if (!long) continue;
+    [a, b, c].forEach((v, k) => {
+      if ((n[0] * N[v] + n[1] * N[v + 1] + n[2] * N[v + 2]) / (long * (Math.hypot(N[v], N[v + 1], N[v + 2]) || 1)) >= FACING) return;
+      indices[t + k] = count + extra.length;
+      extra.push(v / 3);
+      turned.push(n[0] / long, n[1] / long, n[2] / long);
+    });
+  }
+  if (!extra.length) return mesh;
+  const all = Uint32Array.from({ length: count + extra.length }, (_, v) => (v < count ? v : extra[v - count])), out = { ...mesh, ...takenAt(mesh, all), triangles: { ...mesh.triangles, surface: indices } };
+  out.normals.set(turned, count * 3);
+  return out;
+}
+
 function foldedFar(mesh) {
   const { surface, leaves, glass, water, flame } = mesh.triangles;
-  return { ...mesh, triangles: { leaves: leaves ?? new Uint32Array(0), surface: Uint32Array.from([surface, glass, water, flame].flatMap((list) => [...(list ?? [])])) } };
+  return { ...mesh, triangles: { leaves: leaves ?? new Uint32Array(0), water: water ?? new Uint32Array(0), surface: Uint32Array.from([surface, glass, flame].flatMap((list) => [...(list ?? [])])) } };
 }
 
 function packed(chain) {
@@ -428,7 +446,7 @@ function fartherOf(chain, diagonal) {
     const next = simplified(far, error, { loose: Infinity });
     far = error > WHOLE_SHARE * diagonal ? next : wholeParts(far, next, error);
     const one = calmed(layered(far, error, layers), error, means);
-    return { mesh: error > FAR_SHARE * diagonal ? foldedFar(one) : one, error };
+    return { mesh: error > FAR_SHARE * diagonal ? foldedFar(facedAgain(one)) : facedAgain(one), error };
   })];
 }
 
@@ -501,7 +519,7 @@ function chainOf(whole, errors) {
   return chain;
 }
 
-const levelsOf = (chain) => packed(chain.map(({ mesh, error }) => ({ mesh: error > FAR ? foldedFar(mesh) : mesh, error })));
+const levelsOf = (chain) => packed(chain.map(({ mesh, error }) => ({ mesh: error > FAR ? foldedFar(facedAgain(mesh)) : mesh, error })));
 const sourceOf = (chain) => chain.findLast(({ error }) => error <= SOURCE_ERROR).mesh;
 
 function blockLevels(block, errors) {

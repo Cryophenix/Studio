@@ -95,7 +95,6 @@ export class Sun {
     return !this.waiting.length && !this.waitingNear.length;
   }
 
-  // the near map is drawn beside the one in use, a tile at a time, once the eye has walked a share of its half width
   follow(eye) {
     const { half } = this, step = half * STEP, here = across(eye);
     if (this.at && Math.abs(here[0] - this.at[0]) < step && Math.abs(here[1] - this.at[1]) < step) return;

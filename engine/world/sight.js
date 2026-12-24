@@ -18,7 +18,6 @@ const wayOf = (opening) => {
   return { to: opening.to, corners, box: [Math.min, Math.max].flatMap((most) => [0, 1, 2].map((a) => most(...corners.map((corner) => corner[a])))) };
 };
 
-// the part of the picture an opening fills, cut at the plane of the eye
 function rectangle(corners, view, out, to) {
   const count = corners.length;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -66,7 +65,6 @@ export class Sight {
     this.known = new Uint32Array(this.all.length);
     this.depths = new Uint8Array(cells.length);
     this.outside = new Float32Array(4);
-    // how far the nearest way is that each cell is seen through
     this.beyond = new Float32Array(cells.length);
     this.turn = 0;
     this.rects = new Float32Array(cells.length * 4);
@@ -86,7 +84,6 @@ export class Sight {
     return found;
   }
 
-  // the part of the picture seen through a way, whole beside one, kept while the eye stays
   cutOf(way, [x, y, z], view) {
     const { cuts, known } = this, { at } = way;
     if (known[at / 4] !== this.turn) {

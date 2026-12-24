@@ -26,6 +26,7 @@ const REFILLS = 4;
 const FEW = 0.5;
 const FINER = 0.85;
 const NEARLY = 0.95;
+const TRIES_APART = 8;
 const GREEN_FIRST = 4;
 const STILL_FIRST = 2.5;
 const GREEN_MOST = 12;
@@ -56,6 +57,8 @@ export class World {
     this.models = index.models.map(() => ({ held: [], green: 0 }));
     this.cells = new Map();
     this.loaded = [];
+    this.moving = false;
+    this.tried = 0;
     this.blocks = new Blocks(index);
     this.met = new Met();
     this.main = new Lists(gl, 4096);
@@ -76,6 +79,7 @@ export class World {
     this.joined = false;
     this.stale = true;
     this.coarser = [1, 1];
+    this.hasMoved = false;
     this.facts = { draws: 0, triangles: 0, shadowDraws: 0, shadowTriangles: 0, ms: 0 };
     this.sun.covers(index.cells.map(({ box }) => box));
   }
@@ -194,7 +198,6 @@ export class World {
     this.facts.shadowTriangles += shade.triangles;
   }
 
-  // what stands is drawn as fine as the tier's triangles and draws allow: the green gives way first, then all of it a little, then the green again; in a picture that stands still what gives way after it grew finer stays, `held`
   settle(height) {
     const { tier, chosen, met, main } = this, most = tier.triangles / chosen.detail;
     const by = (ease) => ({ errorPixels: tier.errorPixels * chosen.detail * ease, leastPixels: leastFor(tier, height) * this.least * (chosen.detail * ease) ** LEAST_GROWS });
@@ -221,6 +224,7 @@ export class World {
     }
     if (main.calls > tier.draws || found.all > most) return true;
     if (this.held) return false;
+    if (this.moving && ++this.tried % TRIES_APART) return true;
     const was = [this.ease, this.green, this.joined, this.least];
     if (this.joined && main.calls < tier.draws * FEW) this.joined = false;
     else if (this.least > 1 && main.calls < tier.draws * NEARLY) this.least = Math.max(1, this.least * FINER);
@@ -259,12 +263,12 @@ export class World {
     const whole = times(perspective(view.lens, width / height, NEAR, FAR), looking(eye, right, up, way.map((v) => -v)));
     const key = [...eye, view.heading, view.pitch, view.lens, w, h].join();
     if (this.stale || this.easing || key !== this.key) {
-      if (this.stale || key !== this.key) this.held = this.refined = false;
+      this.moving = key !== this.key;
+      if (this.stale || this.moving) this.held = this.refined = false;
       this.stale = false;
       this.key = key;
       this.seen = this.sight.from(eye, whole, { inside: tier.inside });
       const cut = new Float32Array(20), reach = -(eye[0] * way[0] + eye[1] * way[1] + eye[2] * way[2]);
-      // the four sides of the part of the picture a doorway leaves, and the plane of the eye
       const planes = (x0, y0, x1, y1) => {
         [[right, -x0 * wide, 1], [right, x1 * wide, -1], [up, -y0 * high, 1], [up, y1 * high, -1]].forEach(([side, share, sign], p) => {
           const a = side.map((v, k) => v * sign + way[k] * share), l = Math.hypot(...a);
@@ -275,7 +279,11 @@ export class World {
       };
       this.met.gather(this.loaded, this.models, this.sight, { planes, eye, metres: 2 * high / h });
       this.easing = this.settle(h);
-      if (!this.easing) this.coarser = [this.ease, this.ease * this.green].map((ease) => 2 ** Math.floor(Math.log2(ease)));
+      this.hasMoved ||= this.moving;
+      if (!this.easing) {
+        this.coarser = [this.ease, this.ease * this.green].map((ease, k) => Math.min(this.hasMoved ? Infinity : this.coarser[k], 2 ** Math.floor(Math.log2(ease))));
+        this.hasMoved = false;
+      }
     }
     store.send();
     this.picture.fit(w, h, chosen.samples ? tier.samples : 0);
@@ -286,7 +294,7 @@ export class World {
     gl.bindVertexArray(store.vao);
     const values = {
       uView: whole, uEye: eye, uTime: (started / 1000) % 3600, uSunWay: SUN_WAY, uSun: look.sun, uHaze: HAZE, uHazeSun: HAZE_SUN, uLightSize: this.lights.size, uLight: this.lights.textures[0], uWay: this.lights.textures[1], uNearest: this.lights.textures[2], uLamps: this.lamps.texture, uReach: look.reach, uMirrors: this.mirrors.texture,
-      uMeshes: store.meshes.texture, uPieces: store.pieces.texture, uCells: store.cells.texture, uMeans: store.materials.texture, ...this.pictures.uniforms, ...sun.uniforms, uAround: look.around.flat(), uLamp: look.lamp, uShade: [look.floor, look.shiny], uZenith: look.zenith, uHorizon: look.horizon, uGround: look.ground, uSunGlow: look.glow, uKinds: [Number(chosen.relief), Number(chosen.soft)], uEyeCell: this.sight.cellAt(eye), uFarLift: Math.max(0.06, tier.casts.walls * 1.5),
+      uMeshes: store.meshes.texture, uPieces: store.pieces.texture, uCells: store.cells.texture, uMeans: store.materials.texture, ...this.pictures.uniforms, ...sun.uniforms, uAround: look.around.flat(), uLamp: look.lamp, uShade: [look.floor, look.shiny], uZenith: look.zenith, uHorizon: look.horizon, uGround: look.ground, uSunGlow: look.glow, uKinds: [Number(chosen.relief), Number(chosen.soft)], uEyeCell: this.sight.cellAt(eye), uFarLift: [Math.max(0.06, tier.casts.walls * 1.5), tier.errorPixels * chosen.detail * this.ease * 2 * high / h],
     };
     const pass = (name, list = name) => this.main.draw(this.programs[name].use().setAll(values), list, this.multi);
     gl.enable(gl.CULL_FACE);

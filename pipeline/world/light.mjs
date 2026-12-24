@@ -15,7 +15,6 @@ const CELLS_A_JOB = 8;
 
 const code = [HERE, fileURLToPath(new URL('../../engine/world/light.js', import.meta.url))].reduce((hash, file) => hash.update(readFileSync(file)), createHash('sha1')).digest('hex');
 
-// `into` holds the light of the lamps a surface gets, averaged over all the ways it can face, the share of the sky seen from there, nothing, the average of the lamps' light times the way it faces, and the number of the strongest lamp of the room itself, from 1
 export function addSky(into, seen) {
   into[1] += seen;
 }
@@ -28,7 +27,6 @@ function addLamp(into, light, [x, y, z]) {
   into[5] += (light / 6) * z;
 }
 
-// `lamps` are those that can light the point: { at: [x, height, y], scale, number, open }, `open` the share of one that comes through a doorway, left out for a lamp of the room itself. The strongest of the room lights what is near it a pixel at a time, so only its far share is laid down here
 export function addLamps(into, lamps, [x, y, z], reach) {
   let strongest = null, most = 0;
   const lit = [];

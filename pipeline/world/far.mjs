@@ -1,7 +1,7 @@
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { fileURLToPath } from 'node:url';
 import { VERTEX, decodeMesh, encodeMesh, normalOf } from '../../engine/world/format.js';
-import { boxOf, compacted, gathered, simplified } from './shapes.mjs';
+import { boxOf, compacted, facedAgain, gathered, simplified } from './shapes.mjs';
 
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 
@@ -23,7 +23,6 @@ const DEG = Math.PI / 180;
 const levelFor = (errors, most) => Math.max(0, errors.findLastIndex((error) => error <= most));
 const leavesOf = (errors, scale = 1) => FAR_ERRORS.map((error) => levelFor(errors, (error * LEAVES_THINNER) / scale));
 
-// the levels a far block is made of: every block of every cell, and what stands in them and is large enough to be missed
 export function farSources(cells, models) {
   const out = [];
   for (const { cell, facts } of cells) {
@@ -64,7 +63,6 @@ const waysAround = () => RISES.flatMap((rise) => Array.from({ length: AROUND }, 
   return [Math.sin(turn) * flat, Math.sin(rise * DEG), Math.cos(turn) * flat];
 }));
 
-// a triangle is kept when its middle or one of its corners is in sight of an eye that stands far outside on any side
 function seenFromOutside({ positions: P, triangles: { surface } }) {
   const count = P.length / 3, kept = new Uint8Array(surface.length / 3), p = new Float32Array(count), q = new Float32Array(count), depth = new Float32Array(count);
   for (const way of waysAround()) {
@@ -104,7 +102,6 @@ function seenFromOutside({ positions: P, triangles: { surface } }) {
   return { surface: surface.filter((_, i) => kept[Math.floor(i / 3)]) };
 }
 
-// what has leaves keeps the levels it was thinned to, its stems with them; the rest is one surface, simplified together
 export function packFar({ sources }) {
   const read = sources.map((source) => ({ ...source, parts: partsOf(source.bytes, source.place) })), isLeafy = ({ parts }) => parts.some(({ program }) => program === 'leaves');
   const whole = gathered(read.filter((source) => !isLeafy(source)).flatMap(({ parts }) => parts)), leafy = read.filter((source) => isLeafy(source) && !(source.long < LEAST.green));
@@ -118,7 +115,7 @@ export function packFar({ sources }) {
   FAR_ERRORS.forEach((error, level) => {
     surface = compacted(simplified(surface, error));
     const lists = parts.map(() => []), green = gathered(leafy.flatMap(({ leaves, place }) => partsOf(leaves[level], place)));
-    for (const [program, mesh] of [['surface', surface], ['surface', green], ['leaves', green]]) {
+    for (const [program, mesh] of [['surface', facedAgain(surface)], ['surface', green], ['leaves', green]]) {
       const own = parts.map(() => []), all = mesh.triangles[program];
       for (let t = 0; t < all.length; t += 3) own[partOf(mesh, all, t)].push(all[t], all[t + 1], all[t + 2]);
       own.forEach((list, k) => {

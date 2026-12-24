@@ -4,7 +4,6 @@ const FIRST_MS = 500;
 const eased = (t) => t * t * (3 - 2 * t);
 const turnTo = (from, to) => from + (((to - from) % 360 + 540) % 360 - 180);
 
-// stops: [{ x, y, level, heading, pitch, seconds }]: `seconds` is the way from the stop to the next one, the last has none
 export function standingAt(stops, time) {
   let left = time;
   for (let k = 0; k < stops.length - 1; k++) {

@@ -158,7 +158,6 @@ function wallsIn({ path }, { errors, blocks }, store, programs) {
   return levels.map((level) => wallsOf(store.read(`shape/${path}`, level), programs));
 }
 
-// what a plan hangs on a room but stands outside it, a flag on its roof or a column of its front, goes to the ground it is seen with
 const HIGH = 0.9;
 const tileAt = (path) => path.split('/').at(-1).split(',').map(Number);
 

@@ -34,7 +34,6 @@ const between = (value, low, high) => Math.max(low - value, 0, value - high);
 export const awayFrom = ([x, h, y], [x0, h0, y0, x1, h1, y1]) => Math.hypot(between(x, x0, x1), between(h, h0, h1), between(y, y0, y1));
 
 export const WHOLE = [-1, -1, 1, 1];
-// the four sides, turned inwards, of a part of the picture a view draws
 export function sidesOf(view, [x0, y0, x1, y1] = WHOLE) {
   const row = (r) => [view[r], view[4 + r], view[8 + r], view[12 + r]], [x, y, , w] = [0, 1, 2, 3].map(row);
   return [[x, x0, 1], [x, x1, -1], [y, y0, 1], [y, y1, -1]].map(([axis, share, sign]) => {
