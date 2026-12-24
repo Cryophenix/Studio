@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 import { bakedModels } from '../pipeline/bake/server.js';
 import { propsDesk } from '../pages/props/server.js';
 import { feedbackDesk } from '../pages/feedback/server.js';
-import { PROJECT, STUDIO, inProject, oneStudioCopy, oneThree, projectPlugins } from '../config.mjs';
+import { PROJECT, STUDIO, WATCH, inProject, oneStudioCopy, oneThree, projectPlugins } from '../config.mjs';
 import { readCommand } from './cli.mjs';
 
 const DESK = 'server.js';
@@ -46,7 +46,7 @@ const server = await createServer({
   appType: 'mpa',
   optimizeDeps: { entries: [`${home.slice(1)}**/*.html`] },
   plugins: [goHome(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), ...(await projectPlugins()), ...(existsSync(ownDesk) && !listed ? [(await import(pathToFileURL(ownDesk).href)).default()] : [])],
-  server: { host: process.env.HOST ?? '127.0.0.1', port, strictPort: true, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`] } },
+  server: { host: process.env.HOST ?? '127.0.0.1', port, strictPort: true, fs: { allow: [PROJECT.root, STUDIO] }, watch: WATCH },
 });
 await server.listen();
 console.log(`lab ${name} on ${server.resolvedUrls.local[0]}`);

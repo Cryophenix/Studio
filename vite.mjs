@@ -8,7 +8,7 @@ import { studyDesk } from './pages/study/server.js';
 import { motionGraphDesk } from './labs/motion-graph/server.js';
 import { labDesk } from './labs/lab/server.js';
 import { labsDesk } from './pages/shell/labs.mjs';
-import { DEV_SERVER, PROJECT, SHELL_PAGE, STUDIO, oneStudioCopy, oneThree, projectPlugins, studioUrl } from './config.mjs';
+import { DEV_SERVER, PROJECT, SHELL_PAGE, STUDIO, WATCH, oneStudioCopy, oneThree, projectPlugins, studioUrl } from './config.mjs';
 import { flag, numberAs, readCommand } from './tools/cli.mjs';
 
 const { port, quiet } = readCommand({
@@ -44,7 +44,7 @@ const server = await createServer({
   cacheDir: join(PROJECT.out, 'vite'),
   appType: 'mpa',
   plugins: [startPage(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), studyDesk(), modelsDesk(), motionGraphDesk(), labDesk(), labsDesk(), ...(await projectPlugins())],
-  server: { ...DEV_SERVER, ...(port && { port, strictPort: true }), open: quiet ? false : START, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`] } },
+  server: { ...DEV_SERVER, ...(port && { port, strictPort: true }), open: quiet ? false : START, fs: { allow: [PROJECT.root, STUDIO] }, watch: WATCH },
 });
 await server.listen();
 server.printUrls();

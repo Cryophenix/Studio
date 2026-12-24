@@ -126,6 +126,7 @@ export async function openPacked({ shared, places: opened }, asked) {
     await frameDrawn();
     status.textContent = '';
     await mark('first image', { drawn: true });
+    world.refine();
     for (const stage of [STAGE.seen, STAGE.near]) {
       await reached(stage);
       if (mine !== settling) return;
@@ -179,6 +180,7 @@ export async function openPacked({ shared, places: opened }, asked) {
     if (arrivedNew && !onCard && now - drawnAt > Math.max(REDRAW_MS, drawnMs * REDRAW_SHARE)) dirty = true;
     walking.tick();
     if ((shot || !begun) && !(stands && streaming.stage > (shot ? STAGE.near : STAGE.first) && world.ready)) return false;
+    if (begun && world.first) return false;
     const alone = !dirty && !isMoving && world.settled;
     if (alone && !flows(now)) {
       pacing.after(now, false);

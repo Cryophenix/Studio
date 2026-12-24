@@ -125,6 +125,7 @@ export const studioUrl = (paths) => {
   return withinFolder(paths.root, copy) ? `${fromRoot(paths.root, copy)}/` : `${FS.slice(1)}${posixPath(copy)}/`;
 };
 export const DEV_SERVER = { host: '127.0.0.1', port: 5173 };
+export const WATCH = { ignored: [PROJECT.out, join(PROJECT.root, '.claude', 'worktrees')].map((folder) => `${folder}/**`) };
 export const START_PAGE = 'pages/start/';
 export const SHELL_PAGE = 'pages/shell/';
 export const devPage = (paths, page) => `http://${DEV_SERVER.host}:${DEV_SERVER.port}/${studioUrl(paths)}${page}/`;

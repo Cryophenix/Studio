@@ -20,16 +20,24 @@ export class Pictures {
       if (isFull(set)) rough[set.shape]++;
       this.layers[k] = { layer, shape: set.shape };
     }
-    const filter = extensions.EXT_texture_filter_anisotropic;
+    this.filter = extensions.EXT_texture_filter_anisotropic;
     for (const kind of kinds) KINDS[kind].forEach((name, shape) => {
       const texture = textureOf(gl, gl.TEXTURE_2D_ARRAY, { min: gl.LINEAR_MIPMAP_LINEAR, mag: gl.LINEAR, wrap: gl.REPEAT }), high = this.sizeOf(kind), wide = shape ? high * 2 : high;
       gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.log2(wide) + 1, gl[FORMS[kind].internal], wide, high, Math.max(1, (kind === 'colour' ? layers : rough)[shape]));
-      if (filter && aniso > 1) gl.texParameterf(gl.TEXTURE_2D_ARRAY, filter.TEXTURE_MAX_ANISOTROPY_EXT, aniso);
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, Math.log2(wide), 0, 0, 0, 1, 1, 1, gl[FORMS[kind].format], gl.UNSIGNED_BYTE, new Uint8Array(BLANK[kind]));
       this.uniforms[name] = texture;
     });
     this.frames = [gl.createFramebuffer(), gl.createFramebuffer()];
     this.stale = new Map();
+    this.slant(aniso);
+  }
+
+  slant(aniso) {
+    const { gl, filter } = this;
+    if (filter) for (const texture of Object.values(this.uniforms)) {
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+      gl.texParameterf(gl.TEXTURE_2D_ARRAY, filter.TEXTURE_MAX_ANISOTROPY_EXT, aniso);
+    }
   }
 
   sizeOf(kind) {

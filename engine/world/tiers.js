@@ -4,8 +4,8 @@ export const TIERS = {
   strong: { label: 'Full', pixels: 5e6, pictures: 512, kinds: ['colour', 'normal', 'orm'], aniso: 8, normals: true, soft: true, samples: 4, shadows: 4096, near: { size: 3072, half: 15, casts: { error: 0.01, walls: 0.01, least: 0.04 } }, casts: { error: 0.06, walls: 0.04, least: 0.15 }, errorPixels: 0.4, plantPixels: Infinity, leastPixels: 1.5, triangles: 1400000, trianglesLeast: 0, draws: 560, inside: 40, vertices: 3200000, light: [256, 128, 256] },
 };
 
-const { errorPixels, plantPixels, leastPixels, triangles, draws, casts, near, kinds, normals, soft, samples } = TIERS.weak;
-export const firstOf = (tier) => ({ ...tier, errorPixels, plantPixels, leastPixels, triangles, draws, casts, near: { ...tier.near, casts: near.casts }, kinds, normals, soft, samples });
+const { errorPixels, plantPixels, leastPixels, triangles, draws, casts, near, kinds, aniso, normals, soft, samples } = TIERS.weak;
+export const firstOf = (tier) => ({ ...tier, errorPixels, plantPixels, leastPixels, triangles, draws, casts, near: { ...tier.near, casts: near.casts }, kinds, aniso, normals, soft, samples });
 
 const CARDS = [
   ['strong', /geforce (rtx|gtx (9[78]0|1[06][5-8]0))|quadro rtx|rtx a?\d{4}|radeon (rx|pro) ?\w* ?[5-9]\d{3}|arc\(?t?m?\)? [ab][357]\d0|apple m\d+ (pro|max|ultra)|apple m[2-9]/i],

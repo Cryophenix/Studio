@@ -5,7 +5,7 @@ import { propsDesk } from '../pages/props/server.js';
 import { modelsDesk } from '../pages/models/server.js';
 import { motionGraphDesk } from '../labs/motion-graph/server.js';
 import { labDesk } from '../labs/lab/server.js';
-import { PROJECT, STUDIO, oneStudioCopy, oneThree, projectPlugins } from '../config.mjs';
+import { PROJECT, STUDIO, WATCH, oneStudioCopy, oneThree, projectPlugins } from '../config.mjs';
 import { EVERY_OWNER, forgetFiles, forgetOwned, moduleEdits } from './edits.mjs';
 import { HOT_ROUTE, HOT_SERVER, hotUpdates } from './hot.mjs';
 import { staticFolders } from './staticFiles.mjs';
@@ -89,7 +89,7 @@ const server = await createServer({
   clearScreen: false,
   optimizeDeps: { noDiscovery: true, include: [] },
   plugins: [hotRoute(), staticFolders(() => PROJECT.root), folderPages(), oneThree(PROJECT), oneStudioCopy(), propsDesk(), modelsDesk(), motionGraphDesk(), labDesk(), ...(await projectPlugins())],
-  server: { host: HOST, port: await freePort(), strictPort: false, ...HOT_SERVER, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`, '**/node_modules/**'] }, headers: { 'Document-Policy': 'js-profiling' } },
+  server: { host: HOST, port: await freePort(), strictPort: false, ...HOT_SERVER, fs: { allow: [PROJECT.root, STUDIO] }, watch: WATCH, headers: { 'Document-Policy': 'js-profiling' } },
 });
 await server.listen();
 console.log(JSON.stringify({ port: server.httpServer.address().port, root: PROJECT.root, studio: STUDIO }));

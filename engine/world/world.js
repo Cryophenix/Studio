@@ -52,7 +52,7 @@ export class World {
     this.step({ scale: 1, detail: 1, relief: true, soft: true, samples: true });
     const { gl } = this.context, { tier: t } = this;
     this.store = new Store(gl, t.vertices);
-    this.pictures = new Pictures(this.context, index.sets, { size: t.pictures, kinds: t.kinds, aniso: t.aniso });
+    this.pictures = new Pictures(this.context, index.sets, { size: t.pictures, kinds: t.kinds, aniso: (this.first ?? t).aniso });
     this.store.writeMaterials(index.materials, index.sets);
     this.lights = new LightRooms(gl, t.light, bricksOf(index, bricksIn), Math.max(...index.cells.map(({ light }) => light?.size[1] ?? 0)));
     this.mirrors = new Mirrors(gl, index.mirrors, index.cells.filter(({ mirror }) => mirror).length);
@@ -172,6 +172,13 @@ export class World {
     this.stale = true;
   }
 
+  refine() {
+    if (!this.first) return;
+    this.first = null;
+    this.pictures.slant(this.tier.aniso);
+    this.easeAgain();
+  }
+
   step(chosen) {
     this.chosen = chosen;
     this.stale = true;
@@ -192,7 +199,7 @@ export class World {
   }
 
   get settled() {
-    return this.cast && !this.easing && this.sun.settled;
+    return !this.first && this.cast && !this.easing && this.sun.settled;
   }
 
   drawShadows(view, casts) {
@@ -335,10 +342,6 @@ export class World {
     gl.depthMask(true);
     gl.bindVertexArray(this.empty);
     this.picture.show(width, height, look.exposure);
-    if (this.first) {
-      this.first = null;
-      this.easeAgain();
-    }
     facts.draws = this.main.calls + (this.seen.open ? 1 : 0) + 1;
     facts.triangles = this.main.triangles;
     facts.ms = performance.now() - started;
