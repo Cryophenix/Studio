@@ -6,6 +6,47 @@ A project holds it as a git submodule at `studio/` and points it at its content 
 
 Every tool is `node studio/bin/studio.mjs <verb>`: with no verb it lists the verbs, and `<verb> --help` prints the flags. This README holds only what the code and the help cannot tell.
 
+## Set up a project
+
+1. In your project's folder: `git submodule add https://github.com/Cryophenix/Studio.git studio`, then `pnpm --dir studio install`. Add `.studio/` to `.gitignore`.
+2. Make the manifest, `studio.config.mjs`. It tells the Studio where your files are:
+
+   ```js
+   export default {
+     content: 'content',
+   };
+   ```
+
+3. Describe a first prop in `content/catalogue/CRATE.json`. The size is in metres; it is a grey box until it has a model:
+
+   ```json
+   { "label": "Wooden crate", "family": "storage/crate", "size": [1, 1, 1] }
+   ```
+
+4. Put it in a place, `content/scenes/yard.json`:
+
+   ```json
+   { "format": "scene/2", "nodes": [
+     { "id": "yard", "name": "Yard", "kind": "scene", "box": [0, 0, 10, 10], "note": "A small yard" },
+     { "id": "crate-1", "kind": "prop", "parent": "yard", "asset": "CRATE", "at": [5, 5] }
+   ] }
+   ```
+
+5. `git add .`, then `node studio/bin/studio.mjs verify`: the last line must be `verify: ok`. `node studio/bin/studio.mjs dev` starts the pages.
+
+Add a line to the manifest only when you need it:
+
+| You want | Add |
+| --- | --- |
+| A page of your own | `pages: { map: { folder: 'pages/map', title: 'Map' } }` |
+| Props made by code | `makers: 'makers'` |
+| Walls and floors made by code | `places: 'places.js'` |
+| Your own sun and sky | `daylight: 'daylight.json'`, with only the values you change |
+| A command run before `verify` | `prepare: ['node bake.mjs']` |
+| Your own checks in `verify` | `verify: ['node checks.mjs']` |
+
+`sample/` is a full example. Every key is under "Project config" below.
+
 ## Install and run
 
 - `pnpm install` in the Studio folder (`pnpm --dir studio install` from a project). The Studio has its own lockfile and its own three.js, and is never a member of the project's pnpm workspace.

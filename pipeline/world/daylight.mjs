@@ -45,7 +45,13 @@ function aroundOf(sky, { skyColour, skyStrength, groundColour, groundStrength, s
   return sums.map((sum, w) => mended(sum.map((v) => v / weights[w])));
 }
 
-export const daylightOf = (file) => JSON.parse(readFileSync(file ?? OWN, 'utf8'));
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+
+export function daylightOf(file) {
+  const base = readJson(OWN), over = file ? readJson(file) : {};
+  const laid = Object.entries(base).map(([key, value]) => [key, typeof value === 'object' ? { ...value, ...over[key] } : over[key] ?? value]);
+  return { ...over, ...Object.fromEntries(laid) };
+}
 
 export async function lookOf(place, { module, daylight }) {
   const { sun, sky: air, fill, exposure } = daylightOf(daylight), own = module ? (await import(pathToFileURL(module).href)).lookOf?.(place) : null;

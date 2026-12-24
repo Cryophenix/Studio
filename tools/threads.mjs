@@ -1,5 +1,6 @@
 import { availableParallelism, totalmem } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { isAbsolute } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const ROLE = 'studio-thread';
@@ -48,7 +49,7 @@ export function threadPool(most = cores()) {
   return {
     size: most,
     run: (file, name, data, { weight = 0 } = {}) => new Promise((resolve, reject) => {
-      const job = { file: String(file), name, data, weight, resolve, reject }, at = waiting.findIndex((other) => other.weight < weight);
+      const job = { file: isAbsolute(String(file)) ? pathToFileURL(String(file)).href : String(file), name, data, weight, resolve, reject }, at = waiting.findIndex((other) => other.weight < weight);
       waiting.splice(at < 0 ? waiting.length : at, 0, job);
       next();
     }),
