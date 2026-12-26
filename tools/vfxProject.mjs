@@ -16,12 +16,19 @@ const STEPS_BETWEEN_FACTS = 12;
 const CASTS_OF_A_REPEATED_VFX = 3;
 const BUDGET_FILE = 'budget.json';
 
-export const vfxIds = () => (PROJECT.vfx && existsSync(PROJECT.vfx) ? globSync('*.js', { cwd: PROJECT.vfx }).map((file) => basename(file, '.js')).sort() : []);
+const idsIn = (folder) => (folder && existsSync(folder) ? globSync('*.js', { cwd: folder }).map((file) => basename(file, '.js')).sort() : []);
+export const liveVfx = () => idsIn(PROJECT.vfx);
+export const archivedVfx = () => idsIn(PROJECT.vfxArchive);
 export const budgetFile = () => join(PROJECT.vfx, BUDGET_FILE);
+
+export function vfxFile(id) {
+  const live = join(PROJECT.vfx, `${id}.js`);
+  return existsSync(live) || !PROJECT.vfxArchive ? live : join(PROJECT.vfxArchive, `${id}.js`);
+}
 
 export async function loadEntry(id) {
   importAsVite();
-  return (await import(pathToFileURL(join(PROJECT.vfx, `${id}.js`)).href)).default;
+  return (await import(pathToFileURL(vfxFile(id)).href)).default;
 }
 
 function played(host, effect, inputs, starts, steps) {
@@ -62,10 +69,10 @@ export function playTwice(id, entry) {
 }
 
 export async function vfxStep() {
-  const ids = vfxIds();
   if (!PROJECT.vfx) return { ok: true, said: 'no VFX named (vfx.effects in studio.config.mjs)' };
-  const problems = [];
-  for (const id of ids) {
+  const live = liveVfx(), archived = archivedVfx();
+  const problems = archived.filter((id) => live.includes(id)).map((id) => `${id}: both in vfx.effects and in vfx.archive`);
+  for (const id of new Set([...live, ...archived])) {
     try {
       const entry = await loadEntry(id);
       const found = entryProblems(entry);
@@ -79,7 +86,7 @@ export async function vfxStep() {
   }
   return {
     ok: !problems.length,
-    said: problems.length ? `${problems.length} problems in the VFX` : `${ids.length} VFX played twice from zero without a picture, the same counts both times`,
+    said: problems.length ? `${problems.length} problems in the VFX` : `${live.length} VFX${archived.length ? ` and ${archived.length} archived` : ''} played twice from zero without a picture, the same counts both times`,
     detail: problems.map((line) => `    ${line}`).join('\n'),
   };
 }
