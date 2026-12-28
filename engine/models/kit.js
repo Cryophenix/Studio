@@ -1,6 +1,6 @@
 import { BoxGeometry, Color, ConeGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Skeleton, Vector3 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
+import { gltfLoader } from '../shared/gltf.js';
 
 const byName = (files) => Object.fromEntries(Object.entries(files).map(([path, value]) => [path.split('/').pop().replace(/\.(glb|json)$/, ''), value]));
 export const kitFiles = ({ parts = {}, clips = {}, specs = {}, standIn = null }) => ({ parts: byName(parts), clips: byName(clips), specs: byName(specs), standIn });
@@ -15,7 +15,7 @@ const GRIPPED = new Vector3(0, 0.15, 1);
 const GRIP = new Vector3(-0.07, -0.02, 0.02);
 
 const loaded = new Map();
-const loader = new GLTFLoader();
+const loader = gltfLoader();
 export const readCompressed = (ktx2) => loader.setKTX2Loader(ktx2);
 function gltfAt(url) {
   if (!loaded.has(url)) loaded.set(url, loader.loadAsync(url));
