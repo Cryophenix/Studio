@@ -10,7 +10,7 @@ import { PROJECT } from '../../config.mjs';
 import { writeAtomic } from '../../tools/atomic.mjs';
 import { decodePng, fit } from '../../tools/png.mjs';
 import { openGlb } from '../export/glb.mjs';
-import { USHORT, data, modelOf, glbOfModel } from '../rig/gltf.js';
+import { UBYTE, USHORT, data, modelOf, glbOfModel } from '../rig/gltf.js';
 import { codePrint, statPrint } from './inputs.mjs';
 import { isSoftPart } from '../../engine/models/softparts.js';
 import { defaultJobs, runPool, serveJobs, threadsFor } from './pool.mjs';
@@ -83,15 +83,22 @@ function movingJoints(model) {
 function merged(model, pieces, { sheet, joints }) {
   const count = pieces.reduce((sum, { primitive }) => sum + primitive.attributes.POSITION.values.length / 3, 0);
   const out = { position: new Float32Array(count * 3), normal: new Float32Array(count * 3), index: [], soft: new Float32Array(count), ...(sheet ? { uv: new Float32Array(count * 2) } : { colour: new Float32Array(count * 3) }), ...(joints && { joint: new Uint16Array(count * 4), weight: new Float32Array(count * 4) }) };
+  // The head's painted atlas is multiplied by a linear vertex tint. Without
+  // it the dragon's dark horns, for example, inherit their bright base map.
+  // Leave the rest of the textured kit white and keep the existing UV error
+  // metric so the same vertices survive the map reduction.
+  if (sheet && pieces.some(({ primitive }) => primitive.attributes.COLOR_0)) out.colour = new Float32Array(count * 3).fill(1);
   let from = 0;
   for (const { primitive, picture, soft } of pieces) {
-    const { POSITION, NORMAL, TEXCOORD_0, JOINTS_0, WEIGHTS_0 } = primitive.attributes, size = POSITION.values.length / 3;
+    const { POSITION, NORMAL, TEXCOORD_0, COLOR_0, JOINTS_0, WEIGHTS_0 } = primitive.attributes, size = POSITION.values.length / 3;
     out.position.set(POSITION.values, from * 3);
     out.soft.fill(Number(soft), from, from + size);
     out.normal.set(NORMAL.values, from * 3);
     if (sheet) {
       const { u, v, wide, tall } = sheet.place(picture), edge = 0.5 / sheet.cell;
+      const stride = COLOR_0?.type === 'VEC4' ? 4 : 3;
       for (let i = 0; i < size; i++) {
+        if (COLOR_0) for (let k = 0; k < 3; k++) out.colour[(from + i) * 3 + k] = COLOR_0.values[i * stride + k];
         const inside = [0, 1].map((k) => TEXCOORD_0.values[i * 2 + k]);
         if (inside.some((value) => value < -0.01 || value > 1.01)) throw new Error('its texture coordinates leave the picture');
         const [x, y] = inside.map((value) => Math.min(1 - edge, Math.max(edge, value)));
@@ -167,6 +174,12 @@ export async function lightFigure({ name, file }) {
   const { nodes, roots, to } = treeWithout(model, dropped);
   nodes[to.get(first.i)] = { ...nodes[to.get(first.i)], mesh: 0, ...(skinned && { skin: 0 }) };
   const attributes = { POSITION: data(light.position, 'VEC3'), NORMAL: data(light.normal, 'VEC3'), ...(light.soft.some(Boolean) && { _SOFT: data(light.soft, 'SCALAR') }), ...(light.uv ? { TEXCOORD_0: data(light.uv, 'VEC2') } : { COLOR_0: data(light.colour, 'VEC3') }), ...(light.joint && { JOINTS_0: data(light.joint, 'VEC4', USHORT), WEIGHTS_0: data(light.weight, 'VEC4') }) };
+  if (light.uv && light.colour) {
+    // Opaque RGBA8 keeps the vertex stride aligned to four bytes.
+    const tint = new Uint8Array(light.colour.length / 3 * 4).fill(255);
+    for (let i = 0; i < light.colour.length; i++) tint[i + Math.floor(i / 3)] = Math.round(Math.max(0, Math.min(1, light.colour[i])) * 255);
+    attributes.COLOR_0 = { ...data(tint, 'VEC4', UBYTE), normalized: true };
+  }
   const glb = glbOfModel({
     ...model, generator: 'studio bake figures', nodes, roots, animations: [],
     extensionsUsed: sheet ? ['KHR_texture_basisu'] : [], extensionsRequired: sheet ? ['KHR_texture_basisu'] : [],

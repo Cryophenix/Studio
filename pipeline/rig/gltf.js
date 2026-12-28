@@ -4,6 +4,7 @@ import { writeGlb } from '../export/glb.mjs';
 export const FLOAT = 5126;
 export const UINT = 5125;
 export const USHORT = 5123;
+export const UBYTE = 5121;
 const ARRAY_BUFFER = 34962;
 const ELEMENT_ARRAY_BUFFER = 34963;
 const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
@@ -34,6 +35,7 @@ export function glbOfModel(model) {
     const Type = TYPES[entry.component];
     const typed = entry.values instanceof Type ? entry.values : Type.from(entry.values);
     const accessor = { bufferView: addView(typed, target), componentType: entry.component, count: typed.length / size, type: entry.type };
+    if (entry.normalized) accessor.normalized = true;
     if (target === ARRAY_BUFFER && entry.type === 'VEC3' && entry.component === FLOAT || entry.withBounds) {
       const min = new Array(size).fill(Infinity);
       const max = new Array(size).fill(-Infinity);
