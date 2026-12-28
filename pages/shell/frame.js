@@ -18,6 +18,7 @@ const ICONS = {
   home: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z',
   cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
   map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',
+  flag: 'M6 21V4M6 5h11l-2.5 4 2.5 4H6',
   graph: `${dot(6, 6)}${dot(18, 12)}${dot(6, 18)}M8 7l8 4M8 17l8-4`,
   pose: `M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3${dot(12, 12)}`,
   sliders: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
