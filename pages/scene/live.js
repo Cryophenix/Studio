@@ -15,6 +15,7 @@ import { guardFrames } from './guard.js';
 import { offerNotes } from './notes.js';
 import { createMeters } from './meters.js';
 import { createInspector } from './inspector.js';
+import { offerStates } from './states.js';
 import PLACES from 'virtual:studio-places';
 import * as TERRAIN from 'virtual:studio-terrain';
 import { standingFrom } from './onfoot.js';
@@ -99,13 +100,19 @@ const diorama = map ? map.ground.diorama : terrain ? await TERRAIN.loadDiorama(l
 if (diorama && !map) loaded.root.add(diorama.group);
 const meshes = [loaded.root];
 const [gx0, gy0, gx1, gy1] = scene.root.written.box ?? loaded.place.box;
-if (diorama) studio.stage(meshes, diorama.box, { sun: diorama.sun.direction, floor: diorama.box.min.y, grid: false, walkable: map?.walkable() ?? [] });
+if (diorama) studio.stage(meshes, diorama.box, { sun: diorama.sun.direction, floor: diorama.box.min.y, grid: false });
 else studio.stage(meshes, new Box3(new Vector3(gx0, 0, gy0), new Vector3(gx1, 1, gy1)));
 window.place = { path: nodePath, nodes: loaded.isolation.nodes.length, props: loaded.isolation.props.length, assets: loaded.isolation.assets, files: loaded.isolation.files, geometry: loaded.geometry };
+const mapWords = () => (map ? String(new URLSearchParams([...new URLSearchParams(location.search)].filter(([word]) => map.words.includes(word)))) : '');
+async function setMap(words) {
+  await map.set(words);
+  await studio.walkOver(map.walkable());
+}
 if (map) {
   studio.drawWith(map);
-  await map.set(String(new URLSearchParams([...asked].filter(([word]) => map.words.includes(word)))));
-  window.studioMap = { set: (words) => map.set(words).then(() => void settle()), facts: map.facts };
+  await setMap(mapWords());
+  window.studioMap = { set: (words) => setMap(words).then(() => void settle()), facts: map.facts };
+  offerStates(map.states ?? [], $('states'), { show: () => setMap(mapWords()) });
 } else if (diorama) TERRAIN.showMapLayers(diorama, asked);
 if (diorama) window.diorama = diorama;
 $('status').textContent = '';
@@ -133,7 +140,7 @@ if (!shot) {
   createInspector(studio, $('inspector'), { root: loaded.root, propsPage: (id) => `../props/?id=${encodeURIComponent(id)}` });
   $('copyLook').addEventListener('click', async () => {
     const profile = profileInHash().split('=')[1];
-    const command = [`node ${PLACES.studio}bin/studio.mjs look ${studio.standing()}`, `--scene ${nodePath}`, ...(nodePath.includes('/') ? ['--isolate'] : []), ...(profile ? [`--profile ${profile}`] : [])].join(' ');
+    const command = [`node ${PLACES.studio}bin/studio.mjs look ${studio.standing()}`, `--scene ${nodePath}`, ...(nodePath.includes('/') ? ['--isolate'] : []), ...(profile ? [`--profile ${profile}`] : []), ...(mapWords() ? [`--map "${mapWords()}"`] : [])].join(' ');
     await navigator.clipboard.writeText(command);
     $('copyLook').textContent = 'Copied';
     setTimeout(() => { $('copyLook').textContent = 'Copy look'; }, 1200);

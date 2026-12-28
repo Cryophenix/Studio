@@ -201,8 +201,9 @@ A game reads files, and either imports `engine/` from its pinned submodule or ow
 
 ### Maps that draw themselves
 
-- A scene whose root has `built` draws itself when the `terrain` module also exports `ownDrawing(place)`: null for a scene the Studio draws, else a function of the renderer that resolves to `{ words, walkable(), tick(now), draw(camera, now), set(words), facts() }`. The scene page keeps its addresses, cameras, walking and panels, and hands the map its renderer, clock and camera.
+- A scene whose root has `built` draws itself when the `terrain` module also exports `ownDrawing(place)`: null for a scene the Studio draws, else a function of the renderer that resolves to `{ words, states, walkable(), tick(now), draw(camera, now), set(words), facts() }`. The scene page keeps its addresses, cameras, walking and panels, and hands the map its renderer, clock and camera.
 - Such a page's renderer keeps a forward depth buffer, as the game's does.
+- `states` is `[{ id, name, when }]`, the first one the map at rest: with two or more, the scene page shows a button for each (T goes to the next). The one picked is the address's `state=<id>`, a word of the map's own that `set` takes, so `look --map state=<id>` shoots it. `walkable()` is asked again after each `set`.
 - `window.studioMap.set(words)` rests the map before it applies the words; `facts()` counts the last frame drawn.
 - A camera may carry `lens`, its vertical field of view in degrees; the address carries it as a sixth number, left out at the walking lens.
 - An eye a tenth of a metre or more off a standing height is held there, flying; nearer, it stands on the floor.

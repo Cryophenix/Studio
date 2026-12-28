@@ -166,6 +166,15 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     moved();
   }
 
+  async function walkOver(floors) {
+    walkOn = floors;
+    solids = null;
+    if (!walking) return;
+    await ready();
+    if (!at.flying) walker.alight(at.x, at.y);
+    moved();
+  }
+
   function orbitAgain() {
     if (!walking) return;
     walking = false;
@@ -269,11 +278,11 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
     if (await arena.show(id)) dressGround();
   }
 
-  function stage(objects, box, { sun = SUN_DIRECTION, floor = 0, grid: gridShown = true, ground: underfoot = null, walkable: floors = [] } = {}) {
+  function stage(objects, box, { sun = SUN_DIRECTION, floor = 0, grid: gridShown = true, ground: underfoot = null } = {}) {
     disposeOwned(content);
     content.clear();
     for (const object of objects) content.add(object);
-    walkOn = floors;
+    walkOn = [];
     movers = [];
     content.traverse((node) => { if (typeof node.userData.update === 'function') movers.push(node.userData.update); });
     content.traverse((node) => {
@@ -321,7 +330,7 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
       invalidate();
     },
     turntable(on) { if (on) orbitAgain(); turning = on; controls.autoRotate = on; invalidate(); },
-    walkFrom, orbitAgain, toggleWalk,
+    walkFrom, walkOver, orbitAgain, toggleWalk,
     walking: () => walking,
     flying: () => at.flying,
     toggleFlight: feet.toggleFlight,
