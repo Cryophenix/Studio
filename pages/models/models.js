@@ -12,6 +12,7 @@ import { countDrawnFrame } from '../../engine/shared/shot.js';
 import { arenaAsked, arenaIn, arenaRow } from '../../engine/shared/arena.js';
 import { socketsFrom } from '../../engine/models/sockets.js';
 import { choice, settingsMenu, toggle } from '../shell/settings.js';
+import { against } from './against.js';
 import { reportFor } from './ask.js';
 import { countRows, countsOf, glbParts, hasSkeleton, kindWords, textureRows } from './counts.js';
 import { BACKGROUNDS, DRAWS, LIGHTS, drawer, lighting } from './draw.js';
@@ -85,6 +86,16 @@ const camera = new PerspectiveCamera(FOV, 1, 0.02, 200);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.autoRotateSpeed = TURN_SPEED;
 
+const comparison = against({
+  stage: document.querySelector('.stage'), app, button: $('againstButton'), renderer,
+  onLeave: () => resize(),
+  onAddress(drawing) {
+    const query = new URLSearchParams(location.search);
+    if (drawing) query.set('drawing', drawing);
+    else query.delete('drawing');
+    history.replaceState(null, '', `${location.pathname}?${query}${location.hash}`);
+  },
+});
 const narrow = matchMedia('(max-width: 800px)');
 function showInspector(open, remember = true) {
   app.classList.toggle('panel-closed', !open);
@@ -883,6 +894,7 @@ function showPlaceholder(item) {
 
 function openPlanned(item) {
   if (item.file) return open(item.file);
+  comparison.follow(item, '');
   state.opening += 1;
   clearModel();
   removeBeside();
@@ -896,6 +908,7 @@ function openPlanned(item) {
 
 async function open(path, dropped = null) {
   state.item = dropped ? null : plannedFor(path);
+  comparison.follow(state.item, MODELS[path]);
   showPlaceholder(null);
   const asked = ++state.opening;
   clearModel();
@@ -1058,6 +1071,11 @@ function pressing(id, key, after = () => {}) {
   });
 }
 
+function compareToDrawing() {
+  if (comparison.on) comparison.close();
+  else comparison.open(state.item, MODELS[state.file]);
+}
+$('againstButton').addEventListener('click', compareToDrawing);
 $('frame').addEventListener('click', () => frame());
 pressing('inPlace', 'still', () => {
   if (!state.gltf) return;
@@ -1167,6 +1185,7 @@ $('socket').addEventListener('change', (event) => {
 const KEYS = {
   Space: playOrPause,
   KeyF: frame,
+  KeyD: compareToDrawing,
   KeyT: () => {
     state.turntable = !state.turntable;
     showView();
@@ -1184,6 +1203,7 @@ const KEYS = {
 };
 addEventListener('keydown', (event) => {
   if (event.key === 'Escape') showKeys(false);
+  if (comparison.on && event.code !== 'KeyD' && event.key !== '?' && event.key !== '/') return comparison.key(event);
   const key = event.key === '?' ? 'Question' : event.key === '/' ? 'Slash' : event.code === 'Slash' ? '' : event.code;
   if (event.target.closest?.('input,select,textarea,.chooser') || !KEYS[key] || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
@@ -1242,6 +1262,10 @@ let last = performance.now();
 renderer.setAnimationLoop((now) => {
   const seconds = Math.min(0.1, (now - last) / 1000);
   last = now;
+  if (comparison.on) {
+    if (state.ready && comparison.ready) countDrawnFrame();
+    return;
+  }
   const length = totalLength();
   if (state.playing && length > 0 && !portrait?.needs(state)) {
     state.time += seconds * state.speed;
@@ -1297,6 +1321,7 @@ if (PICTURE) {
   state.file = pictured();
 } else if (!MODELS[state.file] && !planned) state.file = firstCharacter();
 const asked = planned && !PICTURE && (files.item(ASKED.get('item') ?? (state.file ? null : firstPortrait)) ?? (state.file ? null : files.first()));
+if (ASKED.has('drawing') && !PICTURE) comparison.open(null, '', ASKED.get('drawing'));
 if (asked) openPlanned(asked);
 else if (state.file) open(state.file);
 else {
