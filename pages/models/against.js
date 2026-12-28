@@ -176,13 +176,16 @@ export function against({ stage, app, button, renderer, onLeave, onAddress }) {
     copy.height = height;
     renderer.setPixelRatio(1);
     renderer.setSize(width, height, false);
+    const shadows = renderer.shadowMap.enabled;
     renderer.toneMapping = NoToneMapping;
+    renderer.shadowMap.enabled = true;
     try {
       renderer.render(scene, camera);
       copy.getContext('2d').drawImage(renderer.domElement, 0, 0);
     } finally {
       scene.remove(object);
       renderer.toneMapping = tone;
+      renderer.shadowMap.enabled = shadows;
       renderer.setPixelRatio(ratio);
       renderer.setSize(size.x, size.y, false);
     }
