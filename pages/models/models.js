@@ -89,10 +89,13 @@ controls.autoRotateSpeed = TURN_SPEED;
 const comparison = against({
   stage: document.querySelector('.stage'), app, button: $('againstButton'), renderer,
   onLeave: () => resize(),
-  onAddress(drawing) {
+  onRebuilt: () => open(state.file),
+  onAddress(drawing, heading = false) {
     const query = new URLSearchParams(location.search);
     if (drawing) query.set('drawing', drawing);
     else query.delete('drawing');
+    if (heading) query.set('head', '1');
+    else query.delete('head');
     history.replaceState(null, '', `${location.pathname}?${query}${location.hash}`);
   },
 });
@@ -1321,7 +1324,7 @@ if (PICTURE) {
   state.file = pictured();
 } else if (!MODELS[state.file] && !planned) state.file = firstCharacter();
 const asked = planned && !PICTURE && (files.item(ASKED.get('item') ?? (state.file ? null : firstPortrait)) ?? (state.file ? null : files.first()));
-if (ASKED.has('drawing') && !PICTURE) comparison.open(null, '', ASKED.get('drawing'));
+if (ASKED.has('drawing') && !PICTURE) comparison.open(null, '', ASKED.get('drawing'), ASKED.has('head'));
 if (asked) openPlanned(asked);
 else if (state.file) open(state.file);
 else {
