@@ -167,6 +167,10 @@ export async function lightFigure({ name, file }) {
   const images = [...new Set(painted ? pieces.map((piece) => model.textures[textureOf(piece).index].source) : [])];
   for (const piece of pieces) if (painted) piece.picture = images.indexOf(model.textures[textureOf(piece).index].source);
   const sheet = painted ? sheetOf(images.map((i) => pixelsOf(model.images[i].bytes)), LIGHT.cell) : null;
+  const places = sheet && Object.fromEntries(pieces.map(({ primitive, picture }) => {
+    const { u, v, wide, tall } = sheet.place(picture);
+    return [model.materials[primitive.material].name, [u, v, wide, tall]];
+  }));
   const joints = skinned ? movingJoints(model) : null;
   const whole = merged(model, pieces, { sheet, joints }), light = compact(whole, simplified(whole, skinned ? LIGHT.skinned : LIGHT.rigid));
   const [first] = holders, dropped = new Set(holders.slice(1).map(({ i }) => i));
@@ -185,7 +189,7 @@ export async function lightFigure({ name, file }) {
     extensionsUsed: sheet ? ['KHR_texture_basisu'] : [], extensionsRequired: sheet ? ['KHR_texture_basisu'] : [],
     meshes: [{ name, primitives: [{ attributes, indices: data(light.index, 'SCALAR', USHORT), material: 0 }] }],
     skins: skinned ? [{ joints: joints.joints.map((node) => to.get(node)), inverseBindMatrices: data(joints.inverse, 'MAT4') }] : [],
-    materials: [{ name, doubleSided: pieces.some(({ primitive }) => model.materials[primitive.material]?.doubleSided) || undefined, pbrMetallicRoughness: { ...factorsOf(model.materials[pieces[0].primitive.material]), ...(sheet && { baseColorTexture: { index: 0 } }) } }],
+    materials: [{ name, ...(places && { extras: { places } }), doubleSided: pieces.some(({ primitive }) => model.materials[primitive.material]?.doubleSided) || undefined, pbrMetallicRoughness: { ...factorsOf(model.materials[pieces[0].primitive.material]), ...(sheet && { baseColorTexture: { index: 0 } }) } }],
     textures: sheet ? [{ sampler: 0, extensions: { KHR_texture_basisu: { source: 0 } } }] : [],
     samplers: sheet ? [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }] : [],
     images: sheet ? [{ mimeType: 'image/ktx2', bytes: await compressed(sheet) }] : [],
