@@ -52,7 +52,7 @@ const INPUTS = {
   config: ['studio.config.mjs', studioPart('config.mjs'), studioPart('engine/render/'), studioPart('engine/scene/fx/'), contentOf('slots.json'), contentOf('geometry.json'), ...projectParts([PROJECT.effects, PROJECT.features, PROJECT.profiles])],
   shaders: [studioPart('engine/scene/'), studioPart('engine/render/'), studioPart('engine/models/'), studioPart('tools/shaderPatches.mjs'), contentOf('scenes/'), contentOf('materials/'), ...projectParts([PROJECT.effects]), ...placesModule],
   claude: ['.claude/', studioPart('claude/')],
-  vfx: [studioPart('engine/vfx/'), studioPart('tools/vfxProject.mjs'), 'studio.config.mjs', ...projectParts([PROJECT.vfx])],
+  vfx: [studioPart('engine/vfx/'), studioPart('tools/vfxProject.mjs'), 'studio.config.mjs', ...projectParts([PROJECT.vfx, PROJECT.vfxArchive])],
   imports: [/\.(m?js|html)$/],
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('engine/scene/'), ...placesModule],
   loader: [contentOf('scenes/'), contentOf('slots.json'), contentOf('materials/'), studioPart('engine/scene/'), studioPart('engine/models/'), studioPart('engine/render/'), studioPart('engine/catalogue/'), ...projectParts([PROJECT.effects]), ...placesModule, ...(PROJECT.props ? [posix(relative(PROJECT.root, PROJECT.props))] : [])],

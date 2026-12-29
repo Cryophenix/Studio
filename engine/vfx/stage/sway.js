@@ -2,12 +2,11 @@ import { Quaternion, Vector3 } from 'three';
 import { smooth } from './keys.js';
 
 const PROFILES = [
-  { pattern: /^coat_/, delay: 5, swing: 0.41, gravity: 0.32 },
-  { pattern: /^hair_lock_/, delay: 4, swing: 0.27, gravity: 0.14 },
-  { pattern: /^hair_ponytail_/, delay: 6, swing: 0.85, gravity: 0.2 },
-  { pattern: /^braid_/, delay: 5, swing: 0.61, gravity: 0.28 },
-  { pattern: /^fox_tail_/, delay: 8, swing: 0.91, gravity: 0.19, twitch: 0.23 },
-  { pattern: /^tail_/, delay: 7, swing: 0.84, gravity: 0.23, twitch: 0.15 },
+  { pattern: /^(coat|skirt)_/i, delay: 5, swing: 0.41, gravity: 0.32 },
+  { pattern: /^(hair_)?ponytail_/i, delay: 6, swing: 0.85, gravity: 0.2 },
+  { pattern: /^hair_/i, delay: 4, swing: 0.27, gravity: 0.14 },
+  { pattern: /^(braid|plait)_/i, delay: 5, swing: 0.61, gravity: 0.28 },
+  { pattern: /^(fox_)?tail_/i, delay: 8, swing: 0.91, gravity: 0.19, twitch: 0.2 },
 ];
 const ANCHORS = ['Hips', 'Head'];
 const CARRIED_BY_MOVING = 1.7;

@@ -9,7 +9,7 @@ import { compare } from './same.mjs';
 import { shoot } from './shoot.mjs';
 import { failureOf, signalsOf } from './signals.mjs';
 import { checkSteps } from './steps.mjs';
-import { budgetFile, loadEntry, vfxIds } from './vfxProject.mjs';
+import { archivedVfx, budgetFile, liveVfx, loadEntry, vfxFile } from './vfxProject.mjs';
 import { entryProblems } from '../engine/vfx/entry.js';
 import { leaves } from '../engine/vfx/settings.js';
 import { TIMES_AT_MOST } from '../engine/vfx/stage/check.js';
@@ -46,10 +46,10 @@ const VFX = {
        studio vfx strip <effect> [flags]
        studio vfx budget [<effect>...] [--write]
        studio vfx check [<effect>]
-  the VFX of the project (vfx.effects in studio.config.mjs), played on the neutral stage of the page pages/vfx/
-  list    every effect with its length, clip, beats and settings
+  the VFX of the project (vfx.effects in studio.config.mjs, and the archived ones of vfx.archive), played on the neutral stage of the page pages/vfx/
+  list    every effect with its length, clip, beats and settings, the archived ones last
   strip   pictures of one effect over its time on one sheet, and the numbers of each picture (draw calls, triangles, live particles, pool use, CPU and GPU time)
-  budget  the peaks of each effect over its whole length against <effects folder>/budget.json; a rise fails
+  budget  the peaks of each effect over its whole length against <effects folder>/budget.json; a rise fails; archived effects have none
   check   opens the page as a person has it and uses its controls: it plays, pauses, scrubs back, moves a slider, switches camera and arena; fails on any page error`,
   flags: [
     flag('--frames <n>', 'pictures across the time (default 8), or settings values across a --sweep', { as: numberAs('takes a whole number of pictures', (n) => Number.isInteger(n) && n > 0) }),
@@ -90,7 +90,8 @@ const VFX = {
 const options = readCommand(VFX);
 const shown = (file) => (relative(process.cwd(), file).startsWith('..') ? file : relative(process.cwd(), file));
 const pagePath = `${studioUrl(PROJECT)}${PAGE}`.replace(/^\/+/, '');
-const known = vfxIds();
+const live = liveVfx(), archived = archivedVfx(), known = [...new Set([...live, ...archived])];
+const folders = [PROJECT.vfx, PROJECT.vfxArchive].filter(Boolean).map((folder) => `${inProject(PROJECT, folder)}/<id>.js`).join(', ');
 
 function fail(words) {
   console.error(`vfx: ${words}`);
@@ -100,8 +101,14 @@ function fail(words) {
 function knownIds(ids) {
   if (!PROJECT.vfx) fail('this project names no VFX: vfx.effects in studio.config.mjs is the folder of its <id>.js files');
   const unknown = ids.filter((id) => !known.includes(id));
-  if (unknown.length) fail(`no VFX ${unknown.join(', ')}; there are: ${known.join(', ') || 'none'} (${inProject(PROJECT, PROJECT.vfx)}/<id>.js)`);
+  if (unknown.length) fail(`no VFX ${unknown.join(', ')}; there are: ${known.join(', ') || 'none'} (${folders})`);
   return ids.length ? ids : known;
+}
+
+function budgetedIds(ids) {
+  const unheld = knownIds(ids).filter((id) => !live.includes(id));
+  if (ids.length && unheld.length) fail(`the budget holds the live effects only, and ${unheld.join(', ')} ${unheld.length > 1 ? 'are' : 'is'} archived`);
+  return ids.length ? ids : live;
 }
 
 function queryOf(id, more = {}) {
@@ -256,7 +263,7 @@ async function list() {
   const rows = [];
   for (const id of knownIds([])) {
     const entry = await loadEntry(id);
-    rows.push({ id, label: entry.label ?? id, file: `${inProject(PROJECT, PROJECT.vfx)}/${id}.js`, stage: entry.stage ?? {}, beats: entry.settings?.beats ?? {}, settings: leaves(entry.settings ?? {}), problems: entryProblems(entry) });
+    rows.push({ id, label: entry.label ?? id, file: inProject(PROJECT, vfxFile(id)), stage: entry.stage ?? {}, beats: entry.settings?.beats ?? {}, settings: leaves(entry.settings ?? {}), problems: entryProblems(entry) });
   }
   if (options.json) console.log(JSON.stringify(rows, null, 1));
   else {
@@ -303,7 +310,8 @@ async function budget(ids) {
     }
   }
   if (options.write) {
-    writeFileSync(file, `${JSON.stringify({ ...kept, ...measured }, null, 1)}\n`);
+    const held = Object.entries({ ...kept, ...measured }).filter(([id]) => live.includes(id));
+    writeFileSync(file, `${JSON.stringify(Object.fromEntries(held), null, 1)}\n`);
     console.log(`budget written: ${shown(file)}`);
     return;
   }
@@ -349,7 +357,7 @@ try {
   if (options.verb === 'list') await list();
   else if (options.verb === 'check') await check(knownIds(options.ids)[0]);
   else if (options.verb === 'strip') await strip(knownIds(options.ids)[0]);
-  else await budget(knownIds(options.ids));
+  else await budget(budgetedIds(options.ids));
 } catch (error) {
   fail(String(error.message ?? error));
 }

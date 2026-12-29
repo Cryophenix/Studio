@@ -20,7 +20,17 @@ function longAxis(points, centre) {
   return axis;
 }
 
+function namedBlade(hand) {
+  let holder = null;
+  hand.traverse((node) => { holder ??= node.userData.blade ? node : null; });
+  if (!holder) return null;
+  const end = (at) => hand.worldToLocal(holder.localToWorld(new Vector3(...at)));
+  return { tip: end(holder.userData.blade.tip), base: end(holder.userData.blade.base) };
+}
+
 export function findBlade(hand) {
+  const named = namedBlade(hand);
+  if (named) return named;
   const points = [];
   hand.traverse((node) => {
     if (!node.isMesh || node.isSkinnedMesh) return;
