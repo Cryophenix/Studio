@@ -64,7 +64,7 @@ export function checkPageRequest(request) {
   const missing = ['path', 'views', 'size', 'ready', 'sheet', 'out'].filter((key) => request[key] === undefined);
   if (missing.length) throw new Error(`the page request lacks ${missing.join(', ')}`);
   if (!Array.isArray(request.views) || !request.views.length || request.views.some((view) => typeof view.name !== 'string')) throw new Error('views must be a list of { name, query? }');
-  if (!Array.isArray(request.ready) || request.ready.some((signal) => !signal.kind)) throw new Error('ready must be a list of signals as tools/signals.mjs makes them');
+  if (!Array.isArray(request.ready) || request.ready.some((signal) => !signal.kind)) throw new Error('ready must be a list of signals as engine/shared/signals.mjs makes them');
 }
 
 const canSwap = (page) => page.evaluate(() => typeof window.studioSwaps === 'function');

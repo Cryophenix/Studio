@@ -183,6 +183,9 @@ A game reads files, and either imports `engine/` from its pinned submodule or ow
 - Vite rewrites `new URL('<literal>', import.meta.url)` as a bundled asset: for a server route or a generated file, build the URL from `const HERE = import.meta.url`. A template `new URL` with `${}` makes Vite request every file the pattern matches.
 - In the dev server a list of a project's files is one virtual module, so a page pays one request and not one a file.
 - No page imports the note tool (N): the dev server adds it to every page it serves, so a game's build never sees it; the shot service does not add it.
+- The shell keeps visited pages alive and asleep: a sleeping page gets no animation frame and no `setInterval`, but its `setTimeout` still runs, so a loop on `setTimeout` keeps working in the background.
+- A page kept by the shell reports its own loading with `loadingStep`, and takes another query without a load by answering `onVisit` (`engine/shared/steps.js`). One that answers neither is loaded again for another query.
+- An edit nobody accepts reloads only the pages that use the file (`pages/shell/server.js`). Never answer a Vite event with a promise that does not end: its client handles messages one by one, and every later update waits behind it.
 - Side panels hold only what is acted on; explanations are tooltips.
 
 ### Drawing
@@ -192,6 +195,7 @@ A game reads files, and either imports `engine/` from its pinned submodule or ow
 - Every patch of a three.js shader goes through `patched` (`engine/render/kit.js`), which throws when the text it replaces is gone, so a three.js upgrade cannot drop a patch silently.
 - Every renderer uses `reversedDepthBuffer: true`: depth 0 is far. Test the sky with `fx_isSky` or `USE_REVERSED_DEPTH_BUFFER`, never against 1.0. CSS2DRenderer does not flip, so `engine/scene/stage.js` places tags with a forward-depth copy of the camera.
 - A surface effect's `key` must hold every parameter compiled in and every fact its code reads, or a switch will not recompile what changed.
+- `buildAhead` (`engine/render/builtahead.js`) runs a page's own draw with `renderer.render` compiling instead of drawing, so that draw must not mark anything as painted. A page skips its drawing while `building`; `hold` is for a loop the page does not own.
 - Take `dFdx` and `fwidth` outside any branch, or shots stop repeating. Round a value carried from the vertices before hashing it: the card does not keep it bit for bit across a triangle.
 - The costs in `engine/scene/fx/*.json` were measured in another project, not on the Studio's scenes.
 - A model's parts keep `matrixAutoUpdate` off and always recompute their world matrix when asked: since r185 three.js skips that when only the parent moved.

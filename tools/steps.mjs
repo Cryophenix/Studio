@@ -1,5 +1,5 @@
 import { loadingClock, runClock } from './clock.mjs';
-import { SIGNALS_HOLD, saidOf, signalsOf } from './signals.mjs';
+import { SIGNALS_HOLD, saidOf, signalsOf } from '../engine/shared/signals.mjs';
 
 const ACTIONS = ['press', 'hold', 'click', 'wait', 'eval', 'time', 'shoot', 'frames'];
 const MOST_WAIT_MS = 120000;

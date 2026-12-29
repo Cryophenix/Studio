@@ -1,14 +1,15 @@
 import { MeshBasicMaterial, Scene, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three';
 import { createFrames } from '../scene/framechain.js';
-import { shadowCasters, shown } from './casters.js';
+import { programsReady } from './builtahead.js';
+import { drawnPart, shadowCasters } from './casters.js';
 import { STEPS, feature } from './features.js';
 import { arrivedLate, jumpedForShot } from '../shared/shot.js';
+import { loadingStep } from '../shared/steps.js';
 
 const SKY_LAYERS = { clouds: 1e6, dome: 2e6 };
 const COPY_READERS_ORDER = -1;
 const QUERY_PATIENCE_MS = 2000;
 const SHADER_PATIENCE_MS = 5000;
-const FIRST_USE_MS = 8;
 const UPLOAD_BYTES_A_SLICE = 12 * 1048576;
 
 const plugged = new Map(STEPS.map((step) => [step, new Set()]));
@@ -285,10 +286,6 @@ export function jumped() {
   for (const step of STEPS) for (const entry of plugged.get(step)) entry.jumped?.();
 }
 
-function drawnPart(scene) {
-  return { traverse: (visit) => scene.traverseVisible((object) => { if (shown(object)) visit(object); }), traverseVisible: () => {} };
-}
-
 function inSight(object) {
   for (let at = object; at; at = at.parent) if (!at.visible) return false;
   return true;
@@ -329,30 +326,7 @@ export async function uploadGeometry(objects, pause) {
   if (batch.length) uploadNow(batch);
 }
 
-async function firstUses(programs, pause) {
-  let since = performance.now();
-  for (const program of programs) {
-    program.getUniforms();
-    program.getAttributes();
-    if (performance.now() - since < FIRST_USE_MS) continue;
-    await pause();
-    since = performance.now();
-  }
-}
-
-export async function compiledWithin(materials, what, pause) {
-  const until = performance.now() + SHADER_PATIENCE_MS;
-  const compiled = () => [...materials].map((material) => bound.renderer.properties.get(material));
-  while (compiled().some(({ currentProgram }) => currentProgram?.isReady() === false)) {
-    if (performance.now() > until) {
-      console.warn(`the shaders of ${what} were still compiling after ${SHADER_PATIENCE_MS / 1000} s; they are drawn anyway`);
-      return false;
-    }
-    await pause();
-  }
-  await firstUses([...new Set(compiled().flatMap(({ programs }) => [...(programs?.values() ?? [])]))].filter((program) => program.isReady()), pause);
-  return true;
-}
+export const compiledWithin = (materials, what, pause) => programsReady(bound.renderer, materials, { what, patience: SHADER_PATIENCE_MS, pause, onStep: (done, total) => loadingStep('Shaders', done, total) });
 
 export function compileFrame(objects = null) {
   const { renderer, scene, scratch, twins } = bound;

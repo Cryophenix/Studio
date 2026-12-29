@@ -261,7 +261,7 @@ function vfxCast(paths) {
 async function virtualModule(name, root, served = null) {
   const paths = await projectPaths(root);
   const { config } = paths;
-  if (name === 'pages') return `export default ${JSON.stringify(Object.entries(config.pages).filter(([, page]) => page.title).map(([page, { folder, link, group, title, note, lab, icon }]) => ({ name: page, folder: folder && fromRoot(root, resolve(root, folder)), link, group, title, note, lab, icon })))};`;
+  if (name === 'pages') return `export default ${JSON.stringify(Object.entries(config.pages).filter(([, page]) => page.title).map(([page, { folder, link, group, title, note, lab, icon, ready }]) => ({ name: page, folder: folder && fromRoot(root, resolve(root, folder)), link, group, title, note, lab, icon, ready })))};`;
   if (name === 'shell') return `export default ${JSON.stringify({ project: basename(root), branch: gitWord(root, ['rev-parse', '--abbrev-ref', 'HEAD']), commit: gitWord(root, ['rev-parse', '--short', 'HEAD']), counts: { props: countOf(paths, 'catalogue'), scenes: countOf(paths, 'scenes'), graphs: countOf(paths, 'graphs'), vfx:paths.vfx && existsSync(paths.vfx) ? globSync('*.js', { cwd: paths.vfx }).length : 0 }, study: Boolean(paths.studies), models: config.models.title ?? 'Models' })};`;
   if (name === 'board') return `export default ${JSON.stringify(boardSummary(paths))};`;
   if (name === 'bench') return `export default ${JSON.stringify({ entry: config.bench.entry, springed: config.bench.springed })};`;

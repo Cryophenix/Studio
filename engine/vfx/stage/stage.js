@@ -1,4 +1,5 @@
 import { Scene } from 'three';
+import { buildAhead } from '../../render/builtahead.js';
 import { stillWorking } from '../../shared/shot.js';
 import { SEED, STEP, createHost } from '../host.js';
 import { entryProblems } from '../entry.js';
@@ -38,7 +39,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, arena
   const scene = new Scene();
   const cameras = createCameras();
   const picture = createPicture(canvas, scene, cameras.camera, look);
-  const meter = createMeter(picture.renderer);
+  const meter = createMeter(picture.renderer), ahead = buildAhead(picture.renderer, 'the effect');
   const ground = createGround(scene);
   const arena = arenaIn(scene, picture.renderer);
   const host = createHost({ scene, camera: cameras.camera, renderer: picture.renderer, ground: ground.state, screens: picture.screens });
@@ -66,6 +67,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, arena
     } else ground.set(kind);
     picture.exposure(arena?.on?.exposure);
     host.sun(ground.toSun);
+    if (live) await buildShaders();
   }
 
   function soften(on) {
@@ -165,6 +167,16 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, arena
     return show.scene?.pose(t);
   }
 
+  function drawDepth() {
+    if (state.soft) picture.depth([host.root, ground.grid, ...(arena?.on?.dressing ?? [])]);
+  }
+
+  const buildShaders = () => ahead.build(() => {
+    drawDepth();
+    picture.render();
+    picture.renderEveryPass();
+  }, { unseen: true });
+
   function draw() {
     const t = state.steps * STEP;
     const { settings, zeros } = live;
@@ -180,7 +192,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, arena
     picture.cover(cover.colour, cover.amount);
     cameras.shake(shakeOver(t, zeros, settings));
     host.present();
-    if (state.soft) picture.depth([host.root, ground.grid, ...(arena?.on?.dressing ?? [])]);
+    drawDepth();
     picture.render();
     cameras.settle();
     const { cpu, gpu, ...counts } = meter.end();
@@ -272,6 +284,7 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, arena
     };
     state.started = false;
     seek(0);
+    await buildShaders();
     await (draw().gpu);
     return describe();
   }
@@ -330,6 +343,9 @@ export async function createStage({ canvas, cast = {}, picture: look = {}, arena
     seek,
     show,
     trace,
+    get building() {
+      return ahead.building;
+    },
     draw: () => draw().counts,
     get time() {
       return state.steps * STEP;

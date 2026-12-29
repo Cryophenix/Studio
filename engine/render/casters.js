@@ -4,6 +4,10 @@ const SHADOW_SIDE = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]
 
 export const shown = (object) => [object.material].flat().some((material) => material?.visible);
 
+export function drawnPart(scene) {
+  return { traverse: (visit) => scene.traverseVisible((object) => { if (shown(object)) visit(object); }), traverseVisible: () => {} };
+}
+
 export function shadowCasters(scene, twins, lit = false) {
   const objects = new Map();
   scene.traverseVisible((object) => {

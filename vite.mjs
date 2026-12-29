@@ -8,6 +8,7 @@ import { studyDesk } from './pages/study/server.js';
 import { motionGraphDesk } from './labs/motion-graph/server.js';
 import { labDesk } from './labs/lab/server.js';
 import { labsDesk } from './pages/shell/labs.mjs';
+import { shellDesk } from './pages/shell/server.js';
 import { DEV_SERVER, PROJECT, SHELL_PAGE, STUDIO, oneStudioCopy, oneThree, projectPlugins, studioUrl } from './config.mjs';
 import { readCommand } from './tools/cli.mjs';
 
@@ -36,8 +37,8 @@ const server = await createServer({
   root: PROJECT.root,
   cacheDir: join(PROJECT.out, 'vite'),
   appType: 'mpa',
-  plugins: [startPage(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), studyDesk(), modelsDesk(), motionGraphDesk(), labDesk(), labsDesk(), ...(await projectPlugins())],
-  server: { ...DEV_SERVER, open: START, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`] } },
+  plugins: [startPage(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), studyDesk(), modelsDesk(), motionGraphDesk(), labDesk(), labsDesk(), shellDesk(), ...(await projectPlugins())],
+  server: { ...DEV_SERVER, open: START, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`, `${PROJECT.root}/.claude/worktrees/**`] } },
 });
 await server.listen();
 server.printUrls();

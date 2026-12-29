@@ -8,7 +8,9 @@ import MODELS from 'virtual:studio-urls/{content}/**/*.glb';
 import CATALOGUE from 'virtual:studio-files/{content}/catalogue/*.json';
 import shell from 'virtual:studio-shell';
 import { PLACES, projectUrl } from '../../engine/shared/project.js';
+import { buildAhead } from '../../engine/render/builtahead.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
+import { onVisit } from '../../engine/shared/steps.js';
 import { arenaAsked, arenaIn, arenaRow } from '../../engine/shared/arena.js';
 import { socketsFrom } from '../../engine/models/sockets.js';
 import { choice, settingsMenu, toggle } from '../shell/settings.js';
@@ -73,7 +75,7 @@ const PEOPLE = Object.entries(CATALOGUE).filter(([, asset]) => /^(people|nature\
 const thousands = (n) => n.toLocaleString('en-US');
 const listed = (names) => names.join(', ') || 'none';
 
-const renderer = dress(new WebGLRenderer({ antialias: true }));
+const renderer = dress(new WebGLRenderer({ antialias: true })), ahead = buildAhead(renderer, 'the model');
 renderer.setPixelRatio(devicePixelRatio);
 view.prepend(renderer.domElement);
 const labels = new CSS2DRenderer({ element: labelsBox });
@@ -418,7 +420,9 @@ function frame(bounds) {
 }
 
 async function showArena(id) {
-  if (await arena.show(id)) fitStage();
+  if (!(await arena.show(id))) return;
+  fitStage();
+  await ahead.build(drawModel);
 }
 
 function fitStage(box = wholeBox()) {
@@ -801,6 +805,7 @@ async function openBeside() {
   fitStage();
   frame();
   changed();
+  await ahead.build(drawModel);
 }
 
 const foldKey = (id) => `${id}:${state.clips.size ? 'clips' : 'still'}`;
@@ -1002,6 +1007,8 @@ async function open(path, dropped = null) {
   labelChannels();
   showView();
   changed();
+  await ahead.build(drawModel);
+  if (asked !== state.opening) return;
   if (state.withFile) await openBeside();
   state.ready = true;
 }
@@ -1037,6 +1044,13 @@ const opened = (show) => (chosen) => {
 const files = planned && !PICTURE
   ? await planList({ planned, onOpen: opened(openPlanned), onFail: (error) => say($('filePath'), error.message, true) })
   : await picker({ urls: MODELS, content: PLACES.content, people: PEOPLE, onOpen: opened((path) => open(path)) });
+onVisit(({ searchParams, hash }) => {
+  const item = planned && !PICTURE && !hash && searchParams.size === 1 && files.item(searchParams.get('item'));
+  if (!item) return false;
+  files.show(item.id);
+  opened(openPlanned)(item);
+  return true;
+});
 const clips = clipList({
   box: $('clips'), find: $('findClip'), count: $('clipCount'),
   onPick(name) {
@@ -1261,6 +1275,10 @@ function resize() {
 new ResizeObserver(resize).observe(view);
 resize();
 
+function drawModel() {
+  if (!portrait?.render(state, renderer, scene, camera, arena)) renderer.render(scene, camera);
+}
+
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
   const seconds = Math.min(0.1, (now - last) / 1000);
@@ -1285,7 +1303,8 @@ renderer.setAnimationLoop((now) => {
   if (state.turntable) controls.update(seconds);
   arena.on?.tick(now / 1000);
   drawStrip();
-  if (!portrait?.render(state, renderer, scene, camera, arena)) renderer.render(scene, camera);
+  if (ahead.building) return;
+  drawModel();
   labels.render(scene, camera);
   if (state.ready) countDrawnFrame();
   if (PICTURE && state.ready && state.pictured !== state.opening) {

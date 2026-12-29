@@ -10,7 +10,7 @@ import { joinQuery } from './query.mjs';
 import { GAP, contactSheet, decodePng, fit, label, readPng, writePng } from './png.mjs';
 import { compare } from './same.mjs';
 import { PAGE_TIMEOUT_MS, shoot } from './shoot.mjs';
-import { failureOf, saidOf, signalsOf } from './signals.mjs';
+import { failureOf, saidOf, signalsOf } from '../engine/shared/signals.mjs';
 import { checkSteps, framesAsSteps } from './steps.mjs';
 import { PAGE_VIEW, hiddenUi, pageView } from './views.mjs';
 import { STATIC_READY, isStaticView, staticView } from './staticFiles.mjs';
