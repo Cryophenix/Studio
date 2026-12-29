@@ -27,7 +27,7 @@ import { KEPT_THROUGH_BREAK, PAGE_TIMEOUT_MS, checkPageRequest, checkRequest, sh
 
 const WORKTREE_JOB_S = 240;
 const MAIN_JOB_S = 600;
-const WORKTREE_STALL_S = 60;
+const WORKTREE_STALL_S = 150;
 const MAIN_STALL_S = 180;
 const QUEUE_WAIT_S = 300;
 export const WORKTREE_VIEWS = 12;
