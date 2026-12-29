@@ -23,7 +23,7 @@ function gltfAt(url) {
 }
 
 export async function preloadRecipe(recipe, files) {
-  const names = [recipe.body, recipe.head, recipe.armour, recipe.tail, ...Object.values(recipe.weapon ?? {})].filter((name) => name && !name.startsWith('stand-in:'));
+  const names = [recipe.body, recipe.head, recipe.armour, recipe.tail, recipe.people, ...Object.values(recipe.weapon ?? {})].filter((name) => name && !name.startsWith('stand-in:'));
   const motions = files.clips[recipe.body];
   await Promise.all([...names.map((name) => gltfAt(partUrl(name, files))), ...(motions ? [gltfAt(motions)] : [])]);
 }
@@ -40,7 +40,7 @@ function partUrl(name, files) {
   return url;
 }
 
-async function partScene(name, files) {
+export async function partScene(name, files) {
   const gltf = await gltfAt(partUrl(name, files));
   const scene = cloneRigged(gltf.scene);
   if (name.startsWith('stand-in:')) {

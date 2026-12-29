@@ -7,7 +7,7 @@ import { checkRig } from './check.js';
 
 const SOURCES = [
   { folder: 'assets', pattern: '*.glb', rigged: (json) => Boolean(json.skins?.length || json.animations?.length) },
-  { folder: 'kit', pattern: '**/*.glb', rigged: (json) => (json.nodes ?? []).some((node) => node.name === 'Hips' && node.children?.length) },
+  { folder: 'kit', pattern: '**/*.glb', rigged: (json) => !json.scenes?.some(({ extras }) => extras?.worn) && (json.nodes ?? []).some((node) => node.name === 'Hips' && node.children?.length) },
 ];
 
 const posix = (path) => path.split(sep).join('/');
