@@ -26,7 +26,8 @@ const ICONS = {
 const MARKUP = `
 <div class="kit">
   <div class="group poses" role="group" aria-label="Pose"></div>
-  <button type="button" class="heads" aria-pressed="false" hidden title="Move and size the head (H)">${icon('head')}Head</button>
+  <button type="button" class="heads" aria-pressed="false" hidden title="Switch between whole figure and head (H)">${icon('head')}Head</button>
+  <button type="button" class="adjust" aria-pressed="false" title="Drag and resize the head. Pick Pen or Line to draw again.">Fit head</button>
   <span class="spring"></span>
   <div class="group marking" role="group" aria-label="Draw with">
     <button type="button" data-tool="pen" title="Pen (P)">${icon('pen')}Pen</button>
@@ -78,11 +79,14 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   let on = false, wanted = null, item = null, drawings = [], shown = null, pictures = null, stood = null, asked = 0, ready = false, busy = false;
   let tool = kept('tool', 'pen'), colour = kept('colour', 'red'), crossed = kept('cross', true);
   let look = { x: 0.5, y: 0.5, zoom: 1 }, cross = null, pinned = false, drawing = null, moving = null;
-  let heading = false, over = kept('over', true), seen = null, frame = 0, ratio = 1;
+  let heading = false, fitting = false, over = kept('over', true), seen = null, frame = 0, ratio = 1;
+  let preview = null;
   const marks = kept('marks', {});
   const head = headMode({ box, button: $('.heads'), repaint: () => paint(), onRebuilt });
 
-  const place = () => `${item?.id}/${shown?.id}`;
+  // The head turnarounds have their own paper. Menu close-ups are zooms of
+  // the same drawing, so their annotations stay put at either magnification.
+  const place = (one = shown) => `${item?.id}/${one?.id}${heading && one?.portrait ? '/head' : ''}`;
   const strokes = () => (marks[place()] ??= []);
 
   function panes(width = canvas.width, height = canvas.height, gap = GAP * devicePixelRatio) {
@@ -133,27 +137,34 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     into.clip();
     const [x, y] = onScreen(pane, [0, 0], view);
     into.imageSmoothingQuality = 'high';
-    if (heading) drawHeading(into, pane, k, [x, y, pane.w * view.zoom, pane.h * view.zoom], scale);
+    if (heading) drawHeading(into, pane, k, [x, y, pane.w * view.zoom, pane.h * view.zoom], view, scale);
     else into.drawImage(pictures[k], x, y, pane.w * view.zoom, pane.h * view.zoom);
-    if (!heading) drawMarks(into, pane, view, k, thickness);
+    if (!fitting) drawMarks(into, pane, view, k, thickness);
     if (withCross) drawCross(into, pane, view, scale);
     into.restore();
   }
 
-  function drawHeading(into, pane, k, whole, scale) {
+  function drawHeading(into, pane, k, whole, view, scale) {
     if (!k) {
       into.fillStyle = `#${cornerOf(pictures[0]).getHexString()}`;
       into.fillRect(pane.x, pane.y, pane.w, pane.h);
       into.drawImage(pictures[0], ...whole);
       return;
     }
-    const [wide, tall] = [pane.w, pane.h].map(Math.round), [fullWide, fullTall] = [wide, tall].map((side) => side * look.zoom);
-    seen.camera.setViewOffset(fullWide, fullTall, look.x * fullWide - wide / 2, look.y * fullTall - tall / 2, wide, tall);
-    try {
-      into.drawImage(modelPicture(seen, pictures[0], wide, tall), pane.x, pane.y, pane.w, pane.h);
-    } finally {
-      seen.camera.clearViewOffset();
+    const [wide, tall] = [pane.w, pane.h].map(Math.round), [fullWide, fullTall] = [wide, tall].map((side) => side * view.zoom);
+    // Pen movements only redraw the ink. A zoom, pan or new fitting needs
+    // a fresh 3D render. The inbox always requests the full drawing.
+    const key = [wide, tall, view.x, view.y, view.zoom].join('/');
+    if (fitting || preview?.key !== key) {
+      seen.camera.setViewOffset(fullWide, fullTall, view.x * fullWide - wide / 2, view.y * fullTall - tall / 2, wide, tall);
+      try {
+        preview = { key, image: modelPicture(seen, pictures[0], wide, tall) };
+      } finally {
+        seen.camera.clearViewOffset();
+      }
     }
+    into.drawImage(preview.image, pane.x, pane.y, pane.w, pane.h);
+    if (!fitting) return;
     if (over) {
       into.globalAlpha = OVER;
       into.drawImage(pictures[0], ...whole);
@@ -173,21 +184,22 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     if (heading && pictures) head.dress();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const scale = devicePixelRatio;
-    panes().forEach((pane, k) => drawPane(ctx, pane, k, look, scale, (stroke) => Math.max(1.5 * scale, stroke.width * pane.w * look.zoom), crossed && !heading));
+    panes().forEach((pane, k) => drawPane(ctx, pane, k, look, scale, (stroke) => Math.max(1.5 * scale, stroke.width * pane.w * look.zoom), crossed && !fitting));
     const some = Boolean(marks[place()]?.length);
-    $('.undo').disabled = heading ? !head.undoable : !some;
-    save.disabled = busy || !pictures || !(some || words.value.trim());
+    $('.undo').disabled = fitting ? !head.undoable : !some;
+    save.disabled = fitting || busy || !pictures || !(some || words.value.trim());
     $('.whole').disabled = look.zoom === 1;
-    for (const one of box.querySelectorAll('[data-drawing]')) one.classList.toggle('marked', Boolean(marks[`${item?.id}/${one.dataset.drawing}`]?.length));
+    for (const [k, one] of box.querySelectorAll('[data-drawing]').entries()) one.classList.toggle('marked', Boolean(marks[place(drawings[k])]?.length));
   }
 
   function press() {
-    for (const one of box.querySelectorAll('[data-tool]')) one.setAttribute('aria-pressed', String(one.dataset.tool === tool));
+    for (const one of box.querySelectorAll('[data-tool]')) one.setAttribute('aria-pressed', String(!fitting && one.dataset.tool === tool));
     for (const one of box.querySelectorAll('[data-colour]')) one.setAttribute('aria-pressed', String(one.dataset.colour === colour));
     for (const one of box.querySelectorAll('[data-drawing]')) one.setAttribute('aria-pressed', String(one.dataset.drawing === shown?.id));
-    $('.cross').setAttribute('aria-pressed', String(crossed));
+    $('.cross').setAttribute('aria-pressed', String(!fitting && crossed));
     $('.over').setAttribute('aria-pressed', String(over));
     $('.heads').setAttribute('aria-pressed', String(heading));
+    $('.adjust').setAttribute('aria-pressed', String(fitting));
     keep('tool', tool);
     keep('colour', colour);
     keep('cross', crossed);
@@ -239,6 +251,7 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
 
   async function show(id) {
     const request = ++asked;
+    preview = null;
     shown = drawings.find((one) => one.id === id) ?? drawings[0];
     wanted = shown.id;
     ready = false;
@@ -249,18 +262,19 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     $('.sent').textContent = '';
     say('Loading the drawing and the model…');
     press();
-    onAddress(shown.id, heading);
+    onAddress(shown.id, heading, fitting);
     try {
-      const [image, figure] = await Promise.all([pictureAt(shown.picture), stood]);
+      const portrait = heading && shown.portrait;
+      const [image, figure] = await Promise.all([pictureAt(portrait || shown.picture), stood]);
       if (request !== asked) return;
-      const view = await figure.show(shown, image.width / image.height);
+      const view = await figure.show(shown, image.width / image.height, Boolean(portrait));
       if (request !== asked) return;
       const held = heading && (await figure.head());
       if (request !== asked) return;
       seen = view;
       if (held) {
         head.hold(held);
-        look = head.closeUp(view.camera);
+        if (!portrait) look = head.closeUp(view.camera);
       }
       pictures = [image, held ? null : modelPicture(view, image, ...sizeOf(image))];
       say('');
@@ -276,7 +290,7 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   function drop() {
     asked += 1;
     stood?.then((figure) => figure.dispose()).catch(() => {});
-    stood = shown = pictures = seen = null;
+    stood = shown = pictures = seen = preview = null;
     drawings = [];
   }
 
@@ -307,11 +321,20 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     show(wanted);
   }
 
-  function turn(next) {
+  function turn(next, adjust = false) {
     heading = next;
+    fitting = heading && adjust;
     box.classList.toggle('heading', heading);
+    box.classList.toggle('fitting', fitting);
     canvas.style.cursor = '';
     press();
+  }
+
+  function adjustHead(next) {
+    if (!heading || next === fitting || drawing || moving || head.held) return;
+    preview = null;
+    turn(true, next);
+    if (shown) onAddress(shown.id, true, fitting);
   }
 
   function moveHead() {
@@ -322,11 +345,11 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     show(shown.id);
   }
 
-  function open(next, url, first = wanted, headFirst = heading) {
+  function open(next, url, first = wanted, headFirst = heading, fitFirst = fitting) {
     on = true;
     ratio = renderer.getPixelRatio();
     renderer.setPixelRatio(1);
-    turn(headFirst);
+    turn(headFirst, fitFirst);
     wanted = first;
     box.hidden = false;
     app.classList.add('comparing');
@@ -352,7 +375,7 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     const all = panes(), k = drawing || head.held ? SIDES.indexOf(drawing?.on ?? 'model') : all.findIndex((pane) => x >= pane.x && x <= pane.x + pane.w && y >= pane.y && y <= pane.y + pane.h);
     if (k < 0) return null;
     const pane = all[k];
-    const beyond = heading ? Infinity : 0;
+    const beyond = fitting ? Infinity : 0;
     return { pane, side: SIDES[k], pixel: [x, y], at: [((x - pane.x) / pane.w - 0.5) / look.zoom + look.x, ((y - pane.y) / pane.h - 0.5) / look.zoom + look.y].map((part) => clamped(part, -beyond, 1 + beyond)) };
   }
 
@@ -375,9 +398,9 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     if (!found || event.button === 2) return;
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
-    const part = heading && event.button === 0 && headAt(found);
+    const part = fitting && event.button === 0 && headAt(found);
     if (part) head.grab(part, found.at, seen.camera, found.pane.w / found.pane.h);
-    else if (heading || event.button === 1) moving = { from: [event.clientX, event.clientY], look: { ...look }, pane: found.pane };
+    else if (fitting || event.button === 1) moving = { from: [event.clientX, event.clientY], look: { ...look }, pane: found.pane };
     else {
       drawing = { on: found.side, colour, tool, width: (PEN.width * devicePixelRatio) / found.pane.w / look.zoom, points: [found.at] };
       strokes().push(drawing);
@@ -393,7 +416,7 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     }
     const found = pictures && under(event);
     if (!found) return;
-    if (heading) {
+    if (fitting) {
       if (head.held) return head.drag(found.at);
       canvas.style.cursor = { head: 'move', left: 'nwse-resize', right: 'nesw-resize' }[headAt(found)] ?? 'grab';
       return;
@@ -416,7 +439,7 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('contextmenu', (event) => {
     event.preventDefault();
-    if (!crossed || !pictures || heading) return;
+    if (!crossed || !pictures || fitting) return;
     pinned = !pinned;
     cross = under(event)?.at ?? cross;
     paint();
@@ -432,7 +455,7 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   }, { passive: false });
 
   function undo() {
-    if (heading) return head.undo();
+    if (fitting) return head.undo();
     if (drawing || !strokes().length) return;
     strokes().pop();
     keep('marks', marks);
@@ -485,16 +508,19 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   }
 
   const pick = (next) => {
+    adjustHead(false);
     tool = next;
     press();
   };
   const swap = () => {
+    adjustHead(false);
     const names = Object.keys(COLOURS);
     colour = names[(names.indexOf(colour) + 1) % names.length];
     press();
   };
   const crosshair = () => {
-    crossed = !crossed;
+    crossed = fitting || !crossed;
+    adjustHead(false);
     pinned = false;
     press();
   };
@@ -504,6 +530,7 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   };
   for (const one of box.querySelectorAll('[data-tool]')) one.addEventListener('click', () => pick(one.dataset.tool));
   for (const one of box.querySelectorAll('[data-colour]')) one.addEventListener('click', () => {
+    adjustHead(false);
     colour = one.dataset.colour;
     press();
   });
@@ -511,6 +538,7 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   $('.cross').addEventListener('click', crosshair);
   $('.over').addEventListener('click', overlay);
   $('.heads').addEventListener('click', moveHead);
+  $('.adjust').addEventListener('click', () => adjustHead(!fitting));
   $('.whole').addEventListener('click', () => {
     look = { x: 0.5, y: 0.5, zoom: 1 };
     paint();
@@ -522,13 +550,13 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   });
 
   const KEYS = { KeyP: () => pick('pen'), KeyL: () => pick('line'), KeyC: crosshair, KeyX: swap, KeyH: moveHead };
-  const HEAD_KEYS = { KeyO: overlay, KeyH: moveHead };
+  const HEAD_KEYS = { ...KEYS, KeyO: overlay };
   function key(event) {
     if (event.target.closest?.('input:not([type=range]),select,textarea') || event.altKey) return;
     const undoing = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z';
     const sliding = event.target.matches?.('input[type=range]');
-    if (heading && seen && !sliding && !event.ctrlKey && !event.metaKey && head.key(event, seen.camera)) return event.preventDefault();
-    const act = undoing ? undo : event.ctrlKey || event.metaKey ? null : (heading ? HEAD_KEYS : KEYS)[event.code];
+    if (fitting && seen && !sliding && !event.ctrlKey && !event.metaKey && head.key(event, seen.camera)) return event.preventDefault();
+    const act = undoing ? undo : event.ctrlKey || event.metaKey ? null : (fitting ? HEAD_KEYS : KEYS)[event.code];
     if (!act) return;
     event.preventDefault();
     act();

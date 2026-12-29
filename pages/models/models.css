@@ -216,7 +216,7 @@ body.picture #tree,body.picture #inspector,body.picture .top,body.picture .pop,b
 #against input:focus{outline:none;border-color:var(--accent)}
 #against .sent{color:var(--good);font-size:12.5px}
 #against .sent.bad{color:var(--warn)}
-#against:not(.heading) :is(.over,.fit),#against.heading :is(.marking,.send){display:none}
+#against:not(.heading) .adjust,#against:not(.fitting) :is(.over,.fit),#against.fitting .send{display:none}
 #against .fit{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 12px;border-top:1px solid var(--line);background:var(--panel)}
 #against .fit label{display:grid;grid-template-columns:auto 76px 56px;align-items:center;gap:7px;font:500 12.5px/1 var(--ui);color:var(--soft)}
 #against .fit input{flex:none;width:76px;min-height:0;padding:0;border:0;background:none;accent-color:var(--accent)}

@@ -92,11 +92,11 @@ const comparison = against({
   stage: document.querySelector('.stage'), app, button: $('againstButton'), renderer,
   onLeave: () => resize(),
   onRebuilt: () => open(state.file),
-  onAddress(drawing, heading = false) {
+  onAddress(drawing, heading = false, fitting = false) {
     const query = new URLSearchParams(location.search);
     if (drawing) query.set('drawing', drawing);
     else query.delete('drawing');
-    if (heading) query.set('head', '1');
+    if (heading) query.set('head', fitting ? 'fit' : '1');
     else query.delete('head');
     history.replaceState(null, '', `${location.pathname}?${query}${location.hash}`);
   },
@@ -1343,7 +1343,7 @@ if (PICTURE) {
   state.file = pictured();
 } else if (!MODELS[state.file] && !planned) state.file = firstCharacter();
 const asked = planned && !PICTURE && (files.item(ASKED.get('item') ?? (state.file ? null : firstPortrait)) ?? (state.file ? null : files.first()));
-if (ASKED.has('drawing') && !PICTURE) comparison.open(null, '', ASKED.get('drawing'), ASKED.has('head'));
+if (ASKED.has('drawing') && !PICTURE) comparison.open(null, '', ASKED.get('drawing'), ASKED.has('head'), ASKED.get('head') === 'fit');
 if (asked) openPlanned(asked);
 else if (state.file) open(state.file);
 else {
