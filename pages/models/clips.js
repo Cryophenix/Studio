@@ -21,7 +21,8 @@ function groupOf(name, marks) {
   return 'Other';
 }
 
-export function clipGroups(names, marksOf) {
+export function clipGroups(names, marksOf, posed = []) {
+  if (posed.length) return [{ name: 'Poses', clips: posed }, { name: 'Moves', clips: names.filter((name) => !posed.includes(name)) }].map((group) => ({ ...group, clips: group.clips.filter((name) => names.includes(name)) })).filter((group) => group.clips.length);
   const groups = GROUPS.map((name) => ({ name, clips: names.filter((clip) => groupOf(clip, marksOf(clip)) === name) })).filter((group) => group.clips.length);
   const other = groups.find((group) => group.name === 'Other')?.clips.length ?? 0;
   return names.length < GROUP_FROM || groups.length < 2 || other * 2 > names.length ? [{ name: '', clips: names }] : groups;
@@ -39,12 +40,12 @@ export function clipFacts(length, marks) {
 }
 
 export function clipList({ box, find, count, onPick }) {
-  const state = { names: [], current: '', marksOf: () => null, factsOf: () => ({ seconds: '', loops: false, blow: '' }) };
+  const state = { names: [], posed: [], current: '', marksOf: () => null, factsOf: () => ({ seconds: '', loops: false, blow: '' }) };
 
   function draw() {
     const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
     const found = state.names.filter((name) => words.every((word) => name.toLowerCase().includes(word)));
-    const groups = words.length ? [{ name: '', clips: found }] : clipGroups(found, state.marksOf);
+    const groups = words.length ? [{ name: '', clips: found }] : clipGroups(found, state.marksOf, state.posed);
     const rows = [];
     for (const group of groups) {
       if (group.name) rows.push(element('h3', { textContent: group.name }));
@@ -79,9 +80,9 @@ export function clipList({ box, find, count, onPick }) {
   });
 
   return {
-    show({ names, current, marksOf, factsOf }) {
+    show({ names, posed, current, marksOf, factsOf }) {
       const moved = current !== state.current || names.length !== state.names.length;
-      Object.assign(state, { names, current, marksOf, factsOf });
+      Object.assign(state, { names, posed, current, marksOf, factsOf });
       draw();
       if (moved) box.querySelector('li.on')?.scrollIntoView({ block: 'nearest' });
     },

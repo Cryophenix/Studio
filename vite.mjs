@@ -38,7 +38,7 @@ const server = await createServer({
   cacheDir: join(PROJECT.out, 'vite'),
   appType: 'mpa',
   plugins: [startPage(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), studyDesk(), modelsDesk(), motionGraphDesk(), labDesk(), labsDesk(), shellDesk(), ...(await projectPlugins())],
-  server: { ...DEV_SERVER, open: START, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`, `${PROJECT.root}/.claude/worktrees/**`] } },
+  server: { ...DEV_SERVER, open: process.stdout.isTTY ? START : false, fs: { allow: [PROJECT.root, STUDIO] }, watch: { ignored: [`${PROJECT.out}/**`, `${PROJECT.root}/.claude/worktrees/**`] } },
 });
 await server.listen();
 server.printUrls();
