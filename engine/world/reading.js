@@ -7,7 +7,7 @@ export function createReader(urls, { lanes = LANES } = {}) {
   let running = 0, asked = false, bytes = 0, requests = 0;
 
   async function fetched(pack, from, to) {
-    const response = await fetch(urls[pack], { headers: { Range: `bytes=${from}-${to - 1}` } });
+    const response = await fetch(urls[pack], { cache: 'no-store', headers: { Range: `bytes=${from}-${to - 1}` } });
     if (response.status !== 206) throw new Error(`${urls[pack]}: HTTP ${response.status} for bytes ${from} to ${to}`);
     const body = new Uint8Array(await response.arrayBuffer());
     if (body.byteLength !== to - from) throw new Error(`${urls[pack]}: ${body.byteLength} bytes in place of ${to - from}: the pack was made again, open the page again`);
