@@ -6,7 +6,7 @@ import { writeJsonAtomic } from '../../tools/atomic.mjs';
 import { plannedFiles, readPlan } from './plan.mjs';
 
 const FOLDER = 'models';
-const LOOK = 'studio-model-picture/1';
+const LOOK = 'studio-model-picture/2';
 
 const hashed = (text) => createHash('sha1').update(text).digest('hex');
 const folderOf = (paths) => join(paths.pictures, FOLDER);

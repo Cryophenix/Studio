@@ -15,6 +15,7 @@ import { arenaAsked, arenaIn, arenaRow } from '../../engine/shared/arena.js';
 import { socketsFrom } from '../../engine/models/sockets.js';
 import { choice, settingsMenu, toggle } from '../shell/settings.js';
 import { against } from './against.js';
+import { broadside } from './broadside.js';
 import { reportFor } from './ask.js';
 import { countRows, countsOf, glbParts, hasSkeleton, kindWords, textureRows } from './counts.js';
 import { BACKGROUNDS, DRAWS, LIGHTS, drawer, lighting } from './draw.js';
@@ -50,6 +51,8 @@ const TURN_SPEED = 2;
 const FPS = 30;
 const MOST_FPS = 240;
 const FACT_NAMES = 3;
+const HURRY = 1.6;
+const THING_FIT = 1.12;
 const FROM_BODY = '\u0001';
 const CHANNEL_MAPS = { base: 'map', normal: 'normalMap', roughness: 'roughnessMap', metalness: 'metalnessMap', occlusion: 'aoMap', emissive: 'emissiveMap' };
 const VIEW_WORDS = ['draw', 'light', 'bg', 'grid', 'axes', 'skeleton', 'names', 'mesh', 'travel', 'speed', 'loop'];
@@ -95,6 +98,7 @@ const comparison = against({
     if (state.root) buildView();
   },
   onRebuilt: () => open(state.file),
+  boxed: () => state.boxes,
   onChange() {
     keepComparison();
     if (state.clips.size) showClips();
@@ -125,7 +129,7 @@ function wordsOf(hash) {
   return {
     first: hash.get('clip') ?? '', second: hash.get('second') ?? '', mode: hash.get('mode') === 'side' ? 'side' : 'after', blend: Number(hash.get('blend') ?? 0.25),
     time: Number(hash.get('at') ?? 0), playing: !hash.has('paused'), speed: Number(hash.get('speed') ?? 1), loop: hash.get('loop') !== 'off',
-    skeleton: hash.get('skeleton') === 'on', names: hash.has('names'), mesh: hash.get('mesh') !== 'off', still: hash.get('travel') !== 'on',
+    boxes: hash.has('boxes'), skeleton: hash.get('skeleton') === 'on', names: hash.has('names'), mesh: hash.get('mesh') !== 'off', still: hash.get('travel') !== 'on',
     partFile: hash.get('part') ?? '', socket: hash.get('on') ?? '',
     withFile: hash.get('with') ?? '', withClip: hash.get('withclip') ?? '', same: hash.has('same'),
     draw: DRAWS[hash.get('draw')] ? hash.get('draw') : 'shaded', light: LIGHTS[hash.get('light')] ? hash.get('light') : 'stage', background: BACKGROUNDS[hash.get('bg')] ? hash.get('bg') : 'grey',
@@ -136,7 +140,7 @@ function wordsOf(hash) {
 const state = {
   file: ASKED.get('file') ?? '', item: null, dropped: null, gltf: null, root: null, twin: null, beside: null, report: null, checked: null, checking: false, counts: null, rigged: false, clips: new Map(), fps: new Map(),
   part: null, players: [], overlays: [], ready: false, ...wordsOf(new URLSearchParams(location.hash.slice(1))), ...(PICTURE && { playing: false, time: 0 }),
-  nodes: [], drawer: null, helpers: { grid: null, axes: null, box: null }, compare: kept('compare', false), opening: 0, pictured: 0, besideOpening: 0, shown: '', tall: 0, lanes: lanesKept([]),
+  nodes: [], drawer: null, helpers: { grid: null, axes: null, box: null }, compare: kept('compare', false), opening: 0, pictured: 0, besideOpening: 0, then: [], shown: '', tall: 0, lanes: lanesKept([]),
 };
 
 const switchOf = (key, after = () => {}) => toggle(state[key], (on) => {
@@ -216,6 +220,7 @@ function keepAddress() {
   }
   if (state.speed !== 1) words.set('speed', String(state.speed));
   if (!state.loop) words.set('loop', 'off');
+  if (state.boxes) words.set('boxes', '');
   if (state.skeleton) words.set('skeleton', 'on');
   if (state.names) words.set('names', '');
   if (!state.mesh) words.set('mesh', 'off');
@@ -406,6 +411,29 @@ function wholeBox() {
   return box;
 }
 
+function frameBroadside({ facing, diagonal, seen }) {
+  const upright = new Vector3(0, 1, 0).projectOnPlane(facing), up = PICTURE ? diagonal : upright.length() > 0.05 ? upright.normalize() : new Vector3(0, 0, -1);
+  const { centre, w, h, d } = seen(up), reach = Math.max(h, w / camera.aspect) * (PICTURE ? THING_FIT : FIT) / 2 / Math.tan((FOV * Math.PI) / 360) + d / 2;
+  camera.position.copy(centre).addScaledVector(facing, reach);
+  if (PICTURE) {
+    camera.up.copy(up);
+    sun.position.copy(camera.position).addScaledVector(up, reach * 0.6);
+    sun.target.position.copy(centre);
+    sun.target.updateMatrixWorld();
+  }
+  return { centre, reach };
+}
+
+function frameWhole(bounds) {
+  const box = bounds ?? wholeBox();
+  const size = box.getSize(new Vector3()), centre = box.getCenter(new Vector3());
+  const height = Math.max(0.1, size.y), wide = PICTURE ? Math.hypot(size.x, size.z) : Math.max(size.x, size.z);
+  const across = bodies().length > 1 ? Math.max(height, wide / camera.aspect) : Math.max(wide, height) / Math.min(1, camera.aspect);
+  const reach = (across * FIT) / 2 / Math.tan((FOV * Math.PI) / 360);
+  camera.position.set(centre.x + reach * 0.35, centre.y + height * 0.1, centre.z + reach);
+  return { centre, reach };
+}
+
 function frame(bounds) {
   if (!state.root || placeView(camera, controls)) return;
   if (portrait) {
@@ -413,12 +441,10 @@ function frame(bounds) {
     camera.zoom = 1;
     camera.fov = FOV;
   }
-  const box = bounds ?? wholeBox();
-  const size = box.getSize(new Vector3()), centre = box.getCenter(new Vector3());
-  const height = Math.max(0.1, size.y), wide = PICTURE ? Math.hypot(size.x, size.z) : Math.max(size.x, size.z);
-  const across = bodies().length > 1 ? Math.max(height, wide / camera.aspect) : Math.max(wide, height) / Math.min(1, camera.aspect);
-  const reach = (across * FIT) / 2 / Math.tan((FOV * Math.PI) / 360);
-  camera.position.set(centre.x + reach * 0.35, centre.y + height * 0.1, centre.z + reach);
+  camera.up.set(0, 1, 0);
+  const side = state.rigged || bodies().length > 1 ? null : broadside(state.root);
+  floor.visible = !(PICTURE && side);
+  const { centre, reach } = side ? frameBroadside(side) : frameWhole(bounds);
   camera.near = Math.max(0.005, reach / 200);
   camera.far = Math.max(200, reach * 20);
   camera.updateProjectionMatrix();
@@ -465,7 +491,7 @@ function showView() {
   if (state.helpers.grid) state.helpers.grid.visible = state.grid;
   if (state.helpers.axes) state.helpers.axes.visible = state.axes;
   controls.autoRotate = state.turntable;
-  for (const [id, key] of [['inPlace', 'still'], ['loop', 'loop'], ['same', 'same'], ['compare', 'compare']]) $(id).setAttribute('aria-pressed', String(state[key]));
+  for (const [id, key] of [['inPlace', 'still'], ['loop', 'loop'], ['boxes', 'boxes'], ['same', 'same'], ['compare', 'compare']]) $(id).setAttribute('aria-pressed', String(state[key]));
   for (const key of SWITCHES) viewControls[key].checked = state[key];
   for (const key of CHOICES) viewControls[key].value = state[key];
   $('speed').value = String(state.speed);
@@ -512,7 +538,7 @@ function bindBeside() {
 
 function bindClips() {
   state.clips = new Map([...(portrait?.clips ?? []).map(clip => [clip.name, clip]), ...clipsIn(state.gltf.animations)]);
-  state.fps = new Map((portrait?.clips ?? []).map(clip => [clip.name, 24]));
+  state.fps = new Map((portrait?.clips ?? []).map(({ name }) => [name, portrait.fps(name)]));
   state.players[0] = player(state.root, [...state.clips.values()]);
   bindBeside();
 }
@@ -725,12 +751,15 @@ function partsChanged() {
 const clipNote = (name, length = lengthOf(name)) => {
   const marks = marksOf(name);
   const main = marks?.strikes?.find((strike) => strike.main);
+  if (!length) return '';
   return `${length.toFixed(2)} s${marks?.loop ? ' · loops' : ''}${main ? ` · ${main.limb} ${main.contact.at.toFixed(2)} s` : ''}`;
 };
 
 function showClips() {
   $('clip').querySelector('span').textContent = state.first || 'no clip';
-  clips.show({ names: [...state.clips.keys()], posed: (portrait?.clips ?? []).map(({ name }) => name), current: comparison.on && comparison.source !== 'clip' ? '' : state.first, marksOf, factsOf: (name) => clipFacts(lengthOf(name), marksOf(name)) });
+  clips.show({ names: [...state.clips.keys()], sets: portrait?.sets ?? [], current: comparison.on && comparison.source !== 'clip' ? '' : state.first, marksOf, factsOf: (name) => clipFacts(lengthOf(name), marksOf(name)) });
+  $('boxes').hidden = !portrait?.moves;
+  $('boxes').disabled = !portrait?.boxed(state.first);
   $('second').querySelector('span').textContent = state.second || 'none';
   for (const button of $('mode').children) button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode));
   $('blendBox').hidden = !state.second || state.mode !== 'after';
@@ -840,7 +869,7 @@ function changed() {
     showClips();
     state.shown = '';
     $('clock').textContent = `Loading ${pending.has(state.first) ? state.first : state.second}…`;
-    pending.prepare().then(() => {
+    pending.prepare(state.first, state.second).then(() => {
       if (pending === portrait && request === selection) changed();
     }, error => {
       if (pending !== portrait || request !== selection) return;
@@ -943,7 +972,10 @@ async function open(path, dropped = null) {
   showFile(name, dropped ? '' : path, dropped ? `dropped from ${dropped.size >= 1e6 ? `${(dropped.size / 1e6).toFixed(1)} MB` : `${Math.ceil(dropped.size / 1e3)} kB`}: opened here, nothing written to the project` : path);
   $('verdict').className = '';
   say($('verdict'), 'checking...');
-  const candidate = !PICTURE && !ASKED.has('shot') ? presentationFor(state.item) : null;
+  state.then = [];
+  const candidate = !PICTURE && !ASKED.has('shot') ? presentationFor(state.item, renderer) : null;
+  const asksFor = asked === 1 ? ASKED.get('pose') ?? ASKED.get('tab') : null;
+  const firstPose = () => (candidate.has(state.first) ? state.first : (candidate.clips.find(({ name }) => name.toLowerCase() === asksFor) ?? candidate.clips[0]).name);
   const openingPose = candidate && (asked > 1 || !state.first || candidate.needs(state));
   if (openingPose) candidate.load().catch(() => {});
   const clipFile = state.item?.clips;
@@ -972,7 +1004,7 @@ async function open(path, dropped = null) {
   if (asked !== state.opening) return;
   const { counts, rigged, glb } = made;
   const gltf = candidate ? { ...made.gltf, scene: cloneRigged(made.gltf.scene) } : made.gltf;
-  const preparing = openingPose ? candidate.prepare().then(() => candidate).catch(error => { console.error(error); return null; }) : candidate;
+  const preparing = openingPose ? candidate.prepare(firstPose(), state.second).then(() => candidate).catch(error => { console.error(error); return null; }) : candidate;
   Object.assign(state, { gltf, root: gltf.scene, counts, rigged, checking: rigged && !PICTURE });
   showFacts();
   const report = PICTURE ? null : rigged && glb ? await reportFor(path, dropped).catch((error) => ({ error: error.message })) : rigged ? { error: 'the rig check reads a .glb or a .vrm' } : null;
@@ -993,10 +1025,7 @@ async function open(path, dropped = null) {
   scene.add(state.root);
   state.drawer = drawer(state.root);
   bindClips();
-  if (portrait && !(asked === 1 ? state.clips.has(state.first) : portrait.has(state.first))) {
-    const selected = asked === 1 ? ASKED.get('pose') ?? ASKED.get('tab') : null;
-    state.first = (portrait.clips.find(clip => clip.name.toLowerCase() === selected) ?? portrait.clips[0]).name;
-  }
+  if (portrait && !(asked === 1 ? state.clips.has(state.first) : portrait.has(state.first))) state.first = firstPose();
   if (PICTURE || !state.clips.has(state.first)) state.first = standingClip([...state.clips.keys()]);
   if (!state.clips.has(state.second)) state.second = '';
   const box = boxOf(state.root);
@@ -1064,12 +1093,21 @@ const clips = clipList({
   onPick: playClip,
 });
 
+function playNow(name, then = []) {
+  Object.assign(state, { first: name, then, time: 0, playing: true });
+  changed();
+}
+
 function playClip(name) {
   comparison.toClip();
-  state.first = name;
-  state.time = 0;
-  state.playing = true;
-  changed();
+  portrait?.follow();
+  const at = state.second || state.withFile || state.partFile ? null : portrait?.arrives(state.first);
+  const move = at && portrait.between(at, name);
+  if (state.playing && portrait?.travels(state.first) && (move || at === name)) {
+    state.then = move ? [move, name] : [name];
+    return;
+  }
+  playNow(move || name, move ? [name] : []);
 }
 
 function showKeys(open) {
@@ -1110,6 +1148,7 @@ pressing('inPlace', 'still', () => {
   placeBodies();
 });
 pressing('loop', 'loop');
+pressing('boxes', 'boxes', () => comparison.repaint());
 pressing('same', 'same', changed);
 pressing('compare', 'compare', () => {
   keep('compare', state.compare);
@@ -1133,7 +1172,7 @@ function step(by) {
 function nextClip(by) {
   const names = [...state.clips.keys()];
   if (!names.length) return;
-  playClip(names[(names.indexOf(state.first) + by + names.length) % names.length]);
+  playClip(names[(names.indexOf(state.then.at(-1) ?? state.first) + by + names.length) % names.length]);
 }
 
 $('play').addEventListener('click', playOrPause);
@@ -1212,6 +1251,9 @@ const KEYS = {
   KeyG: () => {
     state.grid = !state.grid;
     showView();
+  },
+  KeyB: () => {
+    if (!$('boxes').hidden && !$('boxes').disabled) $('boxes').click();
   },
   ArrowLeft: () => step(-1),
   ArrowRight: () => step(1),
@@ -1293,9 +1335,10 @@ renderer.setAnimationLoop((now) => {
   last = now;
   const length = totalLength();
   if (state.playing && length > 0 && !comparison.still && !portrait?.needs(state)) {
-    state.time += seconds * state.speed;
+    state.time += seconds * state.speed * (state.then.length > 1 ? HURRY : 1);
     if (state.time > length) {
-      if (state.loop) state.time %= length;
+      if (state.then.length) playNow(state.then[0], state.then.slice(1));
+      else if (state.loop) state.time %= length;
       else {
         state.time = length;
         state.playing = false;
@@ -1332,7 +1375,7 @@ function firstCharacter() {
 addEventListener('hashchange', () => {
   if (PICTURE) return open(pictured());
   const { still, withFile } = state;
-  Object.assign(state, wordsOf(new URLSearchParams(location.hash.slice(1))));
+  Object.assign(state, wordsOf(new URLSearchParams(location.hash.slice(1))), { then: [] });
   showView();
   if (!state.root) return;
   if (state.still !== still) bindClips();

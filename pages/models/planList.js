@@ -117,6 +117,7 @@ export async function planList({ planned, onOpen, onFail }) {
       const item = itemNamed(id);
       if (item) state.kind = item.table;
       draw();
+      box.querySelector('li.on')?.scrollIntoView({ block: 'nearest' });
     },
     focus() {
       find.focus();

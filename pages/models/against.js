@@ -56,11 +56,14 @@ function icon(name) {
 const share = (value) => Math.round(value * 1000) / 1000;
 const clamped = (value, low, high) => Math.min(high, Math.max(low, value));
 
-async function pictureAt(url) {
-  const image = new Image();
-  image.src = url;
-  await image.decode();
-  return image;
+const pictures = new Map();
+function pictureAt(url) {
+  if (!pictures.has(url)) {
+    const image = Object.assign(new Image(), { src: url }), decoded = image.decode().then(() => image);
+    pictures.set(url, decoded);
+    decoded.catch(() => pictures.delete(url));
+  }
+  return pictures.get(url);
 }
 
 const corners = new WeakMap();
@@ -75,7 +78,7 @@ function cornerOf(image) {
 
 const idle = () => new Promise((done) => requestIdleCallback(done, { timeout: IDLE_WAIT }));
 
-export function against({ stage, app, button, renderer, onLeave, onChange, onRebuilt }) {
+export function against({ stage, app, button, renderer, boxed, onLeave, onChange, onRebuilt }) {
   const box = document.createElement('section');
   box.id = 'against';
   box.hidden = true;
@@ -194,9 +197,9 @@ export function against({ stage, app, button, renderer, onLeave, onChange, onReb
 
   function modelImage(camera, view, width, height) {
     const size = renderer.getSize(new Vector2()), tone = renderer.toneMapping, shadows = renderer.shadowMap.enabled;
-    const full = [width * view.zoom, height * view.zoom];
+    const full = [width * view.zoom, height * view.zoom], boxes = boxed() && seen.boxes?.();
     set.background = cornerOf(picture);
-    if (seen.object.parent !== set) {
+    if (!boxes && seen.object.parent !== set) {
       set.clear();
       set.add(seen.object);
     }
@@ -207,7 +210,8 @@ export function against({ stage, app, button, renderer, onLeave, onChange, onReb
     const copy = document.createElement('canvas');
     Object.assign(copy, { width, height });
     try {
-      renderer.render(set, camera);
+      if (!boxes) seen.before?.(renderer);
+      renderer.render(boxes || set, camera);
       copy.getContext('2d').drawImage(renderer.domElement, 0, 0);
     } finally {
       camera.clearViewOffset();
@@ -241,6 +245,7 @@ export function against({ stage, app, button, renderer, onLeave, onChange, onReb
     if (picture && seen.play && seconds !== played) {
       played = seconds;
       if (seen.play(seconds) !== false) repose();
+      if (seen.films && !turned) live.copy(seen.camera);
     }
     if (dirty) draw();
   }
@@ -307,7 +312,7 @@ export function against({ stage, app, button, renderer, onLeave, onChange, onReb
     $('.sent').textContent = '';
     $('.undrawn').hidden = !next?.undrawn;
     $('.undrawn').textContent = next?.undrawn ? 'This clip has no drawing: the front view stands beside it.' : '';
-    $('.adjust').hidden = !movable || !next || Boolean(next.clip);
+    $('.adjust').hidden = !movable || !next || Boolean(next.clip || next.moves);
     if (fitting && $('.adjust').hidden) fitting = over = false;
     app.classList.toggle('still', !next?.clip && !next?.pose);
     say('Loading the drawing and the model…');
@@ -413,7 +418,7 @@ export function against({ stage, app, button, renderer, onLeave, onChange, onReb
     const { stand } = await book();
     if (mine !== following || !on) return;
     if (!stood) {
-      stood = gltfLoader().loadAsync(url).then((gltf) => stand(gltf.scene, item.id));
+      stood = gltfLoader().loadAsync(url).then((gltf) => stand(gltf.scene, item.id, renderer));
       stood.catch(() => {});
     }
     movable = await head.follow(item.id);
@@ -667,7 +672,7 @@ export function against({ stage, app, button, renderer, onLeave, onChange, onReb
 
   press();
   return {
-    follow, follows, turnOn, tick, key,
+    follow, follows, turnOn, tick, key, repaint: repose,
     toClip() {
       source = CLIP;
     },
