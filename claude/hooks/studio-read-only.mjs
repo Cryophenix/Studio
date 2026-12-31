@@ -1,14 +1,18 @@
 #!/usr/bin/env node
+import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 
 const STUDIO_MARKERS = [join('claude', 'rules.md'), join('claude', 'hooks', 'studio-read-only.mjs')]
+const SHARED = 'main'
 
 const isStudioCheckout = (dir) => STUDIO_MARKERS.every((marker) => existsSync(join(dir, marker)))
 
 const isGitRoot = (dir) => existsSync(join(dir, '.git'))
 
 const isInside = (file, dir) => file === dir || file.startsWith(dir.endsWith(sep) ? dir : dir + sep)
+
+const branchOf = (dir) => spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd: dir, encoding: 'utf8' }).stdout?.trim() ?? ''
 
 function studioFolderHolding(file) {
   let child = file
@@ -29,9 +33,11 @@ function decide(payload) {
   if (isStudioCheckout(sessionRoot) && isInside(file, sessionRoot)) return null
   const studio = studioFolderHolding(file)
   if (!studio) return null
+  const branch = branchOf(studio)
+  if (branch && branch !== SHARED) return null
   return (
-    `${file} is Studio code. Studio code is edited only in a Studio session: start Claude inside ${studio}. ` +
-    `From this project, write the change you need on a card or in your report instead.`
+    `${file} is Studio code, and ${studio} stands on ${branch || 'no branch'}. ` +
+    `Make a branch named after the fix there first (git switch -c <fix>), then push it with the work.`
   )
 }
 

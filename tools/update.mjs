@@ -35,7 +35,7 @@ function moveTo(commit) {
 
 function main() {
   if (!existsSync(join(STUDIO, '.git'))) throw new Error(`${ROOT} holds no studio/ submodule: update runs in a project`);
-  if (git(['status', '--porcelain'], STUDIO)) throw new Error('studio/ has uncommitted changes: commit them in a Studio session or drop them first');
+  if (git(['status', '--porcelain'], STUDIO)) throw new Error('studio/ has uncommitted changes: commit them on a branch named after the fix or drop them first');
   const copies = CLAUDE_COPIES.filter((path) => existsSync(join(ROOT, path)));
   const synced = existsSync(join(ROOT, '.claude', 'hooks', 'fill-studio.mjs'));
   if (copies.length && git(['status', '--porcelain', '--', ...copies], ROOT)) throw new Error(`uncommitted changes in ${copies.join(', ')}: commit them first`);

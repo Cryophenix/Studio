@@ -17,7 +17,7 @@ Shared by every project that holds the Studio at `studio/`. The project's own `C
 ## The Studio
 
 - Everything goes through `node studio/bin/studio.mjs <verb>` (`--help` for flags); the rest is in `studio/README.md`.
-- From a project `studio/` is read-only: a change it needs is a card on the Studio's board.
+- A change the Studio needs is made in `studio/` on a branch named after the fix, one fix a branch, with its card on the Studio's board. Always push that branch, before the project's commit that points at it; never commit on the Studio's `main`.
 - `.claude/agents` and `.claude/skills` are copies made by `claude sync`; restart Claude after a sync.
 - Only the shot service starts Chrome: pictures come from `look` and `prop-shot`, of saved views. Probe before judging a picture.
 - No machine learning on the GPU.
@@ -32,7 +32,7 @@ Shared by every project that holds the Studio at `studio/`. The project's own `C
 
 - The main session alone merges and commits on main; builders work in worktrees. Plain `git ...` from the worktree root: no `cd`, no `git -C`.
 - A branch lands as one squashed commit: `merge-agent <branch>`, then `git commit`, then remove the worktree and `git branch -D` it.
-- Few commits, short messages. Never push without the user. Near the usage limit, stop on a "WIP handover:" commit.
+- Few commits, short messages. Never push without the user, except a fix branch of the Studio. Near the usage limit, stop on a "WIP handover:" commit.
 
 ## The web
 
