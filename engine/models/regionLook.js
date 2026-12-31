@@ -1,4 +1,5 @@
 import { Color, DoubleSide, MeshStandardMaterial, NoColorSpace, SRGBColorSpace, Vector2, Vector3, Vector4 } from 'three';
+import { problem } from '../shared/problems.js';
 import { cutOf, vertexMean } from './laying.js';
 import { patchMaterial } from './patching.js';
 import { TILE as PIECE_TILE } from '../../made/pieces/surface.js';
@@ -40,7 +41,7 @@ function setOf(name) {
         relief: relief && relief.texture,
       };
     })().catch((error) => {
-      console.warn(`material ${name} did not load: its regions are drawn in their flat colour`, error);
+      problem('Materials did not load, a flat colour is drawn instead', new Error(`${name}: ${error.message ?? error}`));
       return null;
     }));
   }

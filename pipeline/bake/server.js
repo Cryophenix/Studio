@@ -12,47 +12,31 @@ export const bakedModels = () => ({
   name: 'studio-baked-models',
   configureServer(server) {
     const log = server.config.logger;
-    let timer = null, baking = null, due = false;
+    let timer = null, baking = false, due = false;
 
-    function start() {
-      timer = null;
-      if (baking) {
-        due = true;
-        return;
-      }
-      const began = Date.now(), child = fork(BAKE_SCRIPT, [], { silent: true, env: { ...process.env, STUDIO_PROJECT: PROJECT.root } });
-      baking = child;
-      let failed = '', said = '', remade = [];
-      child.on('message', (message) => {
-        said = message.said ?? '';
-        remade = message.remade ?? [];
-      });
+    function bake() {
+      due = baking;
+      if (baking) return;
+      baking = true;
+      const child = fork(BAKE_SCRIPT, [], { silent: true, env: { ...process.env, STUDIO_PROJECT: PROJECT.root } });
+      let failed = '', result = {};
+      child.on('message', (message) => { result = message; });
       child.stdout.resume();
       child.stderr.on('data', (chunk) => { failed += chunk; });
       child.on('exit', (code) => {
-        baking = null;
-        const seconds = ((Date.now() - began) / 1000).toFixed(1);
-        if (code !== 0) for (const line of failed.trim().split('\n').filter(Boolean)) log.error(`bake failed, ${line}`);
-        else log.info(`bake: ${said} (${seconds} s)`);
-        if (code === 0 && remade.length) server.ws.send({ type: 'custom', event: BAKED_EVENT });
-        if (due) {
-          due = false;
-          start();
-        }
+        baking = false;
+        if (code !== 0) log.error(`bake failed: ${failed.trim() || `exit ${code}`}`);
+        else log.info(`bake: ${result.said ?? ''}`);
+        if (code !== 0 || result.remade?.length) server.ws.send({ type: 'custom', event: BAKED_EVENT, data: { remade: result.remade ?? [], failed: code === 0 ? '' : failed.trim() } });
+        if (due) bake();
       });
     }
 
-    const ask = (delay) => {
-      clearTimeout(timer);
-      timer = setTimeout(start, delay);
-    };
-
     server.watcher.add(WATCHED);
     server.watcher.on('all', (event, file) => {
-      if (!['add', 'change', 'unlink'].includes(event)) return;
-      const path = resolve(file);
-      if (WATCHED.some((folder) => path.startsWith(folder + sep))) ask(SETTLES_MS);
+      if (!['add', 'change', 'unlink'].includes(event) || !WATCHED.some((folder) => resolve(file).startsWith(folder + sep))) return;
+      clearTimeout(timer);
+      timer = setTimeout(bake, SETTLES_MS);
     });
-    ask(0);
   },
 });

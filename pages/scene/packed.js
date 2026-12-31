@@ -24,6 +24,7 @@ const LONGEST_STEP = 0.1;
 const MOST_DOTS = 2;
 const ALL_TILES = 16;
 const SHOT_AGES_MS = 1000;
+const MOST_REMADE = 8;
 const MOVING = ['water'];
 const TYPING = 'input,textarea,select,[contenteditable]';
 const MARKS = { [STAGE.seen]: 'seen complete', [STAGE.near]: 'all loaded' };
@@ -38,12 +39,12 @@ async function readFrom(url) {
 }
 
 export async function openPacked({ shared, places: opened }, asked) {
-  const shot = asked.has('shot'), node = asked.get('node'), status = $('status');
+  const shot = asked.has('shot'), node = asked.get('node'), { tell, step, ready } = window.trouble;
   if (shot) document.body.classList.add('shot');
-  status.textContent = `Loading ${node}`;
+  step(`Loading ${titled(node)}`);
   const say = (error) => {
     console.error(error);
-    status.textContent = String(error.message ?? error);
+    tell('Part of the page failed', String(error.message ?? error));
   };
 
   const canvas = document.createElement('canvas');
@@ -60,6 +61,7 @@ export async function openPacked({ shared, places: opened }, asked) {
   countArrivalsOf({ gl, programs: () => world.programCount });
   if (asked.has('stats')) import('./arrivals.js').then(({ showArrivals }) => showArrivals($('arrivals')));
   mark('code ready');
+  step('Loading what is in view');
 
   const reader = createReader(index.packs), walking = createWalking(), walker = createWalker(walking.terrain), { at } = walker;
   let lens = EYE_LENS, dirty = true, begun = false, stands = false, arrivedNew = false, drawnAt = 0, drawnMs = 0, last = 0, ownHash = location.hash, addressTimer = 0, settling = 0, walks = false, cameras = null, steering = null, timing = null, onCard = null;
@@ -100,13 +102,18 @@ export async function openPacked({ shared, places: opened }, asked) {
   const feet = onFoot(canvas, walker, { moved, touched: () => { for (const leave of left) leave(); }, active: () => walks, ignored: TYPING, arrowsTaken: () => Boolean(cameras?.active()) });
 
   const pacing = createPacing({
-    world, isHeld, asked, panel: $('meters'), alarm: $('guard'), stops: index.tour,
+    world, isHeld, asked, panel: $('meters'), tell, stops: index.tour,
     stand({ x, y, level, heading, pitch }) {
       walks = false;
       walker.place(x, y, level, heading / DEG, pitch / DEG);
       moved();
     },
     stopped() { walks = true; },
+    redraw() { dirty = true; },
+  });
+  canvas.addEventListener('webglcontextlost', () => {
+    pacing.pause(true);
+    tell('The graphics card stopped drawing this page', "The browser lost the graphics card's context, most often because its memory is full. Close other programs, open a smaller part, or a lighter drawing.", [['Reload the page', () => location.reload()]]);
   });
 
   async function standAt({ x, y, level, heading, pitch, lens: asksLens }) {
@@ -124,7 +131,7 @@ export async function openPacked({ shared, places: opened }, asked) {
     walks = stands = true;
     moved();
     await frameDrawn();
-    status.textContent = '';
+    ready();
     await mark('first image', { drawn: true });
     world.refine();
     for (const stage of [STAGE.seen, STAGE.near]) {
@@ -164,6 +171,7 @@ export async function openPacked({ shared, places: opened }, asked) {
   const flows = (now) => !shot && !onCard && streaming.stage > STAGE.near && MOVING.some((name) => world.main.programs[name].size) && slowly('water', now);
 
   function frame(now) {
+    if (pacing.paused) return false;
     const started = performance.now(), frameMs = now - last, isMoving = walks && feet.walk(Math.min(LONGEST_STEP, frameMs / 1000));
     if (onCard && gl.getSyncParameter(onCard, gl.SYNC_STATUS) === gl.SIGNALED) {
       gl.deleteSync(onCard);
@@ -222,7 +230,9 @@ export async function openPacked({ shared, places: opened }, asked) {
     setTimeout(() => { $('copyLook').textContent = 'Copy look'; }, COPIED_MS);
   });
   window.addEventListener('hashchange', () => { fromAddress().catch(say); });
-  import.meta.hot?.on('studio:baked', () => location.reload());
+  import.meta.hot?.on('studio:baked', ({ remade, failed }) => (failed
+    ? tell('The bake of the changed models failed', failed)
+    : tell('Models changed since this page opened', `${remade.length} made again: ${remade.slice(0, MOST_REMADE).join(', ')}`, [['Reload to see them', () => location.reload()]])));
   const page = { world, streaming, index, at, timed };
   window.studioWorld = { ...page, measured: async (hash, seconds) => (await import('./measure.js')).measured(page, hash, seconds), toured: async (every) => (await import('./measure.js')).toured(page, every) };
   window.studioNote = {

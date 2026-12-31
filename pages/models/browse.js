@@ -115,11 +115,14 @@ export function presentationFor(item) {
     if (!arena.on && state.background === 'grey') scene.background = white;
     for (const node of hidden) node.visible = false;
     scene.add(rig.object);
+    const shadows = renderer.shadowMap.enabled;
     renderer.toneMapping = NoToneMapping;
+    renderer.shadowMap.enabled = true;
     try {
       renderer.render(scene, camera);
     } finally {
       renderer.toneMapping = tone;
+      renderer.shadowMap.enabled = shadows;
       scene.remove(rig.object);
       for (const node of hidden) node.visible = true;
       scene.background = background;

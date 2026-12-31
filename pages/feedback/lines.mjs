@@ -4,7 +4,7 @@ import { studioCommand } from '../../config.mjs';
 import { NODE } from '../../engine/scene/address.js';
 
 const HEADED = ['id', 'at', 'text', 'page', 'where', 'picture', 'crop', 'marks', 'eye', 'size', 'url'];
-const WIDTH = 9;
+const WIDTH = 11;
 const AGAIN_LONGEST_SIDE = 1600;
 
 const row = (name, value) => `  ${name.padEnd(WIDTH)}${value}`;

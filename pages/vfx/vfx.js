@@ -1,7 +1,8 @@
 import '../../engine/shared/bench.css';
 import { collectionsOf } from '../../engine/shared/collections.js';
 import cast from 'virtual:studio-vfx';
-import modules from 'virtual:studio-modules/{vfx}/*.js';
+import liveModules from 'virtual:studio-modules/{vfx}/*.js';
+import archivedModules from 'virtual:studio-modules/{vfxArchive}/*.js';
 import { paceFrames } from '../../engine/render/pace.js';
 import { retractablePanel } from '../../engine/shared/panel.js';
 import { retractableList } from '../../engine/shared/sidebar.js';
@@ -26,7 +27,9 @@ const VIEW_KEYS = { Digit1: 'battle', Digit2: 'close', Digit3: 'own' };
 const ask = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const idOf = (path) => path.split('/').pop().replace(/\.js$/, '');
-const effects = Object.fromEntries(Object.entries(modules).map(([path, load]) => [idOf(path), load]));
+const byId = (modules) => Object.fromEntries(Object.entries(modules).map(([path, load]) => [idOf(path), load]));
+const live = byId(liveModules), archived = byId(archivedModules);
+const effects = { ...archived, ...live };
 const ids = Object.keys(effects).sort();
 const urlOf = (path) => (path ? projectUrl(path) : null);
 const made = (tag, given = {}, ...inside) => {
@@ -268,7 +271,8 @@ async function main() {
     count: () => look(() => { state.count = !state.count; }),
   };
 
-  const collections = await collectionsOf('vfx', { every: 'Every collection' });
+  const collections = await collectionsOf('vfx', { every: Object.keys(archived).length ? 'Every live effect' : 'Every collection' });
+  const listed = (id) => (collections.picked ? collections.shows(id) : id in live);
   function effectRow(id, depth) {
     const row = made('button', { type: 'button', className: 'leaf', onclick: () => open(id).catch(report) }, made('span', { className: 'name', textContent: id }));
     row.style.setProperty('--depth', depth);
@@ -283,10 +287,10 @@ async function main() {
   }
 
   function listEffects() {
-    const shown = ids.filter((id) => collections.shows(id));
+    const shown = ids.filter(listed);
     const groups = collections.grouped(shown);
     const rows = groups ? groups.flatMap(({ title, depth, items }, n) => [...(n || depth ? [headingRow(title, depth - 1)] : []), ...items.map((id) => effectRow(id, Math.max(0, depth - 1)))]) : shown.map((id) => effectRow(id, 0));
-    if (sheet && !collections.shows(sheet.id)) rows.push(effectRow(sheet.id, 0));
+    if (sheet && !listed(sheet.id)) rows.push(effectRow(sheet.id, 0));
     $('effects').replaceChildren(...rows);
     if (sheet) $('effect').textContent = sheet.id;
   }
@@ -367,7 +371,7 @@ async function main() {
 
   stage.bloom(state.bloom);
   stage.soft(state.soft);
-  await open(ask.get('effect') ?? ids[0], writtenSettings());
+  await open(ask.get('effect') ?? ids.find(listed) ?? ids[0], writtenSettings());
   if (ask.has('t')) await stage.show(Number(ask.get('t')));
   refresh();
 

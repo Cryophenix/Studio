@@ -1,33 +1,22 @@
-import { watchFrames } from '../../engine/render/guard.js';
+import { guardLimits, watchFrames } from '../../engine/render/guard.js';
 
-const TOLD = 'studio-guard';
-
-function banner(element, text) {
-  element.querySelector('span').textContent = text;
-  element.hidden = false;
-}
-
-export function guardFrames(gl, element, { off = false, label, lighter, where, timed }) {
-  element.querySelector('button').addEventListener('click', () => { element.hidden = true; });
-  const told = sessionStorage.getItem(TOLD);
-  if (told) {
-    sessionStorage.removeItem(TOLD);
-    banner(element, told);
-  }
+export function guardFrames(gl, { off = false, label, lighter, where, timed, pause, tell }) {
   if (off) return { begin() {}, end() {} };
 
   function stepDown(why) {
-    if (!lighter) {
-      banner(element, `${why} in ${label}, the lightest: close other programs or make the window smaller.`);
-      return;
-    }
-    const text = `${why} in ${label}: stepped down to ${lighter.label} to spare the computer. Pick ${label} again under ${where} to retry.`;
-    sessionStorage.setItem(TOLD, text);
-    console.warn(text);
-    location.assign(lighter.address);
+    pause(true);
+    tell('Drawing is paused, to spare the computer', `${why} in ${label}.`, [
+      ['Draw again', () => {
+        watching = watch(Infinity);
+        pause(false);
+      }],
+      ...(lighter ? [[`Open in ${lighter.label}, a lighter drawing`, () => location.assign(lighter.address)]] : []),
+    ]);
   }
 
-  const cooled = (text) => banner(element, `${text} Raise it again under ${where}, Frames a second.`);
+  const cooled = (text) => tell('Drawing is slowed down', `${text} Raise it again under ${where}, Frames a second.`);
+  const watch = (mostMB) => watchFrames(gl, { stepDown, cooled, timed, mostMB });
+  let watching = watch(guardLimits.graphicsMB);
 
-  return watchFrames(gl, { stepDown, cooled, timed });
+  return { begin: (drawing) => watching.begin(drawing), end: (drew, times) => watching.end(drew, times) };
 }

@@ -1,6 +1,7 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { bakedUrl, catalogue, designFile } from '../catalogue/listing.js';
+import { problem } from '../shared/problems.js';
+import { bakedModels, bakedUrl, catalogue, designFile } from '../catalogue/listing.js';
 import { Model } from './model.js';
 import { dress } from './looks.js';
 import { dressSlots } from './slots.js';
@@ -53,7 +54,7 @@ const loading = new Map();
 export const modelFailures = [];
 
 const modelUrl = (id, version = '') => `${designFile(`assets/${encodeURIComponent(id)}.glb`)}${version ? `?modified=${encodeURIComponent(version)}` : ''}`;
-const lighterVersions = fetch(bakedUrl('models.json')).then((r) => (r.ok ? r.json() : {})).then((listing) => listing.models ?? {}).catch(() => ({}));
+const lighterVersions = bakedModels();
 
 const assetOf = async (id, given) => given ?? (await catalogue()).get(id);
 
@@ -191,7 +192,7 @@ async function unfitted(id, { from, asset: given, version }) {
   if (from === 'levels') return entry ? lighter(id, asset, entry) : null;
   if (!entry) return delivered(id, asset, version);
   return lighter(id, asset, entry).catch((error) => {
-    console.warn(`the levels of ${id} did not load from ${bakedUrl(entry.file)}; it is drawn as delivered`, error);
+    problem('Lighter versions did not load, these models are drawn whole', new Error(`${id}: ${error.message ?? error}`));
     return delivered(id, asset, version);
   });
 }
@@ -200,8 +201,8 @@ export function loadModel(id, { from = 'best', asset = null, version = '' } = {}
   const key = `${from}|${id}|${version}|${asset ? JSON.stringify([asset.look, asset.gilt, asset.regions, asset.model.crystals, asset.scaleTo, asset.size]) : ''}`;
   if (!loading.has(key)) {
     loading.set(key, fresh(id, { from, asset, version }).catch((error) => {
-      console.warn(`model ${id} did not load from ${modelUrl(id)}; nothing is drawn for it`, error);
       modelFailures.push(`${id}: ${error.message ?? error}`);
+      problem('Models did not load, nothing is drawn for them', new Error(modelFailures.at(-1)));
       return null;
     }));
   }

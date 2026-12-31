@@ -17,7 +17,7 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function devServer(port, path) {
   const began = Date.now();
-  const child = spawn(process.execPath, [join(STUDIO, 'vite.mjs'), '--port', String(port), '--no-open'], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true });
+  const child = spawn(process.execPath, [join(STUDIO, 'vite.mjs'), '--port', String(port), '--no-open', '--no-bake'], { cwd: PROJECT.root, env: { ...process.env, STUDIO_PROJECT: PROJECT.root }, stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true });
   let left = false;
   child.on('exit', () => { left = true; });
   const origin = `http://127.0.0.1:${port}/`;

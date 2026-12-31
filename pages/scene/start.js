@@ -18,6 +18,7 @@ if (!unknown.length) {
     const [name] = node.split('/').reverse(), near = packed.map(([path]) => path).filter((path) => path.split('/').includes(name));
     return `no place is called ${node}${near.length ? `; its whole path is ${near.join(' or ')}` : `; the places are ${packed.map(([path]) => path).join(', ')}`}`;
   }).join('. ') : 'no place is packed: studio bake packs them';
-  document.getElementById('status').textContent = words;
+  window.trouble.ready();
+  window.trouble.tell('This place cannot be opened', words);
   console.error(words);
 }

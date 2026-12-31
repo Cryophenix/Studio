@@ -50,7 +50,7 @@ const placesModule = projectFiles([PROJECT.places]);
 const INPUTS = {
   config: ['studio.config.mjs', studioPart('config.mjs'), studioPart('engine/render/slots.js'), studioPart('pipeline/bake/geometry.mjs'), contentOf('slots.json'), contentOf('materials/'), contentOf('geometry.json'), ...projectParts([PROJECT.geometry])],
   claude: ['.claude/', studioPart('claude/')],
-  vfx: [studioPart('engine/vfx/'), studioPart('tools/vfxProject.mjs'), 'studio.config.mjs', ...projectParts([PROJECT.vfx])],
+  vfx: [studioPart('engine/vfx/'), studioPart('tools/vfxProject.mjs'), 'studio.config.mjs', ...projectParts([PROJECT.vfx, PROJECT.vfxArchive])],
   imports: [/\.(m?js|html)$/],
   scenes: [contentOf('scenes/'), contentOf('views/'), contentOf('catalogue/'), studioPart('engine/scene/'), ...placesModule],
   rig: [/\.glb$/i, contentOf('assets/'), contentOf('kit/'), studioPart('pipeline/rig/'), studioPart('pipeline/export/'), 'studio.config.mjs', ...projectParts([PROJECT.benchFolder])],

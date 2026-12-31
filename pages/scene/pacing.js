@@ -36,11 +36,16 @@ function made(tag, words, ...children) {
   return element;
 }
 
-export function createPacing({ world, isHeld, asked, panel, alarm, stops, stand, stopped }) {
+export function createPacing({ world, isHeld, asked, panel, tell, stops, stand, stopped, redraw }) {
   const { canvas, context } = world, governor = new Governor(world, { pixels: canvas.width * canvas.height, held: isHeld });
   const line = made('p', { className: 'soft' }), report = made('p', { hidden: true }), copy = made('button', { type: 'button', textContent: 'Copy', hidden: true });
-  const guard = guardFrames(context.gl, alarm, { off: navigator.webdriver || asked.has('shot'), label: world.tier.label, lighter: lighterThan(world.name), where: 'Settings', timed: (ms) => governor.timed(ms) });
-  let tour = null, saidAt = 0, opened = false, drewAt = null;
+  let tour = null, saidAt = 0, opened = false, drewAt = null, paused = false;
+  function pause(on) {
+    paused = on;
+    drewAt = null;
+    redraw();
+  }
+  const guard = guardFrames(context.gl, { off: navigator.webdriver || asked.has('shot'), label: world.tier.label, lighter: lighterThan(world.name), where: 'Settings', timed: (ms) => governor.timed(ms), pause, tell });
   document.addEventListener('visibilitychange', () => { drewAt = null; });
 
   function finished(facts) {
@@ -76,6 +81,8 @@ export function createPacing({ world, isHeld, asked, panel, alarm, stops, stand,
 
   return {
     get touring() { return Boolean(tour); },
+    get paused() { return paused; },
+    pause,
     ready() {
       if (!opened && stops?.length && asked.get('tour') === '1') start();
       opened = true;

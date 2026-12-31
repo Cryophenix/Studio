@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { PROJECT, STUDIO as STUDIO_FOLDER, inProject, studioCommand } from '../../config.mjs';
 import { bytesOf, desk, inside, jsonOf, reply } from '../../engine/shared/desk.mjs';
 import { modelFiles, modelPictureFile, modelPicturesListing } from './pictures.mjs';
@@ -12,8 +13,10 @@ import { setPlanStatus } from './plan.mjs';
 const ROUTE = '/api/models';
 const STUDIO = studioCommand('').trim();
 const PICTURES_TOOL = 'modelPictures';
+const HEADS = join(PROJECT.content, 'kit', 'gallery', 'headFit.mjs');
 
 let makingPictures = null;
+const headJobs = new Map();
 
 function picturesNow() {
   const pictures = modelPicturesListing(PROJECT);
@@ -29,7 +32,34 @@ function makePictures(res) {
   reply(res, 200, { started: `Making the missing pictures; they appear as they are done (log: ${logFile}).` });
 }
 
+const secondsSince = (moment) => Math.round((Date.now() - moment) / 1000);
+
+function headNow(tool, character) {
+  const fit = tool.read(character), job = headJobs.get(character);
+  if (!job) return { fit, job: null };
+  const { state, step, error, began, ended } = job;
+  return { fit, job: { state, step, error, seconds: secondsSince(began), ...(ended && { ago: secondsSince(ended) }) } };
+}
+
+function buildHead(tool, { character, scale, move }) {
+  if (headJobs.get(character)?.state === 'building') throw new Error('this body is already being built');
+  const job = { state: 'building', step: 'Saving', began: Date.now() };
+  headJobs.set(character, job);
+  tool.save(character, { scale, move }, (step) => { job.step = step; })
+    .then(() => { job.state = 'done'; }, (error) => Object.assign(job, { state: 'failed', error: error.message }))
+    .finally(() => { job.ended = Date.now(); });
+}
+
+async function headDesk(req, res, url) {
+  const tool = existsSync(HEADS) ? await import(pathToFileURL(HEADS)) : null;
+  const asked = req.method === 'POST' ? await jsonOf(req) : { character: url.searchParams.get('character') ?? '' };
+  if (!tool?.read(asked.character)) return reply(res, 404, { error: `no head to move for ${asked.character}` });
+  if (req.method === 'POST') buildHead(tool, asked);
+  reply(res, 200, headNow(tool, asked.character));
+}
+
 async function handle(req, res, url) {
+  if (url.pathname === '/head') return headDesk(req, res, url);
   if (req.method === 'GET' && url.pathname === '/report') {
     const file = inside(PROJECT.root, url.searchParams.get('path'));
     return reply(res, 200, modelReport(file, { shown: inProject(PROJECT, file), studio: STUDIO }));
@@ -58,7 +88,7 @@ async function handle(req, res, url) {
     res.setHeader('Cache-Control', url.searchParams.has('k') ? 'max-age=31536000, immutable' : 'no-store');
     return res.end(readFileSync(file));
   }
-  reply(res, 404, { error: `GET ${ROUTE}/report?path=<file from the project root>, POST ${ROUTE}/drop?name=<file.glb|.vrm> with the bytes, POST ${ROUTE}/plan with { table, row, column, status }, GET ${ROUTE}/kinds, GET ${ROUTE}/pictures, GET ${ROUTE}/picture?path=<file>, POST ${ROUTE}/pictures/make` });
+  reply(res, 404, { error: `GET ${ROUTE}/report?path=<file from the project root>, POST ${ROUTE}/drop?name=<file.glb|.vrm> with the bytes, POST ${ROUTE}/plan with { table, row, column, status }, GET ${ROUTE}/kinds, GET ${ROUTE}/head?character=<id>, POST ${ROUTE}/head with { character, scale, move }, GET ${ROUTE}/pictures, GET ${ROUTE}/picture?path=<file>, POST ${ROUTE}/pictures/make` });
 }
 
 export const modelsDesk = desk('studio-models', ROUTE, handle);

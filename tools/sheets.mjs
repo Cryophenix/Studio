@@ -13,7 +13,7 @@ import { ASPECT, ASSET_VIEW, hiddenUi } from './views.mjs';
 
 const WORKTREE = PROJECT.worktree;
 export const LIVE = `${studioUrl(PROJECT)}pages/scene/`;
-export const LIVE_HIDDEN_UI = '.top,.note,#map,#status,#fx,#guard,#meters{display:none!important}';
+export const LIVE_HIDDEN_UI = '.top,.note,#map,#status,#fx,#trouble,#meters{display:none!important}';
 export const FULL_TIER = 'strong';
 export const TIER_FLAG = flag('--tier <name>', `the scene page's tier (${Object.keys(TIERS).join(', ')}; default ${FULL_TIER}, the full one)`, { as: oneOf(...Object.keys(TIERS)) });
 export const placeQuery = (node, tier = FULL_TIER) => `node=${node}&shot&tier=${tier}`;

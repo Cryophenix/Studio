@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 const HELD = ['EPERM', 'EBUSY', 'EACCES'];
 const TRIES = 40;
@@ -50,6 +50,7 @@ export function replaceWith(temporary, file) {
 }
 
 export function sweepAside(dir) {
+  if (!existsSync(dir)) return;
   for (const name of readdirSync(dir).filter((each) => each.endsWith(ASIDE))) forget(join(dir, name));
 }
 
@@ -65,6 +66,7 @@ function holds(file, data) {
 export function writeAtomic(file, data) {
   if (holds(file, data)) return;
   const temporary = temporaryName(file);
+  mkdirSync(dirname(file), { recursive: true });
   writeFileSync(temporary, data);
   replaceWith(temporary, file);
 }

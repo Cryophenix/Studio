@@ -15,7 +15,7 @@ const PAGE_KEYS = ['folder', 'link', 'group', 'title', 'note', 'lab', 'icon', 'i
 export const PAGE_HOOKS = ['bench', 'state', 'spend', 'time', 'frame', 'uncap', 'moves'];
 const TRIPO_KEYS = ['pbr', 'maxCredits', 'floor'];
 const SHOTS_KEYS = ['gpu', 'chrome', 'adapter'];
-const VFX_KEYS = ['effects', 'caster', 'weapon', 'target', 'clips', 'stance', 'picture'];
+const VFX_KEYS = ['effects', 'archive', 'caster', 'weapon', 'target', 'clips', 'stance', 'picture'];
 const VFX_PICTURE_KEYS = ['tone', 'exposure', 'bloom', 'soft'];
 const MODELS_KEYS = ['title'];
 const PLAN_KEYS = ['rows'];
@@ -103,6 +103,7 @@ export async function projectPaths(root = projectRoot()) {
     geometry: config.geometry ? at(config.geometry) : null,
     makers: config.makers ? at(config.makers) : null,
     vfx: config.vfx.effects ? at(config.vfx.effects) : null,
+    vfxArchive: config.vfx.archive ? at(config.vfx.archive) : null,
     plan: join(content, PLAN_FILE),
     planRows: config.plan?.rows ? at(config.plan.rows) : null,
     desks: config.desks.map(at),
@@ -169,6 +170,7 @@ export async function configProblems(root = projectRoot()) {
     ['study.folder', written.study?.folder],
     ['study.tools', written.study?.tools],
     ['vfx.effects', written.vfx?.effects],
+    ['vfx.archive', written.vfx?.archive],
     ['vfx.caster', written.vfx?.caster],
     ['vfx.weapon', written.vfx?.weapon],
     ['vfx.target', written.vfx?.target],
@@ -182,7 +184,7 @@ export async function configProblems(root = projectRoot()) {
   return problems;
 }
 
-const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, studies: paths.studies, makers: paths.makers, vfx:paths.vfx });
+const placesOf = (paths) => ({ content: paths.content, bench: paths.benchFolder, studies: paths.studies, makers: paths.makers, vfx: paths.vfx, vfxArchive: paths.vfxArchive });
 
 function filesOf(paths, pattern) {
   const patterns = pattern === '{clips}' ? paths.clips : [pattern];
@@ -444,6 +446,6 @@ export async function projectPlugins(paths = PROJECT) {
 }
 
 export function projectFolders(paths = PROJECT) {
-  const folders = [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, paths.props, paths.places, ...paths.desks].filter(Boolean).map((file) => dirname(file)), ...[paths.makers, paths.vfx].filter(Boolean)])];
+  const folders = [...new Set([...Object.values(paths.pageFolders), ...[paths.terrain, paths.props, paths.places, ...paths.desks].filter(Boolean).map((file) => dirname(file)), ...[paths.makers, paths.vfx, paths.vfxArchive].filter(Boolean)])];
   return folders.filter((folder) => !folders.some((other) => other !== folder && withinFolder(other, folder)));
 }
