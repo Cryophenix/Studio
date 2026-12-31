@@ -13,10 +13,8 @@ const state = { tree: null, pictures: {}, busy: false, at: asked(), open: new Se
 
 const placeAt = (path, from = state.tree) => (from.path === path ? from : from.children.map((child) => placeAt(path, child)).find(Boolean) ?? null);
 const below = (found) => found.children.flatMap((child) => [child, ...below(child)]);
-const sceneOf = (path) => path.split('/')[0];
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const cameraHref = (camera) => `../scene/?node=${encodeURIComponent(sceneOf(camera.path))}&camera=${encodeURIComponent(camera.path)}`;
-const placeHref = (found) => (found.cameras.length ? cameraHref(found.cameras[0]) : `../scene/?node=${encodeURIComponent(found.path)}`);
+const placeHref = (found, camera = found.cameras[0]) => `../scene/?node=${encodeURIComponent(found.path)}${camera ? `&camera=${encodeURIComponent(camera.path)}` : ''}`;
 const collections = await collectionsOf('scenes', { every: 'Every collection' });
 const kept = (found) => !collections.picked || ancestorsOf(found.path).some(collections.shows) || below(found).some((each) => collections.shows(each.path));
 const browseHref = (path) => `${location.pathname}${[path && `${PLACE}=${encodeURIComponent(path)}`, collections.word()].filter(Boolean).map((word, n) => `${n ? '&' : '?'}${word}`).join('')}`;
@@ -36,7 +34,7 @@ function treeHtml(found, depth) {
 }
 
 const placeCard = (found) => `<article><a class="picture" href="${esc(browseHref(found.path))}" data-place="${esc(found.path)}" title="Look inside ${esc(found.name)}">${pictureHtml(found.picture)}</a><span class="text"><b>${esc(found.name)}</b><span class="facts"><span>${esc(factsOf(found))}</span><a href="${esc(placeHref(found))}">Open</a></span></span>${collections.buttonHtml(found.path)}</article>`;
-const cameraCard = (camera) => `<a href="${esc(cameraHref(camera))}" title="Open the scene from this camera"><span class="picture">${pictureHtml(camera.path)}</span><span class="text"><b>${esc(camera.name)}</b>${camera.note ? `<small>${esc(camera.note)}</small>` : ''}</span></a>`;
+const cameraCard = (found, camera) => `<a href="${esc(placeHref(found, camera))}" title="Open the scene from this camera"><span class="picture">${pictureHtml(camera.path)}</span><span class="text"><b>${esc(camera.name)}</b>${camera.note ? `<small>${esc(camera.note)}</small>` : ''}</span></a>`;
 
 function render() {
   const found = placeAt(state.at) ?? state.tree;
@@ -53,7 +51,7 @@ function render() {
   $('placesTitle').textContent = found.path ? 'Places inside' : 'Scenes';
   $('places').innerHTML = found.children.filter(kept).map(placeCard).join('');
   $('camerasTitle').hidden = !found.cameras.length;
-  $('cameras').innerHTML = found.cameras.map(cameraCard).join('');
+  $('cameras').innerHTML = found.cameras.map((camera) => cameraCard(found, camera)).join('');
 }
 
 function go(path, { toggle = false } = {}) {

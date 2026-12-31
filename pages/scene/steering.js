@@ -3,6 +3,7 @@ import { ringOf } from '../../engine/shared/cameras.js';
 import { createCameraMode } from './cameramode.js';
 import { openViews } from './views.js';
 
+const within = (path, node) => path === node || path.startsWith(`${node}/`);
 const below = (found) => found.children.flatMap((child) => [child, ...below(child)]);
 
 function reopenAt(camera) {
@@ -13,7 +14,10 @@ function reopenAt(camera) {
 }
 
 export async function steerByCameras(asked, covers, { standAtView, onManual }) {
-  const { tree, top, here } = await openViews(asked), isLoaded = ({ node: { path } }) => covers.some((held) => path === held) || covers.some((held) => path.startsWith(`${held}/`));
+  const { tree, top, here } = await openViews(asked), isLoaded = ({ node: { path } }) => covers.some((held) => within(path, held) || within(held, path));
   const plans = Promise.resolve(below(top).filter((found) => found.box).map((found) => ({ room: found, floor: found.floor, top: Infinity, rings: [ringOf(found.box)] })));
-  return createCameraMode(tree, top, { standAtView: (camera) => (isLoaded(camera) ? standAtView(camera) : reopenAt(camera)), steering: { onManual }, plans, here });
+  let opening = true;
+  const mode = createCameraMode(tree, top, { standAtView: (camera) => (opening || isLoaded(camera) ? standAtView(camera) : reopenAt(camera)), steering: { onManual }, plans, here });
+  opening = false;
+  return mode;
 }
