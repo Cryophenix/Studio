@@ -6,7 +6,7 @@ import { EXPORT_MANIFEST, exportHash } from './tools/exported.mjs';
 
 export const STUDIO = dirname(fileURLToPath(import.meta.url));
 const FILE = 'studio.config.mjs';
-const DEFAULTS = { content: 'content', out: '.studio', board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], prepare: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, study: {}, shots: {}, vfx: {}, models: {} };
+const DEFAULTS = { port: 5173, content: 'content', out: '.studio',board: 'board', wiki: 'wiki', inbox: 'inbox', pages: {}, desks: [], prepare: [], verify: [], never: [], forbid: [], tripo: {}, bench: {}, study: {}, shots: {}, vfx: {}, models: {} };
 const KEYS = [...Object.keys(DEFAULTS), 'terrain', 'arena', 'props', 'places', 'light', 'daylight', 'geometry', 'makers', 'plan'];
 const BOARD_KEYS = ['cards', 'out', 'later'];
 const BENCH_KEYS = ['entry', 'springed', 'folder', 'clips'];
@@ -125,11 +125,11 @@ export const studioUrl = (paths) => {
   if (paths.root === copy) return '';
   return withinFolder(paths.root, copy) ? `${fromRoot(paths.root, copy)}/` : `${FS.slice(1)}${posixPath(copy)}/`;
 };
-export const DEV_SERVER = { host: '127.0.0.1', port: 5173 };
+export const DEV_SERVER = { host: '127.0.0.1', port: PROJECT.config.port };
 export const WATCH = { ignored: [PROJECT.out, join(PROJECT.root, '.claude', 'worktrees')].map((folder) => `${folder}/**`) };
 export const START_PAGE = 'pages/start/';
 export const SHELL_PAGE = 'pages/shell/';
-export const devPage = (paths, page) => `http://${DEV_SERVER.host}:${DEV_SERVER.port}/${studioUrl(paths)}${page}/`;
+export const devPage = (paths, page) => `http://${DEV_SERVER.host}:${paths.config.port}/${studioUrl(paths)}${page}/`;
 export const inProject = (paths, file) => fromRoot(paths.root, file);
 export const pageFile = (path) => (path.endsWith('/') || path === '' ? join(path, 'index.html') : path);
 export const isNever = (paths, path) => paths.never.includes(resolve(paths.root, pageFile(path)));
@@ -139,6 +139,7 @@ export async function configProblems(root = projectRoot()) {
   const problems = Object.keys(written).filter((key) => !KEYS.includes(key)).map((key) => `${FILE}: unknown key ${key} (known: ${KEYS.join(', ')})`);
   const unknownIn = (name, value, known) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).filter((key) => !known.includes(key)).map((key) => `${FILE}: ${name} has an unknown key ${key} (known: ${known.join(', ')})`) : []);
   problems.push(...unknownIn('board', written.board, BOARD_KEYS), ...unknownIn('bench', written.bench, BENCH_KEYS), ...unknownIn('study', written.study, STUDY_KEYS), ...unknownIn('tripo', written.tripo, TRIPO_KEYS), ...unknownIn('shots', written.shots, SHOTS_KEYS), ...unknownIn('vfx',written.vfx, VFX_KEYS), ...unknownIn('models', written.models, MODELS_KEYS), ...unknownIn('plan', written.plan, PLAN_KEYS), ...unknownIn('vfx.picture', written.vfx?.picture, VFX_PICTURE_KEYS));
+  if (written.port !== undefined && !(Number.isInteger(written.port) && written.port > 0)) problems.push(`${FILE}: port is the number of the port dev serves on`);
   if (written.forbid !== undefined && !(Array.isArray(written.forbid) && written.forbid.every((pattern) => typeof pattern === 'string' && pattern))) problems.push(`${FILE}: forbid is a list of patterns (extended regular expressions, as git grep -E reads them)`);
   for (const [name, check] of COMMAND_LISTS.flatMap((list) => (written[list] ?? []).map((one, n) => [`${list}[${n}]`, one]))) {
     if (typeof check === 'string') continue;

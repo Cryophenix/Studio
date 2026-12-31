@@ -70,6 +70,7 @@ Add a line to the manifest only when you need it:
 
 At the project's root. Every key is optional; paths are from the project's root. `config.mjs` alone reads it and lists its keys at its top; `verify` refuses unknown keys.
 
+- `port`: the port `dev` serves on, 5173 without it. Give each project its own: two projects open at once, WSL and Windows together, share the ports of 127.0.0.1. `dev` never moves to another port by itself, since a link to the first one would open the other project.
 - `content`: the content folder, laid out like `sample/`. `out`: every generated file, never committed.
 - `board` (a folder, or `{ cards, out, later }`), `wiki`, `inbox`: the board, the wiki, and the notes sent from the browser.
 - `pages`: the project's own pages (below). `desks`: dev-server pieces, each a module whose default export makes a Vite plugin; `dev` and the shot service load them.

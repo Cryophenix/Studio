@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createServer as createProbe } from 'node:net';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { bakedModels } from './pipeline/bake/server.js';
@@ -13,7 +14,7 @@ import { shellDesk } from './pages/shell/server.js';
 import { DEV_SERVER, PROJECT, SHELL_PAGE, STUDIO, WATCH, oneStudioCopy, oneThree, projectPlugins, studioUrl } from './config.mjs';
 import { flag, numberAs, readCommand } from './tools/cli.mjs';
 
-const { port, quiet, bake = true } = readCommand({
+const { port = DEV_SERVER.port, quiet, bake = true } = readCommand({
   name: 'dev',
   usage: `usage: studio dev [flags]\n  brings every baked file up to date (prepare in studio.config.mjs, then studio bake), then serves the start page and every page with live reload on http://${DEV_SERVER.host}:${DEV_SERVER.port}/`,
   flags: [
@@ -24,6 +25,14 @@ const { port, quiet, bake = true } = readCommand({
 });
 
 const START = `/${studioUrl(PROJECT)}${SHELL_PAGE}`;
+
+const isFree = await new Promise((told) => {
+  const probe = createProbe().once('error', () => told(false)).listen(port, DEV_SERVER.host, () => probe.close(() => told(true)));
+});
+if (!isFree) {
+  console.error(`Port ${port} is taken, so nothing was started.\nIf this project's Studio is already open in another window, use it: http://${DEV_SERVER.host}:${port}${START}\nIf another program holds the port, close it, or give this project another port: "port" in studio.config.mjs.`);
+  process.exit(1);
+}
 
 function baked(name, file, args, options = {}) {
   console.log(`\n> ${name}`);
@@ -59,7 +68,7 @@ const server = await createServer({
   cacheDir: join(PROJECT.out, 'vite'),
   appType: 'mpa',
   plugins: [startPage(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), studyDesk(), modelsDesk(), motionGraphDesk(), labDesk(), labsDesk(), shellDesk(), ...(await projectPlugins())],
-  server: { ...DEV_SERVER, ...(port && { port, strictPort: true }), open: !quiet && process.stdout.isTTY ? START : false, fs: { allow: [PROJECT.root, STUDIO] }, watch: WATCH },
+  server: { host: DEV_SERVER.host, port, strictPort: true, open: !quiet && process.stdout.isTTY ? START : false, fs: { allow: [PROJECT.root, STUDIO] }, watch: WATCH },
 });
 await server.listen();
 server.printUrls();
