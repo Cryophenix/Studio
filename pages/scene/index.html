@@ -28,7 +28,8 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;overflow:hi
 #settings .frames{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
 #settings .frames select{width:72px}
 #settings .frames output{color:var(--soft);font:400 11.5px/1.4 var(--mono)}
-#status{left:14px;top:12px}
+#status{left:50%;top:50%;translate:-50% -50%;font-size:15px;font-variant-numeric:tabular-nums}
+.top .home{color:var(--soft);font:500 13px/1 var(--ui);text-decoration:none}
 #camera{left:50%;top:12px;translate:-50% 0;max-width:calc(100% - 680px);padding:5px 12px;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #trouble{z-index:3;left:50%;bottom:16px;translate:-50% 0;width:min(680px,calc(100% - 24px));max-height:60%;overflow:auto;border-color:var(--warn);padding:4px 40px 12px 14px;font-size:13px;line-height:1.5}
 #trouble h2{margin:10px 0 2px;font:600 14px/1.3 var(--ui);color:var(--warn)}
@@ -54,10 +55,10 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;overflow:hi
 #arrivals dd{margin:0;font:400 11.5px/1.4 var(--mono)}
 body.shot .top,body.shot #camera,body.shot #cameralist,body.shot #status,body.shot #meters,body.shot #trouble{display:none!important}
 </style>
-<script>performance.setResourceTimingBufferSize(100000);</script>
 </head>
 <body>
 <div class="top">
+    <a class="home" href="../shell/" title="Every page of the Studio">Studio</a>
     <span id="where" class="title"></span>
     <button id="copyLook" type="button" title="Copies the look command that shoots this view; the address always holds where you stand">Copy look</button>
     <button id="cameras" type="button" aria-pressed="false" title="Named cameras (C): left and right on the same level, up into an area, down back out, L the panel (map and list, number keys to jump, Enter goes in); walking or turning leaves them">Cameras</button>
@@ -72,7 +73,6 @@ body.shot .top,body.shot #camera,body.shot #cameralist,body.shot #status,body.sh
   <dl id="arrivals" class="float" hidden></dl>
 </div>
 <script src="./trouble.js"></script>
-<script type="module" src="../shell/shell.js"></script>
 <script type="module" src="./start.js"></script>
 </body>
 </html>

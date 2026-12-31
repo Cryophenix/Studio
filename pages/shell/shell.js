@@ -1,5 +1,5 @@
 import pages from 'virtual:studio-pages';
-import { STEP, TOLD } from '../../engine/shared/steps.js';
+import { STEP } from '../../engine/shared/steps.js';
 import { SIGNALS_HOLD, signalsOf } from '../../engine/shared/signals.mjs';
 
 const HERE = import.meta.url;
@@ -67,7 +67,6 @@ function tellSteps() {
   const fail = () => { failed = true; };
   window.addEventListener('error', ({ target }) => (target === window || target instanceof HTMLScriptElement) && fail(), true);
   window.addEventListener('unhandledrejection', fail);
-  window.addEventListener(TOLD, finish);
   import.meta.hot?.on('vite:error', finish);
 }
 

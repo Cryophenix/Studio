@@ -15,7 +15,6 @@ const MOVED = 1;
 const TURNED = 0.25;
 const BUDGET = { least: 5, most: 40, share: 0.3 };
 const KEPT_BYTES = 24 * 1024 * 1024;
-const KEPT_PACKED = /^(cell|model)\//;
 const OF_A_CELL = new Set(['cell', 'light', 'pieces', 'mirror']);
 const AWAY_OF_RANK = 1000;
 const SMALL_PICTURE = { height: 128, metres: 1.5 };
@@ -40,35 +39,16 @@ function dimLight(box, seen = DIM.seen) {
   return { box, size: DIM.size, colour: new Uint32Array(count).fill(((seen << 9) | (15 << 27)) >>> 0), way: new Uint8Array(count * 4), nearest: new Uint16Array(count) };
 }
 
-export function createStreaming({ index, reader, decoder, drawing, walking, exact = false, arrived = () => {}, failed = (error) => { throw error; } }) {
+export function createStreaming({ index, reader, decoder, drawing, walking, exact = false, arrived = () => {} }) {
   const { cells, models, sets } = index, around = allRound(index), ahead = new Sight(cells), { tier } = drawing, first = drawing.first ?? tier;
-  const wanted = new Map(), held = new Map(), arrivals = [], placed = new Map(), waiting = new Map(), solids = new Map(), standing = new Set(), painted = new Map(), packed = new Map(), opened = new Set();
-  let from = null, plannedFrom = null, stage = STAGE.first, stale = true, shows = false, plans = 0, geometry = 0, coarser = drawing.coarser;
-
-  const rankOf = (key) => {
-    const item = wanted.get(key);
-    return item?.mark === plans ? item.rank : Infinity;
-  };
+  const wanted = new Map(), held = new Map(), placed = new Map(), waiting = new Map(), solids = new Map(), standing = new Set(), painted = new Map(), opened = new Set();
+  let from = null, plannedFrom = null, stage = STAGE.first, stale = true, shows = false, plans = 0, geometry = 0, coarser = drawing.coarser, queue = [], broken = null;
 
   function want(key, at, away, range, make) {
     const rank = at + Math.min(away, AWAY_OF_RANK - 1) / AWAY_OF_RANK, now = wanted.get(key);
-    if (!now) return wanted.set(key, { rank, mark: plans, range, make, asked: false });
+    if (!now) return wanted.set(key, { rank, mark: plans, range, make, begun: false });
     now.rank = now.mark === plans ? Math.min(now.rank, rank) : rank;
     now.mark = plans;
-  }
-
-  function ask(key, item) {
-    item.asked = true;
-    const known = packed.get(key);
-    if (known) {
-      arrivals.push({ key, bytes: known, item });
-      return;
-    }
-    reader.read(item.range, () => rankOf(key)).then((bytes) => {
-      if (bytes && KEPT_PACKED.test(key)) packed.set(key, bytes);
-      if (bytes) arrivals.push({ key, bytes, item });
-      else item.asked = false;
-    }, failed);
   }
 
   const tierAt = (at) => (at === STAGE.first ? first : tier);
@@ -215,9 +195,9 @@ export function createStreaming({ index, reader, decoder, drawing, walking, exac
     });
     for (const [key, item] of wanted) {
       if (item.mark === plans && held.has(key)) held.get(key).mark = plans;
-      else if (item.mark === plans && !item.asked) ask(key, item);
-      else if (!item.asked) wanted.delete(key);
+      else if (item.mark !== plans && !item.begun) wanted.delete(key);
     }
+    queue = [...wanted].filter(([, { mark, begun }]) => mark === plans && !begun).sort(([, one], [, other]) => one.rank - other.rank);
     letGo();
   }
 
@@ -227,8 +207,7 @@ export function createStreaming({ index, reader, decoder, drawing, walking, exac
       const [kind, n] = key.split('/');
       return OF_A_CELL.has(kind) && cells[n].place === place && cells[n].kind !== 'far';
     };
-    for (const [key, item] of wanted) if (isOf(key)) {
-      item.dropped = true;
+    for (const key of wanted.keys()) if (isOf(key)) {
       geometry -= held.get(key)?.bytes ?? 0;
       held.delete(key);
       wanted.delete(key);
@@ -271,19 +250,23 @@ export function createStreaming({ index, reader, decoder, drawing, walking, exac
     },
     tick(frameMs) {
       if (!from) return false;
+      if (broken) {
+        const error = broken;
+        broken = null;
+        throw error;
+      }
       const until = performance.now() + (stage === STAGE.first ? BUDGET.most : Math.min(BUDGET.most, Math.max(BUDGET.least, frameMs * BUDGET.share)));
       if (stale) plan();
-      if (arrivals.length > 1) arrivals.sort((a, b) => a.item.rank - b.item.rank);
-      while (arrivals.length && performance.now() < until) {
-        const { key, bytes, item } = arrivals.shift();
-        if (item.dropped) continue;
-        const made = item.make(bytes), hold = (mesh) => {
+      while (queue.length && queue[0][1].rank < stage + 1 && performance.now() < until) {
+        const [key, item] = queue.shift();
+        item.begun = true;
+        const made = item.make(reader.read(item.range)), hold = (mesh) => {
           const size = mesh ? mesh.vertices.byteLength + mesh.indices.byteLength : 0;
           geometry += size;
           held.set(key, { mark: item.mark, bytes: size });
           shows ||= item.rank < STAGE.near;
         };
-        if (made instanceof Promise) made.then(() => hold(null), failed);
+        if (made instanceof Promise) made.then(() => hold(null), (error) => { broken = error; });
         else hold(made);
       }
       while (stage < STAGE.done && !stale && hasAll(stage) && (stage !== STAGE.first || walking.ready())) {
@@ -300,6 +283,6 @@ export function createStreaming({ index, reader, decoder, drawing, walking, exac
     },
     get stage() { return stage; },
     facts: () => ({ stage, wanted: wanted.size, held: held.size, geometryMB: Math.round(geometry / 1048576), ...reader.facts() }),
-    namesOf: async (k) => JSON.parse(NAMES.decode(await reader.read(cells[k].names))),
+    namesOf: (k) => JSON.parse(NAMES.decode(reader.read(cells[k].names))),
   };
 }

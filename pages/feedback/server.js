@@ -5,7 +5,7 @@ import { PROJECT, studioUrl } from '../../config.mjs';
 const ROUTE = '/api/inbox';
 const ABOUT = '/about';
 const MOST = 16 * 1024 * 1024;
-const TOOL = `/${studioUrl(PROJECT)}pages/feedback/note.js`;
+export const NOTE_TOOL = `/${studioUrl(PROJECT)}pages/feedback/note.js`;
 
 function reply(res, status, body) {
   res.statusCode = status;
@@ -44,6 +44,6 @@ export const feedbackDesk = () => ({
     server.middlewares.use(ROUTE, take);
   },
   transformIndexHtml(html, { filename }) {
-    return takesNotes(filename) ? [{ tag: 'script', attrs: { type: 'module', src: TOOL }, injectTo: 'head' }] : [];
+    return takesNotes(filename) ? [{ tag: 'script', attrs: { type: 'module', src: NOTE_TOOL }, injectTo: 'head' }] : [];
   },
 });

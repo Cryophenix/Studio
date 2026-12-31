@@ -46,6 +46,7 @@ const addressOf = (href) => {
 };
 const studio = (path) => addressOf(new URL(path, STUDIO));
 const START = studio('pages/start/');
+const SCENE = studio('pages/scene/');
 const state = { labs: [], shown: null, lab: null, labFrame: null, starting: null, drawn: '' };
 const covering = loadingCover(document.getElementById('loading'));
 const kept = keeper({ stage, onLoad: loaded });
@@ -208,6 +209,7 @@ function show(at) {
   const url = oneAddress(new URL(at, location.origin));
   closeLab();
   if (url.origin !== location.origin) return cover({ title: 'Not a page of this server', detail: at, bad: true });
+  if (url.pathname === SCENE) return location.replace(url.href);
   cover();
   const known = kept.at(url.pathname), already = Boolean(known) && known === kept.shown;
   kept.show(url.pathname);
@@ -312,4 +314,4 @@ setInterval(() => {
 drawNav();
 await readLabs();
 show(asked());
-if (localStorage.getItem(WARMED) === '1') warmUp({ kept, addresses: groups().filter(({ labs }) => !labs).flatMap(({ items }) => items).map(({ at }) => pathOf(at)) });
+if (localStorage.getItem(WARMED) === '1') warmUp({ kept, addresses: groups().filter(({ labs }) => !labs).flatMap(({ items }) => items).map(({ at }) => pathOf(at)).filter((path) => path !== SCENE) });

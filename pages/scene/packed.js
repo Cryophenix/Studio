@@ -4,7 +4,7 @@ import { paceFrames, slowly } from '../../engine/render/pace.js';
 import { countDrawnFrame, jumpedForShot, startDrawing } from '../../engine/shared/shot.js';
 import { readWorld } from '../../engine/world/format.js';
 import { contextOf } from '../../engine/world/gl.js';
-import { createReader } from '../../engine/world/reading.js';
+import { readPacks } from '../../engine/world/reading.js';
 import { STAGE, createStreaming } from '../../engine/world/streaming.js';
 import { createWalking } from '../../engine/world/walking.js';
 import { World } from '../../engine/world/world.js';
@@ -24,13 +24,20 @@ const LONGEST_STEP = 0.1;
 const MOST_DOTS = 2;
 const ALL_TILES = 16;
 const SHOT_AGES_MS = 1000;
-const MOST_REMADE = 8;
+const MB = 1048576;
 const MOVING = ['water'];
 const TYPING = 'input,textarea,select,[contenteditable]';
 const MARKS = { [STAGE.seen]: 'seen complete', [STAGE.near]: 'all loaded' };
 
 const rounded = (value) => Math.round(value * 100) / 100;
 const titled = (path) => path.split('/').slice(-1)[0].replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
+
+const turns = new MessageChannel(), waitingTurn = [];
+turns.port1.onmessage = () => waitingTurn.shift()();
+const nextTurn = () => new Promise((done) => {
+  waitingTurn.push(done);
+  turns.port2.postMessage(null);
+});
 
 async function readFrom(url) {
   const answer = await fetch(url, { cache: 'no-cache' });
@@ -39,13 +46,9 @@ async function readFrom(url) {
 }
 
 export async function openPacked({ shared, places: opened }, asked) {
-  const shot = asked.has('shot'), node = asked.get('node'), { tell, step, ready } = window.trouble;
+  const shot = asked.has('shot'), node = asked.get('node'), { tell, step, progress, ready } = window.trouble;
   if (shot) document.body.classList.add('shot');
-  step(`Loading ${titled(node)}`);
-  const say = (error) => {
-    console.error(error);
-    tell('Part of the page failed', String(error.message ?? error));
-  };
+  step(`Reading ${titled(node)}`);
 
   const canvas = document.createElement('canvas');
   $('view').append(canvas);
@@ -61,9 +64,10 @@ export async function openPacked({ shared, places: opened }, asked) {
   countArrivalsOf({ gl, programs: () => world.programCount });
   if (asked.has('stats')) import('./arrivals.js').then(({ showArrivals }) => showArrivals($('arrivals')));
   mark('code ready');
-  step('Loading what is in view');
+  const reader = await readPacks(index.packs, (bytes, all) => progress(`${Math.round(bytes / MB)} of ${Math.round(all / MB)} MB`));
+  step(`Building ${titled(node)}`);
 
-  const reader = createReader(index.packs), walking = createWalking(), walker = createWalker(walking.terrain), { at } = walker;
+  const walking = createWalking(), walker = createWalker(walking.terrain), { at } = walker;
   let lens = EYE_LENS, dirty = true, begun = false, stands = false, arrivedNew = false, drawnAt = 0, drawnMs = 0, last = 0, ownHash = location.hash, addressTimer = 0, settling = 0, walks = false, cameras = null, steering = null, timing = null, onCard = null;
   const waiting = [], drawnOnce = [];
 
@@ -73,17 +77,27 @@ export async function openPacked({ shared, places: opened }, asked) {
     dirty = true;
   });
   const streaming = createStreaming({
-    index, reader, decoder: MeshoptDecoder, drawing: world, walking, exact: shot, failed: say,
+    index, reader, decoder: MeshoptDecoder, drawing: world, walking, exact: shot,
     arrived(stage) {
       world.castAgain();
       dirty = true;
       for (const one of waiting.splice(0)) if (one.stage <= stage) one.done(); else waiting.push(one);
     },
   });
-  if (index.grade) reader.read(index.grade).then((bytes) => createImageBitmap(new Blob([bytes]), { colorSpaceConversion: 'none' })).then((table) => {
-    world.picture.graded(table);
-    dirty = true;
-  }, say);
+  if (index.grade) world.picture.graded(await createImageBitmap(new Blob([reader.read(index.grade)]), { colorSpaceConversion: 'none' }));
+
+  const look = () => {
+    world.look({ eye: [at.x, at.eye, at.y], heading: at.heading, pitch: at.pitch, lens });
+    streaming.look(world.looks);
+  };
+  async function load() {
+    while (streaming.stage === STAGE.first) {
+      look();
+      streaming.tick();
+      walking.tick();
+      await nextTurn();
+    }
+  }
 
   function writeAddress() {
     if (location.hash !== ownHash) return;
@@ -124,7 +138,7 @@ export async function openPacked({ shared, places: opened }, asked) {
     walker.place(x, y, level ?? 0, heading, pitch);
     streaming.jump();
     world.jump();
-    await reached(STAGE.first);
+    await load();
     if (mine !== settling) return;
     if (level === null) walker.alight(x, y);
     else walker.place(x, y, level, heading, pitch);
@@ -182,11 +196,12 @@ export async function openPacked({ shared, places: opened }, asked) {
     pacing.move(now);
     timing?.move();
     if (fit() || (shot && (now < drawnAt || now - drawnAt > SHOT_AGES_MS))) dirty = true;
-    world.look({ eye: [at.x, at.eye, at.y], heading: at.heading, pitch: at.pitch, lens });
-    streaming.look(world.looks);
-    if (streaming.tick(frameMs)) arrivedNew = true;
+    look();
+    if (streaming.stage > STAGE.first) {
+      if (streaming.tick(frameMs)) arrivedNew = true;
+      walking.tick();
+    }
     if (arrivedNew && !onCard && now - drawnAt > Math.max(REDRAW_MS, drawnMs * REDRAW_SHARE)) dirty = true;
-    walking.tick();
     if ((shot || !begun) && !(stands && streaming.stage > (shot ? STAGE.near : STAGE.first) && world.ready)) return false;
     if (begun && world.first) return false;
     const alone = !dirty && !isMoving && world.settled;
@@ -207,14 +222,14 @@ export async function openPacked({ shared, places: opened }, asked) {
     return true;
   }
 
-  const standAtView = ({ at: [x, y], z, yaw, pitch, lens: own = null }) => standAt({ x, y, level: z - BODY.eye, heading: yaw / DEG, pitch: pitch / DEG, lens: own }).catch(say);
+  const standAtView = ({ at: [x, y], z, yaw, pitch, lens: own = null }) => standAt({ x, y, level: z - BODY.eye, heading: yaw / DEG, pitch: pitch / DEG, lens: own });
   const steer = () => (steering ??= import('./steering.js').then(({ steerByCameras }) => steerByCameras(asked, opened.map(({ path }) => path), { standAtView, onManual: (leave) => left.push(leave) })).then((mode) => (cameras = mode)));
   async function fromAddress() {
     ownHash = location.hash;
     const standing = standingFrom(location.hash.slice(1).split('&')[0]);
     if (standing) return standAt(standing);
     if (asked.has('camera') && !shot && (await steer()).active()) return;
-    standAtView((await (await import('./views.js')).openViews(asked)).first);
+    return standAtView((await (await import('./views.js')).openViews(asked)).first);
   }
   async function firstCameras(event) {
     if (cameras || event.target.closest?.(TYPING)) return;
@@ -222,17 +237,14 @@ export async function openPacked({ shared, places: opened }, asked) {
     await steer();
     $('cameras').click();
   }
-  $('cameras').addEventListener('click', (event) => { firstCameras(event).catch(say); }, true);
-  window.addEventListener('keydown', (event) => { if (event.code === 'KeyC' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) firstCameras(event).catch(say); });
+  $('cameras').addEventListener('click', firstCameras, true);
+  window.addEventListener('keydown', (event) => { if (event.code === 'KeyC' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) firstCameras(event); });
   $('copyLook').addEventListener('click', async () => {
     await navigator.clipboard.writeText(`node ${places.studio}bin/studio.mjs look ${standingOf(at, lens)} --scene ${node} --isolate`);
     $('copyLook').textContent = 'Copied';
     setTimeout(() => { $('copyLook').textContent = 'Copy look'; }, COPIED_MS);
   });
-  window.addEventListener('hashchange', () => { fromAddress().catch(say); });
-  import.meta.hot?.on('studio:baked', ({ remade, failed }) => (failed
-    ? tell('The bake of the changed models failed', failed)
-    : tell('Models changed since this page opened', `${remade.length} made again: ${remade.slice(0, MOST_REMADE).join(', ')}`, [['Reload to see them', () => location.reload()]])));
+  window.addEventListener('hashchange', fromAddress);
   const page = { world, streaming, index, at, timed };
   window.studioWorld = { ...page, measured: async (hash, seconds) => (await import('./measure.js')).measured(page, hash, seconds), toured: async (every) => (await import('./measure.js')).toured(page, every) };
   window.studioNote = {
@@ -254,5 +266,5 @@ export async function openPacked({ shared, places: opened }, asked) {
   };
   startDrawing();
   paceFrames(frame);
-  fromAddress().catch(say);
+  await fromAddress();
 }

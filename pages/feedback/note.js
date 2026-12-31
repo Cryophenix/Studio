@@ -1,4 +1,5 @@
-import './note.css';
+const HERE = import.meta.url;
+document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./note.css', HERE).href }));
 
 const ROUTE = '/api/inbox';
 const KEY = 'KeyN';

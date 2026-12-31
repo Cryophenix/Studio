@@ -1,7 +1,7 @@
 (() => {
-  const PAINT_MS = 30, TICK_MS = 1000, MOST_LINES = 12;
+  const TICK_MS = 1000, MOST_LINES = 12;
   const panel = document.getElementById('trouble'), list = panel.querySelector('div'), status = document.getElementById('status'), sections = new Map();
-  let doing = 'Opening the page', began = performance.now(), ticking = 0;
+  let doing = 'Opening the page', done = '', began = performance.now(), ticking = 0;
 
   const make = (name, text, parent) => {
     const element = document.createElement(name);
@@ -23,7 +23,6 @@
   function tell(what, why = '', choices = []) {
     const kept = sectionOf(what), { section, lines } = kept;
     panel.hidden = false;
-    window.dispatchEvent(new Event('studio:told'));
     if (lines.has(why)) return;
     lines.add(why);
     if (lines.size > MOST_LINES) (kept.more ??= make('p', '', section)).textContent = `and ${lines.size - MOST_LINES} more, in the browser's console`;
@@ -38,13 +37,17 @@
     }
   }
 
-  const say = () => { status.textContent = `${doing} (${Math.round((performance.now() - began) / 1000)} s)`; };
+  const say = () => { status.textContent = `${doing}${done} (${Math.round((performance.now() - began) / 1000)} s)`; };
   function step(text) {
     doing = text;
+    done = '';
     clearInterval(ticking);
     ticking = setInterval(say, TICK_MS);
     say();
-    return new Promise((painted) => setTimeout(painted, PAINT_MS));
+  }
+  function progress(text) {
+    done = `: ${text}`;
+    say();
   }
   function ready() {
     doing = '';
@@ -69,5 +72,5 @@
   panel.querySelector('button').addEventListener('click', () => { panel.hidden = true; });
   say();
 
-  window.trouble = { tell, step, ready };
+  window.trouble = { tell, step, progress, ready };
 })();
