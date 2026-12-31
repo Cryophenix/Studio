@@ -1,6 +1,10 @@
 import pages from 'virtual:studio-pages';
 import shell from 'virtual:studio-shell';
 import { projectUrl } from '../../engine/shared/project.js';
+import { VISIT } from '../../engine/shared/steps.js';
+import { loadingCover } from './cover.js';
+import { keeper } from './keeper.js';
+import { warmUp } from './warmup.js';
 
 const HERE = import.meta.url;
 const STUDIO = new URL('../../', HERE);
@@ -33,7 +37,7 @@ const ICONS = {
 };
 const LOGO = '<svg width="22" height="22" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2L24 8L13 14L2 8Z" fill="#F2A33A"/><path d="M2 12.5L13 18.5L24 12.5" fill="none" stroke="#F2A33A" stroke-width="2"/><path d="M2 17.5L13 23.5L24 17.5" fill="none" stroke="#8A6A2E" stroke-width="2"/></svg>';
 
-const nav = document.getElementById('nav'), stage = document.getElementById('stage'), frame = document.getElementById('view'), wait = document.getElementById('wait');
+const nav = document.getElementById('nav'), stage = document.getElementById('stage'), wait = document.getElementById('wait');
 const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const later = (ms) => new Promise((done) => setTimeout(done, ms));
 const addressOf = (href) => {
@@ -42,7 +46,10 @@ const addressOf = (href) => {
 };
 const studio = (path) => addressOf(new URL(path, STUDIO));
 const START = studio('pages/start/');
-const state = { labs: [], shown: null, lab: null, starting: null, asks: 0, drawn: '' };
+const state = { labs: [], shown: null, lab: null, labFrame: null, starting: null, drawn: '' };
+const covering = loadingCover(document.getElementById('loading'));
+const kept = keeper({ stage, onLoad: loaded });
+const WARMED = 'studio.warmup';
 const FOLDED = 'studio.sidebar.folded';
 const CHEVRON = 'M15 6l-6 6 6 6';
 const isFolded = () => localStorage.getItem(FOLDED) === '1';
@@ -69,6 +76,12 @@ function groups() {
     ...[...new Set(mine.map((page) => page.group ?? 'Project'))].filter((name) => !builtNames.has(name)).map((name) => ({ name, items: inGroup(name) })),
     ...(labItems.length ? [{ name: 'Labs', labs: true, note: 'temporary', items: labItems }] : []),
   ];
+}
+
+function oneAddress(url) {
+  const page = pages.find(({ name, folder }) => folder && url.pathname.startsWith(`/${name}/`));
+  if (page) url.pathname = pathOf(addressOf(projectUrl(`${page.folder}/`))) + url.pathname.slice(page.name.length + 2);
+  return url;
 }
 
 const pathOf = (at) => at.split(/[?#]/)[0];
@@ -107,17 +120,6 @@ function cover({ title, detail = '', bad = false, again = '' } = {}) {
   wait.innerHTML = title ? `<b>${esc(title)}</b>${detail ? `<pre>${esc(detail)}</pre>` : ''}${again ? `<button type="button" class="ghost" data-again>${esc(again)}</button>` : ''}` : '';
 }
 
-const loading = (on) => stage.classList.toggle('loading', on);
-
-function framedDocument() {
-  try {
-    const { pathname, search } = frame.contentWindow.location;
-    return `${pathname}${search}`;
-  } catch {
-    return null;
-  }
-}
-
 function coverStarting() {
   const { title, began } = state.starting;
   const seconds = Math.round((Date.now() - began) / 1000);
@@ -147,10 +149,11 @@ async function reached(url, wanted) {
 
 async function showLab(name) {
   const lab = state.labs.find((each) => each.name === name);
+  closeLab();
   state.lab = name;
   state.shown = null;
-  state.starting = null;
-  loading(false);
+  kept.show(null);
+  covering.hide();
   if (!lab) {
     drawNav();
     return cover({ title: `No lab "${name}" here`, bad: true });
@@ -165,7 +168,7 @@ async function showLab(name) {
     const { port } = await labs('start', name);
     const url = `${location.protocol}//${location.hostname}:${port}/`;
     await reached(url, wanted);
-    if (wanted()) frame.src = url;
+    if (wanted()) openLab(url);
   } catch (error) {
     if (!wanted()) return;
     state.starting = null;
@@ -174,36 +177,93 @@ async function showLab(name) {
   await readLabs();
 }
 
-async function show(at) {
-  if (at.startsWith(LAB)) return showLab(at.slice(LAB.length));
-  const url = new URL(at, location.origin);
-  state.lab = null;
-  state.starting = null;
-  if (url.origin !== location.origin) return cover({ title: 'Not a page of this server', detail: at, bad: true });
-  const address = addressOf(url), mine = ++state.asks;
-  state.shown = address;
-  drawNav();
-  cover();
-  if (url.hash && framedDocument() === `${url.pathname}${url.search}`) return frame.contentWindow.location.replace(url.href);
-  loading(true);
-  const answer = await fetch(`${url.pathname}${url.search}`, { cache: 'no-store' }).catch(() => null);
-  if (mine !== state.asks || state.lab) return;
-  if (!answer?.ok) {
-    loading(false);
-    return cover({ title: answer ? `No page at ${url.pathname}` : 'The Studio does not answer', detail: answer ? `The server answered HTTP ${answer.status}.` : 'Is studio dev still running?', bad: true, again: 'Try again' });
-  }
-  frame.contentWindow.location.replace(url.href);
+function openLab(url) {
+  state.labFrame = Object.assign(document.createElement('iframe'), { className: 'page', title: 'The lab', src: url });
+  state.labFrame.addEventListener('load', () => {
+    state.starting = null;
+    cover();
+    drawNav();
+  }, { once: true });
+  stage.prepend(state.labFrame);
 }
 
-function seen(href, title) {
-  if (state.lab || new URL(href, location.origin).origin !== location.origin || href === 'about:blank') return;
-  loading(false);
+function closeLab() {
+  state.labFrame?.remove();
+  Object.assign(state, { lab: null, labFrame: null, starting: null });
+}
+
+function arrive(page, url, already) {
+  if (page.stale) return false;
+  const address = addressOf(url), [search] = page.address.slice(url.pathname.length).split('#');
+  if (address === page.address || (!already && !url.search && !url.hash)) return true;
+  if (url.search === search && url.hash) {
+    page.window.location.replace(url.href);
+    return true;
+  }
+  return !page.window.dispatchEvent(new page.window.CustomEvent(VISIT, { detail: url, cancelable: true }));
+}
+
+function show(at) {
+  if (at.startsWith(LAB)) return showLab(at.slice(LAB.length));
+  const url = oneAddress(new URL(at, location.origin));
+  closeLab();
+  if (url.origin !== location.origin) return cover({ title: 'Not a page of this server', detail: at, bad: true });
   cover();
-  state.shown = addressOf(href);
-  history.replaceState(null, '', `#${state.shown}`);
-  if (title) document.title = title;
+  const known = kept.at(url.pathname), already = Boolean(known) && known === kept.shown;
+  kept.show(url.pathname);
+  if (!known || !arrive(known, url, already)) kept.load(url);
+  const page = kept.at(url.pathname);
+  state.shown = page.address;
+  settle(page);
+}
+
+function settle(page) {
+  if (page !== kept.shown) return;
+  if (page.ready) covering.hide();
+  else covering.show(page);
+  if (page.title) document.title = page.title;
+  if (location.hash.slice(1) !== page.address) history.replaceState(null, '', `#${page.address}`);
+  state.shown = page.address;
   drawNav();
 }
+
+function loaded(page) {
+  const status = page.window?.performance.getEntriesByType('navigation')[0]?.responseStatus;
+  if (page.window && (!status || status < 400)) return;
+  kept.drop(page);
+  if (page.path !== pathOf(state.shown ?? '')) return;
+  covering.hide();
+  cover({ title: page.window ? `No page at ${page.path}` : 'The Studio does not answer', detail: page.window ? `The server answered HTTP ${status}.` : 'Is studio dev still running?', bad: true, again: 'Try again' });
+}
+
+const HEARD = {
+  [ASKED](page, { href, title }) {
+    page.title = title;
+    kept.moved(page, new URL(href));
+    settle(page);
+  },
+  opening(page) {
+    Object.assign(page, { ready: false, step: null });
+    settle(page);
+  },
+  step(page, step) {
+    page.step = step;
+    if (page === kept.shown) covering.show(page);
+  },
+  ready(page, { counted }) {
+    page.ready = true;
+    covering.learn(page.path, counted);
+    settle(page);
+    kept.tend();
+  },
+  stale(page) {
+    page.stale = true;
+    kept.tend();
+  },
+  go(page, { href }) {
+    if (page === kept.shown) location.hash = addressOf(href);
+  },
+};
 
 async function watchLab() {
   const name = state.lab;
@@ -222,18 +282,10 @@ window.addEventListener('hashchange', () => {
   const at = asked();
   if (at !== state.shown && at !== `${LAB}${state.lab}`) show(at);
 });
-window.addEventListener('message', (event) => {
-  if (event.source === frame.contentWindow && event.origin === location.origin && event.data?.studio === ASKED) seen(event.data.href, event.data.title);
-});
-frame.addEventListener('load', () => {
-  try {
-    seen(frame.contentWindow.location.href, frame.contentDocument.title);
-  } catch {
-    if (!state.starting) return;
-    state.starting = null;
-    cover();
-    drawNav();
-  }
+window.addEventListener('message', ({ source, origin, data }) => {
+  if (origin !== location.origin) return;
+  const page = kept.of(source);
+  if (page) HEARD[data?.studio]?.(page, data);
 });
 nav.addEventListener('click', async (event) => {
   if (event.target.closest('button[data-fold]')) {
@@ -252,6 +304,7 @@ wait.addEventListener('click', (event) => {
   if (event.target.closest('button[data-again]')) show(asked());
 });
 setInterval(watchLab, SEEN_EVERY_MS);
+setInterval(kept.tend, SEEN_EVERY_MS);
 setInterval(() => {
   if (state.starting) coverStarting();
 }, CLOCK_EVERY_MS);
@@ -259,3 +312,4 @@ setInterval(() => {
 drawNav();
 await readLabs();
 show(asked());
+if (localStorage.getItem(WARMED) === '1') warmUp({ kept, addresses: groups().filter(({ labs }) => !labs).flatMap(({ items }) => items).map(({ at }) => pathOf(at)) });

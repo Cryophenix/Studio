@@ -7,7 +7,7 @@ import { clockScript, shootClock } from './clock.mjs';
 import { fileName } from './files.mjs';
 import { profileSummary, threadBusy } from './frameStats.mjs';
 import { joinQuery } from './query.mjs';
-import { SIGNALS_HOLD, WHY_FAILED, saidOf } from './signals.mjs';
+import { SIGNALS_HOLD, WHY_FAILED, saidOf } from '../engine/shared/signals.mjs';
 import { runSteps } from './steps.mjs';
 import { holdFrames, releaseFrames } from './shoot.mjs';
 

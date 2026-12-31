@@ -46,9 +46,21 @@ body.shell.folded{grid-template-columns:52px minmax(0,1fr)}
 #nav a.item button{flex:none;width:18px;height:18px;padding:0;border:0;border-radius:4px;background:none;color:var(--soft);font:400 14px/1 var(--ui);cursor:pointer}
 #nav a.item button:hover{background:#2B313B;color:#fff}
 .shell #stage{position:relative;min-height:0}
-.shell #view{display:block;width:100%;height:100%;border:0;background:var(--bg)}
+.shell .page{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+.shell .page[data-asleep]{visibility:hidden}
 .shell #stage{overflow:hidden}
-.shell #stage.loading::before{content:'';position:absolute;z-index:1;left:0;top:0;width:25%;height:2px;background:var(--accent);animation:slide 1s linear infinite}
+.shell #loading{position:absolute;inset:0;z-index:1;display:grid;place-content:center;gap:18px;background:var(--bg);color:var(--dim)}
+.shell #loading>*{opacity:0;animation:appear .2s .25s forwards}
+.shell #loading b{font:600 16px/1.3 var(--head);color:var(--ink)}
+.shell #loading .bar{width:260px;height:3px;border-radius:2px;background:var(--chip);overflow:hidden}
+.shell #loading .bar i{display:block;width:25%;height:100%;border-radius:2px;background:var(--accent);animation:slide 1.2s linear infinite}
+.shell #loading ol{display:grid;gap:7px;margin:0;padding:0;list-style:none;font:400 12.5px/1.3 var(--ui)}
+.shell #loading li{display:flex;justify-content:space-between;gap:16px}
+.shell #loading li span:last-child{font:400 11.5px/1.4 var(--mono)}
+.shell #loading li.done{color:var(--soft)}
+.shell #loading li.done span:last-child{color:var(--good)}
+.shell #loading li.now{color:var(--ink)}
+@keyframes appear{to{opacity:1}}
 .shell #wait{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:10px;padding:24px;background:var(--bg);color:var(--soft);text-align:center}
 .shell #wait b{font:600 16px/1.3 var(--head);color:var(--ink)}
 .shell #wait.bad b{color:var(--warn)}

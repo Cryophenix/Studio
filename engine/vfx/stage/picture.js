@@ -134,5 +134,11 @@ export function createPicture(canvas, scene, camera, asked = {}) {
     render() {
       composer.render();
     },
+    renderEveryPass() {
+      const off = composer.passes.filter((pass) => !pass.enabled);
+      for (const pass of off) pass.enabled = true;
+      composer.render();
+      for (const pass of off) pass.enabled = false;
+    },
   };
 }

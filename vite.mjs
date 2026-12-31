@@ -9,6 +9,7 @@ import { studyDesk } from './pages/study/server.js';
 import { motionGraphDesk } from './labs/motion-graph/server.js';
 import { labDesk } from './labs/lab/server.js';
 import { labsDesk } from './pages/shell/labs.mjs';
+import { shellDesk } from './pages/shell/server.js';
 import { DEV_SERVER, PROJECT, SHELL_PAGE, STUDIO, WATCH, oneStudioCopy, oneThree, projectPlugins, studioUrl } from './config.mjs';
 import { flag, numberAs, readCommand } from './tools/cli.mjs';
 
@@ -57,8 +58,8 @@ const server = await createServer({
   root: PROJECT.root,
   cacheDir: join(PROJECT.out, 'vite'),
   appType: 'mpa',
-  plugins: [startPage(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), studyDesk(), modelsDesk(), motionGraphDesk(), labDesk(), labsDesk(), ...(await projectPlugins())],
-  server: { ...DEV_SERVER, ...(port && { port, strictPort: true }), open: quiet ? false : START, fs: { allow: [PROJECT.root, STUDIO] }, watch: WATCH },
+  plugins: [startPage(), oneThree(PROJECT), oneStudioCopy(), bakedModels(), propsDesk(), feedbackDesk(), studyDesk(), modelsDesk(), motionGraphDesk(), labDesk(), labsDesk(), shellDesk(), ...(await projectPlugins())],
+  server: { ...DEV_SERVER, ...(port && { port, strictPort: true }), open: !quiet && process.stdout.isTTY ? START : false, fs: { allow: [PROJECT.root, STUDIO] }, watch: WATCH },
 });
 await server.listen();
 server.printUrls();

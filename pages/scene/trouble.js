@@ -23,6 +23,7 @@
   function tell(what, why = '', choices = []) {
     const kept = sectionOf(what), { section, lines } = kept;
     panel.hidden = false;
+    window.dispatchEvent(new Event('studio:told'));
     if (lines.has(why)) return;
     lines.add(why);
     if (lines.size > MOST_LINES) (kept.more ??= make('p', '', section)).textContent = `and ${lines.size - MOST_LINES} more, in the browser's console`;

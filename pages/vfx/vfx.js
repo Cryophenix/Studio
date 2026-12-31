@@ -379,7 +379,7 @@ async function main() {
   paceFrames((now) => {
     const passed = (now - before) / 1000;
     before = now;
-    if (!state.playing) return false;
+    if (!state.playing || stage.building) return false;
     if (!stage.tick(passed * state.speed, state.loop)) pause();
     stage.draw();
     refresh();

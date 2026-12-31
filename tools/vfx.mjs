@@ -7,7 +7,7 @@ import { fileName } from './files.mjs';
 import { crop, picturesSheet, readPng, writePng } from './png.mjs';
 import { compare } from './same.mjs';
 import { shoot } from './shoot.mjs';
-import { failureOf, signalsOf } from './signals.mjs';
+import { failureOf, signalsOf } from '../engine/shared/signals.mjs';
 import { checkSteps } from './steps.mjs';
 import { archivedVfx, budgetFile, liveVfx, loadEntry, vfxFile } from './vfxProject.mjs';
 import { entryProblems } from '../engine/vfx/entry.js';

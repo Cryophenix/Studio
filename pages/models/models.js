@@ -8,7 +8,9 @@ import MODELS from 'virtual:studio-urls/{content}/**/*.glb';
 import CATALOGUE from 'virtual:studio-files/{content}/catalogue/*.json';
 import shell from 'virtual:studio-shell';
 import { PLACES, projectUrl } from '../../engine/shared/project.js';
+import { buildAhead } from '../../engine/render/builtahead.js';
 import { countDrawnFrame } from '../../engine/shared/shot.js';
+import { onVisit } from '../../engine/shared/steps.js';
 import { arenaAsked, arenaIn, arenaRow } from '../../engine/shared/arena.js';
 import { socketsFrom } from '../../engine/models/sockets.js';
 import { choice, settingsMenu, toggle } from '../shell/settings.js';
@@ -72,7 +74,7 @@ const PEOPLE = Object.entries(CATALOGUE).filter(([, asset]) => /^(people|nature\
 const thousands = (n) => n.toLocaleString('en-US');
 const listed = (names) => names.join(', ') || 'none';
 
-const renderer = dress(new WebGLRenderer({ antialias: true }));
+const renderer = dress(new WebGLRenderer({ antialias: true })), ahead = buildAhead(renderer, 'the model');
 renderer.setPixelRatio(devicePixelRatio);
 view.prepend(renderer.domElement);
 const labels = new CSS2DRenderer({ element: labelsBox });
@@ -87,17 +89,24 @@ controls.autoRotateSpeed = TURN_SPEED;
 
 const comparison = against({
   stage: document.querySelector('.stage'), app, button: $('againstButton'), renderer,
-  onLeave: () => resize(),
+  onLeave() {
+    resize();
+    if (state.root) buildView();
+  },
   onRebuilt: () => open(state.file),
-  onAddress(drawing, heading = false) {
-    const query = new URLSearchParams(location.search);
-    if (drawing) query.set('drawing', drawing);
-    else query.delete('drawing');
-    if (heading) query.set('head', '1');
-    else query.delete('head');
-    history.replaceState(null, '', `${location.pathname}?${query}${location.hash}`);
+  onChange() {
+    keepComparison();
+    if (state.clips.size) showClips();
   },
 });
+function keepComparison() {
+  const query = new URLSearchParams(location.search);
+  for (const word of ['drawing', 'fit']) query.delete(word);
+  if (comparison.wanted) query.set('drawing', comparison.source);
+  if (comparison.wanted && comparison.fitting) query.set('fit', '1');
+  const search = query.size ? `?${query}` : '';
+  history.replaceState(null, '', `${location.pathname}${search}${location.hash}`);
+}
 const narrow = matchMedia('(max-width: 800px)');
 function showInspector(open, remember = true) {
   app.classList.toggle('panel-closed', !open);
@@ -416,7 +425,9 @@ function frame(bounds) {
 }
 
 async function showArena(id) {
-  if (await arena.show(id)) fitStage();
+  if (!(await arena.show(id))) return;
+  fitStage();
+  await buildView();
 }
 
 function fitStage(box = wholeBox()) {
@@ -717,7 +728,7 @@ const clipNote = (name, length = lengthOf(name)) => {
 
 function showClips() {
   $('clip').querySelector('span').textContent = state.first || 'no clip';
-  clips.show({ names: [...state.clips.keys()], current: state.first, marksOf, factsOf: (name) => clipFacts(lengthOf(name), marksOf(name)) });
+  clips.show({ names: [...state.clips.keys()], posed: (portrait?.clips ?? []).map(({ name }) => name), current: comparison.on && comparison.source !== 'clip' ? '' : state.first, marksOf, factsOf: (name) => clipFacts(lengthOf(name), marksOf(name)) });
   $('second').querySelector('span').textContent = state.second || 'none';
   for (const button of $('mode').children) button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode));
   $('blendBox').hidden = !state.second || state.mode !== 'after';
@@ -799,6 +810,7 @@ async function openBeside() {
   fitStage();
   frame();
   changed();
+  await buildView();
 }
 
 const foldKey = (id) => `${id}:${state.clips.size ? 'clips' : 'still'}`;
@@ -848,6 +860,7 @@ function changed() {
   hangPart();
   pose();
   keepAddress();
+  comparison.follows(state.first, portrait?.has(state.first) ? null : clipNamed(state.first) ?? null);
 }
 
 function labelChannels() {
@@ -978,7 +991,7 @@ async function open(path, dropped = null) {
   scene.add(state.root);
   state.drawer = drawer(state.root);
   bindClips();
-  if (portrait && (asked > 1 || !state.first || !state.clips.has(state.first))) {
+  if (portrait && !(asked === 1 ? state.clips.has(state.first) : portrait.has(state.first))) {
     const selected = asked === 1 ? ASKED.get('pose') ?? ASKED.get('tab') : null;
     state.first = (portrait.clips.find(clip => clip.name.toLowerCase() === selected) ?? portrait.clips[0]).name;
   }
@@ -1000,6 +1013,8 @@ async function open(path, dropped = null) {
   labelChannels();
   showView();
   changed();
+  await buildView();
+  if (asked !== state.opening) return;
   if (state.withFile) await openBeside();
   state.ready = true;
 }
@@ -1035,15 +1050,25 @@ const opened = (show) => (chosen) => {
 const files = planned && !PICTURE
   ? await planList({ planned, onOpen: opened(openPlanned), onFail: (error) => say($('filePath'), error.message, true) })
   : await picker({ urls: MODELS, content: PLACES.content, people: PEOPLE, onOpen: opened((path) => open(path)) });
+onVisit(({ searchParams, hash }) => {
+  const item = planned && !PICTURE && !hash && searchParams.size === 1 && files.item(searchParams.get('item'));
+  if (!item) return false;
+  files.show(item.id);
+  opened(openPlanned)(item);
+  return true;
+});
 const clips = clipList({
   box: $('clips'), find: $('findClip'), count: $('clipCount'),
-  onPick(name) {
-    state.first = name;
-    state.time = 0;
-    state.playing = true;
-    changed();
-  },
+  onPick: playClip,
 });
+
+function playClip(name) {
+  comparison.toClip();
+  state.first = name;
+  state.time = 0;
+  state.playing = true;
+  changed();
+}
 
 function showKeys(open) {
   $('keys').hidden = !open;
@@ -1073,8 +1098,7 @@ function pressing(id, key, after = () => {}) {
 }
 
 function compareToDrawing() {
-  if (comparison.on) comparison.close();
-  else comparison.open(state.item, MODELS[state.file]);
+  if (!$('againstButton').hidden) comparison.turnOn(!comparison.wanted);
 }
 $('againstButton').addEventListener('click', compareToDrawing);
 $('frame').addEventListener('click', () => frame());
@@ -1107,10 +1131,7 @@ function step(by) {
 function nextClip(by) {
   const names = [...state.clips.keys()];
   if (!names.length) return;
-  state.first = names[(names.indexOf(state.first) + by + names.length) % names.length];
-  state.time = 0;
-  state.playing = true;
-  changed();
+  playClip(names[(names.indexOf(state.first) + by + names.length) % names.length]);
 }
 
 $('play').addEventListener('click', playOrPause);
@@ -1129,12 +1150,7 @@ $('speed').addEventListener('change', (event) => {
 chooser($('clip'), {
   placeholder: 'find a clip',
   items: () => [...state.clips.keys()].map((name) => ({ value: name, label: name, note: clipNote(name), on: name === state.first })),
-  onPick(name) {
-    state.first = name;
-    state.time = 0;
-    state.playing = true;
-    changed();
-  },
+  onPick: playClip,
 });
 chooser($('second'), {
   placeholder: 'find a clip',
@@ -1202,11 +1218,13 @@ const KEYS = {
   Slash: () => files.focus(),
   Question: () => showKeys($('keys').hidden),
 };
+const NOT_COMPARING = ['KeyT', 'KeyG'];
 addEventListener('keydown', (event) => {
   if (event.key === 'Escape') showKeys(false);
-  if (comparison.on && event.code !== 'KeyD' && event.key !== '?' && event.key !== '/') return comparison.key(event);
+  if (comparison.on && comparison.key(event)) return event.preventDefault();
   const key = event.key === '?' ? 'Question' : event.key === '/' ? 'Slash' : event.code === 'Slash' ? '' : event.code;
   if (event.target.closest?.('input,select,textarea,.chooser') || !KEYS[key] || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (comparison.on && NOT_COMPARING.includes(key)) return;
   event.preventDefault();
   KEYS[key]();
   keepAddress();
@@ -1259,16 +1277,20 @@ function resize() {
 new ResizeObserver(resize).observe(view);
 resize();
 
+async function buildView() {
+  if (!comparison.on) await ahead.build(drawModel);
+}
+
+function drawModel() {
+  if (!portrait?.render(state, renderer, scene, camera, arena)) renderer.render(scene, camera);
+}
+
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
   const seconds = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (comparison.on) {
-    if (state.ready && comparison.ready) countDrawnFrame();
-    return;
-  }
   const length = totalLength();
-  if (state.playing && length > 0 && !portrait?.needs(state)) {
+  if (state.playing && length > 0 && !comparison.still && !portrait?.needs(state)) {
     state.time += seconds * state.speed;
     if (state.time > length) {
       if (state.loop) state.time %= length;
@@ -1280,10 +1302,16 @@ renderer.setAnimationLoop((now) => {
     }
     pose();
   }
+  if (!comparison.still) drawStrip();
+  if (ahead.building) return;
+  if (comparison.on) {
+    comparison.tick(state.time);
+    if (state.ready && comparison.ready) countDrawnFrame();
+    return;
+  }
   if (state.turntable) controls.update(seconds);
   arena.on?.tick(now / 1000);
-  drawStrip();
-  if (!portrait?.render(state, renderer, scene, camera, arena)) renderer.render(scene, camera);
+  drawModel();
   labels.render(scene, camera);
   if (state.ready) countDrawnFrame();
   if (PICTURE && state.ready && state.pictured !== state.opening) {
@@ -1322,7 +1350,7 @@ if (PICTURE) {
   state.file = pictured();
 } else if (!MODELS[state.file] && !planned) state.file = firstCharacter();
 const asked = planned && !PICTURE && (files.item(ASKED.get('item') ?? (state.file ? null : firstPortrait)) ?? (state.file ? null : files.first()));
-if (ASKED.has('drawing') && !PICTURE) comparison.open(null, '', ASKED.get('drawing'), ASKED.has('head'));
+if (ASKED.has('drawing') && !PICTURE) comparison.turnOn(true, ASKED.get('drawing') || 'clip', ASKED.has('fit'));
 if (asked) openPlanned(asked);
 else if (state.file) open(state.file);
 else {

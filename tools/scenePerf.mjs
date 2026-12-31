@@ -7,7 +7,7 @@ import { readJson } from './files.mjs';
 import { flatMeasures, frameStats, overBudget } from './frameStats.mjs';
 import { FULL_TIER, LIVE } from './sheets.mjs';
 import { shoot } from './shoot.mjs';
-import { signalsOf } from './signals.mjs';
+import { signalsOf } from '../engine/shared/signals.mjs';
 import { liveViews } from './views.mjs';
 
 const SIZE = [1280, 720];

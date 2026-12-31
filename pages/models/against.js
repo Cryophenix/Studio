@@ -1,4 +1,4 @@
-import { Color, NoToneMapping, Scene, Vector2 } from 'three';
+import { Color, NoToneMapping, Quaternion, Scene, Vector2, Vector3 } from 'three';
 import DRAWINGS from 'virtual:studio-lazy/{content}/kit/gallery/drawings.js';
 import { gltfLoader } from '../../engine/shared/gltf.js';
 import { HEAD_FOOT, headMode } from './head.js';
@@ -11,34 +11,42 @@ const JPEG_QUALITY = 0.92;
 const GAP = 12;
 const COLOURS = { red: '#ff2a2a', blue: '#1583ff' };
 const HALO = '#ffffff';
+const MEASURE = { ink: '#00e08a', shade: 'rgb(8 14 12 / .7)', wide: 1.25, text: 11 };
 const PEN = { width: 3, halo: 1.9, saved: 4 };
 const LINE_STEP = Math.PI / 4;
 const MOST_ZOOM = 12;
 const WHEEL = 0.0015;
 const OVER = 0.5, BEYOND = 0.5;
+const TURN = 2 * Math.PI, STEEPEST = 1.45;
+const IDLE_WAIT = 4000;
+const CLIP = 'clip';
 const SIDES = ['drawing', 'model'];
 const WORDLESS = 'Marked on the picture, no words.';
 const ICONS = {
-  pen: 'M4 20l1-5L16 4l4 4L9 19z', line: 'M5 19L19 5', cross: 'M12 3v18M3 12h18', undo: 'M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3',
-  head: 'M12 3a6 6 0 0 1 6 6c0 4-3 7-6 7s-6-3-6-7a6 6 0 0 1 6-6zM10 16v5M14 16v5',
+  turn: 'M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5', pen: 'M4 20l1-5L16 4l4 4L9 19z', line: 'M5 19L19 5', cross: 'M12 3v18M3 12h18', undo: 'M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3',
+  over: 'M4 4h11v11H4zM9 9h11v11H9z', measures: 'M3 8h18v8H3zM7 8v4M11 8v3M15 8v4', whole: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
 };
 
 const MARKUP = `
 <div class="kit">
-  <div class="group poses" role="group" aria-label="Pose"></div>
-  <button type="button" class="heads" aria-pressed="false" hidden title="Move and size the head (H)">${icon('head')}Head</button>
+  <div class="sources" role="group" aria-label="Compare with"></div>
   <span class="spring"></span>
-  <div class="group marking" role="group" aria-label="Draw with">
-    <button type="button" data-tool="pen" title="Pen (P)">${icon('pen')}Pen</button>
-    <button type="button" data-tool="line" title="Straight line, Shift keeps it level, upright or at 45 degrees (L)">${icon('line')}Line</button>
+  <button type="button" class="adjust" aria-pressed="false" hidden title="Drag and resize the head on the body">Fit head</button>
+  <div class="group" role="group" aria-label="Mouse">
+    <button type="button" data-tool="turn" aria-label="Turn" title="Drag the model to turn it (V)">${icon('turn')}</button>
+    <button type="button" data-tool="pen" aria-label="Pen" title="Pen (P)">${icon('pen')}</button>
+    <button type="button" data-tool="line" aria-label="Line" title="Straight line, Shift keeps it level, upright or at 45 degrees (L)">${icon('line')}</button>
   </div>
-  <div class="group marking" role="group" aria-label="Colour">${Object.entries(COLOURS).map(([name, colour]) => `<button type="button" class="colour" data-colour="${name}" aria-label="${name}" title="${name[0].toUpperCase()}${name.slice(1)} (X swaps)"><i style="background:${colour}"></i></button>`).join('')}</div>
-  <button type="button" class="undo" title="Undo (Ctrl+Z)">${icon('undo')}Undo</button>
-  <button type="button" class="over" title="The drawing at half strength over the model (O)">Drawing on top</button>
-  <button type="button" class="cross marking" title="The same point on both pictures (C). Right click pins it">${icon('cross')}Crosshair</button>
-  <button type="button" class="whole" title="Wheel to zoom, middle drag to move, both pictures together">Whole picture</button>
+  <div class="group" role="group" aria-label="Colour">${Object.entries(COLOURS).map(([name, colour]) => `<button type="button" class="colour" data-colour="${name}" aria-label="${name}" title="${name[0].toUpperCase()}${name.slice(1)} (X swaps)"><i style="background:${colour}"></i></button>`).join('')}</div>
+  <div class="group" role="group" aria-label="View">
+    <button type="button" class="over" aria-label="Drawing over the model" title="The drawing at half strength over the model (O)">${icon('over')}</button>
+    <button type="button" class="measures" aria-label="Measurements" title="The drawing's measurements, on both pictures (M)">${icon('measures')}</button>
+    <button type="button" class="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${icon('undo')}</button>
+    <button type="button" class="cross" aria-label="Crosshair" title="The same point on both pictures (C). Right click pins it">${icon('cross')}</button>
+    <button type="button" class="whole" aria-label="Back to the drawing's view" title="Back to the drawing's view (F). Wheel zooms both pictures, middle drag moves them">${icon('whole')}</button>
+  </div>
 </div>
-<div class="board"><canvas></canvas><p class="say" role="status"></p></div>
+<div class="board"><canvas></canvas><p class="undrawn" hidden></p><p class="say" role="status"></p></div>
 <div class="send"><input type="text" placeholder="What should change? (optional)" aria-label="What should change" autocomplete="off"><span class="sent" role="status"></span><button type="button" class="save">Save to the inbox</button></div>${HEAD_FOOT}`;
 
 function icon(name) {
@@ -65,29 +73,35 @@ function cornerOf(image) {
   return colour;
 }
 
-export function against({ stage, app, button, renderer, onLeave, onAddress, onRebuilt }) {
+const idle = () => new Promise((done) => requestIdleCallback(done, { timeout: IDLE_WAIT }));
+
+export function against({ stage, app, button, renderer, onLeave, onChange, onRebuilt }) {
   const box = document.createElement('section');
   box.id = 'against';
   box.hidden = true;
-  box.setAttribute('aria-label', 'Against the drawing');
+  box.setAttribute('aria-label', 'Compared to the drawing');
   box.innerHTML = MARKUP;
   stage.append(box);
   const $ = (selector) => box.querySelector(selector);
   const canvas = $('canvas'), ctx = canvas.getContext('2d'), words = $('.send input'), save = $('.save');
 
-  let on = false, wanted = null, item = null, drawings = [], shown = null, pictures = null, stood = null, asked = 0, ready = false, busy = false;
-  let tool = kept('tool', 'pen'), colour = kept('colour', 'red'), crossed = kept('cross', true);
+  let wanted = false, on = false, source = CLIP, clip = { name: '', motion: null };
+  let item = null, drawings = [], shown = null, picture = null, stood = null, asked = 0, ready = true, busy = false;
+  let tool = 'turn', colour = kept('colour', 'red'), crossed = kept('cross', true), measured = kept('measured', true), over = false;
   let look = { x: 0.5, y: 0.5, zoom: 1 }, cross = null, pinned = false, drawing = null, moving = null;
-  let heading = false, over = kept('over', true), seen = null, frame = 0, ratio = 1;
-  const marks = kept('marks', {});
-  const head = headMode({ box, button: $('.heads'), repaint: () => paint(), onRebuilt });
+  let fitting = false, movable = false, holding = false, seen = null, live = null, turned = false, ratio = 1;
+  let model = null, stale = false, dirty = false, played = -1;
+  const marks = kept('marks', {}), set = new Scene();
+  const paint = () => { dirty = true; };
+  const repose = () => { stale = dirty = true; };
+  const head = headMode({ box, button: $('.adjust'), repaint: repose, onRebuilt });
 
   const place = () => `${item?.id}/${shown?.id}`;
   const strokes = () => (marks[place()] ??= []);
 
   function panes(width = canvas.width, height = canvas.height, gap = GAP * devicePixelRatio) {
-    if (!pictures) return [];
-    const aspect = pictures[0].width / pictures[0].height;
+    if (!picture) return [];
+    const aspect = picture.width / picture.height;
     const tall = Math.min(height, (width - gap) / 2 / aspect), wide = tall * aspect;
     const left = (width - wide * 2 - gap) / 2, top = (height - tall) / 2;
     return SIDES.map((side, k) => ({ side, x: left + k * (wide + gap), y: top, w: wide, h: tall }));
@@ -126,72 +140,125 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     }
   }
 
-  function drawPane(into, pane, k, view, scale, thickness, withCross) {
+  function drawMeasures(into, pane, view, scale) {
+    into.font = `500 ${MEASURE.text * scale}px system-ui, sans-serif`;
+    into.textBaseline = 'bottom';
+    into.lineCap = 'butt';
+    into.lineJoin = 'round';
+    for (const { name, points } of shown.measures) {
+      const [start, ...rest] = points.map((point) => onScreen(pane, point, view));
+      for (const [ink, wide] of [[MEASURE.shade, MEASURE.wide * 2.4], [MEASURE.ink, MEASURE.wide]]) {
+        into.strokeStyle = ink;
+        into.lineWidth = wide * scale;
+        into.beginPath();
+        into.moveTo(...start);
+        for (const point of rest) into.lineTo(...point);
+        into.stroke();
+      }
+      if (!name) continue;
+      const at = [Math.max(start[0], pane.x) + 4 * scale, start[1] - 2 * scale];
+      into.lineWidth = 2 * scale;
+      into.strokeStyle = MEASURE.shade;
+      into.strokeText(name, ...at);
+      into.fillStyle = MEASURE.ink;
+      into.fillText(name, ...at);
+    }
+  }
+
+  function drawPane(into, pane, k, view, scale, thickness, { image, withCross, facing }) {
     into.save();
     into.beginPath();
     into.rect(pane.x, pane.y, pane.w, pane.h);
     into.clip();
-    const [x, y] = onScreen(pane, [0, 0], view);
+    const [x, y] = onScreen(pane, [0, 0], view), whole = [x, y, pane.w * view.zoom, pane.h * view.zoom];
     into.imageSmoothingQuality = 'high';
-    if (heading) drawHeading(into, pane, k, [x, y, pane.w * view.zoom, pane.h * view.zoom], scale);
-    else into.drawImage(pictures[k], x, y, pane.w * view.zoom, pane.h * view.zoom);
-    if (!heading) drawMarks(into, pane, view, k, thickness);
-    if (withCross) drawCross(into, pane, view, scale);
+    if (k) into.drawImage(image, pane.x, pane.y, pane.w, pane.h);
+    else {
+      into.fillStyle = `#${cornerOf(picture).getHexString()}`;
+      into.fillRect(pane.x, pane.y, pane.w, pane.h);
+      into.drawImage(picture, ...whole);
+    }
+    if (!k || facing) {
+      if (k && over) {
+        into.globalAlpha = OVER;
+        into.drawImage(picture, ...whole);
+        into.globalAlpha = 1;
+      }
+      if (measured && shown.measures?.length) drawMeasures(into, pane, view, scale);
+      if (!fitting) drawMarks(into, pane, view, k, thickness);
+      if (withCross) drawCross(into, pane, view, scale);
+    }
+    if (k && fitting) head.draw(into, { camera: live }, (point) => onScreen(pane, point, view), scale);
     into.restore();
   }
 
-  function drawHeading(into, pane, k, whole, scale) {
-    if (!k) {
-      into.fillStyle = `#${cornerOf(pictures[0]).getHexString()}`;
-      into.fillRect(pane.x, pane.y, pane.w, pane.h);
-      into.drawImage(pictures[0], ...whole);
-      return;
+  function modelImage(camera, view, width, height) {
+    const size = renderer.getSize(new Vector2()), tone = renderer.toneMapping, shadows = renderer.shadowMap.enabled;
+    const full = [width * view.zoom, height * view.zoom];
+    set.background = cornerOf(picture);
+    if (seen.object.parent !== set) {
+      set.clear();
+      set.add(seen.object);
     }
-    const [wide, tall] = [pane.w, pane.h].map(Math.round), [fullWide, fullTall] = [wide, tall].map((side) => side * look.zoom);
-    seen.camera.setViewOffset(fullWide, fullTall, look.x * fullWide - wide / 2, look.y * fullTall - tall / 2, wide, tall);
+    if (size.x !== width || size.y !== height) renderer.setSize(width, height, false);
+    renderer.toneMapping = NoToneMapping;
+    renderer.shadowMap.enabled = true;
+    camera.setViewOffset(...full, view.x * full[0] - width / 2, view.y * full[1] - height / 2, width, height);
+    const copy = document.createElement('canvas');
+    Object.assign(copy, { width, height });
     try {
-      into.drawImage(modelPicture(seen, pictures[0], wide, tall), pane.x, pane.y, pane.w, pane.h);
+      renderer.render(set, camera);
+      copy.getContext('2d').drawImage(renderer.domElement, 0, 0);
     } finally {
-      seen.camera.clearViewOffset();
+      camera.clearViewOffset();
+      renderer.toneMapping = tone;
+      renderer.shadowMap.enabled = shadows;
     }
-    if (over) {
-      into.globalAlpha = OVER;
-      into.drawImage(pictures[0], ...whole);
-      into.globalAlpha = 1;
-    }
-    head.draw(into, seen, (point) => onScreen(pane, point, look), scale);
-  }
-
-  function paint() {
-    if (!heading) return draw();
-    frame ||= requestAnimationFrame(draw);
+    return copy;
   }
 
   function draw() {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    if (heading && pictures) head.dress();
+    dirty = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const scale = devicePixelRatio;
-    panes().forEach((pane, k) => drawPane(ctx, pane, k, look, scale, (stroke) => Math.max(1.5 * scale, stroke.width * pane.w * look.zoom), crossed && !heading));
+    const scale = devicePixelRatio, all = panes();
+    if (all.length) {
+      const [wide, tall] = [all[1].w, all[1].h].map(Math.round);
+      if (stale || model?.width !== wide || model.height !== tall) {
+        if (holding) head.dress();
+        model = modelImage(live, look, wide, tall);
+        stale = false;
+      }
+    }
+    all.forEach((pane, k) => drawPane(ctx, pane, k, look, scale, (stroke) => Math.max(1.5 * scale, stroke.width * pane.w * look.zoom), { image: model, withCross: crossed && !fitting, facing: !turned }));
     const some = Boolean(marks[place()]?.length);
-    $('.undo').disabled = heading ? !head.undoable : !some;
-    save.disabled = busy || !pictures || !(some || words.value.trim());
-    $('.whole').disabled = look.zoom === 1;
-    for (const one of box.querySelectorAll('[data-drawing]')) one.classList.toggle('marked', Boolean(marks[`${item?.id}/${one.dataset.drawing}`]?.length));
+    $('.undo').disabled = fitting ? !head.undoable : !some;
+    save.disabled = fitting || busy || !picture || !(some || words.value.trim());
+    $('.whole').disabled = look.zoom === 1 && !turned;
+    for (const one of box.querySelectorAll('[data-drawing]')) one.classList.toggle('marked', Boolean(marks[`${item?.id}/${one.dataset.drawing === CLIP ? clip.name.toLowerCase() : one.dataset.drawing}`]?.length));
+  }
+
+  function tick(seconds) {
+    if (picture && seen.play && seconds !== played) {
+      played = seconds;
+      if (seen.play(seconds) !== false) repose();
+    }
+    if (dirty) draw();
   }
 
   function press() {
-    for (const one of box.querySelectorAll('[data-tool]')) one.setAttribute('aria-pressed', String(one.dataset.tool === tool));
+    for (const one of box.querySelectorAll('[data-tool]')) one.setAttribute('aria-pressed', String(!fitting && one.dataset.tool === tool));
     for (const one of box.querySelectorAll('[data-colour]')) one.setAttribute('aria-pressed', String(one.dataset.colour === colour));
-    for (const one of box.querySelectorAll('[data-drawing]')) one.setAttribute('aria-pressed', String(one.dataset.drawing === shown?.id));
-    $('.cross').setAttribute('aria-pressed', String(crossed));
+    for (const one of box.querySelectorAll('[data-drawing]')) one.setAttribute('aria-pressed', String(one.dataset.drawing === source));
+    $('.cross').setAttribute('aria-pressed', String(!fitting && crossed));
     $('.over').setAttribute('aria-pressed', String(over));
-    $('.heads').setAttribute('aria-pressed', String(heading));
-    keep('tool', tool);
+    $('.measures').setAttribute('aria-pressed', String(measured));
+    $('.measures').hidden = !shown?.measures?.length;
+    $('.adjust').setAttribute('aria-pressed', String(fitting));
+    box.classList.toggle('fitting', fitting);
+    canvas.style.cursor = tool === 'turn' && !fitting ? 'grab' : '';
     keep('colour', colour);
     keep('cross', crossed);
-    keep('over', over);
+    keep('measured', measured);
     paint();
   }
 
@@ -205,64 +272,63 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     if (!clientWidth || !clientHeight) return;
     canvas.width = Math.round(clientWidth * devicePixelRatio);
     canvas.height = Math.round(clientHeight * devicePixelRatio);
-    paint();
+    if (on) draw();
   }
   new ResizeObserver(fit).observe($('.board'));
 
-  function sizeOf(image) {
-    const scale = PICTURE_SIDE / Math.max(image.width, image.height);
-    return [Math.round(image.width * scale), Math.round(image.height * scale)];
+  function drawingNow() {
+    if (source !== CLIP) return drawings.find((one) => one.id === source) ?? null;
+    const id = clip.name.toLowerCase(), own = drawings.find((one) => one.pose && one.id === id);
+    if (own) return own;
+    const front = drawings.find((one) => one.side);
+    return front && clip.motion ? { ...front, id, title: clip.name, clip: clip.motion, undrawn: true } : null;
   }
 
-  function modelPicture({ object, camera }, image, width, height) {
-    const size = renderer.getSize(new Vector2()), tone = renderer.toneMapping;
-    const scene = new Scene();
-    scene.background = cornerOf(image);
-    scene.add(object);
-    const copy = document.createElement('canvas');
-    copy.width = width;
-    copy.height = height;
-    if (size.x !== width || size.y !== height) renderer.setSize(width, height, false);
-    const shadows = renderer.shadowMap.enabled;
-    renderer.toneMapping = NoToneMapping;
-    renderer.shadowMap.enabled = true;
-    try {
-      renderer.render(scene, camera);
-      copy.getContext('2d').drawImage(renderer.domElement, 0, 0);
-    } finally {
-      scene.remove(object);
-      renderer.toneMapping = tone;
-      renderer.shadowMap.enabled = shadows;
-    }
-    return copy;
-  }
-
-  async function show(id) {
-    const request = ++asked;
-    shown = drawings.find((one) => one.id === id) ?? drawings[0];
-    wanted = shown.id;
-    ready = false;
-    pictures = null;
-    seen = null;
-    drawing = null;
+  function face() {
+    if (!seen) return;
     look = { x: 0.5, y: 0.5, zoom: 1 };
+    live = seen.camera.clone();
+    turned = false;
+    if (fitting && !shown.face) look = head.closeUp(live);
+    repose();
+  }
+
+  function dropFigure() {
+    if (holding) head.release();
+    holding = false;
+    picture = seen = live = model = drawing = moving = null;
+  }
+
+  async function show() {
+    const request = ++asked, next = drawingNow();
+    dropFigure();
+    shown = next;
+    ready = false;
     $('.sent').textContent = '';
+    $('.undrawn').hidden = !next?.undrawn;
+    $('.undrawn').textContent = next?.undrawn ? 'This clip has no drawing: the front view stands beside it.' : '';
+    $('.adjust').hidden = !movable || !next || Boolean(next.clip);
+    if (fitting && $('.adjust').hidden) fitting = over = false;
+    app.classList.toggle('still', !next?.clip && !next?.pose);
     say('Loading the drawing and the model…');
     press();
-    onAddress(shown.id, heading);
+    onChange();
+    if (!next) return;
     try {
-      const [image, figure] = await Promise.all([pictureAt(shown.picture), stood]);
+      const image = await pictureAt(next.picture), figure = await stood;
       if (request !== asked) return;
-      const view = await figure.show(shown, image.width / image.height);
+      const view = await figure.show(next, image.width / image.height);
       if (request !== asked) return;
-      const held = heading && (await figure.head());
+      const held = movable && (next.face || fitting) && (await figure.head());
       if (request !== asked) return;
       seen = view;
+      picture = image;
+      played = -1;
       if (held) {
         head.hold(held);
-        look = head.closeUp(view.camera);
+        holding = true;
       }
-      pictures = [image, held ? null : modelPicture(view, image, ...sizeOf(image))];
+      face();
       say('');
     } catch (error) {
       if (request !== asked) return;
@@ -270,80 +336,121 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
       say(`Not shown: ${error.message}`);
     }
     ready = true;
-    draw();
   }
 
   function drop() {
     asked += 1;
+    dropFigure();
     stood?.then((figure) => figure.dispose()).catch(() => {});
-    stood = shown = pictures = seen = null;
-    drawings = [];
+    stood = shown = null;
+    set.clear();
   }
 
-  async function follow(next, url) {
-    button.hidden = !book;
-    item = next;
-    if (!on) return;
+  function sources() {
+    const made = (tag, props, ...children) => {
+      const one = Object.assign(document.createElement(tag), props);
+      one.append(...children);
+      return one;
+    };
+    const pick = (id, title, tip) => {
+      const one = made('button', { type: 'button', textContent: title, title: tip, onclick: () => compareWith(id) });
+      one.dataset.drawing = id;
+      return one;
+    };
+    const groups = [...new Set(drawings.map(({ group }) => group).filter(Boolean))];
+    $('.sources').replaceChildren(
+      made('div', { className: 'group' }, pick(CLIP, clip.name || 'Clip', 'The drawing of the clip picked in the list')),
+      ...groups.flatMap((group) => [made('span', { textContent: group }), made('div', { className: 'group' }, ...drawings.filter((one) => one.group === group).map(({ id, title }) => pick(id, title, `${group}, ${title.toLowerCase()} (H switches body and face)`)))]),
+    );
+  }
+
+  let following = 0, url = '';
+  async function follow(next, address) {
+    const mine = ++following;
     drop();
-    const request = asked;
-    ready = false;
+    item = next;
+    url = address;
+    drawings = [];
     cross = null;
     pinned = false;
-    const { drawingsOf, stand } = await book();
-    if (request !== asked) return;
-    drawings = item && url ? drawingsOf(item.id) : [];
-    $('.poses').replaceChildren(...drawings.map(({ id, title }) => Object.assign(document.createElement('button'), { type: 'button', textContent: title, onclick: () => show(id) })));
-    drawings.forEach(({ id }, k) => { $('.poses').children[k].dataset.drawing = id; });
-    const movable = await head.follow(drawings.length ? item.id : null);
-    if (request !== asked) return;
-    if (!movable) turn(false);
-    if (!drawings.length) {
-      say('No drawing to compare this one with. Pick a character in the list.');
-      ready = true;
-      return paint();
+    clip = { name: clip.name, motion: null };
+    ready = !wanted;
+    if (wanted) say('Loading the drawing and the model…');
+    else button.hidden = true;
+    if (book && item && url) {
+      if (!wanted) await idle();
+      const found = (await book()).drawingsOf(item.id);
+      if (mine !== following) return;
+      drawings = found;
     }
-    stood = gltfLoader().loadAsync(url).then((gltf) => stand(gltf.scene, item.id));
-    stood.catch(() => {});
-    show(wanted);
+    button.hidden = !drawings.length;
+    sources();
+    await settle(mine);
   }
 
-  function turn(next) {
-    heading = next;
-    box.classList.toggle('heading', heading);
-    canvas.style.cursor = '';
-    press();
+  async function settle(mine = following) {
+    const active = wanted && drawings.length > 0;
+    if (active !== on) {
+      on = active;
+      box.hidden = !on;
+      app.classList.toggle('comparing', on);
+      if (on) {
+        ratio = renderer.getPixelRatio();
+        renderer.setPixelRatio(1);
+        fit();
+      } else {
+        drop();
+        app.classList.remove('still');
+        renderer.setPixelRatio(ratio);
+        onLeave();
+      }
+    }
+    button.setAttribute('aria-pressed', String(wanted));
+    if (!on) {
+      ready = true;
+      return onChange();
+    }
+    const { stand } = await book();
+    if (mine !== following || !on) return;
+    if (!stood) {
+      stood = gltfLoader().loadAsync(url).then((gltf) => stand(gltf.scene, item.id));
+      stood.catch(() => {});
+    }
+    movable = await head.follow(item.id);
+    if (mine === following && on) show();
   }
 
-  function moveHead() {
-    if (!shown || $('.heads').hidden) return;
-    if (heading) head.release();
-    pictures = null;
-    turn(!heading);
-    show(shown.id);
+  function compareWith(id) {
+    source = id;
+    if (on) show();
   }
 
-  function open(next, url, first = wanted, headFirst = heading) {
-    on = true;
-    ratio = renderer.getPixelRatio();
-    renderer.setPixelRatio(1);
-    turn(headFirst);
-    wanted = first;
-    box.hidden = false;
-    app.classList.add('comparing');
-    button.setAttribute('aria-pressed', 'true');
-    fit();
-    follow(next, url);
+  function follows(name, motion) {
+    const same = name === clip.name && motion === clip.motion, before = drawingNow(), own = box.querySelector(`[data-drawing=${CLIP}]`);
+    clip = { name, motion };
+    if (own) own.textContent = name;
+    if (!on || !stood || source !== CLIP || same) return;
+    const next = drawingNow();
+    if (!next || next !== before || !shown) show();
   }
 
-  function close() {
-    on = false;
-    box.hidden = true;
-    app.classList.remove('comparing');
-    button.setAttribute('aria-pressed', 'false');
-    drop();
-    renderer.setPixelRatio(ratio);
-    onAddress(null);
-    onLeave();
+  function adjustHead(next) {
+    if (next === fitting || $('.adjust').hidden || drawing || moving || head.held) return;
+    fitting = over = next;
+    show();
+  }
+
+  function swapFace() {
+    const side = shown?.side && !shown.undrawn ? shown.side : null;
+    const next = side && shown.face ? side : `face-${side ?? 'front'}`;
+    if (drawings.some(({ id }) => id === next)) compareWith(next);
+  }
+
+  function turnOn(next, first = source, fitFirst = false) {
+    wanted = next;
+    source = first;
+    fitting = over = next && fitFirst;
+    return settle();
   }
 
   function under(event) {
@@ -352,7 +459,7 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     const all = panes(), k = drawing || head.held ? SIDES.indexOf(drawing?.on ?? 'model') : all.findIndex((pane) => x >= pane.x && x <= pane.x + pane.w && y >= pane.y && y <= pane.y + pane.h);
     if (k < 0) return null;
     const pane = all[k];
-    const beyond = heading ? Infinity : 0;
+    const beyond = fitting ? Infinity : 0;
     return { pane, side: SIDES[k], pixel: [x, y], at: [((x - pane.x) / pane.w - 0.5) / look.zoom + look.x, ((y - pane.y) / pane.h - 0.5) / look.zoom + look.y].map((part) => clamped(part, -beyond, 1 + beyond)) };
   }
 
@@ -363,21 +470,36 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   }
 
   function hold(x, y) {
-    const half = heading ? 0.5 - BEYOND : 0.5 / look.zoom;
+    const half = fitting ? 0.5 - BEYOND : 0.5 / look.zoom;
     look.x = clamped(x, half, 1 - half);
     look.y = clamped(y, half, 1 - half);
+    repose();
   }
 
-  const headAt = ({ side, pane, pixel }) => (side === 'model' ? head.partAt(pixel, seen.camera, (point) => onScreen(pane, point, look), devicePixelRatio) : null);
+  function turnBy(across, down) {
+    const away = live.position.clone().sub(seen.target), level = Math.asin(clamped(away.y / away.length(), -1, 1));
+    const tilt = clamped(level + down, -STEEPEST, STEEPEST) - level;
+    const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -across);
+    const side = new Vector3(0, 1, 0).cross(away).normalize();
+    turn.multiply(new Quaternion().setFromAxisAngle(side, -tilt));
+    live.position.copy(away.applyQuaternion(turn).add(seen.target));
+    live.quaternion.premultiply(turn);
+    live.updateMatrixWorld(true);
+    turned = true;
+    repose();
+  }
+
+  const headAt = ({ side, pane, pixel }) => (side === 'model' ? head.partAt(pixel, live, (point) => onScreen(pane, point, look), devicePixelRatio) : null);
 
   canvas.addEventListener('pointerdown', (event) => {
-    const found = pictures && !drawing && !moving && !head.held && under(event);
+    const found = picture && !drawing && !moving && !head.held && under(event);
     if (!found || event.button === 2) return;
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
-    const part = heading && event.button === 0 && headAt(found);
-    if (part) head.grab(part, found.at, seen.camera, found.pane.w / found.pane.h);
-    else if (heading || event.button === 1) moving = { from: [event.clientX, event.clientY], look: { ...look }, pane: found.pane };
+    const part = fitting && event.button === 0 && headAt(found);
+    if (part) head.grab(part, found.at, live, found.pane.w / found.pane.h);
+    else if (tool === 'turn' && !fitting && event.button === 0 && found.side === 'model') moving = { turns: true, from: [event.clientX, event.clientY], pane: found.pane };
+    else if (tool === 'turn' || fitting || event.button === 1) moving = { from: [event.clientX, event.clientY], look: { ...look }, pane: found.pane };
     else {
       drawing = { on: found.side, colour, tool, width: (PEN.width * devicePixelRatio) / found.pane.w / look.zoom, points: [found.at] };
       strokes().push(drawing);
@@ -386,14 +508,18 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     paint();
   });
   canvas.addEventListener('pointermove', (event) => {
+    if (moving?.turns) {
+      const by = [event.clientX, event.clientY].map((at, k) => ((at - moving.from[k]) * devicePixelRatio * TURN) / moving.pane.h);
+      moving.from = [event.clientX, event.clientY];
+      return turnBy(...by);
+    }
     if (moving) {
       const scale = devicePixelRatio / look.zoom;
-      hold(moving.look.x - ((event.clientX - moving.from[0]) * scale) / moving.pane.w, moving.look.y - ((event.clientY - moving.from[1]) * scale) / moving.pane.h);
-      return paint();
+      return hold(moving.look.x - ((event.clientX - moving.from[0]) * scale) / moving.pane.w, moving.look.y - ((event.clientY - moving.from[1]) * scale) / moving.pane.h);
     }
-    const found = pictures && under(event);
+    const found = picture && under(event);
     if (!found) return;
-    if (heading) {
+    if (fitting) {
       if (head.held) return head.drag(found.at);
       canvas.style.cursor = { head: 'move', left: 'nwse-resize', right: 'nesw-resize' }[headAt(found)] ?? 'grab';
       return;
@@ -416,23 +542,22 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('contextmenu', (event) => {
     event.preventDefault();
-    if (!crossed || !pictures || heading) return;
+    if (!crossed || !picture || fitting || turned) return;
     pinned = !pinned;
     cross = under(event)?.at ?? cross;
     paint();
   });
   canvas.addEventListener('wheel', (event) => {
     event.preventDefault();
-    const found = pictures && !drawing && !head.held && under(event);
+    const found = picture && !drawing && !head.held && under(event);
     if (!found) return;
     const zoom = clamped(look.zoom * Math.exp(-event.deltaY * WHEEL), 1, MOST_ZOOM), kept = look.zoom / zoom;
     look.zoom = zoom;
     hold(found.at[0] + (look.x - found.at[0]) * kept, found.at[1] + (look.y - found.at[1]) * kept);
-    paint();
   }, { passive: false });
 
   function undo() {
-    if (heading) return head.undo();
+    if (fitting) return head.undo();
     if (drawing || !strokes().length) return;
     strokes().pop();
     keep('marks', marks);
@@ -440,13 +565,16 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   }
 
   function sheet() {
-    const [image] = pictures, tall = PICTURE_SIDE, wide = Math.round((tall * image.width) / image.height), gap = GAP * 2;
+    const tall = PICTURE_SIDE, wide = Math.round((tall * picture.width) / picture.height), gap = GAP * 2, whole = { x: 0.5, y: 0.5, zoom: 1 };
     const made = document.createElement('canvas'), into = made.getContext('2d');
     made.width = wide * 2 + gap;
     made.height = tall;
     into.fillStyle = '#0a0c0f';
     into.fillRect(0, 0, made.width, made.height);
-    panes(made.width, made.height, gap).forEach((pane, k) => drawPane(into, pane, k, { x: 0.5, y: 0.5, zoom: 1 }, 2, (stroke) => Math.max(PEN.saved, stroke.width * pane.w), crossed && pinned));
+    const image = modelImage(seen.camera, whole, wide, tall), drawnOver = over;
+    over = false;
+    panes(made.width, made.height, gap).forEach((pane, k) => drawPane(into, pane, k, whole, 2, (stroke) => Math.max(PEN.saved, stroke.width * pane.w), { image, withCross: crossed && pinned, facing: true }));
+    over = drawnOver;
     return made;
   }
 
@@ -463,7 +591,7 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
     try {
       const picture = sheet();
       const note = {
-        text: words.value.trim() || WORDLESS, page: 'models', where: `${item.title}, ${shown.title}, against the drawing`, character: item.id, drawing: shown.id,
+        text: words.value.trim() || WORDLESS, page: 'models', where: `${item.title}, ${shown.group ? `${shown.group.toLowerCase()} ` : ''}${shown.title}, against the drawing`, character: item.id, drawing: shown.id,
         url: location.href, size: [picture.width, picture.height], marks: sent.map(told), ...(crossed && pinned && { crosshair: cross.map(share) }),
         picture: picture.toDataURL('image/jpeg', JPEG_QUALITY),
       };
@@ -485,7 +613,9 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   }
 
   const pick = (next) => {
+    adjustHead(false);
     tool = next;
+    if (tool !== 'turn' && turned) face();
     press();
   };
   const swap = () => {
@@ -500,6 +630,12 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   };
   const overlay = () => {
     over = !over;
+    if (over && turned) face();
+    press();
+  };
+  const measure = () => {
+    if ($('.measures').hidden) return;
+    measured = !measured;
     press();
   };
   for (const one of box.querySelectorAll('[data-tool]')) one.addEventListener('click', () => pick(one.dataset.tool));
@@ -510,30 +646,36 @@ export function against({ stage, app, button, renderer, onLeave, onAddress, onRe
   $('.undo').addEventListener('click', undo);
   $('.cross').addEventListener('click', crosshair);
   $('.over').addEventListener('click', overlay);
-  $('.heads').addEventListener('click', moveHead);
-  $('.whole').addEventListener('click', () => {
-    look = { x: 0.5, y: 0.5, zoom: 1 };
-    paint();
-  });
+  $('.measures').addEventListener('click', measure);
+  $('.adjust').addEventListener('click', () => adjustHead(!fitting));
+  $('.whole').addEventListener('click', face);
   save.addEventListener('click', send);
   words.addEventListener('input', paint);
   words.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.isComposing) send();
   });
 
-  const KEYS = { KeyP: () => pick('pen'), KeyL: () => pick('line'), KeyC: crosshair, KeyX: swap, KeyH: moveHead };
-  const HEAD_KEYS = { KeyO: overlay, KeyH: moveHead };
+  const KEYS = { KeyV: () => pick('turn'), KeyP: () => pick('pen'), KeyL: () => pick('line'), KeyC: crosshair, KeyX: swap, KeyH: swapFace, KeyO: overlay, KeyM: measure, KeyF: face };
   function key(event) {
-    if (event.target.closest?.('input:not([type=range]),select,textarea') || event.altKey) return;
-    const undoing = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z';
-    const sliding = event.target.matches?.('input[type=range]');
-    if (heading && seen && !sliding && !event.ctrlKey && !event.metaKey && head.key(event, seen.camera)) return event.preventDefault();
-    const act = undoing ? undo : event.ctrlKey || event.metaKey ? null : (heading ? HEAD_KEYS : KEYS)[event.code];
-    if (!act) return;
-    event.preventDefault();
-    act();
+    if (event.target.closest?.('input:not([type=range]),select,textarea') || event.altKey) return false;
+    const control = event.ctrlKey || event.metaKey, undoing = control && !event.shiftKey && event.key.toLowerCase() === 'z';
+    if (fitting && seen && !control && !event.target.matches?.('input[type=range]') && head.key(event, live)) return true;
+    const act = undoing ? undo : control ? null : KEYS[event.code];
+    act?.();
+    return Boolean(act);
   }
 
   press();
-  return { open, close, follow, key, get on() { return on; }, get ready() { return ready; } };
+  return {
+    follow, follows, turnOn, tick, key,
+    toClip() {
+      source = CLIP;
+    },
+    get wanted() { return wanted; },
+    get on() { return on; },
+    get ready() { return ready && !dirty; },
+    get still() { return on && !shown?.clip && !shown?.pose; },
+    get source() { return source; },
+    get fitting() { return fitting; },
+  };
 }
