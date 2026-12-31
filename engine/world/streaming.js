@@ -6,7 +6,7 @@ import { awayFrom, boxInside, sidesOf } from './maths.js';
 import { Sight } from './sight.js';
 
 export const STAGE = { first: 0, seen: 1, near: 2, done: 3 };
-const LOOSER = [16, 1, 12];
+const LOOSER = [16, 1, 2];
 const SOON = 16;
 const LEAST_AWAY = 0.5;
 const NEXT_DOOR = 25;
@@ -72,7 +72,7 @@ export function createStreaming({ index, reader, decoder, drawing, walking, exac
   }
 
   const tierAt = (at) => (at === STAGE.first ? first : tier);
-  const most = (looser, at, green = 0) => tierAt(at).errorPixels * looser * from.metres * (exact ? 1 : coarser[green]);
+  const most = (looser, at, green = 0) => tierAt(at)[green ? 'plantError' : 'errorPixels'] * looser * from.metres * (exact ? 1 : coarser[green]);
 
   function wantPictures(set, away, at) {
     for (const [kind, sizes] of Object.entries(sets[set].pictures)) {

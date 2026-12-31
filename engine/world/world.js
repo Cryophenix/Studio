@@ -30,14 +30,17 @@ const REFILLS = 4;
 const FEW = 0.5;
 const FINER = 0.85;
 const NEARLY = 0.95;
-const TRIES_APART = 8;
-const GREEN_FIRST = 4;
+const ROOMY = 0.8;
+const STRIDE = 4;
+const GREEN_FIRST = 1.5;
 const STILL_FIRST = 2.5;
 const STILL_MOST = 8;
-const GREEN_MOST = 12;
+const GREEN_MOST = 3;
+const EASE_MOST = 12;
 const GREEN_LEAST = 0.15;
 const CASTERS = { surface: 'depth', leaves: 'leaf' };
 
+const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const grownBy = (share) => Math.min(3, Math.max(1.1, share ** 1.2));
 const leastFor = (tier, height) => tier.leastPixels * Math.min(1, height / FULL_HEIGHT);
 
@@ -64,7 +67,7 @@ export class World {
     this.cells = new Map();
     this.loaded = [];
     this.moving = false;
-    this.tried = 0;
+    this.restedAt = null;
     this.blocks = new Blocks(index);
     this.met = new Met();
     this.main = new Lists(gl, 4096);
@@ -169,6 +172,7 @@ export class World {
   easeAgain() {
     this.ease = this.green = this.least = this.bare = 1;
     this.joined = false;
+    this.restedAt = null;
     this.stale = true;
   }
 
@@ -181,6 +185,7 @@ export class World {
 
   step(chosen) {
     this.chosen = chosen;
+    this.restedAt = null;
     this.stale = true;
   }
 
@@ -217,27 +222,28 @@ export class World {
   }
 
   settle(height) {
-    const { chosen, met, main } = this, tier = this.first ?? this.tier, most = Math.max(tier.trianglesLeast, tier.triangles / chosen.detail);
-    const by = (ease) => ({ errorPixels: tier.errorPixels * chosen.detail * ease, leastPixels: Math.min(LEAST_SEEN * chosen.detail, leastFor(tier, height) * this.least * (chosen.detail * ease) ** LEAST_GROWS) });
-    const plantsMost = tier.plantPixels / (tier.errorPixels * chosen.detail), plants = () => {
-      const { errorPixels, leastPixels } = by(Math.min(this.ease * this.green, plantsMost));
+    const { chosen, met, main, restedAt, view: { eye } } = this, tier = this.first ?? this.tier, most = Math.max(tier.trianglesLeast, tier.triangles / chosen.detail), roomy = restedAt ? ROOMY : 1;
+    const by = (ease, error = tier.errorPixels) => ({ errorPixels: error * chosen.detail * ease, leastPixels: Math.min(LEAST_SEEN * chosen.detail, leastFor(tier, height) * this.least * (chosen.detail * ease) ** LEAST_GROWS) });
+    const plantsMost = tier.plantPixels / (tier.plantError * chosen.detail), plants = () => {
+      const { errorPixels, leastPixels } = by(Math.min(this.ease * this.green, plantsMost), tier.plantError);
       return { errorPixels, leastPixels: leastPixels * this.bare };
     };
     const asked = () => ({ still: by(this.ease), green: plants(), joined: this.joined });
     let found = met.trianglesAt(asked());
-    for (let turn = 0; turn < TURNS && found.all > most; turn++) {
-      this.held = this.refined;
-      const room = Math.max(most - found.still, most * GREEN_LEAST);
+    const goal = found.all > most ? most * roomy : most;
+    if (restedAt && found.all > most) this.restedAt = eye;
+    for (let turn = 0; turn < TURNS && found.all > goal; turn++) {
+      const room = Math.max(goal - found.still, goal * GREEN_LEAST);
       const coarsest = this.ease < STILL_FIRST ? GREEN_FIRST : GREEN_MOST;
       if (found.green > room && this.green < coarsest && this.ease * this.green < plantsMost) this.green = Math.min(coarsest, this.green * grownBy(found.green / room));
       else if (found.green > room && this.ease >= STILL_MOST && this.ease * this.green >= plantsMost) this.bare *= grownBy(found.green / room);
-      else this.ease = this.ease < STILL_FIRST ? Math.min(STILL_FIRST, this.ease * grownBy(found.all / most)) : this.ease * grownBy(found.all / most);
+      else this.ease = this.ease < STILL_FIRST ? Math.min(STILL_FIRST, this.ease * grownBy(found.all / goal)) : Math.min(EASE_MOST, this.ease * grownBy(found.all / goal));
       found = met.trianglesAt(asked());
     }
     const fill = () => met.fill(main, asked(), { most: tier.draws, spare: most - found.all, plantPixels: tier.plantPixels, narrow: LEAST_SEEN * chosen.detail * Math.max(1, this.least / LEAST_MOST) });
     fill();
     for (let turn = 0; turn < REFILLS && main.calls > tier.draws; turn++) {
-      this.held = this.refined;
+      if (restedAt) this.restedAt = eye;
       const over = Math.max(LEAST_STEP, (main.calls / tier.draws) ** 2);
       if (this.joined && this.least < LEAST_MOST) this.least = Math.min(LEAST_MOST, this.least * over);
       else if (this.joined && this.ease < JOINED_MOST) this.ease = Math.min(JOINED_MOST, this.ease * over);
@@ -246,22 +252,26 @@ export class World {
       found = met.trianglesAt(asked());
       fill();
     }
-    if (main.calls > tier.draws || found.all > most) return true;
-    if (this.held) return false;
-    if (this.moving && ++this.tried % TRIES_APART) return true;
+    if (this.ease < EASE_MOST && (main.calls > tier.draws || found.all > most)) return true;
+    if (restedAt && (this.restedAt === eye || apart(eye, restedAt) < STRIDE)) return false;
     const was = [this.ease, this.green, this.joined, this.least, this.bare];
     if (this.joined && main.calls < tier.draws * FEW) this.joined = false;
     else if (this.bare > 1) this.bare = Math.max(1, this.bare * FINER);
     else if (this.least > LEAST_MOST || (this.least > 1 && main.calls < tier.draws * NEARLY)) this.least = Math.max(1, this.least * FINER);
     else if (this.green > GREEN_FIRST || (this.ease === 1 && this.green > 1)) this.green = Math.max(1, this.green * FINER);
     else if (this.ease > 1) this.ease = Math.max(1, this.ease * FINER);
-    else return false;
+    else {
+      this.restedAt = eye;
+      return false;
+    }
     found = met.trianglesAt(asked());
-    if (found.all <= most * NEARLY) fill();
-    if (found.all <= most * NEARLY && main.calls <= tier.draws) return this.refined = true;
+    const fits = Math.min(NEARLY, roomy);
+    if (found.all <= most * fits) fill();
+    if (found.all <= most * fits && main.calls <= tier.draws * roomy) return true;
     [this.ease, this.green, this.joined, this.least, this.bare] = was;
     found = met.trianglesAt(asked());
     fill();
+    this.restedAt = eye;
     return false;
   }
 
@@ -289,7 +299,6 @@ export class World {
     const key = [...eye, view.heading, view.pitch, view.lens, w, h].join();
     if (this.stale || this.easing || key !== this.key) {
       this.moving = key !== this.key;
-      if (this.stale || this.moving) this.held = this.refined = false;
       this.stale = false;
       this.key = key;
       this.seen = this.sight.from(eye, whole, { inside: tier.inside });
@@ -306,7 +315,7 @@ export class World {
       this.easing = this.settle(h);
       this.hasMoved ||= this.moving;
       if (!this.easing) {
-        this.coarser = [this.ease, Math.min(this.ease * this.green, tier.plantPixels / tier.errorPixels)].map((ease, k) => Math.min(this.hasMoved ? Infinity : this.coarser[k], 2 ** Math.floor(Math.log2(ease))));
+        this.coarser = [this.ease, Math.min(this.ease * this.green, tier.plantPixels / tier.plantError)].map((ease, k) => Math.min(this.hasMoved ? Infinity : this.coarser[k], 2 ** Math.floor(Math.log2(ease))));
         this.hasMoved = false;
       }
     }
