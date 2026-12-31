@@ -3,6 +3,7 @@ import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { createView, orbit } from '../../engine/scene/stage.js';
 import { waterMaterial } from '../../engine/scene/water.js';
 import { switches } from '../../engine/render/switches.js';
+import { atCoarsest } from '../../engine/models/levels.js';
 import { BODY } from '../scene/body.js';
 import { createWalker } from '../scene/walker.js';
 import { creatingTerrain } from '../scene/terrain.js';
@@ -59,21 +60,29 @@ function groundSquare(side, cx, cz) {
   return { position: new Float32Array([x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1]), index: [0, 3, 1, 2, 1, 3], water: false, box: [x0, z0, x1, z1] };
 }
 
-function solidsOf(root) {
+function shapesOf(root) {
   root.updateMatrixWorld(true);
-  const solids = [], point = new THREE.Vector3(), placed = new THREE.Matrix4();
+  const shapes = [];
   root.traverse((node) => {
     const corners = node.isMesh && node.geometry?.attributes.position;
-    if (!corners) return;
-    const matrices = node.isInstancedMesh
-      ? Array.from({ length: node.count }, (_, k) => { node.getMatrixAt(k, placed); return placed.clone().premultiply(node.matrixWorld); })
-      : [node.matrixWorld];
-    for (const matrix of matrices) {
+    if (corners) shapes.push({ node, corners, index: node.geometry.index?.array ?? null });
+  });
+  return shapes;
+}
+
+function* solidsOf(shapes) {
+  const solids = [], point = new THREE.Vector3(), matrix = new THREE.Matrix4();
+  for (const { node, corners, index } of shapes) {
+    for (let k = 0; k < (node.isInstancedMesh ? node.count : 1); k++) {
+      yield;
+      if (node.isInstancedMesh) node.getMatrixAt(k, matrix);
+      else matrix.identity();
+      matrix.premultiply(node.matrixWorld);
       const position = new Float32Array(corners.count * 3);
       for (let i = 0; i < corners.count; i++) point.fromBufferAttribute(corners, i).applyMatrix4(matrix).toArray(position, i * 3);
-      solids.push({ position, index: node.geometry.index?.array ?? null, water: false });
+      solids.push({ position, index, water: false });
     }
-  });
+  }
   return solids;
 }
 
@@ -124,9 +133,16 @@ export function createStudio(host, { walkButton = null, onWalk = () => {}, onMov
 
   function ready() {
     if (solids) return solids;
-    const roots = [content, ...walkOn], pieces = roots.flatMap(solidsOf), box = new THREE.Box3();
-    for (const root of roots) box.expandByObject(root);
-    solids = inSlices(creatingTerrain([walkable, ...pieces], cellFor(pieces, box))).then((built) => {
+    const roots = [content, ...walkOn], box = new THREE.Box3();
+    const shapes = atCoarsest(() => {
+      for (const root of roots) box.expandByObject(root);
+      return roots.flatMap(shapesOf);
+    });
+    const building = function* (square) {
+      const pieces = yield* solidsOf(shapes);
+      return yield* creatingTerrain([square, ...pieces], cellFor(pieces, box));
+    };
+    solids = inSlices(building(walkable)).then((built) => {
       terrain = built;
       walker.standOn(built);
       return built;

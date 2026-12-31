@@ -1,5 +1,6 @@
 import { Group, InstancedMesh, Matrix4 } from 'three';
-import { bakedUrl } from '../catalogue/listing.js';
+import { problem } from '../shared/problems.js';
+import { bakedModels, bakedUrl, readBaked } from '../catalogue/listing.js';
 import { placedMatrix } from '../models/frame.js';
 import { ranked } from '../render/frame.js';
 import { drawnAfter } from '../shared/shot.js';
@@ -11,13 +12,7 @@ const on = new Set();
 const hides = new Map();
 const IN_PLACE = { at: [0, 0, 0], turn: 0, scale: [1, 1, 1] };
 let bound = null;
-let listing = null;
 let placeListing = null;
-
-const listed = () => {
-  listing ??= fetch(bakedUrl('models.json')).then((response) => (response.ok ? response.json() : {})).then((read) => read.models ?? {}).catch(() => ({}));
-  return listing;
-};
 
 export const wantedGeometry = (entry, isOn) => Object.entries(entry?.effects ?? {}).filter(([id, { file }]) => file && isOn(id)).map(([id, { file, attributes = [] }]) => ({ id, file, attributes }));
 
@@ -66,12 +61,12 @@ function fill(holder) {
     }
     if (holder.userData.layerMeshes) await dressed(holder, parts);
     bound?.restate?.(holder.children);
-  }, (error) => console.warn(`no ${holder.userData.effect} geometry for ${holder.userData.model}: run "studio bake"`, error));
+  }, (error) => problem('Snow and moss geometry did not load', new Error(`${holder.userData.effect} of ${holder.userData.model}: ${error.message ?? error}`)));
   return holder.userData.filled;
 }
 
 export async function geometryGroups(model, placements) {
-  return wantedGeometry((await listed())[model], () => true).map(({ id, file }) => {
+  return wantedGeometry((await bakedModels())[model], () => true).map(({ id, file }) => {
     const holder = new Group();
     Object.assign(holder.userData, { fxGeometry: id, effect: id, model, file, placements });
     holder.visible = on.has(id);
@@ -82,7 +77,7 @@ export async function geometryGroups(model, placements) {
 }
 
 export async function placeGeometryGroups(path, layerMeshes, level = 0) {
-  placeListing ??= fetch(bakedUrl('places.json')).then((response) => (response.ok ? response.json() : {})).then((read) => read.places ?? {}).catch(() => ({}));
+  placeListing ??= readBaked('places.json').then((read) => read.places ?? {});
   const made = wantedGeometry((await placeListing)[path], () => true).map(({ id, file, attributes }) => {
     const holder = new Group();
     Object.assign(holder.userData, { fxGeometry: id, effect: id, model: path, file, attributes, level, placements: [IN_PLACE], layerMeshes });

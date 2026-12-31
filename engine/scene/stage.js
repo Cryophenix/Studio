@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { problem, progress } from '../shared/problems.js';
 import { arrivedLate } from '../shared/shot.js';
 import '../render/gpumemory.js';
 import { flowWater, onWaterReady } from './water.js';
-import { bindView, paramValues, provide } from '../render/registry.js';
-import { bindFrame, compileFrame, compiledWithin, drawFrame, uploadGeometry } from '../render/frame.js';
+import { bindView, featuresReady, paramValues, provide } from '../render/registry.js';
+import { bindFrame, compileFrame, drawFrame, materialsInSight, programsReady, uploadGeometry } from '../render/frame.js';
 import { SUN_DIRECTION } from './sunlight.js';
 import { compressTexturesFor } from '../models/textures.js';
 import { drawn, switches } from '../render/switches.js';
@@ -82,28 +83,34 @@ export function createView(host, origin = [0, 0], { fov = FOV, near = DEPTH.near
 
   const prepare = async (objects) => {
     const materials = compileFrame(objects);
-    const textures = new Set([...materials].flatMap((material) => texturesOf(renderer, material)));
+    const textures = new Set([...materialsInSight(objects)].flatMap((material) => texturesOf(renderer, material)));
     for (const texture of textures) {
       if (renderer.properties.get(texture).__version === texture.version) continue;
       renderer.initTexture(texture);
       await nextTask();
     }
-    await compiledWithin(materials, 'the view', () => nextTask(POLL_MS));
+    await programsReady(materials, () => nextTask(POLL_MS));
     await uploadGeometry(objects, nextTask);
   };
 
   let wanted = 1, compiled = 0, preparing = null, fresh = null;
-  const settle = () => {
-    if (preparing) return preparing;
-    const version = wanted, objects = fresh;
-    fresh = [];
-    preparing = prepare(objects).catch((error) => console.error(error)).then(() => {
-      compiled = version;
-      preparing = null;
-      dirty = true;
-    });
-    return preparing;
+  const prepareAll = async () => {
+    let version = wanted;
+    try {
+      await featuresReady();
+      version = wanted;
+      const objects = fresh;
+      fresh = [];
+      await prepare(objects);
+    } catch (error) {
+      problem('Preparing the picture failed', error);
+    }
+    progress('Drawing the picture');
+    compiled = version;
+    preparing = null;
+    dirty = true;
   };
+  const settle = () => (preparing ??= prepareAll());
   const restate = (objects = null) => {
     arrivedLate('restate');
     wanted += 1;

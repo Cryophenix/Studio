@@ -38,7 +38,7 @@ function gpuClock(gl) {
   };
 }
 
-export function watchFrames(gl, { stepDown, cooled, timed }) {
+export function watchFrames(gl, { stepDown, cooled, timed, mostMB = limits.graphicsMB }) {
   const clock = gpuClock(gl);
   let slow = 0, hung = 0, checkedAt = 0, done = false, warmUntil = 0;
 
@@ -82,7 +82,7 @@ export function watchFrames(gl, { stepDown, cooled, timed }) {
       checkedAt = now;
       cool(now);
       const { totalMB } = graphicsMemory(gl);
-      if (totalMB > limits.graphicsMB) stop(`Graphics memory reached ${Math.round(totalMB)} MB, over the ${limits.graphicsMB} MB allowed`);
+      if (totalMB > mostMB) stop(`Graphics memory reached ${Math.round(totalMB)} MB, over the ${mostMB} MB allowed`);
     },
   };
 }

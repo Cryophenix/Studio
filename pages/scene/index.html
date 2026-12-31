@@ -30,8 +30,11 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;overflow:hi
 #settings .frames output{color:var(--soft);font:400 11.5px/1.4 var(--mono)}
 #status{left:14px;top:12px}
 #camera{left:50%;top:12px;translate:-50% 0;max-width:calc(100% - 680px);padding:5px 12px;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#guard{left:50%;bottom:16px;translate:-50% 0;max-width:min(640px,calc(100% - 24px));display:flex;gap:10px;align-items:center;border-color:var(--warn);border-radius:8px;padding:6px 8px 6px 12px;color:var(--warn)}
-#guard button{border:0;background:none;color:inherit;font:inherit;font-size:16px;cursor:pointer;padding:0 4px}
+#trouble{z-index:3;left:50%;bottom:16px;translate:-50% 0;width:min(680px,calc(100% - 24px));max-height:60%;overflow:auto;border-color:var(--warn);padding:4px 40px 12px 14px;font-size:13px;line-height:1.5}
+#trouble h2{margin:10px 0 2px;font:600 14px/1.3 var(--ui);color:var(--warn)}
+#trouble p{margin:2px 0;overflow-wrap:anywhere}
+#trouble section button{margin:8px 8px 0 0}
+#trouble>button{position:absolute;right:8px;top:8px;border:0;background:none;color:inherit;font:inherit;font-size:18px;cursor:pointer}
 #cameralist{left:12px;top:12px;width:300px;max-height:calc(100% - 24px);display:flex;flex-direction:column;overflow:hidden}
 #cameralist button{border:1px solid transparent;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer}
 #cameralist .plan{position:relative;flex:none}
@@ -53,7 +56,7 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;overflow:hi
 #inspector dt,#inspector .soft{color:var(--soft)}
 #inspector dd{margin:0;font:400 12px/1.5 var(--mono)}
 #inspector ul{margin:0;padding-left:16px}
-body.shot .top,body.shot #camera,body.shot #cameralist,body.shot #status,body.shot #meters,body.shot #guard,body.shot #inspector{display:none!important}
+body.shot .top,body.shot #camera,body.shot #cameralist,body.shot #status,body.shot #meters,body.shot #trouble,body.shot #inspector{display:none!important}
 </style>
 <script>if (new URLSearchParams(location.search).has('perf')) performance.setResourceTimingBufferSize(100000);</script>
 </head>
@@ -72,8 +75,9 @@ body.shot .top,body.shot #camera,body.shot #cameralist,body.shot #status,body.sh
   <aside id="meters" class="float" hidden></aside>
   <aside id="inspector" class="float" hidden></aside>
   <div id="status" role="status"></div>
-  <div id="guard" class="float" role="alert" hidden><span></span><button type="button" aria-label="Close">&times;</button></div>
+  <div id="trouble" class="float" role="alert" hidden><button type="button" aria-label="Close">&times;</button><div></div></div>
 </div>
+<script src="./trouble.js"></script>
 <script type="module" src="../shell/shell.js"></script>
 <script type="module" src="./live.js"></script>
 </body>

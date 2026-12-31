@@ -2,7 +2,8 @@ import { ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, LoadingManag
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import transcoderScript from 'three/examples/jsm/libs/basis/basis_transcoder.js?url';
 import { drawn } from '../render/switches.js';
-import { bakedUrl, designFile } from '../catalogue/listing.js';
+import { problem } from '../shared/problems.js';
+import { bakedUrl, designFile, readBaked } from '../catalogue/listing.js';
 import { pictureMean } from './pictureMean.js';
 
 const MODEL_TEXTURE_MOST = 1024;
@@ -25,7 +26,7 @@ const decodedImages = new Map(), imageLoader = new ImageBitmapLoader();
 const HERE = import.meta.url;
 const TRANSCODER = new URL('./', new URL(transcoderScript, location.href)).href;
 let compressedLoader = null, reader = null;
-const compressed = !drawn('compressed-textures') ? Promise.resolve({}) : fetch(bakedUrl('textures.json')).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+const compressed = !drawn('compressed-textures') ? Promise.resolve({}) : readBaked('textures.json');
 
 export function compressTexturesFor(renderer) {
   if (!drawn('compressed-textures') || compressedLoader) return;
@@ -41,7 +42,7 @@ async function compressedTexture(entry, name) {
   try {
     return await compressedLoader.loadAsync(bakedUrl(entry.file));
   } catch (error) {
-    console.warn(`${entry.file} did not load; ${name} is used as it is`, error);
+    problem('Compressed textures did not load, the whole pictures are used', new Error(`${name}: ${error.message ?? error}`));
     return null;
   }
 }

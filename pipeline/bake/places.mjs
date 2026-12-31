@@ -107,8 +107,8 @@ export async function bakePlaceEffects(log = console.log, { force = false, jobs 
   }
   const files = new Set(Object.values(places).flatMap((entry) => Object.values(entry.effects).flatMap((one) => one.file ?? [])));
   if (existsSync(PROJECT.baked)) for (const name of readdirSync(PROJECT.baked)) if (isPlaceEffectFile(name) && !files.has(name)) rmSync(join(PROJECT.baked, name), { force: true });
-  if (Object.keys(places).length || existsSync(listing)) writeAtomic(listing, JSON.stringify({ places }));
-  if (computed || keptCount) log(`place geometry effects: ${computed} computed, ${grown.length} of them made geometry, ${keptCount} kept (${((performance.now() - began) / 1000).toFixed(1)} s)${grown.length ? `\n  ${grown.join(', ')}` : ''}`);
+  writeAtomic(listing, JSON.stringify({ places }));
+  if (computed || keptCount) log(`place geometry effects: ${computed} computed, ${grown.length} of them made geometry, ${keptCount} kept (${((performance.now() - began) / 1000).toFixed(1)} s)`);
   return { failures, grown, said: grown.length ? `${grown.length} place geometry effects made` : '' };
 }
 

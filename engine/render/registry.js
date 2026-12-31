@@ -1,6 +1,7 @@
 import { chainScene, useSurfaceEffects } from '../scene/surfacechain.js';
 import { showGeometry } from '../scene/fxgeometry.js';
 import { onPlaceData, placeDataNamed } from '../scene/places.js';
+import { problem } from '../shared/problems.js';
 import { drawnAfter } from '../shared/shot.js';
 import PROJECT_CODE from 'virtual:studio-lazy/{effects}/*.js';
 import { DEFAULT_ON, FEATURES, PROJECT_SOURCE, adoptFeature, besideRender, drawnOf, everyday, feature, pickFeatures, shortestWords, wordsOf } from './features.js';
@@ -26,6 +27,7 @@ const lights = new Map();
 const loads = new Map();
 let loading = null;
 let geometry = Promise.resolve();
+let reading = Promise.resolve();
 let dataStamp = 0;
 
 const running = (f) => importerOf.has(f.id) || provided.includes(f.id);
@@ -86,7 +88,7 @@ function loadOf(f) {
         return own.load?.(valuesFor(f), { data: placeDataNamed });
       })
       .catch((error) => {
-        console.warn(`feature ${f.id} did not load; it does nothing`, error);
+        problem('Effects did not load, the picture goes without them', new Error(`${f.id}: ${error.message ?? error}`));
         if (!code.has(f.id)) importerOf.delete(f.id);
       })
       .then(() => { entry.done = true; });
@@ -121,13 +123,13 @@ onPlaceData(() => {
   view?.invalidate();
   const readers = ofFamily('surface').filter((f) => f.data && loads.has(f.id));
   if (!readers.length) return;
-  const reread = (f) => loads.get(f.id).promise.then(() => code.get(f.id)?.load?.(valuesFor(f), { data: placeDataNamed })).catch((error) => console.warn(`feature ${f.id} did not read the place data`, error));
-  const reloaded = Promise.all(readers.map(reread)).then(() => {
+  const reread = (f) => loads.get(f.id).promise.then(() => code.get(f.id)?.load?.(valuesFor(f), { data: placeDataNamed })).catch((error) => problem('Effects did not read the data of the place', new Error(`${f.id}: ${error.message ?? error}`)));
+  reading = Promise.all(readers.map(reread)).then(() => {
     dataStamp += 1;
     applySurfaces();
-    view?.invalidate();
+    view?.restate();
   });
-  drawnAfter(reloaded);
+  drawnAfter(reading);
 });
 
 function applySurfaces() {
@@ -268,6 +270,7 @@ export const currentParams = () => Object.fromEntries(FEATURES.filter(running).m
 
 export async function featuresReady() {
   while (loading) await loading;
+  await reading;
   await geometry;
 }
 

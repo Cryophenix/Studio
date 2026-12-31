@@ -1,13 +1,14 @@
-import { availableParallelism } from 'node:os';
+import { availableParallelism, freemem } from 'node:os';
 import { flag, numberAs } from '../../tools/cli.mjs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const JOBS_A_WORKER = 8;
 const MOST_JOBS = 8;
+const JOB_BYTES = 1.5 * 2 ** 30;
 
-export const defaultJobs = () => Math.max(1, Math.min(MOST_JOBS, availableParallelism() - 1));
+export const defaultJobs = () => Math.max(1, Math.min(MOST_JOBS, availableParallelism() - 1, Math.floor(freemem() / JOB_BYTES)));
 
-export const jobsFlag = () => flag('--jobs <n>', `threads that bake models, place effects and textures at once (default ${defaultJobs()}: the cores less one, at most ${MOST_JOBS}; 1 bakes on this thread)`, { as: numberAs('takes a whole number of threads, at least 1', (n) => Number.isInteger(n) && n >= 1) });
+export const jobsFlag = () => flag('--jobs <n>', `threads that bake models, place effects and textures at once (default ${defaultJobs()}: the cores less one, one for every 1.5 GB of free memory, at most ${MOST_JOBS}; 1 bakes on this thread)`, { as: numberAs('takes a whole number of threads, at least 1', (n) => Number.isInteger(n) && n >= 1) });
 
 export function threadsFor(count, jobs = defaultJobs(), least = JOBS_A_WORKER) {
   return Math.min(jobs, Math.floor(count / least));
