@@ -35,6 +35,7 @@ const STUDIO_MARKS = [join('bin', 'studio.mjs'), join('tools', 'pageServer.mjs')
 
 const posixPath = (path) => path.split(sep).join('/');
 const fromRoot = (root, path) => posixPath(relative(root, path));
+const onDisk = (path) => `${FS}${posixPath(path).replace(/^(?!\/)/, '/')}`;
 
 export function projectRoot(from = process.cwd()) {
   if (process.env.STUDIO_PROJECT) return resolve(process.env.STUDIO_PROJECT);
@@ -123,7 +124,7 @@ export const studioCopyOf = (root) => [root, join(root, SUBMODULE)].find((folder
 export const studioUrl = (paths) => {
   const copy = studioCopyOf(paths.root);
   if (paths.root === copy) return '';
-  return withinFolder(paths.root, copy) ? `${fromRoot(paths.root, copy)}/` : `${FS.slice(1)}${posixPath(copy)}/`;
+  return withinFolder(paths.root, copy) ? `${fromRoot(paths.root, copy)}/` : `${onDisk(copy).slice(1)}/`;
 };
 export const DEV_SERVER = { host: '127.0.0.1', port: 5173 };
 export const WATCH = { ignored: [PROJECT.out, join(PROJECT.root, '.claude', 'worktrees')].map((folder) => `${folder}/**`) };
@@ -200,7 +201,7 @@ function filesOf(paths, pattern) {
 function servedModule(paths, kind, files, { root, watch }) {
   const key = (file) => JSON.stringify(fromRoot(paths.root, file));
   if (kind === 'urls') {
-    const address = (file) => (withinFolder(root, file) ? `/${posixPath(relative(root, file))}` : `/@fs${posixPath(file).replace(/^(?!\/)/, '/')}`);
+    const address = (file) => (withinFolder(root, file) ? `/${posixPath(relative(root, file))}` : onDisk(file));
     return `export default {\n${files.map((file) => `  ${key(file)}: ${JSON.stringify(address(file))},`).join('\n')}\n};`;
   }
   const read = files.filter((file) => file.endsWith('.json')), imported = files.filter((file) => !file.endsWith('.json'));
@@ -432,7 +433,7 @@ function projectPages(paths) {
         const rest = path.slice(name.length + 2);
         const file = join(folder, rest === '' || rest.endsWith('/') ? `${rest}index.html` : rest);
         if (!existsSync(file)) return next();
-        const served = file.endsWith('.html') && withinFolder(paths.root, file) ? `/${fromRoot(paths.root, file)}` : `${FS}${file}`;
+        const served = file.endsWith('.html') && withinFolder(paths.root, file) ? `/${fromRoot(paths.root, file)}` : onDisk(file);
         req.url = `${served}${query ? `?${query}` : ''}`;
         return next();
       });
