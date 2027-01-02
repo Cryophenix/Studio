@@ -212,6 +212,7 @@ A game reads files, and either imports `engine/` from its pinned submodule or ow
 - Only the orchestrator starts the shot service: the first `look`, `perf` or `prop-shot` in the main checkout does. A worktree never starts it, except a private one on its own port (`SHOT_SERVICE_PORT`).
 - A worktree inside the main checkout is served by the main checkout's `config.mjs`: a branch that adds a `virtual:studio-` module or a config key cannot shoot the page that needs it until it is merged. Prove it from a copy of the branch's Studio as `studio/` in a git folder outside the checkout, with `STUDIO_PROJECT`.
 - The service restarts by itself when the Studio's tool code changed and it is idle, except one started from another Studio checkout: `shots serve --stop`, then any `look`.
+- Pages opened by the tools get a pretend pointer lock (`tools/browser.mjs`): on Windows a headless Chrome has an invisible window, and a real lock there takes the user's mouse. Open every page through `openPage`.
 - The service serves no desk: the Models page reads the report `rig report --save` wrote, the Study page is read only, and saving from the lab and motion graph pages needs `dev`.
 - A shot depends only on its address, since `look` and `prop-shot` drive the page's clock: `same --within 0` is the test for "unchanged". Shoot reference pictures before touching code.
 - Under the driven clock timers stay real and workers keep their own clock: a page that counts frames or adds up `dt` since it opened still varies with how long it took to load. `perf` keeps the real clock.

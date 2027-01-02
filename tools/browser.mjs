@@ -129,12 +129,32 @@ async function hotSocket(page) {
   return hot;
 }
 
+const PRETEND_POINTER_LOCK = () => {
+  let held = null;
+  const hold = (element) => {
+    if (held === element) return;
+    held = element;
+    document.dispatchEvent(new Event('pointerlockchange', { bubbles: true }));
+  };
+  Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => held });
+  Element.prototype.requestPointerLock = function () {
+    return Promise.resolve().then(() => hold(this));
+  };
+  Document.prototype.exitPointerLock = () => queueMicrotask(() => hold(null));
+  addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !held) return;
+    event.stopImmediatePropagation();
+    hold(null);
+  }, true);
+};
+
 export async function openPage(browser, origin, { width, height, dpr = 1 }, { tolerant = false, outside = false, hot = false } = {}) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
   await page.addInitScript((noCaret) => {
     window.studioTool = true;
     addEventListener('DOMContentLoaded', () => document.head?.append(Object.assign(document.createElement('style'), { textContent: noCaret })));
   }, NO_CARET);
+  await page.addInitScript(PRETEND_POINTER_LOCK);
   const errors = [], warnings = [];
   let fail;
   const failed = new Promise((_, reject) => { fail = reject; });
